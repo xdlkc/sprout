@@ -369,7 +369,26 @@ try {
   if (process.argv[2] === 'open')
     execFileSync(cliPath, ['open', '--project', projectPath], { stdio: 'inherit', timeout: 45000 })
   else if (process.argv[2] === 'e2e') await e2e()
-  else throw Error('请选择 open 或 e2e')
+  else if (process.argv[2] === 'deploy') {
+    const envId = (process.argv[3] || process.env.WECHAT_CLOUD_ENV || '').trim()
+    if (!envId) throw Error('请提供云开发环境 ID，例如：npm run cloud:deploy -- cloud1-xxx')
+    execFileSync(
+      cliPath,
+      [
+        'cloud',
+        'functions',
+        'deploy',
+        '--env',
+        envId,
+        '--names',
+        'anxinya-sync',
+        '--remote-npm-install',
+        '--project',
+        projectPath
+      ],
+      { stdio: 'inherit', timeout: 120000 }
+    )
+  } else throw Error('请选择 open、e2e 或 deploy')
 } catch (e) {
   const setup = /CLI|cliPath|http port|service port|登录|扫码|not found|launch wechat|Command failed/i.test(
     e.message
