@@ -1,0 +1,46 @@
+{
+  "pages": ["pages/home/index", "pages/trends/index", "pages/meals/index", "pages/inventory/index"],
+  "window": {
+    "navigationStyle": "custom",
+    "navigationBarTitleText": "安心芽",
+    "backgroundColor": "#fbfaf5",
+    "navigationBarTextStyle": "black",
+    "backgroundTextStyle": "dark"
+  },
+  "renderer": "webview",
+  "sitemapLocation": "sitemap.json",
+  "__usePrivacyCheck__": true,
+  "tabBar": {
+    "custom": true,
+    "color": "#617168",
+    "selectedColor": "#306650",
+    "backgroundColor": "#fffef9",
+    "list": [
+      {
+        "pagePath": "pages/home/index",
+        "text": "日常记录"
+      },
+      {
+        "pagePath": "pages/trends/index",
+        "text": "趋势儿保"
+      },
+      {
+        "pagePath": "pages/meals/index",
+        "text": "月子餐"
+      },
+      {
+        "pagePath": "pages/inventory/index",
+        "text": "物品登记"
+      }
+    ]
+  },
+  "usingComponents": {
+    "baby-header": "/components/baby-header/index",
+    "bottom-sheet": "/components/bottom-sheet/index",
+    "choice-group": "/components/choice-group/index",
+    "number-control": "/components/number-control/index",
+    "record-list": "/components/record-list/index",
+    "logger-form": "/components/logger-form/index",
+    "quick-entry": "/components/quick-entry/index"
+  }
+}

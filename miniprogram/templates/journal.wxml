@@ -1,0 +1,69 @@
+<quick-entry wx:if="{{sheet === 'quick'}}" day="{{day}}" bind:select="fromQuick" />
+<logger-form
+  wx:elif="{{sheet === 'log'}}"
+  request="{{request}}"
+  bind:saved="saved"
+  bind:timing="refresh"
+  bind:newformula="newFormula"
+/>
+<block wx:elif="{{sheet === 'profiles'}}">
+  <view wx:for="{{profiles}}" wx:key="id" class="between panel">
+    <button class="fill" style="text-align: left" data-id="{{item.id}}" bindtap="switchProfile">
+      <view class="row">
+        <text class="h3">{{item.name}}</text>
+        <text wx:if="{{item.active}}" class="badge ok">当前</text>
+        <text wx:if="{{item.demo}}" class="tag">示例</text>
+      </view>
+      <text class="muted">{{item.birth}} 出生</text>
+    </button>
+    <button class="tool" data-id="{{item.id}}" bindtap="editProfile">编辑</button>
+  </view>
+  <view class="footer"><button class="primary" bindtap="editProfile">＋ 添加宝宝</button></view>
+</block>
+<block wx:elif="{{sheet === 'profile'}}">
+  <text class="field-label">宝宝昵称</text>
+  <input
+    class="field"
+    value="{{profileDraft.name}}"
+    maxlength="8"
+    placeholder="宝宝昵称"
+    data-field="name"
+    adjust-position="{{false}}"
+    bindinput="profileField"
+  />
+  <view class="segment group">
+    <button class="{{profileDraft.sex === 'girls' ? 'on' : ''}}" data-sex="girls" bindtap="profileSex">
+      女宝
+    </button>
+    <button class="{{profileDraft.sex === 'boys' ? 'on' : ''}}" data-sex="boys" bindtap="profileSex">
+      男宝
+    </button>
+  </view>
+  <text class="field-label">出生日期</text>
+  <picker
+    mode="date"
+    end="{{today}}"
+    value="{{profileDraft.birth}}"
+    data-field="birth"
+    bindchange="profileField"
+  >
+    <view class="field">{{profileDraft.birth}} ﹀</view>
+  </picker>
+  <number-control
+    field="gest"
+    label="出生孕周"
+    unit="周"
+    min="{{22}}"
+    max="{{42}}"
+    value="{{profileDraft.gest}}"
+    bind:change="profileField"
+  />
+  <view class="footer"><button class="primary" bindtap="saveProfile">保存档案</button></view>
+</block>
+<block wx:elif="{{sheet === 'deleteRecord'}}">
+  <view class="panel">{{deleteLabel}}</view>
+  <view class="footer">
+    <button class="secondary" bindtap="closeSheet">保留</button>
+    <button class="danger" bindtap="deleteRecord">确认删除</button>
+  </view>
+</block>

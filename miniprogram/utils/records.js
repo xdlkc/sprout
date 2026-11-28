@@ -1,0 +1,265 @@
+const { dateKey, timeKey, epoch, shift, round, addMonths, validDay } = require('./date')
+const { labels, groups, measures } = require('./catalog')
+const { number } = require('./inventory')
+const { doses } = require('./vaccines')
+function onDay(b, day) {
+  return b.records.filter((r) => dateKey(r.at) === day).sort((a, c) => c.at - a.at)
+}
+function latest(b, type, until = Infinity) {
+  return b.records.reduce(
+    (last, r) => (r.type === type && r.at <= until && (!last || last.at <= r.at) ? r : last),
+    null
+  )
+}
+function draft(b, type, day, now = Date.now()) {
+  const time = timeKey(now)
+  const at = epoch(day, time)
+  const prev = latest(b, 'growth', at) || {}
+  const items = b.items.filter((i) => i.cat === '奶粉' && !i.deleted)
+  const item = items.find((i) => i.remaining > 0) || items[0]
+  const fields = {
+    breast: {
+      mode: day === dateKey(now) ? '实时计时' : '手动补记',
+      side: '左侧',
+      drained: '左侧',
+      minutes: 15
+    },
+    bottle: { milk: item ? '配方奶' : '瓶喂母乳', itemId: item ? item.id : '', ml: 120, flags: [] },
+    poop: { color: '黄金色', texture: ['软糊'], amount: '中量', photo: '', private: true },
+    pee: { weight: '正常', urine: '清亮', red: false },
+    care: { care: ['洗澡'], bathTemp: 37.5 },
+    sleep: {
+      mode: day === dateKey(now) ? '实时计时' : '手动补记',
+      method: '自主入睡',
+      startDay: dateKey(at - 3600000),
+      startTime: timeKey(at - 3600000),
+      endDay: day,
+      endTime: time,
+      duration: 3600000
+    },
+    health: {
+      sub: '打针疫苗',
+      vaccine: '乙肝',
+      dose: '',
+      site: '左臂',
+      reaction: ['无反应'],
+      temp: 36.7,
+      med: '维生素D3',
+      rash: false,
+      eczema: false
+    },
+    growth: { weight: prev.weight || 4.5, length: prev.length || 54, head: prev.head || 36 }
+  }
+  if (!fields[type]) throw Error('请选择记录项目')
+  return { type, at, day, time, ...fields[type] }
+}
+function editable(b, r) {
+  const d = {
+    ...draft(b, r.type, dateKey(r.at)),
+    ...JSON.parse(JSON.stringify(r)),
+    day: dateKey(r.at),
+    time: timeKey(r.at),
+    mode: '手动补记'
+  }
+  if (r.type === 'breast') d.minutes = round(r.duration / 60000, 2)
+  if (r.type === 'sleep')
+    Object.assign(d, {
+      startDay: dateKey(r.at),
+      startTime: timeKey(r.at),
+      endDay: dateKey(r.end),
+      endTime: timeKey(r.end)
+    })
+  return d
+}
+// AAP parent guidance on fever and stool color.
+// https://www.healthychildren.org/English/health-issues/conditions/fever/Pages/Fever-and-Your-Baby.aspx
+// https://www.healthychildren.org/English/ages-stages/baby/Pages/The-Many-Colors-of-Poop.aspx
+function alerts(d, b) {
+  if (d.type === 'poop' && d.color === '灰白陶土色') return '灰白便可能提示胆道闭锁，请尽快就医。'
+  if (d.type === 'poop' && d.color === '暗红果冻色') return '暗红果冻便可能提示肠套叠，请立即急诊就医。'
+  if (
+    d.type === 'health' &&
+    d.sub === '量体温' &&
+    d.temp >= 38 &&
+    (d.day || dateKey(d.at)) < addMonths(b.birth, 3)
+  )
+    return '未满 3 月龄且体温 ≥38℃，请立即急诊就医。'
+  return ''
+}
+function prepare(b, d, old) {
+  if (!labels[d.type] || !validDay(d.day) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(d.time))
+    throw Error('请检查记录时间')
+  const at = old && d.day === dateKey(old.at) && d.time === timeKey(old.at) ? old.at : epoch(d.day, d.time)
+  let r = { type: d.type, at }
+  switch (d.type) {
+    case 'breast': {
+      const sameDuration = old && d.minutes === round(old.duration / 60000, 2)
+      const duration = sameDuration ? old.duration : number(d.minutes, 1, 45, '亲喂时长') * 60000
+      const keepSides = sameDuration && old.side === d.side
+      Object.assign(r, {
+        side: d.side,
+        drained: d.drained,
+        duration,
+        left: keepSides ? old.left : d.side === '左侧' ? duration : 0,
+        right: keepSides ? old.right : d.side === '右侧' ? duration : 0
+      })
+      break
+    }
+    case 'bottle':
+      Object.assign(r, {
+        milk: d.milk,
+        ml: number(d.ml, 10, 240, '奶量'),
+        flags: d.flags,
+        itemId: d.milk === '配方奶' ? d.itemId : '',
+        used: 0
+      })
+      break
+    case 'poop':
+      Object.assign(r, {
+        color: d.color,
+        texture: d.texture,
+        amount: d.amount,
+        photo: d.photo,
+        private: Boolean(d.private)
+      })
+      break
+    case 'pee':
+      Object.assign(r, { weight: d.weight, urine: d.urine, red: d.red })
+      break
+    case 'care':
+      if (!d.care.length) throw Error('请至少选择一个护理项目')
+      Object.assign(r, { care: d.care, bathTemp: number(d.bathTemp, 36, 40, '水温') })
+      break
+    case 'sleep': {
+      if (!validDay(d.startDay) || !validDay(d.endDay)) throw Error('请检查睡眠日期')
+      const same =
+        old &&
+        d.startDay === dateKey(old.at) &&
+        d.startTime === timeKey(old.at) &&
+        d.endDay === dateKey(old.end) &&
+        d.endTime === timeKey(old.end)
+      const start = same ? old.at : epoch(d.startDay, d.startTime)
+      const end = same ? old.end : epoch(d.endDay, d.endTime)
+      if (!Number.isFinite(end - start) || end <= start || dateKey(end) > dateKey())
+        throw Error('醒来时间须晚于入睡时间，请检查日期')
+      Object.assign(r, {
+        at: start,
+        end,
+        duration: same ? old.duration : end - start,
+        segments: same ? old.segments : [[start, end]],
+        method: d.method
+      })
+      break
+    }
+    case 'health':
+      r.sub = d.sub
+      if (d.sub === '量体温')
+        Object.assign(r, {
+          temp: number(d.temp, 36, 40.5, '体温'),
+          rash: Boolean(d.rash),
+          eczema: Boolean(d.eczema)
+        })
+      else if (d.sub === '喂补剂/药') r.med = d.med
+      else {
+        const dose = doses.find((v) => v.name === d.vaccine && v.id === d.dose)
+        Object.assign(r, {
+          vaccine: d.vaccine,
+          dose: dose ? dose.id : '',
+          site: d.site,
+          reaction: d.reaction
+        })
+        if (r.dose && b.records.some((v) => v.dose === r.dose && (!old || v.id !== old.id)))
+          throw Error('该剂次已登记，可编辑原记录')
+      }
+      break
+    case 'growth':
+      Object.keys(measures).forEach((k) => {
+        r[k] = number(d[k], measures[k][2], measures[k][3], measures[k][0])
+      })
+      break
+  }
+  if (dateKey(r.at) < b.birth || dateKey(r.at) > dateKey()) throw Error('记录日期须在出生日至今天之间')
+  if (d.audio) r.audio = d.audio
+  return r
+}
+function slices(r, day) {
+  const start = epoch(day),
+    end = epoch(shift(day, 1))
+  return (r.segments || [[r.at, r.end]])
+    .map(([a, b]) => [Math.max(a, start), Math.min(b, end)])
+    .filter(([a, b]) => b > a)
+}
+function stats(b, day) {
+  const rows = onDay(b, day)
+  const count = (type) => rows.filter((r) => r.type === type).length
+  const sum = (type, key) => rows.reduce((v, r) => v + (r.type === type ? r[key] : 0), 0)
+  const sleep = b.records
+    .filter((r) => r.type === 'sleep')
+    .reduce((v, r) => v + slices(r, day).reduce((t, [a, z]) => t + z - a, 0), 0)
+  return {
+    ml: sum('bottle', 'ml'),
+    breast: round(sum('breast', 'duration') / 60000),
+    sleep: round(sleep / 3600000),
+    poop: count('poop'),
+    pee: count('pee'),
+    count: rows.length,
+    d3: rows.some((r) => r.sub === '喂补剂/药' && r.med === '维生素D3')
+  }
+}
+function describe(r) {
+  let value, tags
+  switch (r.type) {
+    case 'breast':
+      value =
+        r.duration < 60000
+          ? Math.max(1, Math.round(r.duration / 1000)) + ' 秒'
+          : round(r.duration / 60000) + ' 分钟'
+      tags = [r.side, r.drained + '吸空']
+      break
+    case 'bottle':
+      value = r.ml + ' ml'
+      tags = [r.milk, ...r.flags]
+      break
+    case 'poop':
+      value = r.color
+      tags = [...r.texture, r.amount]
+      break
+    case 'pee':
+      value = r.weight
+      tags = [r.urine, r.red ? '红屁屁' : '']
+      break
+    case 'care':
+      value = r.care[0]
+      tags = r.care.slice(1).concat(r.care.includes('洗澡') ? [r.bathTemp + '℃'] : [])
+      break
+    case 'sleep':
+      value = round(r.duration / 3600000) + ' 小时'
+      tags = [r.method, timeKey(r.at) + '–' + timeKey(r.end)]
+      break
+    case 'health':
+      value = r.sub === '量体温' ? r.temp + '℃' : r.sub === '喂补剂/药' ? r.med : r.vaccine
+      tags = [r.sub, r.site, ...(r.reaction || []), r.rash ? '皮疹' : '', r.eczema ? '湿疹' : '']
+      break
+    case 'growth':
+      value = r.weight + ' kg'
+      tags = ['身长 ' + r.length + ' cm', '头围 ' + r.head + ' cm']
+      break
+  }
+  return {
+    id: r.id,
+    type: r.type,
+    title: labels[r.type],
+    time: timeKey(r.at),
+    value,
+    tags: tags.filter(Boolean).join(' · '),
+    photo: r.photo || '',
+    private: Boolean(r.private),
+    audio: r.audio || ''
+  }
+}
+function filterDay(b, day, index) {
+  return onDay(b, day)
+    .filter((r) => groups[index].includes(r.type))
+    .map(describe)
+}
+module.exports = { onDay, latest, draft, editable, alerts, prepare, stats, describe, slices, filterDay }

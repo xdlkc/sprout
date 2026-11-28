@@ -1,0 +1,152 @@
+.views button {
+  font-size: var(--tiny);
+}
+.elder .views {
+  flex-wrap: wrap;
+}
+.elder .views button {
+  flex-basis: 45%;
+  font-size: var(--small);
+}
+.axis,
+.lane {
+  display: flex;
+  align-items: center;
+}
+.axis {
+  margin: 22rpx 0 7rpx 70rpx;
+  justify-content: space-between;
+  color: #617168;
+  font-size: var(--tiny);
+}
+.lane {
+  gap: 12rpx;
+  margin-bottom: 15rpx;
+}
+.lane > button {
+  width: 65rpx;
+  font-size: var(--small);
+}
+.track {
+  flex: 1;
+  height: 37rpx;
+  position: relative;
+  overflow: hidden;
+  border-radius: 10rpx;
+  background: repeating-linear-gradient(90deg, #edf0e6 0%, #edf0e6 24.5%, #d8dfd1 24.5%, #d8dfd1 25%);
+}
+.block24 {
+  position: absolute;
+  top: 3rpx;
+  bottom: 3rpx;
+  border-radius: 6rpx;
+  min-width: 7rpx;
+}
+.summaries {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 9rpx;
+  padding-top: 18rpx;
+  border-top: 1px solid #dce2d5;
+}
+.summaries button {
+  color: #627167;
+  font-size: var(--small);
+}
+.summaries text {
+  display: block;
+  color: #36563e;
+  font-size: var(--text);
+}
+.bars {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 7rpx;
+}
+.bar {
+  font-size: var(--tiny);
+  color: #617168;
+}
+.bar.chosen {
+  border-radius: 14rpx;
+  background: #f0f3e8;
+  color: #2d5840;
+}
+.bar-data {
+  height: 240rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5rpx;
+}
+.stick {
+  width: 53%;
+  border-radius: 9rpx 9rpx 2rpx 2rpx;
+  min-height: 2rpx;
+}
+.bar > text {
+  display: block;
+  border-top: 1px solid #d5ddcf;
+  padding: 6rpx 0;
+}
+.plot {
+  width: 100%;
+  height: 340rpx;
+  position: relative;
+}
+.plot-layer {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+}
+canvas.plot-layer {
+  background: #fffef9;
+}
+.dose {
+  display: flex;
+  gap: 10rpx;
+  align-items: center;
+  border-bottom: 1px solid #e6eadf;
+  padding: 15rpx 0;
+}
+.dose button {
+  text-align: left;
+  font-size: var(--small);
+}
+.dose-date {
+  font-size: var(--tiny);
+  color: #52765d;
+}
+.check {
+  width: 35rpx;
+  height: 35rpx;
+  flex: none;
+  border: 1px solid #a6b6a2;
+  border-radius: 50%;
+  text-align: center;
+}
+.check.done {
+  background: #49765a;
+  color: white;
+}
+.visit-btn {
+  margin: 25rpx 0;
+}
+.visit-card {
+  padding: 26rpx;
+  background: #ebf0e1;
+  border: 1px solid #cfdbc6;
+  border-radius: 24rpx;
+}
+.visit-card image {
+  width: 60rpx;
+  height: 60rpx;
+  background: #306650;
+  padding: 9rpx;
+  border-radius: 15rpx;
+}
+.visit-line {
+  margin-top: 12rpx;
+}

@@ -1,0 +1,91 @@
+:host {
+  display: block;
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  background: #fbfaf5;
+}
+.head {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  padding: 0 30rpx 20rpx;
+  max-width: 960rpx;
+  margin: auto;
+}
+.brand,
+.baby,
+.modes {
+  display: flex;
+  align-items: center;
+}
+.brand {
+  gap: 9rpx;
+  margin-right: auto;
+  font-size: 39rpx;
+  font-weight: 820;
+  white-space: nowrap;
+}
+.mark {
+  width: 60rpx;
+  height: 60rpx;
+  padding: 7rpx;
+  border-radius: 19rpx 21rpx 19rpx 13rpx;
+  background: #306650;
+}
+.mark image {
+  width: 100%;
+  height: 100%;
+}
+.baby {
+  gap: 5rpx;
+  padding: 6rpx 11rpx;
+  background: #fffef9;
+  border: 1px solid #d5ddcf;
+  border-radius: 34rpx;
+  font-size: 23rpx;
+}
+.baby text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 92rpx;
+}
+.chev {
+  width: 16rpx;
+  height: 16rpx;
+}
+.modes {
+  padding: 4rpx;
+  border: 1px solid #d5ddcf;
+  background: #edf1e5;
+  border-radius: 27rpx;
+}
+.modes button {
+  padding: 7rpx 10rpx;
+  font-size: 22rpx;
+  color: #627266;
+  white-space: nowrap;
+}
+.modes .active {
+  background: #fffef9;
+  color: #284535;
+  border-radius: 22rpx;
+  box-shadow: 0 2rpx 5rpx #d0d9c7;
+}
+.big {
+  flex-wrap: wrap;
+}
+.big .brand {
+  font-size: 44rpx;
+}
+.big .modes button,
+.big .baby {
+  font-size: 28rpx;
+}
+.baby .demo {
+  color: #6a795f;
+  border-left: 1px solid #dae1d4;
+  padding-left: 5rpx;
+  font-weight: 500;
+}

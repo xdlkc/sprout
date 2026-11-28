@@ -1,0 +1,231 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { runtime, personal, tap, choice, change } from './runtime.mjs'
+import { renderer } from './templates.mjs'
+
+test('WHO sex-specific monthly P3/P50/P97, corrected age, both chart renderers and point selection', async (t) => {
+  const h = runtime(t),
+    s = personal(h),
+    who = h.util('who'),
+    date = h.util('date'),
+    rec = h.util('records')
+  assert.deepEqual(who.bands.weight.girls[1], [3.2, 4.2, 5.4])
+  assert.deepEqual(who.bands.weight.boys[12], [7.8, 9.6, 11.8])
+  assert.deepEqual(who.bands.length.girls[0], [45.6, 49.1, 52.7])
+  assert.deepEqual(who.bands.head.boys[0], [32.1, 34.5, 36.9])
+  for (const sex of ['boys', 'girls'])
+    for (const name of ['weight', 'length', 'head']) {
+      const band = who.bands[name][sex]
+      assert.equal(band.length, 13)
+      assert.ok(band.every(([a, m, z]) => a < m && m < z))
+    }
+  const today = date.dateKey(),
+    b = s.baby()
+  assert.equal(who.age(b, today, true), (65 - 28) / 30.4375)
+  assert.equal(who.age({ ...b, gest: 37 }, today, true), who.age(b, today, false))
+  s.saveRecord(rec.draft(b, 'growth', b.birth))
+  s.saveRecord({ ...rec.draft(b, 'growth', today), weight: 5.1 })
+  const tr = h.show('trends')
+  tr.selectView(tap({ index: 2 }))
+  assert.equal(tr.data.points.length, 2)
+  tr.correct(change(true))
+  assert.equal(tr.data.points.length, 1)
+  tr.selectMetric(tap({ field: 'metric', value: 'head' }))
+  assert.equal(tr.data.unit, 'cm')
+  tr.selectMetric(tap({ field: 'zoom', value: 12 }))
+  assert.equal(tr.data.months, 12)
+  assert.match(Buffer.from(tr.data.fallback.split(',')[1], 'base64').toString(), /polygon/)
+  const rendered = []
+  const ctx = new Proxy(
+    {},
+    {
+      get(target, k) {
+        return target[k] || ((...args) => rendered.push([k, ...args]))
+      }
+    }
+  )
+  const canvas = { getContext: () => ctx }
+  wx.createSelectorQuery = () => ({
+    in() {
+      return this
+    },
+    select() {
+      return this
+    },
+    fields() {
+      return this
+    },
+    exec(cb) {
+      cb([{ node: canvas, width: 312, height: 174, left: 0 }])
+    }
+  })
+  tr.refresh()
+  await Promise.resolve()
+  assert.equal(tr.data.canvasReady, true)
+  assert.equal(canvas.width, 624)
+  assert.ok(rendered.some((r) => r[0] === 'arc'))
+  tr.pointTap({ changedTouches: [{ clientX: 40 }] })
+  assert.equal(tr.data.point, tr.data.points[0].id)
+  tr.editPoint(tap({ id: tr.data.point }))
+  const logger = h.logger(tr)
+  assert.equal(logger.data.editing, true)
+  assert.equal(logger.data.d.type, 'growth')
+})
+
+test('daily lanes clip across midnight, weekly measures drill into the correct home day and filter', (t) => {
+  const h = runtime(t),
+    s = personal(h),
+    tr = h.show('trends'),
+    date = h.util('date'),
+    rec = h.util('records')
+  const day = date.dateKey(),
+    prev = date.shift(day, -1)
+  s.saveRecord({
+    ...rec.draft(s.baby(), 'sleep', prev),
+    startDay: prev,
+    startTime: '23:00',
+    endDay: day,
+    endTime: '02:00'
+  })
+  s.saveRecord({ ...rec.draft(s.baby(), 'bottle', prev), milk: '瓶喂母乳', ml: 150 })
+  tr.refresh()
+  assert.equal(tr.data.lanes[2].blocks[0].left, 0)
+  assert.equal(tr.data.stats.sleep, 2)
+  tr.selectView(tap({ index: 1 }))
+  assert.equal(tr.data.week.rows.length, 7)
+  assert.equal(tr.data.week.rows[5].value, 150)
+  tr.selectMetric(tap({ field: 'barMetric', value: '睡眠时长' }))
+  assert.equal(tr.data.week.rows[5].value, 1)
+  tr.selectMetric(tap({ field: 'barIndex', value: 5 }))
+  tr.toHome(tap({ filter: 3, day: tr.data.bar.day }))
+  assert.equal(h.current().data.day, prev)
+  assert.equal(h.current().data.filter, 3)
+})
+
+test('vaccine checklist dates, linked doses, reversing completion, editing and copying a visit card', (t) => {
+  const h = runtime(t),
+    s = personal(h),
+    tr = h.show('trends'),
+    date = h.util('date')
+  const day = date.dateKey(),
+    prev = date.shift(day, -1)
+  tr.selectView(tap({ index: 3 }))
+  assert.equal(tr.data.doses.length, 14)
+  const id = '乙肝-1'
+  tr.vaccineTap(tap({ id }))
+  assert.equal(tr.data.doses[0].date, day)
+  tr.vaccineDate(change(prev, { id }))
+  assert.equal(tr.data.doses[0].date, prev)
+  tr.vaccineTap(tap({ id }))
+  assert.equal(tr.data.completed, 0)
+  tr.openLog('health')
+  const f = h.logger(tr)
+  f.dose(change(1))
+  f.choose(choice('reaction', '红肿', true))
+  assert.deepEqual(f.data.d.reaction, ['红肿'])
+  f.save()
+  assert.equal(tr.data.doses[0].done, true)
+  assert.equal(tr.data.doses[0].date, day)
+  tr.vaccineDate(change(prev, { id }))
+  assert.equal(date.dateKey(s.baby().records[0].at), prev)
+  tr.vaccineTap(tap({ id }))
+  assert.equal(tr.data.doses[0].done, false)
+  assert.equal(tr.data.other.length, 1)
+  tr.openLog('growth')
+  h.logger(tr).save()
+  tr.visit()
+  tr.copyCard()
+  assert.match(h.calls.clipboard.at(-1), /宝宝/)
+  assert.match(h.calls.clipboard.at(-1), /头围 36 cm/)
+  assert.equal(h.calls.toast.at(-1), '问诊摘要已复制')
+})
+
+test('six meals, food presets, custom input, status, nutrition totals, durable photos and hydration', async (t) => {
+  const h = runtime(t),
+    s = personal(h),
+    p = h.show('meals'),
+    r = renderer(h)
+  assert.equal(p.data.meals.length, 6)
+  assert.deepEqual(
+    p.data.macros.map((m) => m.total),
+    [0, 0, 0, 0]
+  )
+  p.preference(tap({ field: 'delivery', value: '剖宫产' }))
+  p.preference(tap({ field: 'stage', value: 1 }))
+  assert.match(p.data.advice[0], /山药面/)
+  p.waterTap(tap({ by: -200 }))
+  assert.equal(p.data.water, 0)
+  p.waterTap(tap({ by: 200 }))
+  assert.equal(p.data.water, 200)
+  p.waterEdit()
+  p.waterSet(change(650))
+  p.waterSave()
+  assert.equal(p.data.water, 650)
+  r.find(p, (n) => n.props.class === 'meal-add' && n.dataset.index === 0).fire()
+  const food = r.find(p, (n) => n.tag === 'choice-group' && n.props.label === '蛋白').component
+  food.choose(tap({ v: '纯牛奶' }))
+  p.pickFood(choice('foods', '西兰花', true))
+  p.pickFood(choice('status', '情绪好', true))
+  p.customInput(change('自家炖菜'))
+  await p.mealPhoto()
+  p.saveMeal()
+  assert.deepEqual(
+    p.data.macros.map((m) => m.total),
+    [9.6, 1.1, 267, 2.6]
+  )
+  assert.deepEqual(p.data.meals[0].status, ['情绪好'])
+  assert.ok(p.data.meals[0].foods.includes('自家炖菜'))
+  const photo = p.data.meals[0].photo
+  assert.ok(h.files.has(photo))
+  p.peek(tap({ index: 0 }))
+  assert.equal(p.data.sheet, 'mealPhoto')
+  p.mealEdit(tap({ index: 0 }))
+  p.pickFood(choice('foods', '纯牛奶', true))
+  p.removePhoto()
+  p.saveMeal()
+  assert.equal(h.files.has(photo), false)
+  assert.equal(p.data.macros[0].total, 3)
+  p.macroTap(tap({ index: 0 }))
+  assert.equal(p.data.macro.entries[0].label, '早餐 · 西兰花')
+  assert.equal(s.baby().delivery, '剖宫产')
+})
+
+test('maternal food and baby symptoms correlate only in chronological order within 48 h, including across dates', (t) => {
+  const h = runtime(t),
+    s = personal(h),
+    p = h.show('meals'),
+    rec = h.util('records'),
+    n = h.util('nutrition')
+  const d = '2026-06-12',
+    end = '2026-06-14'
+  p.dateChange(change(d))
+  p.mealEdit(tap({ index: 2 }))
+  p.mealTime(change('12:00'))
+  p.pickFood(choice('foods', '虾仁蒸蛋', true))
+  p.saveMeal()
+  const symptom = (type, day, time) =>
+    s.saveRecord({
+      ...rec.draft(s.baby(), type, day),
+      day,
+      time,
+      texture: ['粘液血丝'],
+      sub: '量体温',
+      eczema: true
+    })
+  symptom('poop', d, '11:59')
+  symptom('poop', end, '12:01')
+  assert.equal(n.associations(s.baby(), d).length, 0)
+  symptom('poop', end, '12:00')
+  symptom('health', end, '11:00')
+  p.dateChange(change(end))
+  assert.equal(p.data.matches.length, 2)
+  assert.deepEqual(p.data.matches.map((m) => m.symptom).sort(), ['湿疹', '粘液血丝便'].sort())
+  p.allergyTap()
+  assert.equal(p.data.sheet, 'allergy')
+  p.closeSheet()
+  p.dateChange(change(d))
+  p.mealEdit(tap({ index: 2 }))
+  p.pickFood(choice('foods', '虾仁蒸蛋', true))
+  p.saveMeal()
+  assert.equal(p.data.matches.length, 0)
+})

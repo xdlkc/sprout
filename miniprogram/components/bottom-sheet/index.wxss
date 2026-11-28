@@ -1,0 +1,61 @@
+.overlay,
+.mask {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+}
+.mask {
+  background: rgba(32, 49, 39, 0.34);
+  opacity: 0;
+  transition: opacity 0.18s;
+}
+.drawer {
+  position: fixed;
+  z-index: 91;
+  left: 0;
+  right: 0;
+  max-width: 960rpx;
+  margin: auto;
+  background: #fffef9;
+  border-radius: 36rpx 36rpx 0 0;
+  box-shadow: 0 -8rpx 48rpx rgba(30, 48, 37, 0.12);
+  display: flex;
+  flex-direction: column;
+  transform: translateY(104%);
+  transition: transform 0.2s ease-out;
+}
+.shown .mask {
+  opacity: 1;
+}
+.shown .drawer {
+  transform: translateY(0);
+}
+.grab-zone {
+  padding: 15rpx 0 8rpx;
+}
+.grab {
+  width: 64rpx;
+  height: 8rpx;
+  border-radius: 9rpx;
+  background: #d3dccd;
+  margin: auto;
+}
+.heading {
+  margin: 4rpx 32rpx 14rpx;
+  flex: none;
+}
+.close {
+  border-radius: 50%;
+  background: #eff2e9;
+  width: 60rpx;
+  height: 60rpx;
+  font-size: 42rpx;
+  line-height: 55rpx;
+}
+.sheet-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 0 32rpx calc(24rpx + env(safe-area-inset-bottom));
+}

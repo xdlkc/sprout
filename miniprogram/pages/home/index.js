@@ -1,0 +1,106 @@
+const { create } = require('../../utils/page')
+const store = require('../../utils/store')
+const rec = require('../../utils/records')
+const timers = require('../../utils/timers')
+const { dateKey, days, prettyDay } = require('../../utils/date')
+const { tiles, icon } = require('../../utils/icons')
+const { filters, labels, groups } = require('../../utils/catalog')
+const { tactile } = require('../../utils/media')
+const metrics = [
+  ['奶量', 'ml', 'bottle', '#c98764'],
+  ['亲喂', '分钟', 'heart', '#709478'],
+  ['便 / 尿', '次', 'diaper', '#82a6b6'],
+  ['睡眠', '小时', 'moon', '#a38fae']
+]
+Page(
+  create(0, {
+    data: { tiles, filters, filter: 0, statIndex: 0, timers: [], rows: [] },
+    view(b, day) {
+      const s = rec.stats(b, day)
+      const values = [s.ml, s.breast, s.poop + ' / ' + s.pee, s.sleep]
+      return {
+        age: Math.max(0, days(b.birth, day)),
+        dateFull: prettyDay(day, true),
+        count: s.count,
+        d3: s.d3,
+        milkPercent: Math.min(100, s.ml / 6),
+        stats: metrics.map(([label, unit, name, color], i) => ({
+          label,
+          unit,
+          image: icon(name, color),
+          value: values[i]
+        })),
+        timers: Object.values(b.timers).map((t) => timers.display(t)),
+        rows: rec.filterDay(b, day, this.data.filter)
+      }
+    },
+    shown() {
+      this.hidden()
+      this._interval = setInterval(() => {
+        const now = dateKey()
+        if (now !== this.data.today && !this.data.sheet) {
+          if (this.data.day === this.data.today) {
+            getApp().globalData.day = now
+            this.setData({ day: now })
+          }
+          this.refresh()
+        } else if (this.data.timers.length)
+          this.setData({ timers: Object.values(store.baby().timers).map((t) => timers.display(t)) })
+      }, 1000)
+    },
+    hidden() {
+      clearInterval(this._interval)
+    },
+    d3Tap() {
+      this.run(() => store.toggleD3(this.data.day))
+    },
+    filterTap(e) {
+      this.setData({ filter: Number(e.currentTarget.dataset.index) })
+      this.refresh()
+    },
+    quickLog(e) {
+      const type = e.currentTarget.dataset.type,
+        b = store.baby(),
+        day = this.data.day
+      if (['breast', 'sleep'].includes(type)) {
+        if (b.timers[type] || day !== dateKey()) this.openLog(type)
+        else this.run(() => store.timer(type, 'start', { day }), '已开始' + labels[type] + '计时')
+        return
+      }
+      const d = rec.draft(b, type, day)
+      if (type === 'health') d.sub = '喂补剂/药'
+      if (type === 'growth' && !rec.latest(b, 'growth')) {
+        this.openLog(type)
+        return
+      }
+      this.run(() => store.saveRecord(d), '已记 · ' + labels[type])
+    },
+    timerTap(e) {
+      const { type, action } = e.currentTarget.dataset
+      this.run(() => store.timer(type, action), action === 'finish' ? '计时已保存' : '')
+    },
+    statTap(e) {
+      const idx = Number(e.currentTarget.dataset.index)
+      this.showSheet('stat', ['瓶喂奶量', '亲喂时长', '便尿记录', '睡眠记录'][idx], { statIndex: idx })
+      this.statRows()
+      tactile()
+    },
+    statRows() {
+      const b = store.baby(),
+        idx = this.data.statIndex,
+        day = this.data.day
+      const rows =
+        idx === 3
+          ? b.records
+              .filter((r) => r.type === 'sleep' && rec.slices(r, day).length)
+              .sort((a, c) => c.at - a.at)
+          : rec
+              .onDay(b, day)
+              .filter((r) => (idx === 2 ? groups[2] : [idx === 0 ? 'bottle' : 'breast']).includes(r.type))
+      this.setData({
+        detailRows: rows.map(rec.describe),
+        detailType: ['bottle', 'breast', 'pee', 'sleep'][idx]
+      })
+    }
+  })
+)

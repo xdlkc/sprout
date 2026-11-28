@@ -1,0 +1,18 @@
+<view wx:if="{{mounted}}" class="overlay {{shown ? 'shown' : ''}}">
+  <view class="mask" catchtap="dismiss" catchtouchmove="noop" aria-label="关闭弹窗"></view>
+  <view
+    class="drawer {{large ? 'elder' : ''}}"
+    aria-role="dialog"
+    aria-label="{{title}}"
+    style="bottom:{{keyboard}}px;max-height:calc(90vh - {{keyboard}}px)"
+  >
+    <view class="grab-zone" bindtouchstart="touchStart" bindtouchend="touchEnd">
+      <view class="grab"></view>
+    </view>
+    <view class="between heading">
+      <text class="h2">{{title}}</text>
+      <button class="close" aria-label="关闭" bindtap="dismiss">×</button>
+    </view>
+    <view class="sheet-body"><slot></slot></view>
+  </view>
+</view>

@@ -1,0 +1,70 @@
+.tab-shell {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 10;
+  display: grid;
+  grid-template-columns: 1fr 1fr 0.76fr 1fr 1fr;
+  align-items: start;
+  justify-items: center;
+  padding: 10rpx 8rpx calc(10rpx + env(safe-area-inset-bottom));
+  border-top: 1px solid #d9dfd3;
+  background: #fffef9;
+  box-shadow: 0 -4rpx 18rpx rgba(34, 58, 40, 0.035);
+}
+.tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3rpx;
+  font-size: var(--tiny);
+  padding: 3rpx;
+  min-height: 80rpx;
+  color: #526459;
+}
+.tab-mark {
+  width: 73rpx;
+  height: 46rpx;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  border-radius: 25rpx;
+}
+.tab image {
+  width: 36rpx;
+  height: 36rpx;
+}
+.tab.active {
+  color: #306650;
+}
+.active .tab-mark {
+  background: #e8efdf;
+}
+.tab.fab {
+  width: 90rpx;
+  height: 90rpx;
+  background: #306650;
+  border-radius: 32rpx;
+  color: white;
+  transform: translateY(-21rpx);
+  align-items: center;
+  justify-content: center;
+  box-shadow:
+    0 0 0 8rpx #fbfaf5,
+    0 6rpx 15rpx #d4dfcd;
+}
+.fab image {
+  width: 46rpx;
+  height: 46rpx;
+}
+.elder .tab {
+  font-size: 29rpx;
+}
+.elder .tab image {
+  width: 45rpx;
+  height: 45rpx;
+}
+.elder .tab-mark {
+  height: 54rpx;
+}

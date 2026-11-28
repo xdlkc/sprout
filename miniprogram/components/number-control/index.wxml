@@ -1,0 +1,44 @@
+<view class="measure">
+  <view class="between">
+    <text class="field-label">{{label}}</text>
+    <view>
+      <text class="digit reading">{{shown}}</text>
+      <text class="unit">{{unit}}</text>
+    </view>
+  </view>
+  <view class="row">
+    <button
+      class="square"
+      data-by="-1"
+      disabled="{{value <= min}}"
+      aria-label="减少{{label}}"
+      bindtap="nudge"
+    >
+      −
+    </button>
+    <slider
+      wx:if="{{slide}}"
+      class="fill"
+      min="0"
+      max="{{ticks}}"
+      step="1"
+      value="{{pos}}"
+      activeColor="#709478"
+      backgroundColor="#e2e6d9"
+      block-color="#306650"
+      block-size="22"
+      bindchanging="slider"
+      bindchange="slider"
+    />
+    <view wx:else class="fill"></view>
+    <button
+      class="square"
+      data-by="1"
+      disabled="{{value >= max}}"
+      aria-label="增加{{label}}"
+      bindtap="nudge"
+    >
+      ＋
+    </button>
+  </view>
+</view>

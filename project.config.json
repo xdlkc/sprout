@@ -1,0 +1,18 @@
+{
+  "description": "安心芽 · 宝宝照护手记",
+  "miniprogramRoot": "miniprogram/",
+  "compileType": "miniprogram",
+  "appid": "touristappid",
+  "projectname": "anxinya",
+  "setting": {
+    "es6": true,
+    "enhance": true,
+    "postcss": true,
+    "minified": true,
+    "urlCheck": false
+  },
+  "packOptions": {
+    "ignore": [],
+    "include": []
+  }
+}

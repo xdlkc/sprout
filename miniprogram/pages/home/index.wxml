@@ -1,0 +1,153 @@
+<page-meta page-style="{{sheet ? 'overflow:hidden' : ''}}" />
+<view class="screen {{large ? 'elder' : ''}}">
+  <view wx:if="{{startupError}}" class="startup-error panel">
+    <text class="h3">手记暂时无法读取</text>
+    <view class="muted group">{{startupError}}</view>
+    <button class="primary" bindtap="retryJournal">重新读取</button>
+  </view>
+  <block wx:else>
+    <baby-header
+      name="{{babyName}}"
+      demo="{{demo}}"
+      large="{{large}}"
+      bind:profiles="openProfiles"
+      bind:mode="setMode"
+      bind:home="goHome"
+    />
+    <view class="page-body">
+      <view class="hero card">
+        <view class="scene">
+          <image
+            class="cradle"
+            mode="aspectFit"
+            src="/assets/cradle.svg"
+            bindtap="openProfiles"
+            aria-label="宝宝档案"
+          />
+          <picker mode="date" start="{{birth}}" end="{{today}}" value="{{day}}" bindchange="dateChange">
+            <view class="date">
+              <image class="icon sm" src="{{ui.sun}}" />
+              {{dateFull}}
+              <image class="down" src="{{ui.down}}" />
+            </view>
+          </picker>
+          <button class="hero-title" bindtap="openProfiles">{{babyName}}的日常</button>
+          <view class="hero-tools">
+            <button class="age" bindtap="openProfiles">
+              <image class="icon sm" src="{{ui.sprout}}" />
+              出生 {{age}} 天
+            </button>
+            <button class="d3" aria-role="switch" aria-checked="{{d3}}" bindtap="d3Tap">
+              <view class="mini-switch {{d3 ? 'on' : ''}}"><view></view></view>
+              D3 {{d3 ? '已喂' : '待喂'}}
+            </button>
+          </view>
+        </view>
+        <view class="stats">
+          <button wx:for="{{stats}}" wx:key="label" class="stat" data-index="{{index}}" bindtap="statTap">
+            <view class="stat-label">
+              <image class="icon sm" src="{{item.image}}" />
+              {{item.label}}
+            </view>
+            <view>
+              <text class="num digit">{{item.value}}</text>
+              <text class="unit">{{item.unit}}</text>
+            </view>
+            <view wx:if="{{index === 0}}" class="progress">
+              <view class="progress-fill" style="width:{{milkPercent}}%;background:#cf916c"></view>
+            </view>
+          </button>
+        </view>
+      </view>
+      <view wx:for="{{timers}}" wx:key="type" class="timer-banner">
+        <button class="timer-name" data-type="{{item.type}}" bindtap="logTap">
+          <image class="icon sm" src="{{ui.clock}}" />
+          {{item.type === 'breast' ? item.side + '亲喂' : '睡眠'}} {{item.total}}
+        </button>
+        <view class="actions">
+          <button class="tool" data-type="{{item.type}}" data-action="pause" bindtap="timerTap">
+            {{item.running ? '暂停' : '继续'}}
+          </button>
+          <button
+            wx:if="{{item.type === 'breast'}}"
+            class="tool"
+            data-type="breast"
+            data-action="switch"
+            bindtap="timerTap"
+          >
+            换侧
+          </button>
+          <button class="tool" data-type="{{item.type}}" data-action="finish" bindtap="timerTap">
+            结束保存
+          </button>
+        </view>
+      </view>
+      <view class="section">
+        <view class="section-head">
+          <text class="h2">快速记录</text>
+          <button class="tool" bindtap="openVoice">
+            <image class="icon sm" src="{{ui.wave}}" />
+            语音速记
+          </button>
+        </view>
+        <view class="tiles">
+          <view wx:for="{{tiles}}" wx:key="type" class="tile" style="background:{{item.tone}}">
+            <button class="tile-main" data-type="{{item.type}}" bindtap="logTap">
+              <image class="tile-art" src="{{item.art}}" />
+              {{item.label}}
+            </button>
+            <button
+              class="micro"
+              data-type="{{item.type}}"
+              catchtap="quickLog"
+              aria-label="快速记录{{item.label}}"
+            >
+              <view>＋</view>
+            </button>
+          </view>
+        </view>
+      </view>
+      <view class="section">
+        <view class="section-head">
+          <text class="h2">{{day === today ? '今日' : '当日'}}时间线</text>
+          <picker mode="date" value="{{day}}" end="{{today}}" start="{{birth}}" bindchange="dateChange">
+            <view class="date muted">
+              <image class="icon sm" src="{{ui.cal}}" />
+              {{count}} 条记录 ﹀
+            </view>
+          </picker>
+        </view>
+        <scroll-view class="scroll-row" scroll-x>
+          <button
+            wx:for="{{filters}}"
+            wx:key="*this"
+            class="pill {{filter === index ? 'on' : ''}}"
+            data-index="{{index}}"
+            bindtap="filterTap"
+          >
+            {{item}}
+          </button>
+        </scroll-view>
+        <record-list rows="{{rows}}" bind:action="recordAction" />
+        <view wx:if="{{!rows.length}}" class="empty">
+          暂无记录
+          <button class="tool" bindtap="openQuick">＋ 添加</button>
+        </view>
+      </view>
+    </view>
+    <bottom-sheet visible="{{!!sheet}}" title="{{sheetTitle}}" large="{{large}}" bind:dismiss="closeSheet">
+      <include src="../../templates/journal.wxml" />
+      <block wx:if="{{sheet === 'stat'}}">
+        <view class="between">
+          <text class="muted">{{dateLabel}}</text>
+          <text class="badge">{{detailRows.length}} 条记录</text>
+        </view>
+        <record-list rows="{{detailRows}}" bind:action="recordAction" />
+        <view wx:if="{{!detailRows.length}}" class="empty">暂无记录</view>
+        <view class="footer">
+          <button class="primary" data-type="{{detailType}}" bindtap="logTap">＋ 添加记录</button>
+        </view>
+      </block>
+    </bottom-sheet>
+  </block>
+</view>

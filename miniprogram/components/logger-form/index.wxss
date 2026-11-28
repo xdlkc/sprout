@@ -1,0 +1,74 @@
+.hint {
+  margin-top: 10rpx;
+}
+.circles {
+  display: flex;
+  justify-content: space-evenly;
+  padding: 30rpx 0;
+  gap: 15rpx;
+}
+.circle {
+  width: 220rpx;
+  height: 220rpx;
+  border-radius: 50%;
+  background: #f3f4eb;
+  border: 2px solid #d6dece;
+  display: flex;
+  flex-direction: column;
+  gap: 5rpx;
+  align-items: center;
+  justify-content: center;
+}
+.circle.active {
+  background: #e1ecd9;
+  border-color: #789b78;
+}
+.clock {
+  color: #306650;
+  font-size: 42rpx;
+}
+.sleep-clock {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 15rpx;
+  border-radius: 28rpx;
+  background: #f0ebf3;
+  padding: 35rpx;
+  font-size: 62rpx;
+}
+.swatches {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12rpx;
+}
+.swatch {
+  border: 1px solid #dbe2d5;
+  border-radius: 17rpx;
+  font-size: var(--tiny);
+  min-height: 100rpx;
+  padding: 7rpx 1rpx;
+}
+.swatch.picked {
+  border-color: #65896e;
+  background: #edf2e6;
+}
+.dot {
+  width: 44rpx;
+  height: 44rpx;
+  border-radius: 50%;
+  margin: 0 auto 5rpx;
+  color: white;
+  font-size: 29rpx;
+  line-height: 44rpx;
+}
+.photo-lock {
+  position: absolute;
+  left: 47%;
+  top: 43%;
+  width: 46rpx;
+  height: 46rpx;
+  background: #fffef9;
+  border-radius: 50%;
+  padding: 7rpx;
+}

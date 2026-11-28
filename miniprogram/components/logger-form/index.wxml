@@ -1,0 +1,387 @@
+<view wx:if="{{d.type}}" class="logger">
+  <block wx:if="{{d.type === 'breast' || d.type === 'sleep'}}">
+    <view wx:if="{{liveAvailable}}">
+      <choice-group
+        field="mode"
+        label=""
+        choices="{{o.modes}}"
+        value="{{d.mode}}"
+        segmented
+        bind:choose="choose"
+      />
+    </view>
+    <view wx:if="{{d.type === 'breast'}}" class="badge ok">上次吸空侧 · {{lastSide}}</view>
+    <block wx:if="{{d.mode === '实时计时' && liveAvailable}}">
+      <view wx:if="{{d.type === 'breast'}}" class="circles">
+        <button
+          wx:for="{{o.sides}}"
+          wx:key="*this"
+          class="circle {{(timer ? timer.side : d.side) === item ? 'active' : ''}}"
+          data-side="{{item}}"
+          bindtap="timerAction"
+        >
+          <image class="icon" src="{{ui.heart}}" />
+          <text>{{item}}亲喂</text>
+          <text class="digit clock">{{(index === 0 ? timer.left : timer.right) || '00:00'}}</text>
+        </button>
+      </view>
+      <view wx:else class="sleep-clock">
+        <image class="icon" src="{{ui.moon}}" />
+        <text class="digit">{{timer.total || '00:00'}}</text>
+      </view>
+    </block>
+    <block wx:elif="{{d.type === 'breast'}}">
+      <choice-group
+        field="side"
+        label="喂奶侧"
+        choices="{{o.sides}}"
+        value="{{d.side}}"
+        segmented
+        bind:choose="choose"
+      />
+      <number-control
+        field="minutes"
+        label="亲喂时长"
+        unit="分钟"
+        min="{{1}}"
+        max="{{45}}"
+        step="{{1}}"
+        value="{{d.minutes}}"
+        bind:change="choose"
+      />
+      <choice-group
+        field="drained"
+        label="本次吸空侧"
+        choices="{{o.sides}}"
+        value="{{d.drained}}"
+        bind:choose="choose"
+      />
+    </block>
+    <block wx:else>
+      <view class="group">
+        <text class="field-label">入睡时间</text>
+        <view class="two">
+          <picker
+            mode="date"
+            start="{{birth}}"
+            end="{{today}}"
+            value="{{d.startDay}}"
+            data-field="startDay"
+            bindchange="picker"
+          >
+            <view class="field">{{d.startDay}}</view>
+          </picker>
+          <picker mode="time" value="{{d.startTime}}" data-field="startTime" bindchange="picker">
+            <view class="field">{{d.startTime}}</view>
+          </picker>
+        </view>
+      </view>
+      <view class="group">
+        <text class="field-label">醒来时间</text>
+        <view class="two">
+          <picker
+            mode="date"
+            start="{{birth}}"
+            end="{{today}}"
+            value="{{d.endDay}}"
+            data-field="endDay"
+            bindchange="picker"
+          >
+            <view class="field">{{d.endDay}}</view>
+          </picker>
+          <picker mode="time" value="{{d.endTime}}" data-field="endTime" bindchange="picker">
+            <view class="field">{{d.endTime}}</view>
+          </picker>
+        </view>
+      </view>
+    </block>
+    <view wx:if="{{d.type === 'sleep'}}">
+      <choice-group
+        field="method"
+        label="入睡方式"
+        choices="{{o.methods}}"
+        value="{{d.method}}"
+        bind:choose="choose"
+      />
+    </view>
+  </block>
+  <block wx:elif="{{d.type === 'bottle'}}">
+    <choice-group
+      field="milk"
+      label=""
+      choices="{{o.milk}}"
+      value="{{d.milk}}"
+      segmented
+      bind:choose="choose"
+    />
+    <view wx:if="{{d.milk === '配方奶'}}" class="group">
+      <text class="field-label">库存奶粉</text>
+      <picker
+        wx:if="{{formulas.length}}"
+        range="{{formulas}}"
+        range-key="label"
+        value="{{formulaIndex}}"
+        bindchange="formula"
+      >
+        <view class="field">{{formulas[formulaIndex].label}} ﹀</view>
+      </picker>
+      <button wx:else class="secondary full" bindtap="newFormula">＋ 登记奶粉</button>
+      <view wx:if="{{hint}}" class="hint badge">{{hint}}</view>
+    </view>
+    <number-control
+      field="ml"
+      label="本次奶量"
+      unit="ml"
+      min="{{10}}"
+      max="{{240}}"
+      step="{{10}}"
+      value="{{d.ml}}"
+      bind:change="choose"
+    />
+    <view class="chip-group">
+      <button
+        wx:for="{{o.volumes}}"
+        wx:key="*this"
+        class="pill soft {{d.ml === item ? 'on' : ''}}"
+        data-field="ml"
+        data-value="{{item}}"
+        bindtap="tapChoice"
+      >
+        {{item}} ml
+      </button>
+    </view>
+    <choice-group
+      field="flags"
+      label="喂后状态"
+      choices="{{o.flags}}"
+      value="{{d.flags}}"
+      multi
+      bind:choose="choose"
+    />
+  </block>
+  <block wx:elif="{{d.type === 'poop'}}">
+    <text class="field-label">颜色</text>
+    <view class="swatches">
+      <button
+        wx:for="{{colors}}"
+        wx:key="name"
+        data-field="color"
+        data-value="{{item.name}}"
+        class="swatch {{d.color === item.name ? 'picked' : ''}}"
+        bindtap="tapChoice"
+      >
+        <view class="dot" style="background:{{item.hex}}">{{d.color === item.name ? '✓' : ''}}</view>
+        {{item.name}}
+      </button>
+    </view>
+    <view wx:if="{{alert}}" class="alert">{{alert}}</view>
+    <choice-group
+      field="texture"
+      label="质地"
+      choices="{{o.textures}}"
+      value="{{d.texture}}"
+      multi
+      bind:choose="choose"
+    />
+    <choice-group
+      field="amount"
+      label="便量"
+      choices="{{o.amounts}}"
+      value="{{d.amount}}"
+      segmented
+      bind:choose="choose"
+    />
+    <text class="field-label">便便照片</text>
+    <view class="actions">
+      <button class="tool" bindtap="photo">
+        <image class="icon sm" src="{{ui.cam}}" />
+        相机 / 相册
+      </button>
+      <button class="tool" bindtap="sample">示例照片</button>
+      <button wx:if="{{d.photo}}" class="tool" bindtap="clearPhoto">移除</button>
+    </view>
+    <view wx:if="{{d.photo}}" class="photo-frame group" bindtap="togglePhoto">
+      <image class="preview {{d.private ? 'obscured' : ''}}" mode="aspectFill" src="{{d.photo}}" />
+      <image class="photo-lock" src="{{d.private ? ui.lock : ui.eye}}" />
+    </view>
+    <view class="between switchline">
+      <text>隐私模糊</text>
+      <switch checked="{{d.private}}" color="#306650" data-field="private" bindchange="picker" />
+    </view>
+  </block>
+  <block wx:elif="{{d.type === 'pee'}}">
+    <choice-group
+      field="weight"
+      label="尿布重量"
+      choices="{{o.diapers}}"
+      value="{{d.weight}}"
+      segmented
+      bind:choose="choose"
+    />
+    <choice-group
+      field="urine"
+      label="尿色"
+      choices="{{o.urine}}"
+      value="{{d.urine}}"
+      bind:choose="choose"
+    />
+    <view class="between switchline">
+      <text>红屁屁</text>
+      <switch color="#306650" checked="{{d.red}}" data-field="red" bindchange="picker" />
+    </view>
+  </block>
+  <block wx:elif="{{d.type === 'care'}}">
+    <choice-group
+      field="care"
+      label="护理项目"
+      choices="{{o.care}}"
+      value="{{d.care}}"
+      multi
+      bind:choose="choose"
+    />
+    <view wx:if="{{bathing}}">
+      <number-control
+        field="bathTemp"
+        label="洗澡水温"
+        unit="℃"
+        min="{{36}}"
+        max="{{40}}"
+        step="{{0.1}}"
+        value="{{d.bathTemp}}"
+        bind:change="choose"
+      />
+    </view>
+  </block>
+  <block wx:elif="{{d.type === 'health'}}">
+    <choice-group
+      field="sub"
+      label=""
+      choices="{{o.health}}"
+      value="{{d.sub}}"
+      segmented
+      bind:choose="choose"
+    />
+    <block wx:if="{{d.sub === '打针疫苗'}}">
+      <choice-group
+        field="vaccine"
+        label="疫苗"
+        choices="{{vaccines}}"
+        value="{{d.vaccine}}"
+        bind:choose="choose"
+      />
+      <picker
+        wx:if="{{doseChoices.length > 1}}"
+        range="{{doseChoices}}"
+        range-key="label"
+        value="{{doseIndex}}"
+        bindchange="dose"
+      >
+        <view class="field">接种剂次 · {{doseChoices[doseIndex].label}}</view>
+      </picker>
+      <choice-group
+        field="site"
+        label="接种部位"
+        choices="{{o.sites}}"
+        value="{{d.site}}"
+        bind:choose="choose"
+      />
+      <choice-group
+        field="reaction"
+        label="接种反应"
+        choices="{{o.reactions}}"
+        value="{{d.reaction}}"
+        multi
+        bind:choose="choose"
+      />
+    </block>
+    <block wx:elif="{{d.sub === '量体温'}}">
+      <number-control
+        field="temp"
+        label="体温"
+        unit="℃"
+        min="{{36}}"
+        max="{{40.5}}"
+        step="{{0.1}}"
+        value="{{d.temp}}"
+        bind:change="choose"
+      />
+      <view wx:if="{{alert}}" class="alert">{{alert}}</view>
+      <view class="between switchline">
+        <text>伴随皮疹</text>
+        <switch checked="{{d.rash}}" color="#306650" data-field="rash" bindchange="picker" />
+      </view>
+      <view class="between switchline">
+        <text>伴随湿疹</text>
+        <switch checked="{{d.eczema}}" color="#306650" data-field="eczema" bindchange="picker" />
+      </view>
+    </block>
+    <block wx:else>
+      <choice-group
+        field="med"
+        label="补剂 / 药品"
+        choices="{{o.meds}}"
+        value="{{d.med}}"
+        bind:choose="choose"
+      />
+    </block>
+  </block>
+  <block wx:elif="{{d.type === 'growth'}}">
+    <number-control
+      wx:for="{{metrics}}"
+      wx:key="key"
+      field="{{item.key}}"
+      label="{{item.label}}"
+      unit="{{item.unit}}"
+      min="{{item.min}}"
+      max="{{item.max}}"
+      step="{{0.1}}"
+      value="{{d[item.key]}}"
+      bind:change="choose"
+    />
+  </block>
+  <block wx:if="{{d.mode === '实时计时' && liveAvailable}}">
+    <view class="footer">
+      <button wx:if="{{!timer}}" class="primary" data-action="start" bindtap="timerAction">开始计时</button>
+      <block wx:else>
+        <button class="secondary" data-action="pause" bindtap="timerAction">
+          {{timer.running ? '暂停' : '继续'}}
+        </button>
+        <button
+          wx:if="{{d.type === 'breast'}}"
+          class="secondary"
+          data-action="switch"
+          bindtap="timerAction"
+        >
+          换侧
+        </button>
+        <button class="primary" data-action="finish" bindtap="timerAction">结束保存</button>
+      </block>
+    </view>
+  </block>
+  <block wx:else>
+    <block wx:if="{{d.type !== 'sleep'}}">
+      <view class="group">
+        <text class="field-label">记录时间</text>
+        <view class="two">
+          <picker
+            mode="date"
+            start="{{birth}}"
+            end="{{today}}"
+            value="{{d.day}}"
+            data-field="day"
+            bindchange="picker"
+          >
+            <view class="field">{{d.day}}</view>
+          </picker>
+          <picker mode="time" value="{{d.time}}" data-field="time" bindchange="picker">
+            <view class="field">{{d.time}}</view>
+          </picker>
+        </view>
+      </view>
+    </block>
+    <button wx:if="{{d.audio}}" class="tool" bindtap="play">播放语音备注</button>
+    <view class="footer">
+      <button class="primary" bindtap="save">✓ {{editing ? '保存修改' : '保存记录'}}</button>
+    </view>
+  </block>
+</view>

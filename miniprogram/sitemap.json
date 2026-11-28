@@ -1,0 +1,9 @@
+{
+  "desc": "私人本地照护手记",
+  "rules": [
+    {
+      "action": "disallow",
+      "page": "*"
+    }
+  ]
+}

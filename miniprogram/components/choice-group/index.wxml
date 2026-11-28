@@ -1,0 +1,15 @@
+<view class="group">
+  <text wx:if="{{label}}" class="field-label">{{label}}</text>
+  <view class="{{segmented ? 'segment' : 'chip-group'}}">
+    <button
+      wx:for="{{buttons}}"
+      wx:key="v"
+      data-v="{{item.v}}"
+      class="{{segmented ? '' : 'pill soft'}} {{item.on ? 'on' : ''}}"
+      aria-pressed="{{item.on}}"
+      bindtap="choose"
+    >
+      {{item.v}}
+    </button>
+  </view>
+</view>

@@ -1,0 +1,31 @@
+<view class="row">
+  <input
+    class="field fill"
+    adjust-position="{{false}}"
+    placeholder="说或输入：奶粉 120 毫升"
+    value="{{phrase}}"
+    bindinput="input"
+    bindconfirm="parse"
+  />
+  <button class="square" aria-label="{{recording ? '结束录音' : '录音备注'}}" bindtap="listen">
+    <image class="icon" src="{{recording ? ui.stop : ui.mic}}" />
+  </button>
+</view>
+<view class="actions group">
+  <button wx:for="{{examples}}" wx:key="*this" class="tool" data-v="{{item}}" bindtap="example">
+    {{item}}
+  </button>
+</view>
+<view wx:if="{{status}}" class="muted">{{status}}</view>
+<text class="field-label">记录项目</text>
+<view class="tiles">
+  <view wx:for="{{tiles}}" wx:key="type" class="tile" style="background:{{item.tone}}">
+    <button class="tile-main" data-type="{{item.type}}" bindtap="pick">
+      <image class="tile-art" src="{{item.art}}" />
+      {{item.label}}
+    </button>
+  </view>
+</view>
+<view class="footer">
+  <button class="primary" disabled="{{recording}}" bindtap="parse">填入记录 ›</button>
+</view>

@@ -1,0 +1,13 @@
+.measure {
+  padding: 15rpx 0;
+}
+.reading {
+  color: #306650;
+  font-size: calc(var(--text) + 12rpx);
+}
+.measure .field-label {
+  margin: 0;
+}
+slider {
+  margin: 0 10rpx;
+}

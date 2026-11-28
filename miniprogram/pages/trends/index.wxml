@@ -1,0 +1,247 @@
+<page-meta page-style="{{sheet ? 'overflow:hidden' : ''}}" />
+<view class="screen {{large ? 'elder' : ''}}">
+  <view wx:if="{{startupError}}" class="startup-error panel">
+    <text class="h3">手记暂时无法读取</text>
+    <view class="muted group">{{startupError}}</view>
+    <button class="primary" bindtap="retryJournal">重新读取</button>
+  </view>
+  <block wx:else>
+    <baby-header
+      name="{{babyName}}"
+      demo="{{demo}}"
+      large="{{large}}"
+      bind:profiles="openProfiles"
+      bind:mode="setMode"
+      bind:home="goHome"
+    />
+    <view class="page-body">
+      <view class="page-title">
+        <text class="h1">趋势儿保</text>
+        <picker mode="date" value="{{day}}" start="{{birth}}" end="{{today}}" bindchange="dateChange">
+          <view class="tool">
+            <image class="icon sm" src="{{ui.cal}}" />
+            {{dateLabel}} ﹀
+          </view>
+        </picker>
+      </view>
+      <view class="segment views">
+        <button
+          wx:for="{{views}}"
+          wx:key="*this"
+          class="{{viewIndex === index ? 'on' : ''}}"
+          data-index="{{index}}"
+          bindtap="selectView"
+        >
+          {{item}}
+        </button>
+      </view>
+      <block wx:if="{{viewIndex === 0}}">
+        <view class="panel">
+          <view class="between">
+            <text class="h3">24 小时分布</text>
+            <text class="badge">{{stats.count}} 条记录</text>
+          </view>
+          <view class="axis">
+            <text>0时</text>
+            <text>6时</text>
+            <text>12时</text>
+            <text>18时</text>
+            <text>24时</text>
+          </view>
+          <view wx:for="{{lanes}}" wx:key="label" class="lane">
+            <button data-filter="{{item.filter}}" bindtap="toHome">{{item.label}}</button>
+            <view class="track">
+              <button
+                wx:for="{{item.blocks}}"
+                wx:for-item="part"
+                wx:key="key"
+                class="block24"
+                style="left:{{part.left}}%;width:{{part.width}}%;background:{{item.color}}"
+                data-id="{{part.id}}"
+                aria-label="{{part.label}}"
+                bindtap="editPoint"
+              ></button>
+            </view>
+          </view>
+          <view class="summaries">
+            <button data-filter="1" bindtap="toHome">
+              瓶喂
+              <text>{{stats.ml}} ml</text>
+            </button>
+            <button data-filter="2" bindtap="toHome">
+              便 / 尿
+              <text>{{stats.poop}} / {{stats.pee}} 次</text>
+            </button>
+            <button data-filter="3" bindtap="toHome">
+              睡眠
+              <text>{{stats.sleep}} 小时</text>
+            </button>
+          </view>
+        </view>
+        <view class="section">
+          <view class="section-head">
+            <text class="h2">当日明细</text>
+            <button class="tool" data-filter="0" bindtap="toHome">查看全部 ›</button>
+          </view>
+          <record-list rows="{{rows}}" bind:action="recordAction" />
+          <view wx:if="{{!rows.length}}" class="empty">暂无记录</view>
+        </view>
+      </block>
+      <block wx:elif="{{viewIndex === 1}}">
+        <view class="panel">
+          <view class="segment">
+            <button
+              wx:for="{{barMetrics}}"
+              wx:key="*this"
+              class="{{barMetric === item ? 'on' : ''}}"
+              data-field="barMetric"
+              data-value="{{item}}"
+              bindtap="selectMetric"
+            >
+              {{item}}
+            </button>
+          </view>
+          <view class="between group">
+            <text class="h3">{{weekStart}} – {{dateLabel}}</text>
+            <text class="badge">{{week.unit}}</text>
+          </view>
+          <view class="bars">
+            <button
+              wx:for="{{week.rows}}"
+              wx:key="day"
+              class="bar {{barIndex === index ? 'chosen' : ''}}"
+              data-field="barIndex"
+              data-value="{{index}}"
+              bindtap="selectMetric"
+            >
+              <view class="bar-data">
+                <text class="digit">{{item.value}}</text>
+                <view class="stick" style="height:{{item.height * 0.78}}%;background:{{week.color}}"></view>
+              </view>
+              <text>{{item.label}}</text>
+            </button>
+          </view>
+        </view>
+        <view class="panel between">
+          <view>
+            <text class="field-label">{{bar.day}}</text>
+            <text class="h3">{{bar.value}} {{week.unit}}</text>
+          </view>
+          <button class="tool" data-day="{{bar.day}}" data-filter="{{week.filter}}" bindtap="toHome">
+            查看当天 ›
+          </button>
+        </view>
+      </block>
+      <block wx:elif="{{viewIndex === 2}}">
+        <view class="panel">
+          <view class="segment">
+            <button
+              wx:for="{{metrics}}"
+              wx:key="key"
+              class="{{metric === item.key ? 'on' : ''}}"
+              data-field="metric"
+              data-value="{{item.key}}"
+              bindtap="selectMetric"
+            >
+              {{item.label}}
+            </button>
+          </view>
+          <view class="between group">
+            <text class="h3">WHO {{growthLabel}}曲线</text>
+            <view class="actions">
+              <button
+                wx:for="{{zooms}}"
+                wx:key="*this"
+                class="tool {{months === item ? 'solid' : ''}}"
+                data-field="zoom"
+                data-value="{{item}}"
+                bindtap="selectMetric"
+              >
+                {{item}}月
+              </button>
+            </view>
+          </view>
+          <view class="plot">
+            <image class="plot-layer" mode="scaleToFill" src="{{fallback}}" />
+            <canvas
+              wx:if="{{!sheet}}"
+              type="2d"
+              id="growth-canvas"
+              class="plot-layer"
+              style="opacity:{{canvasReady ? 1 : 0}}"
+              bindtouchend="pointTap"
+              aria-label="WHO生长曲线"
+            ></canvas>
+          </view>
+          <view class="tags">
+            <text class="badge ok">P3–P97 · 中线 P50</text>
+            <text class="tag">{{babyName}} · {{sex}}</text>
+          </view>
+          <view wx:if="{{selected}}" class="between group">
+            <picker range="{{points}}" range-key="day" bindchange="pointPick">
+              <view class="tool">{{selected.day}} ﹀</view>
+            </picker>
+            <button class="tool" data-id="{{selected.id}}" bindtap="editPoint">
+              {{selected.value}} {{unit}} ✎
+            </button>
+          </view>
+          <view class="between switchline">
+            <text>早产纠正月龄 · {{gest}}周</text>
+            <switch color="#306650" checked="{{corrected}}" bindchange="correct" />
+          </view>
+          <button class="secondary full" data-type="growth" bindtap="logTap">＋ 记测量</button>
+        </view>
+      </block>
+      <block wx:else>
+        <view class="panel">
+          <view class="between">
+            <text class="h3">0–12 月龄</text>
+            <text class="badge ok">已接种 {{completed}} / {{doses.length}}</text>
+          </view>
+          <view class="progress group">
+            <view class="progress-fill" style="width:{{completed / doses.length * 100}}%"></view>
+          </view>
+          <view wx:for="{{doses}}" wx:key="id" class="dose">
+            <button class="row fill" data-id="{{item.id}}" bindtap="vaccineTap">
+              <view class="check {{item.done ? 'done' : ''}}">{{item.done ? '✓' : ''}}</view>
+              <text class="tag">{{item.age}}</text>
+              <text>{{item.name}} · {{item.dose}}剂</text>
+            </button>
+            <picker
+              mode="date"
+              value="{{item.date || day}}"
+              end="{{today}}"
+              start="{{birth}}"
+              data-id="{{item.id}}"
+              bindchange="vaccineDate"
+            >
+              <view class="dose-date">{{item.date || '登记日期'}}</view>
+            </picker>
+          </view>
+        </view>
+        <view class="section-head">
+          <text class="h2">其他接种</text>
+          <button class="tool" data-type="health" bindtap="logTap">＋ 登记</button>
+        </view>
+        <record-list rows="{{other}}" bind:action="recordAction" />
+      </block>
+      <button class="primary full visit-btn" bindtap="visit">
+        <image class="icon" src="/assets/sprout.svg" />
+        生成儿科问诊卡
+      </button>
+    </view>
+    <bottom-sheet visible="{{!!sheet}}" title="{{sheetTitle}}" large="{{large}}" bind:dismiss="closeSheet">
+      <include src="../../templates/journal.wxml" />
+      <block wx:if="{{sheet === 'visit'}}">
+        <view class="visit-card">
+          <image src="/assets/sprout.svg" />
+          <view wx:for="{{visitLines}}" wx:key="*this" class="visit-line">{{item}}</view>
+        </view>
+        <view class="footer">
+          <button class="secondary" bindtap="cardImage">预览图片</button>
+          <button class="primary" bindtap="copyCard">复制问诊摘要</button>
+        </view>
+      </block>
+    </bottom-sheet>
+  </block>
+</view>

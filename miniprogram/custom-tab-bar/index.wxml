@@ -1,0 +1,15 @@
+<view wx:if="{{!covered}}" class="tab-shell {{large ? 'elder' : ''}}">
+  <button
+    wx:for="{{tabs}}"
+    wx:key="page"
+    class="tab {{item.page === 'quick' ? 'fab' : ''}} {{selected === index ? 'active' : ''}}"
+    data-page="{{item.page}}"
+    aria-label="{{item.label}}"
+    bindtap="tap"
+  >
+    <view class="tab-mark">
+      <image src="{{item.page === 'quick' ? item.white : selected === index ? item.active : item.image}}" />
+    </view>
+    <text wx:if="{{item.page !== 'quick'}}">{{item.label}}</text>
+  </button>
+</view>
