@@ -1,6 +1,7 @@
 const { dateKey, timeKey, epoch, shift, round, addMonths, validDay } = require('./date')
 const { labels, groups, measures } = require('./catalog')
 const { number } = require('./inventory')
+const { mediaSource } = require('./family')
 const { doses } = require('./vaccines')
 function onDay(b, day) {
   return b.records.filter((r) => dateKey(r.at) === day).sort((a, c) => c.at - a.at)
@@ -253,7 +254,7 @@ function describe(r) {
     value,
     by: r.by || '',
     tags: tags.concat(r.by).filter(Boolean).join(' · '),
-    photo: r.photo || '',
+    photo: mediaSource(r.photo),
     private: Boolean(r.private),
     audio: r.audio || ''
   }

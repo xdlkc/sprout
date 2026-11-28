@@ -3,8 +3,17 @@ const cloud = require('./cloud')
 const ws = require('./workspace')
 const { uid, initial, profile } = require('./seed')
 const SETTINGS = 'anxinya.family.settings.v1'
-let settings, dir, scope, connected = false, running, retry, delay = 1200
-const cache = new Map(), listeners = new Set()
+let settings,
+  dir,
+  scope,
+  connected = false,
+  running,
+  retry,
+  delay = 1200,
+  foreground = true
+const cache = new Map(),
+  mediaUrls = new Map(),
+  listeners = new Set()
 const clone = (v) => JSON.parse(JSON.stringify(v))
 const account = () => dir.accounts[dir.identity]
 const key = (code) => 'anxinya.family.' + scope + '.' + code
@@ -28,20 +37,37 @@ function write(code, data) {
   cache.set(code, data)
 }
 function remember(code, name, select = false, previousCode = '') {
-  const next = clone(dir), a = next.accounts[next.identity]
-  if (previousCode && previousCode !== code) delete a.joined[previousCode]
+  const next = clone(dir),
+    a = next.accounts[next.identity]
+  if (previousCode && previousCode !== code) {
+    for (const owner of Object.values(next.accounts)) {
+      if (!owner.joined[previousCode]) continue
+      delete owner.joined[previousCode]
+      owner.joined[code] = name
+      if (owner.active === previousCode) owner.active = code
+    }
+  }
   a.joined[code] = name
   if (select || !a.active || a.active === previousCode) a.active = code
   saveDir(next)
 }
 function make(snapshot, prefs, pristine = false) {
   let code
-  do { code = ws.generateCode() } while (read(code) || account().joined[code])
-  const member = { id: dir.identity, ...ws.memberProfile({ prefs }), pending: true }
+  do {
+    code = ws.generateCode()
+  } while (read(code) || account().joined[code])
+  const member = { id: dir.identity, ...ws.memberProfile({ prefs }), pending: true, localJoin: true }
   const snap = ws.stamp({}, snapshot)
   write(code, {
-    snapshot: snap, activeBaby: snapshot.active || snap.babies[0].id, profiles: { [dir.identity]: member },
-    members: [member], creationId: uid(), linked: false, dirty: true, pristine, generation: 1
+    snapshot: snap,
+    activeBaby: snapshot.active || snap.babies[0].id,
+    profiles: { [dir.identity]: member },
+    members: [member],
+    creationId: uid(),
+    linked: false,
+    dirty: true,
+    pristine,
+    generation: 1
   })
   remember(code, displayName(snap), true)
   return code
@@ -49,14 +75,17 @@ function make(snapshot, prefs, pristine = false) {
 function openDirectory(migrate) {
   scope = settings.scopes['env:' + settings.env]
   cache.clear()
+  mediaUrls.clear()
   dir = wx.getStorageSync(key('directory')) || {
-    identity: settings.device, accounts: { [settings.device]: { active: '', joined: {} } }
+    identity: settings.device,
+    accounts: { [settings.device]: { active: '', joined: {} } }
   }
   if (!account().active) {
     const legacy = migrate && storage.read()
     if (legacy && (legacy.version !== 1 || !legacy.babies?.some((b) => b.id === legacy.active)))
       throw Error('手记版本无法读取')
     make(legacy || initial(), { large: Boolean(legacy && legacy.large) }, !legacy)
+    if (legacy) storage.remove('anxinya.journal.v1')
   }
 }
 function init() {
@@ -70,39 +99,80 @@ function init() {
 }
 function active() {
   init()
-  const code = account().active, space = read(code)
+  const code = account().active,
+    space = read(code)
   if (!space || !space.profiles[dir.identity]) throw Error('本机家庭手记不完整')
-  return { code, space, me: space.profiles[dir.identity] }
+  const local = dir.identity === settings.device && !space.linked
+  const memberId = local && space.localMember ? space.localMember : dir.identity
+  return { code, space, memberId, local, me: space.profiles[memberId] }
 }
 function load() {
   const { space, me } = active()
   return { ...space.snapshot, active: space.activeBaby, large: me.prefs.large }
 }
 function info() {
-  const { code, space, me } = active()
+  const { code, space, me, local } = active()
   return {
-    familyCode: code, member: me, members: space.members.map((m) => ({
-      id: m.id, role: m.role, nickname: m.nickname, self: m.id === me.id
-    })), families: Object.entries(account().joined).map(([familyCode, familyName]) => ({ familyCode, familyName })),
-    connected: connected && space.linked, env: settings.env
+    familyCode: code,
+    local,
+    member: me,
+    members: space.members.map((m) => ({
+      id: m.id,
+      role: m.role,
+      nickname: m.nickname,
+      self: m.id === me.id
+    })),
+    families: Object.entries(account().joined).map(([familyCode, familyName]) => ({
+      familyCode,
+      familyName: cache.get(familyCode)?.profiles[dir.identity]
+        ? displayName(cache.get(familyCode).snapshot)
+        : familyName
+    })),
+    connected: connected && space.linked,
+    env: settings.env
   }
 }
 function commit(before, after) {
   const { code, space, me } = active()
   const snapshot = ws.stamp(before, after, me.nickname)
-  write(code, { ...space, snapshot, activeBaby: after.active, dirty: true, pristine: false, generation: space.generation + 1 })
-  const name = displayName(snapshot)
-  if (name !== account().joined[code]) remember(code, name)
+  write(code, {
+    ...space,
+    snapshot,
+    activeBaby: after.active,
+    dirty: true,
+    pristine: false,
+    generation: space.generation + 1
+  })
   schedule()
 }
 function updateMember(input) {
-  const { code, space, me } = active()
+  const { code, space, me, memberId } = active()
   const member = { ...me, ...ws.memberProfile(input, me), pending: true }
   write(code, {
-    ...space, pristine: false, profiles: { ...space.profiles, [dir.identity]: member },
-    members: space.members.map((m) => m.id === me.id ? member : m)
+    ...space,
+    pristine: false,
+    profiles: { ...space.profiles, [memberId]: member },
+    members: space.members.map((m) => (m.id === me.id ? member : m))
   })
   schedule()
+}
+function selectLocalMember(id) {
+  const { code, space, local } = active()
+  if (!local || !space.profiles[id]) throw Error('本机成员不可用')
+  write(code, { ...space, localMember: id })
+}
+function addLocalMember(input) {
+  const { code, space, local } = active()
+  if (!local) throw Error('请使用微信转发邀请家人')
+  const id = 'guest-' + uid(),
+    member = { id, ...ws.memberProfile(input), pending: true }
+  write(code, {
+    ...space,
+    localMember: id,
+    pristine: false,
+    profiles: { ...space.profiles, [id]: member },
+    members: space.members.concat(member)
+  })
 }
 function createFamily() {
   init()
@@ -115,40 +185,72 @@ function validate(input) {
   if (!code) throw Error('请输入含数字和字母的8位家庭码')
   return code
 }
-function markOffline() { connected = false; schedule(delay) }
+function markOffline() {
+  connected = false
+  schedule(delay)
+}
 async function previewFamily(input) {
-  const code = validate(input), s = read(code)
-  if (s && (!s.linked || account().joined[code])) return {
-    familyCode: code, familyName: displayName(s.snapshot), memberCount: s.members.length
-  }
-  try { return await cloud.call('previewFamily', { familyCode: code }) }
-  catch (e) {
+  const code = validate(input),
+    s = read(code)
+  if (s && (!s.linked || account().joined[code]))
+    return {
+      familyCode: code,
+      familyName: displayName(s.snapshot),
+      memberCount: s.members.length
+    }
+  try {
+    return await cloud.call('previewFamily', { familyCode: code })
+  } catch (e) {
     if (e.reason) throw e
     throw Error('连接云端后可验证这个家庭码')
   }
 }
 function accept(reply, localCode, sent, acknowledged) {
-  const code = validate(reply.activeFamilyCode), id = dir.identity
+  const code = validate(reply.activeFamilyCode),
+    id = dir.identity
   const space = read(localCode) || {}
   const mine = (space.profiles || {})[id]
+  if (reply.openid !== id) throw Error('微信身份已切换')
   const pending = mine && mine.pending && (!acknowledged || !samePrefs(mine, acknowledged))
-  const member = pending ? { ...mine, id: reply.member.id } : { ...reply.member, pending: false }
-  let local = space.snapshot
-  if (sent && space.generation === sent.generation) local = null
+  const member = pending
+    ? { ...mine, id: reply.member.id, localJoin: false }
+    : { ...reply.member, pending: false }
+  let local = mine ? space.snapshot : null
+  if (sent && !sent.incomplete && space.generation === sent.generation) local = null
   // Upload paths in unchanged rows have the same version as their local file. Prefer the cloud copy.
   if (sent && local) local = withUploadedPaths(local, sent.snapshot)
   const snapshot = local ? ws.merge(reply.snapshot, local) : reply.snapshot
   write(code, {
-    snapshot, generation: space.generation || 1, linked: true, pristine: false,
-    dirty: Boolean(space.dirty && (!sent || sent.generation !== space.generation)),
-    activeBaby: snapshot.babies.some((b) => b.id === space.activeBaby) ? space.activeBaby : snapshot.babies[0].id,
-    creationId: space.creationId || '', profiles: { ...space.profiles, [id]: member },
-    members: reply.members.map((m) => m.id === member.id ? member : m)
+    files: { ...space.files, ...sent?.files },
+    snapshot,
+    generation: space.generation || 1,
+    linked: true,
+    pristine: false,
+    dirty: Boolean(space.dirty && (!sent || sent.incomplete || sent.generation !== space.generation)),
+    activeBaby: snapshot.babies.some((b) => b.id === space.activeBaby)
+      ? space.activeBaby
+      : snapshot.babies[0].id,
+    creationId: space.creationId || '',
+    profiles: { ...space.profiles, [id]: member },
+    members: reply.members
+      .map((m) => (m.id === member.id ? member : m))
+      .concat(
+        Object.entries(space.profiles || {})
+          .filter(([owner, m]) => owner !== id && dir.accounts[owner]?.joined[localCode] && m.localJoin)
+          .map(([, m]) => m)
+      )
   })
+  mediaUrls.set(code, reply.mediaUrls || {})
   remember(code, displayName(snapshot), false, localCode)
+  if (localCode !== code) {
+    cache.delete(localCode)
+    storage.remove(key(localCode))
+  }
 }
 function samePrefs(a, b) {
-  return a.nickname === b.nickname && a.role === b.role && JSON.stringify(a.prefs) === JSON.stringify(b.prefs)
+  return (
+    a.nickname === b.nickname && a.role === b.role && JSON.stringify(a.prefs) === JSON.stringify(b.prefs)
+  )
 }
 function withUploadedPaths(local, uploaded) {
   const next = clone(local)
@@ -157,7 +259,12 @@ function withUploadedPaths(local, uploaded) {
     if (!previous) continue
     const records = new Map(previous.records.map((r) => [r.id, r]))
     const replace = (row, sent, field) => {
-      if (row[field] && !row[field].startsWith('cloud://') && sent && sent[field]?.endsWith('/' + row[field].split('/').pop()))
+      if (
+        row[field] &&
+        !row[field].startsWith('cloud://') &&
+        sent &&
+        sent[field]?.endsWith('/' + row[field].split('/').pop())
+      )
         row[field] = sent[field]
     }
     for (const r of b.records) {
@@ -170,11 +277,24 @@ function withUploadedPaths(local, uploaded) {
   return next
 }
 async function joinFamily(input, inputMember) {
-  const code = validate(input), s = read(code), id = dir.identity, ctx = context()
+  const code = validate(input),
+    s = read(code),
+    id = dir.identity,
+    ctx = context()
   if (s && !s.linked) {
-    const member = { id, ...ws.memberProfile(inputMember, s.profiles[id]), pending: true }
-    write(code, { ...s, profiles: { ...s.profiles, [id]: member },
-      members: [...s.members.filter((m) => m.id !== member.id), member], pristine: false })
+    const memberId = id === settings.device && s.localMember ? s.localMember : id
+    const member = {
+      id: memberId,
+      ...ws.memberProfile(inputMember, s.profiles[memberId]),
+      pending: true,
+      localJoin: true
+    }
+    write(code, {
+      ...s,
+      profiles: { ...s.profiles, [memberId]: member },
+      members: [...s.members.filter((m) => m.id !== member.id), member],
+      pristine: false
+    })
     remember(code, displayName(s.snapshot), true)
   } else {
     if (running) await running
@@ -200,7 +320,8 @@ async function switchFamily(input) {
   const code = validate(input)
   if (!account().joined[code]) throw Error('请先确认加入该家庭')
   if (!read(code)?.profiles[dir.identity]) {
-    const ctx = context(), reply = await cloud.call('syncFamily', { familyCode: code })
+    const ctx = context(),
+      reply = await cloud.call('syncFamily', { familyCode: code })
     if (ctx !== context() || reply.openid !== dir.identity) throw Error('微信身份已切换')
     accept(reply, code)
   }
@@ -217,8 +338,8 @@ function identify(openid) {
     for (const [code, name] of Object.entries(account().joined)) {
       const s = read(code)
       if (!s || s.linked || !s.profiles[old]) continue
-      const profiles = { ...s.profiles, [openid]: s.profiles[old] }
-      delete profiles[old]
+      const profiles = { ...s.profiles, [openid]: s.profiles[s.localMember || old] }
+      // Retain the provisional profile until the directory commit succeeds; interrupted migration can retry.
       write(code, { ...s, profiles })
       next.accounts[openid].joined[code] = name
       if (account().active === code) next.accounts[openid].active = code
@@ -231,14 +352,20 @@ function identify(openid) {
 async function synchronize() {
   init()
   const currentScope = scope
-  const boot = await cloud.call('bootstrap')
+  const boot = await cloud.call('bootstrap', { preferredFamilyCode: account().active })
   if (scope !== currentScope) return false
   identify(boot.openid)
-  const ctx = context(), remote = new Set(boot.families.map((f) => f.familyCode))
-  const next = clone(dir), a = next.accounts[next.identity]
+  const ctx = context(),
+    remote = new Set(boot.families.map((f) => f.familyCode))
+  const next = clone(dir),
+    a = next.accounts[next.identity]
   for (const code of Object.keys(a.joined)) {
     const s = read(code)
-    if ((s && s.linked && !remote.has(code)) || (remote.size && s?.pristine && !s.linked)) delete a.joined[code]
+    if (
+      (s && s.linked && !s.profiles[dir.identity]?.localJoin && !remote.has(code)) ||
+      (remote.size && s?.pristine && !s.linked)
+    )
+      delete a.joined[code]
   }
   for (const f of boot.families) a.joined[f.familyCode] = f.familyName
   if (!a.joined[a.active]) a.active = boot.activeFamilyCode || Object.keys(a.joined)[0] || ''
@@ -250,7 +377,10 @@ async function synchronize() {
     let s = read(code)
     const me = s?.profiles[dir.identity]
     if (code !== account().active && (!me || (!s.dirty && !me.pending))) continue
-    if (!me && code === boot.activeFamilyCode) { accept(boot, code); continue }
+    if (code === boot.activeFamilyCode && (!me || (s.linked && !s.dirty && !me.pending))) {
+      accept(boot, code)
+      continue
+    }
     if (!s || !me) {
       const reply = await cloud.call('syncFamily', { familyCode: code })
       if (ctx !== context()) return false
@@ -260,25 +390,46 @@ async function synchronize() {
     let acknowledged = null
     let reply
     if (s.linked && me.pending) {
-      reply = await cloud.call('updateMember', { familyCode: code, member: me })
+      reply = await cloud.call(me.localJoin ? 'joinFamily' : 'updateMember', {
+        familyCode: code,
+        member: me
+      })
       acknowledged = me
     }
     if (ctx !== context()) return false
     s = read(code)
     // Reserve an offline workspace before uploading media. A collision receives a different code.
     if (!s.linked) {
-      reply = await cloud.call('createFamily', { familyCode: code, creationId: s.creationId,
-        member: me, snapshot: { babies: s.snapshot.babies.map(({ id, name, birth, gest, sex, stage, delivery }) =>
-          ({ id, name, birth, gest, sex, stage, delivery })) } })
+      reply = await cloud.call('createFamily', {
+        familyCode: code,
+        creationId: s.creationId,
+        member: me,
+        snapshot: {
+          babies: s.snapshot.babies.map(({ id, name, birth, gest, sex, stage, delivery }) => ({
+            id,
+            name,
+            birth,
+            gest,
+            sex,
+            stage,
+            delivery
+          }))
+        }
+      })
       if (ctx !== context()) return false
       accept(reply, code, null, me)
     }
     const target = reply?.activeFamilyCode || code
     s = read(target)
     let sent = null
-    if (s.dirty) sent = { generation: s.generation, snapshot: await cloud.uploadMedia(target, s.snapshot) }
+    if (s.dirty) {
+      sent = { generation: s.generation, ...(await cloud.uploadMedia(target, s.snapshot)) }
+    }
     if (ctx !== context()) return false
-    reply = await cloud.call('syncFamily', { familyCode: target, ...(sent ? { snapshot: sent.snapshot } : {}) })
+    reply = await cloud.call('syncFamily', {
+      familyCode: target,
+      ...(sent ? { snapshot: sent.snapshot } : {})
+    })
     if (ctx !== context() || reply.openid !== dir.identity) return false
     accept(reply, target, sent, acknowledged)
   }
@@ -287,21 +438,40 @@ async function synchronize() {
   return true
 }
 function sync() {
-  if (!cloud.available()) return Promise.resolve(false)
+  if (!cloud.available()) {
+    init()
+    cloud.init(settings.env)
+  }
+  if (!cloud.available()) {
+    schedule(delay)
+    return Promise.resolve(false)
+  }
   if (running) return running
   clearTimeout(retry)
-  running = synchronize().catch(() => {
-    connected = false
-    delay = Math.min(delay * 2, 60000)
-    schedule(delay)
-    return false
-  }).finally(() => { running = null; notify() })
+  retry = null
+  running = synchronize()
+    .then((ok) => {
+      // Pull edits from other devices while this app is in the foreground.
+      if (ok && !retry) schedule(30000)
+      return ok
+    })
+    .catch(() => {
+      connected = false
+      delay = Math.min(delay * 2, 60000)
+      schedule(delay)
+      return false
+    })
+    .finally(() => {
+      running = null
+      notify()
+    })
   return running
 }
 function schedule(ms = 250) {
-  if (!cloud.available()) return
+  if (!wx.cloud || !foreground) return
   clearTimeout(retry)
   retry = setTimeout(() => {
+    retry = null
     if (running) running.then(() => schedule(ms))
     else sync()
   }, ms)
@@ -310,10 +480,14 @@ function start() {
   init()
   cloud.init(settings.env)
   schedule(0)
-  if (wx.onNetworkStatusChange) wx.onNetworkStatusChange((e) => {
-    if (e.isConnected) schedule(0)
-    else { connected = false; notify() }
-  })
+  if (wx.onNetworkStatusChange)
+    wx.onNetworkStatusChange((e) => {
+      if (e.isConnected) schedule(0)
+      else {
+        connected = false
+        notify()
+      }
+    })
 }
 async function setEnv(value) {
   const env = String(value || '').trim()
@@ -335,7 +509,37 @@ async function setEnv(value) {
   cloud.init(env)
   return sync()
 }
+function setForeground(value) {
+  foreground = value
+  clearTimeout(retry)
+  retry = null
+  if (value) schedule(0)
+}
+function mediaSource(path) {
+  if (!path || !path.startsWith('cloud://')) return path || ''
+  const { code, space } = active()
+  return space.files?.[path] || mediaUrls.get(code)?.[path] || path
+}
 module.exports = {
-  init, start, load, info, commit, createFamily, previewFamily, joinFamily, switchFamily, updateMember, sync,
-  schedule, setEnv, subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn) }
+  init,
+  start,
+  load,
+  info,
+  commit,
+  addLocalMember,
+  selectLocalMember,
+  createFamily,
+  previewFamily,
+  joinFamily,
+  switchFamily,
+  updateMember,
+  sync,
+  schedule,
+  setEnv,
+  setForeground,
+  mediaSource,
+  subscribe(fn) {
+    listeners.add(fn)
+    return () => listeners.delete(fn)
+  }
 }

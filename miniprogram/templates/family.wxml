@@ -10,9 +10,15 @@
   <view class="group">
     <text class="field-label">家庭成员</text>
     <view class="tags">
-      <text wx:for="{{space.members}}" wx:key="id" class="badge ok">{{item.nickname}}{{item.self ? '（我）' : ''}}</text>
+      <block wx:for="{{space.members}}" wx:key="id">
+        <button wx:if="{{space.local && space.members.length > 1}}" class="pill {{item.self ? 'on' : ''}}" data-id="{{item.id}}" bindtap="localMemberTap">{{item.nickname}}{{item.self ? '（我）' : ''}}</button>
+        <text wx:else class="badge ok">{{item.nickname}}{{item.self ? '（我）' : ''}}</text>
+      </block>
     </view>
-    <button class="tool member-edit" bindtap="openMemberPrefs">修改我的身份与偏好</button>
+    <view class="actions">
+      <button class="tool member-edit" bindtap="openMemberPrefs">修改我的身份与偏好</button>
+      <button wx:if="{{space.local}}" class="tool member-edit" bindtap="openLocalMember">添加本机照护人</button>
+    </view>
   </view>
   <view wx:if="{{space.families.length > 1}}" class="group">
     <text class="field-label">切换家庭</text>
@@ -42,12 +48,12 @@
     <view wx:if="{{preview}}" class="badge ok member-edit">{{preview.familyName}} · {{preview.memberCount}} 位成员</view>
     <button wx:elif="{{previewHint}}" class="tool member-edit" bindtap="previewCode">{{previewHint}} · 重试</button>
   </view>
-  <choice-group label="我的家庭身份" field="role" choices="{{roles}}" value="{{memberDraft.role}}" bind:choose="memberField" />
+  <choice-group label="我的家庭身份" id="member-roles" field="role" choices="{{roles}}" value="{{memberDraft.role}}" bind:choose="memberField" />
   <text class="field-label">显示称呼</text>
   <input class="field" value="{{memberDraft.nickname}}" maxlength="16" placeholder="{{memberDraft.role}}" bindinput="memberField" adjust-position="{{false}}" />
   <choice-group label="界面字号" field="large" choices="{{familySizes}}" value="{{memberDraft.prefs.large ? familySizes[1] : familySizes[0]}}" segmented bind:choose="memberField" />
   <view class="between"><text class="field-label">触感震动</text><switch color="#306650" checked="{{memberDraft.prefs.haptic}}" data-field="haptic" bindchange="memberField" /></view>
-  <choice-group label="瓶喂快捷奶量" field="defaultBottleMl" choices="{{familyVolumes}}" value="{{memberDraft.prefs.defaultBottleMl + ' ml'}}" bind:choose="memberField" />
-  <choice-group label="默认时间线筛选" field="defaultFilter" choices="{{familyFilters}}" value="{{memberDraft.prefs.defaultFilter}}" segmented bind:choose="memberField" />
+  <choice-group label="瓶喂快捷奶量" id="member-volumes" field="defaultBottleMl" choices="{{familyVolumes}}" value="{{memberDraft.prefs.defaultBottleMl + ' ml'}}" bind:choose="memberField" />
+  <choice-group label="默认时间线筛选" id="member-filters" field="defaultFilter" choices="{{familyFilters}}" value="{{memberDraft.prefs.defaultFilter}}" segmented bind:choose="memberField" />
   <view class="footer"><button class="primary save-member" disabled="{{familyBusy || (sheet === 'joinFamily' && !preview)}}" bindtap="saveMember">{{sheet === 'joinFamily' ? '确认加入并应用配置' : '保存配置'}}</button></view>
 </block>

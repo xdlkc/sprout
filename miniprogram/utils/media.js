@@ -70,7 +70,7 @@ function play(owner, src) {
   if (!wx.createInnerAudioContext) return toast('此环境无法播放录音')
   const audio = wx.createInnerAudioContext()
   owner._audio = audio
-  audio.src = src
+  audio.src = family.mediaSource(src)
   audio.onEnded(() => stop(owner))
   audio.onError(() => {
     stop(owner)

@@ -1,4 +1,5 @@
 const store = require('../../utils/store')
+const family = require('../../utils/family')
 const records = require('../../utils/records')
 const timers = require('../../utils/timers')
 const { options, colors, measures } = require('../../utils/catalog')
@@ -79,6 +80,7 @@ Component({
       )
       this.setData({
         d,
+        photoSrc: family.mediaSource(d.photo),
         formulas: list.map((x) => ({
           id: x.id,
           label: x.brand + ' · ' + x.name + '（余 ' + x.remaining + ' g）'

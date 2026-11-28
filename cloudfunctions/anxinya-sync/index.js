@@ -4,7 +4,8 @@ const { familyCode, generateCode, memberProfile, merge } = require('./workspace'
 const { resolveJdProduct } = require('./jd')
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
 const db = cloud.database({ throwOnNotFound: false })
-const FAMILIES = 'anxinya_families', MEMBERS = 'anxinya_members'
+const FAMILIES = 'anxinya_families',
+  MEMBERS = 'anxinya_members'
 let collectionsReady
 
 function deny(code, message) {
@@ -17,7 +18,12 @@ async function createCollections() {
     try {
       await db.createCollection(name)
     } catch (e) {
-      if (!/already exists?|ResourceExist|已存在|-502002\b/i.test([e.code, e.errCode, e.errMsg, e.message].join(' '))) throw e
+      if (
+        !/already exists?|ResourceExist|collection .* exists|已存在/i.test(
+          [e.code, e.errCode, e.errMsg, e.message].join(' ')
+        )
+      )
+        throw e
     }
   }
 }
@@ -27,11 +33,17 @@ async function getDoc(ref) {
     // Client-created documents cannot confer membership or become a workspace.
     return data && !data._openid ? data : null
   } catch (e) {
-    if (/document .*does not exist|document[_ .-]?not[_ .-]?(exist|found)/i.test(e.errMsg || e.message || String(e))) return null
+    if (
+      /document .*does not exist|document[_ .-]?not[_ .-]?(exist|found)/i.test(
+        e.errMsg || e.message || String(e)
+      )
+    )
+      return null
     throw e
   }
 }
-const hash = (...parts) => crypto.createHash('sha256').update(JSON.stringify(parts)).digest('hex')
+const hash = (...parts) =>
+  crypto.createHash('sha256').update(JSON.stringify(parts)).digest('hex').slice(0, 32)
 const memberKey = (code, openid) => hash('member', code, openid)
 const familyRef = (ctx, code) => ctx.collection(FAMILIES).doc(code)
 const memberRef = (ctx, code, openid) => ctx.collection(MEMBERS).doc(memberKey(code, openid))
@@ -48,10 +60,26 @@ async function family(ctx, code) {
 async function members(where) {
   const result = []
   for (let skip = 0; ; skip += 100) {
-    const { data } = await db.collection(MEMBERS).where(where).orderBy('_id', 'asc').skip(skip).limit(100).get()
+    const { data } = await db
+      .collection(MEMBERS)
+      .where(where)
+      .orderBy('_id', 'asc')
+      .skip(skip)
+      .limit(100)
+      .get()
     result.push(...data.filter((m) => !m._openid && m._id === memberKey(m.familyCode, m.openid)))
     if (data.length < 100) return result
   }
+}
+async function metadata(code) {
+  const { data } = await db
+    .collection(FAMILIES)
+    .where({ _id: code })
+    .field({ _openid: true, familyName: true, babyNames: true })
+    .limit(1)
+    .get()
+  if (!data[0] || data[0]._openid) deny('NOT_FOUND', '未找到这个家庭码')
+  return summary(code, data[0])
 }
 function summary(code, f) {
   return { familyCode: code, familyName: f.familyName, babyNames: f.babyNames }
@@ -63,35 +91,98 @@ function names(snapshot) {
 function publicMember(m) {
   return { id: memberKey(m.familyCode, m.openid), role: m.role, nickname: m.nickname }
 }
+function familyFiles(code, snapshot) {
+  const ids = new Set()
+  function add(value) {
+    if (!value || /^\/assets\/[\w-]+\.\w+$/.test(value)) return
+    const path = String(value).split('/')
+    if (
+      path.length !== 6 ||
+      path[0] !== 'cloud:' ||
+      path[1] ||
+      !path[2] ||
+      path[3] !== 'anxinya' ||
+      path[4] !== code ||
+      !/^anxinya-[a-z0-9-]+\.[a-z0-9]+$/i.test(path[5])
+    )
+      deny('INVALID_MEDIA', '媒体文件不属于当前家庭')
+    ids.add(value)
+  }
+  for (const b of snapshot.babies) {
+    for (const r of b.records) {
+      add(r.photo)
+      add(r.audio)
+    }
+    for (const day of Object.values(b.days)) for (const m of day.meals) add(m.photo)
+  }
+  return Array.from(ids)
+}
+async function signedMedia(code, snapshot) {
+  const files = familyFiles(code, snapshot),
+    urls = {}
+  for (let i = 0; i < files.length; i += 50) {
+    try {
+      const { fileList } = await cloud.getTempFileURL({ fileList: files.slice(i, i + 50) })
+      for (const file of fileList) if (file.tempFileURL) urls[file.fileID] = file.tempFileURL
+    } catch (_) {
+      /* A temporarily unavailable file must not block the journal. */
+    }
+  }
+  return urls
+}
 async function result(code, openid) {
   const m = await membership(db, code, openid)
   const [f, list] = await Promise.all([family(db, code), members({ familyCode: code })])
   return {
-    openid, activeFamilyCode: code, ...summary(code, f),
-    member: { ...publicMember(m), prefs: m.prefs }, members: list.map(publicMember), snapshot: f.snapshot
+    openid,
+    activeFamilyCode: code,
+    ...summary(code, f),
+    member: { ...publicMember(m), prefs: m.prefs },
+    members: list.map(publicMember),
+    snapshot: f.snapshot,
+    mediaUrls: await signedMedia(code, f.snapshot)
   }
 }
 function newSnapshot() {
-  return { babies: [{ id: crypto.randomBytes(12).toString('hex'), name: '宝宝', sex: 'girls',
-    birth: new Date().toISOString().slice(0, 10), gest: 40, delivery: '顺产', stage: 0 }] }
+  return {
+    babies: [
+      {
+        id: crypto.randomBytes(12).toString('hex'),
+        name: '宝宝',
+        sex: 'girls',
+        birth: new Date().toISOString().slice(0, 10),
+        gest: 40,
+        delivery: '顺产',
+        stage: 0
+      }
+    ]
+  }
 }
 async function create(event, openid) {
   const requested = familyCode(event.familyCode)
   const token = String(event.creationId || crypto.randomBytes(16).toString('hex')).slice(0, 128)
   const key = hash('creation', openid, token)
-  const snapshot = merge({}, event.snapshot && event.snapshot.babies?.length ? event.snapshot : newSnapshot())
+  const snapshot = merge(
+    {},
+    event.snapshot && event.snapshot.babies?.length ? event.snapshot : newSnapshot()
+  )
   // The creation receipt makes retries after a lost response idempotent, including code collisions.
   const code = await db.runTransaction(async (tx) => {
     const receipt = tx.collection(MEMBERS).doc(key)
     const saved = await getDoc(receipt)
     if (saved) return saved.code
-    let candidate = requested || generateCode(crypto.randomInt)
+    let candidate = /^[A-HJ-NP-Z2-9]{8}$/.test(requested) ? requested : generateCode(crypto.randomInt)
     for (let n = 0; n < 20; n++) {
-      if (!await getDoc(familyRef(tx, candidate))) {
+      if (!(await getDoc(familyRef(tx, candidate)))) {
+        familyFiles(candidate, snapshot)
         await familyRef(tx, candidate).set({ data: { ...names(snapshot), snapshot } })
-        await memberRef(tx, candidate, openid).set({ data: {
-          familyCode: candidate, openid, ...memberProfile(event.member)
-        } })
+        await memberRef(tx, candidate, openid).set({
+          data: {
+            familyCode: candidate,
+            openid,
+            ...memberProfile(event.member)
+          }
+        })
         await receipt.set({ data: { code: candidate } })
         return candidate
       }
@@ -102,23 +193,37 @@ async function create(event, openid) {
   return result(code, openid)
 }
 async function dispatch(event, openid) {
+  event = {
+    ...event,
+    member: event.member || { role: event.role, nickname: event.nickname, prefs: event.prefs }
+  }
   if (event.action === 'resolveJdProduct') return resolveJdProduct(event.url)
-  if (!collectionsReady) collectionsReady = createCollections().catch((e) => { collectionsReady = null; throw e })
+  if (!collectionsReady)
+    collectionsReady = createCollections().catch((e) => {
+      collectionsReady = null
+      throw e
+    })
   await collectionsReady
   if (event.action === 'createFamily') return create(event, openid)
   let code = familyCode(event.familyCode)
   if (event.action === 'bootstrap') {
     const mine = await members({ openid })
-    const families = await Promise.all(mine.map(async (m) => summary(m.familyCode, await family(db, m.familyCode))))
-    if (event.familyCode && !mine.some((m) => m.familyCode === code)) deny('FORBIDDEN', '请先确认加入该家庭')
-    code = code || (mine[0] || {}).familyCode
+    const families = await Promise.all(mine.map((m) => metadata(m.familyCode)))
+    if (event.familyCode && !mine.some((m) => m.familyCode === code))
+      deny('FORBIDDEN', '请先确认加入该家庭')
+    const preferred = familyCode(event.preferredFamilyCode)
+    code = code || mine.find((m) => m.familyCode === preferred)?.familyCode || mine[0]?.familyCode
     if (!code) return { openid, families, activeFamilyCode: '', member: null, members: [], snapshot: null }
-    return { ...await result(code, openid), families }
+    return { ...(await result(code, openid)), families }
   }
   if (!code) deny('INVALID_CODE', '请输入含数字和字母的8位家庭码')
   if (event.action === 'previewFamily') {
-    const f = await family(db, code)
-    return { ...summary(code, f), memberCount: (await members({ familyCode: code })).length }
+    const f = await metadata(code)
+    const count = await db
+      .collection(MEMBERS)
+      .where({ familyCode: code, _openid: db.command.exists(false) })
+      .count()
+    return { ...f, memberCount: count.total }
   }
   await db.runTransaction(async (tx) => {
     const ref = memberRef(tx, code, openid)
@@ -136,6 +241,7 @@ async function dispatch(event, openid) {
       const current = await family(tx, code)
       const snapshot = merge(current.snapshot, event.snapshot)
       if (!snapshot.babies.length) deny('INVALID_SNAPSHOT', '家庭至少需要一份宝宝档案')
+      familyFiles(code, snapshot)
       await familyRef(tx, code).set({ data: { snapshot, ...names(snapshot) } })
     } else deny('INVALID_ACTION', '未知操作')
   })

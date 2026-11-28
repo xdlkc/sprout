@@ -43,6 +43,25 @@ async function evalPage(mini, method, ...args) {
   )
 }
 
+async function visible(page, selector) {
+  const end = Date.now() + 8000
+  do {
+    const node = await page.$(selector)
+    if (node) return node
+    await page.waitFor(80)
+  } while (Date.now() < end)
+  throw Error(page.path + ' 未显示 ' + selector)
+}
+async function choose(page, groupId, label) {
+  const group = await visible(page, groupId)
+  for (const button of await group.$$('button')) {
+    if ((await button.text()).trim() === label) {
+      await button.tap()
+      return
+    }
+  }
+  throw Error('未找到选项 ' + label)
+}
 async function dismissSheet(mini, page) {
   await evalPage(mini, 'closeSheet')
   await page.waitFor(200)
@@ -50,21 +69,42 @@ async function dismissSheet(mini, page) {
 }
 
 async function layout(mini, page) {
-  const result = await mini.evaluate(() => new Promise((resolve) => {
-    const width = wx.getWindowInfo().windowWidth
-    const selectors = ['.screen', '.screen >>> .head', '.screen >>> .family-pill', '.screen >>> .modes',
-      '.page-body', '.page-title', '.panel', '.screen >>> .drawer', '.family-code', '.family-actions',
-      '.screen >>> .sheet-body >>> .field', '.screen >>> .sheet-body >>> .footer', '.screen >>> .sheet-body >>> .chip-group']
-    const q = wx.createSelectorQuery()
-    selectors.forEach((sel) => q.selectAll(sel).boundingClientRect())
-    q.exec((groups) => {
-      const overflow = []
-      groups.forEach((nodes, i) => (nodes || []).forEach((r) => {
-        if (r.width && (r.left < -1 || r.right > width + 1)) overflow.push([selectors[i], r.left, r.right])
-      }))
-      resolve({ width, overflow, header: groups[2]?.length })
-    })
-  }))
+  const result = await mini.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const width = wx.getWindowInfo().windowWidth
+        const selectors = [
+          '.screen',
+          '.screen >>> .head',
+          '.screen >>> .family-pill',
+          '.screen >>> .modes',
+          '.page-body',
+          '.page-title',
+          '.panel',
+          '.screen >>> .drawer',
+          '.family-code',
+          '.family-actions',
+          '.screen >>> .sheet-body >>> .field',
+          '.screen >>> .sheet-body >>> .footer',
+          '.screen >>> .sheet-body >>> .chip-group',
+          '.screen >>> .sheet-body >>> button',
+          '.screen >>> .head >>> button',
+          '.screen >>> .rec-card'
+        ]
+        const q = wx.createSelectorQuery()
+        selectors.forEach((sel) => q.selectAll(sel).boundingClientRect())
+        q.exec((groups) => {
+          const overflow = []
+          groups.forEach((nodes, i) =>
+            (nodes || []).forEach((r) => {
+              if (r.width && (r.left < -1 || r.right > width + 1))
+                overflow.push([selectors[i], r.left, r.right])
+            })
+          )
+          resolve({ width, overflow, header: groups[2]?.length })
+        })
+      })
+  )
   assert.ok(result.header, page.path + ' 家庭入口缺失')
   assert.ok(Number((await page.size()).width) <= result.width + 1, page.path + ' 页面横向溢出')
   assert.deepEqual(result.overflow, [], page.path + ' ' + result.width + 'px 横向溢出')
@@ -75,27 +115,27 @@ async function familyFlow(mini, originalHome) {
   const initial = await originalHome.data('space')
   const code = initial.familyCode
   assert.match(code, /^(?=.*[A-Z])(?=.*\d)[A-Z0-9]{8}$/)
-  // The header is a custom component. Dispatch its native event through its registered page instance.
-  await mini.evaluate(() => getCurrentPages().slice(-1)[0].selectComponent('#baby-header').family())
-  await originalHome.waitFor('.family-code')
+  const header = await visible(originalHome, '#baby-header')
+  await (await header.$('.family-pill')).tap()
+  await visible(originalHome, '.family-code')
   assert.equal((await (await originalHome.$('.family-code')).text()).trim(), code)
   await layout(mini, originalHome)
   await (await originalHome.$('.join-space')).tap()
-  await originalHome.waitFor('.code-input')
+  await visible(originalHome, '.code-input')
   const share = await evalPage(mini, 'onShareAppMessage')
   assert.equal(share.path, '/pages/home/index?familyCode=' + code)
   const home = await mini.reLaunch(share.path)
   try {
-    await home.waitFor('.code-input')
+    await visible(home, '.code-input')
     assert.equal(await home.data('inviteCode'), code)
-    await home.waitFor('.badge.ok.member-edit')
-    await evalPage(mini, 'memberField', { detail: { field: 'role', value: '奶奶' } })
+    await visible(home, '.badge.ok.member-edit')
+    await choose(home, '#member-roles', '奶奶')
     assert.equal(await home.data('memberDraft.prefs.large'), true)
-    await evalPage(mini, 'memberField', { detail: { field: 'defaultBottleMl', value: '150 ml' } })
-    await evalPage(mini, 'memberField', { detail: { field: 'defaultFilter', value: '喝奶' } })
+    await choose(home, '#member-volumes', '150 ml')
+    await choose(home, '#member-filters', '喝奶')
     await layout(mini, home)
     await (await home.$('.save-member')).tap()
-    await home.waitFor('.family-code')
+    await visible(home, '.family-code')
     const member = (await home.data('space')).member
     assert.equal(member.role, '奶奶')
     assert.equal(member.prefs.defaultBottleMl, 150)
@@ -103,7 +143,7 @@ async function familyFlow(mini, originalHome) {
     assert.equal(await home.data('filter'), 1)
     await layout(mini, home)
     await (await home.$('.tool.member-edit')).tap()
-    await home.waitFor('.save-member')
+    await visible(home, '.save-member')
     assert.equal(await home.data('sheet'), 'memberPrefs')
     await layout(mini, home)
   } finally {
@@ -125,10 +165,12 @@ async function e2e() {
   })
   try {
     let home = await mini.reLaunch('/pages/home/index')
-    await home.waitFor('.tile-main')
+    await visible(home, '.tile-main')
     await home.waitFor(300)
 
+    const originalMode = await home.data('large')
     home = await familyFlow(mini, home)
+    await evalPage(mini, 'filterTap', { currentTarget: { dataset: { index: 0 } } })
     // 1. Verify Standard / Elder large-text mode toggle & D3 tap
     await evalPage(mini, 'setMode', { detail: { large: true } })
     await home.waitFor(180)
@@ -137,13 +179,23 @@ async function e2e() {
     await home.waitFor(180)
     assert.equal(await home.data('large'), false)
 
-    const initialD3 = await home.data('d3')
-    await (await home.$('.d3')).tap()
-    await home.waitFor(180)
-    assert.equal(await home.data('d3'), !initialD3)
-    await (await home.$('.d3')).tap()
-    await home.waitFor(180)
-    assert.equal(await home.data('d3'), initialD3)
+    // Exercise a vacant day so a caregiver's existing D3 entry keeps its ID and attribution.
+    const originalDay = await home.data('day')
+    let day = originalDay
+    const birth = await home.data('birth')
+    for (let n = 0; n < 8 && day > birth && (await home.data('d3')); n++) {
+      day = new Date(Date.parse(day + 'T00:00:00Z') - 86400000).toISOString().slice(0, 10)
+      await evalPage(mini, 'dateChange', { detail: { value: day } })
+    }
+    if (!(await home.data('d3'))) {
+      await (await home.$('.d3')).tap()
+      await home.waitFor(180)
+      assert.equal(await home.data('d3'), true)
+      await (await home.$('.d3')).tap()
+      await home.waitFor(180)
+      assert.equal(await home.data('d3'), false)
+    }
+    await evalPage(mini, 'dateChange', { detail: { value: originalDay } })
 
     // 2. Verify all 8 logger drawers open via real tile tap & dismiss cleanly
     assert.equal((await home.$$('.tile-main')).length, 8)
@@ -179,7 +231,7 @@ async function e2e() {
 
     // 5. Verify Trends (all 4 sub-views + Pediatric Clinic Summary sheet)
     const trends = await mini.switchTab('/pages/trends/index')
-    await trends.waitFor('.page-title')
+    await visible(trends, '.page-title')
     await trends.waitFor(250)
     const viewCount = (await trends.$$('.views button')).length
     assert.equal(viewCount, 4)
@@ -194,7 +246,7 @@ async function e2e() {
 
     // 6. Verify Postpartum Meals (hydration stepper & 6-meal picker drawer)
     const meals = await mini.switchTab('/pages/meals/index')
-    await meals.waitFor('.page-title')
+    await visible(meals, '.page-title')
     await meals.waitFor(250)
     const waterBefore = await meals.data('water')
     const waterBtns = await meals.$$('.water-card .actions button')
@@ -212,7 +264,7 @@ async function e2e() {
 
     // 7. Verify Supply Inventory (category filters, Purchase Link sheet & Add Item drawer)
     const inv = await mini.switchTab('/pages/inventory/index')
-    await inv.waitFor('.page-title')
+    await visible(inv, '.page-title')
     await inv.waitFor(250)
     const catBtns = await inv.$$('.categories .pill')
     assert.ok(catBtns.length >= 4)
@@ -233,35 +285,53 @@ async function e2e() {
     const jdText = '【京东】https://3.cn/2-abcXYZ 「德国爱他美卓傲1段 800g」'
     await mini.mockWxMethod('getClipboardData', { data: jdText })
     try {
-      await (await inv.$('.clipboard-paste')).tap()
-      await inv.waitFor(250)
+      const paste = await inv.$('.clipboard-paste')
+      for (let n = 0; n < 24 && (await inv.data('importText')) !== jdText; n++) {
+        if (n % 8 === 0) await paste.tap()
+        await inv.waitFor(100)
+      }
       const draft = await inv.data('itemDraft')
       assert.equal(draft.platform, '京东')
       assert.equal(draft.brand, '爱他美')
       assert.equal(draft.size, 800)
       assert.equal(draft.name, '德国爱他美卓傲1段 800g')
-    } finally { await mini.restoreWxMethod('getClipboardData') }
+    } finally {
+      await mini.restoreWxMethod('getClipboardData')
+    }
     await layout(mini, inv)
     await dismissSheet(mini, inv)
 
-    const originalMode = await inv.data('large')
     let measured
     try {
       for (const large of [false, true]) {
         await evalPage(mini, 'setMode', { detail: { large } })
         for (const name of ['home', 'trends', 'meals', 'inventory']) {
           const page = await mini.switchTab('/pages/' + name + '/index')
-          await page.waitFor('.screen')
+          await visible(page, '.screen')
           await page.waitFor(100)
           assert.equal(await page.data('large'), large)
           measured = await layout(mini, page)
           await evalPage(mini, 'openFamily')
-          await page.waitFor('.family-code')
+          await visible(page, '.family-code')
           await layout(mini, page)
+          if (name === 'home') {
+            await evalPage(mini, 'openMemberPrefs')
+            await visible(page, '.save-member')
+            await layout(mini, page)
+          }
           await dismissSheet(mini, page)
+          if (name === 'inventory') {
+            await (await visible(page, '.add-item')).tap()
+            await visible(page, '.smart-paste')
+            await evalPage(mini, 'jdExample')
+            await layout(mini, page)
+            await dismissSheet(mini, page)
+          }
         }
       }
-    } finally { await evalPage(mini, 'setMode', { detail: { large: originalMode } }) }
+    } finally {
+      await evalPage(mini, 'setMode', { detail: { large: originalMode } })
+    }
 
     // Return simulator to Home tab cleanly
     await mini.switchTab('/pages/home/index')
@@ -269,7 +339,11 @@ async function e2e() {
 
     assert.deepEqual(errors, [], '开发者工具报告了运行异常: ' + errors.join('; '))
     assert.deepEqual(consoleErrors, [], '控制台报错: ' + consoleErrors.join('; '))
-    console.log('微信开发者工具 E2E 通过 · ' + measured + 'px · 标准/长辈 · 4 页签 · 家庭邀请与偏好 · 京东剪贴板 · 零溢出及运行错误')
+    console.log(
+      '微信开发者工具 E2E 通过 · ' +
+        measured +
+        'px · 标准/长辈 · 4 页签 · 家庭邀请与偏好 · 京东剪贴板 · 零溢出及运行错误'
+    )
   } finally {
     mini.disconnect()
   }

@@ -92,6 +92,7 @@ function parseProduct(raw) {
       .replace(/【(?:京东(?:商城)?|淘宝(?:网)?|天猫(?:超市)?|拼多多)】/g, ' ')
       .replace(/(?:点击链接|复制(?:本条|这条|此|打开|链接|口令)|打开(?:京东|手机淘宝)|立即抢购).*$/, '')
       .replace(/^[\s:：/！!]+|[\s:：/！!]+$/g, '').trim()
+      .replace(/\s+(?:[¥￥]\s*\d+(?:\.\d+)?|\d+(?:\.\d+)?\s*元)$/, '').trim()
     if (/^(?:复制|链接|口令|分享|购买)$/.test(name)) name = ''
   }
   const title = name.toLowerCase()

@@ -201,7 +201,7 @@
       <button wx:if="{{d.photo}}" class="tool" bindtap="clearPhoto">移除</button>
     </view>
     <view wx:if="{{d.photo}}" class="photo-frame group" bindtap="togglePhoto">
-      <image class="preview {{d.private ? 'obscured' : ''}}" mode="aspectFill" src="{{d.photo}}" />
+      <image class="preview {{d.private ? 'obscured' : ''}}" mode="aspectFill" src="{{photoSrc}}" />
       <image class="photo-lock" src="{{d.private ? ui.lock : ui.eye}}" />
     </view>
     <view class="between switchline">

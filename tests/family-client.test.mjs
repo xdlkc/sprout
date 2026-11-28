@@ -3,14 +3,27 @@ import assert from 'node:assert/strict'
 import { runtime, personal, tap, change, choice } from './runtime.mjs'
 import { service } from './cloud-runtime.mjs'
 import { renderer } from './templates.mjs'
-const setCloud = (h, api) => { wx.cloud = api; h.util('cloud').init('') }
-const grandma = { role: '奶奶', nickname: '阿婆', prefs: { large: true, haptic: false, defaultBottleMl: 180, defaultFilter: '喝奶' } }
+const setCloud = (h, api) => {
+  wx.cloud = api
+  h.util('cloud').init('')
+}
+const grandma = {
+  role: '奶奶',
+  nickname: '阿婆',
+  prefs: { large: true, haptic: false, defaultBottleMl: 180, defaultFilter: '喝奶' }
+}
 test('local families preserve separate babies, records, stock, meal slots, vaccines and drafts through switching and reboot', async (t) => {
-  const h = runtime(t), s = personal(h, '青芽'), f = h.util('family'), a = f.info().familyCode
+  const h = runtime(t),
+    s = personal(h, '青芽'),
+    f = h.util('family'),
+    a = f.info().familyCode
   const today = h.util('date').dateKey()
   const id = s.saveRecord(h.util('records').draft(s.baby(), 'pee', today))
   s.saveItem({ ...h.util('inventory').blank(), brand: '贝亲', name: '测试' })
-  s.updateDay(today, (d) => { d.water = 300; d.meals[2].foods = ['小米粥'] })
+  s.updateDay(today, (d) => {
+    d.water = 300
+    d.meals[2].foods = ['小米粥']
+  })
   s.checkVaccine('卡介苗-1', today)
   const home = h.show('home')
   home.openLog('pee', {}, id)
@@ -33,7 +46,8 @@ test('local families preserve separate babies, records, stock, meal slots, vacci
   assert.deepEqual(s.baby().days[today].meals[2].foods, ['小米粥'])
   assert.equal(s.baby().checked['卡介苗-1'], today)
   assert.equal(f.info().member.prefs.defaultBottleMl, 120)
-  const next = h.reboot(), f2 = next.util('family')
+  const next = h.reboot(),
+    f2 = next.util('family')
   assert.equal(f2.info().familyCode, a)
   await f2.switchFamily(b)
   assert.equal(next.util('store').baby().name, '第二家')
@@ -41,15 +55,20 @@ test('local families preserve separate babies, records, stock, meal slots, vacci
   await assert.rejects(() => f2.switchFamily('NOPE1234'), /加入/)
 })
 test('share entry on all four tabs, verified preview, elder role defaults, personal quick feed and timeline author', async (t) => {
-  const h = runtime(t), f = h.util('family'), s = personal(h, '芽宝'), code = f.info().familyCode
+  const h = runtime(t),
+    f = h.util('family'),
+    s = personal(h, '芽宝'),
+    code = f.info().familyCode
   const view = renderer(h)
   for (const tab of ['home', 'trends', 'meals', 'inventory']) {
     const p = h.show(tab)
     view.find(p, (n) => n.props.class === 'family-pill').fire()
     assert.equal(p.data.sheet, 'family')
     assert.ok(view.find(p, (n) => n.props['open-type'] === 'share'))
-    assert.deepEqual(p.onShareAppMessage(), { title: '邀请加入「芽宝」家庭照护空间 · 家庭码 ' + code,
-      path: '/pages/home/index?familyCode=' + code })
+    assert.deepEqual(p.onShareAppMessage(), {
+      title: '邀请加入「芽宝」家庭照护空间 · 家庭码 ' + code,
+      path: '/pages/home/index?familyCode=' + code
+    })
     p.copyFamilyCode()
     assert.equal(h.calls.clipboard.at(-1), code)
     p.closeSheet()
@@ -95,12 +114,18 @@ test('share entry on all four tabs, verified preview, elder role defaults, perso
   assert.equal(p.data.sheet, 'joinFamily')
 })
 test('legacy chunked journal migrates once, preserving baby IDs, large text, files and later edits', (t) => {
-  const old = runtime(t), journal = old.util('seed').initial()
+  const old = runtime(t),
+    journal = old.util('seed').initial()
   old.util('storage').write({ ...journal, large: true })
   const legacy = new Map([...old.disk].filter(([k]) => k.startsWith('anxinya.journal.v1')))
-  const h = runtime(t, { disk: legacy, reboot: true }), s = h.util('store'), code = h.util('family').info().familyCode
+  const h = runtime(t, { disk: legacy, reboot: true }),
+    s = h.util('store'),
+    code = h.util('family').info().familyCode
   assert.equal(s.load().active, journal.active)
-  assert.deepEqual(s.load().babies.map((b) => b.id), journal.babies.map((b) => b.id))
+  assert.deepEqual(
+    s.load().babies.map((b) => b.id),
+    journal.babies.map((b) => b.id)
+  )
   assert.equal(s.load().large, true)
   assert.equal(s.baby().records.find((r) => r.photo).photo, '/assets/sample-stool.webp')
   s.removeRecord(s.baby().records[0].id)
@@ -108,12 +133,25 @@ test('legacy chunked journal migrates once, preserving baby IDs, large text, fil
   assert.equal(next.util('family').info().familyCode, code)
   assert.equal(next.util('store').baby().records.length, journal.babies[0].records.length - 1)
 })
-for (const failure of [{ errCode: -601034 }, { errMsg: 'FUNCTION_NOT_FOUND' }, { errMsg: 'network offline' }]) {
+for (const failure of [
+  { errCode: -601034 },
+  { errMsg: 'FUNCTION_NOT_FOUND' },
+  { errMsg: 'network offline' }
+]) {
   test('offline journal replays automatically after ' + JSON.stringify(failure), async (t) => {
-    const h = runtime(t), s = personal(h, '本地芽'), f = h.util('family'), api = service()
-    setCloud(h, { init() {}, callFunction(o) { o.fail(failure) } })
+    const h = runtime(t),
+      s = personal(h, '本地芽'),
+      f = h.util('family'),
+      api = service()
+    setCloud(h, {
+      init() {},
+      callFunction(o) {
+        o.fail(failure)
+      }
+    })
     assert.equal(await f.sync(), false)
-    const code = f.info().familyCode, today = h.util('date').dateKey()
+    const code = f.info().familyCode,
+      today = h.util('date').dateKey()
     const id = s.saveRecord(h.util('records').draft(s.baby(), 'pee', today))
     f.updateMember(grandma)
     assert.equal(f.info().connected, false)
@@ -130,7 +168,10 @@ for (const failure of [{ errCode: -601034 }, { errMsg: 'FUNCTION_NOT_FOUND' }, {
   })
 }
 test('fresh devices discover cloud families, invitees have independent preferences and media uploads never expose local paths', async (t) => {
-  const api = service(), a = runtime(t), s = personal(a, '共享芽'), f = a.util('family')
+  const api = service(),
+    a = runtime(t),
+    s = personal(a, '共享芽'),
+    f = a.util('family')
   const p = a.show('home')
   p.openLog('poop')
   const form = a.logger(p)
@@ -141,7 +182,8 @@ test('fresh devices discover cloud families, invitees have independent preferenc
   const code = f.info().familyCode
   const cloudPhoto = s.baby().records[0].photo
   assert.ok(cloudPhoto.startsWith('cloud://environment/anxinya/' + code + '/'))
-  const b = runtime(t, { reboot: true }), f2 = b.util('family')
+  const b = runtime(t, { reboot: true }),
+    f2 = b.util('family')
   setCloud(b, api.client('grandma'))
   await f2.sync()
   const own = f2.info().familyCode
@@ -150,7 +192,13 @@ test('fresh devices discover cloud families, invitees have independent preferenc
   await f2.joinFamily(code, grandma)
   assert.equal(f2.info().members.length, 2)
   assert.deepEqual(f2.info().member.prefs, grandma.prefs)
-  assert.equal(b.util('store').load().babies.find((v) => v.name === '共享芽').records[0].photo, cloudPhoto)
+  assert.equal(
+    b
+      .util('store')
+      .load()
+      .babies.find((v) => v.name === '共享芽').records[0].photo,
+    cloudPhoto
+  )
   assert.equal((await api.call('mother', 'bootstrap')).member.nickname, '妈妈')
   // A different authenticated account on the same simulator cannot inherit a cached family's journals.
   setCloud(b, api.client('outsider'))
@@ -159,48 +207,202 @@ test('fresh devices discover cloud families, invitees have independent preferenc
   await assert.rejects(() => f2.switchFamily(code), /加入/)
 })
 test('local invite can register a second member on one device while the cloud function is unavailable', async (t) => {
-  const api = service(), h = runtime(t), f = h.util('family')
+  const api = service(),
+    h = runtime(t),
+    f = h.util('family')
   setCloud(h, api.client('mother'))
   await f.sync()
   const code = f.createFamily()
   f.updateMember({ role: '妈妈', nickname: '小禾' })
   const grandmaClient = api.client('grandma')
-  setCloud(h, { init() {}, callFunction(o) {
-    return o.data.action === 'bootstrap' ? grandmaClient.callFunction(o) : Promise.reject(Error('offline'))
-  } })
+  setCloud(h, {
+    init() {},
+    callFunction(o) {
+      return o.data.action === 'bootstrap'
+        ? grandmaClient.callFunction(o)
+        : Promise.reject(Error('offline'))
+    }
+  })
   await f.sync()
   assert.notEqual(f.info().familyCode, code)
   assert.equal((await f.previewFamily(code)).memberCount, 1)
   await f.joinFamily(code, grandma)
-  assert.deepEqual(f.info().members.map((m) => m.nickname), ['小禾', '阿婆'])
+  assert.deepEqual(
+    f.info().members.map((m) => m.nickname),
+    ['小禾', '阿婆']
+  )
   assert.deepEqual(f.info().member.prefs, grandma.prefs)
 })
 test('late sync response cannot overwrite a newer local record or switch the active family', async (t) => {
-  const h = runtime(t), api = service(), f = h.util('family'), client = api.client('parent')
-  const s = personal(h, '竞态'), d = h.util('records').draft(s.baby(), 'pee', h.util('date').dateKey())
+  const h = runtime(t),
+    api = service(),
+    f = h.util('family'),
+    client = api.client('parent')
+  const s = personal(h, '竞态'),
+    d = h.util('records').draft(s.baby(), 'pee', h.util('date').dateKey())
   setCloud(h, client)
   await f.sync()
   const code = f.info().familyCode
   let release, signal
-  const pending = new Promise((resolve) => { signal = resolve })
-  setCloud(h, { ...client, async callFunction(o) {
-    const res = await client.callFunction(o)
-    if (o.data.action === 'syncFamily' && o.data.snapshot) {
-      signal()
-      await new Promise((resolve) => { release = resolve })
+  const pending = new Promise((resolve) => {
+    signal = resolve
+  })
+  setCloud(h, {
+    ...client,
+    async callFunction(o) {
+      const res = await client.callFunction(o)
+      if (o.data.action === 'syncFamily' && o.data.snapshot) {
+        signal()
+        await new Promise((resolve) => {
+          release = resolve
+        })
+      }
+      return res
     }
-    return res
-  } })
-  const first = s.saveRecord(d), flight = f.sync()
+  })
+  const first = s.saveRecord(d),
+    flight = f.sync()
   await pending
-  const second = s.saveRecord(d), other = f.createFamily()
+  const second = s.saveRecord(d),
+    other = f.createFamily()
   release()
   await flight
   assert.equal(f.info().familyCode, other)
   setCloud(h, client)
   await f.switchFamily(code)
-  assert.deepEqual(s.baby().records.map((v) => v.id), [first, second])
+  assert.deepEqual(
+    s.baby().records.map((v) => v.id),
+    [first, second]
+  )
   await f.sync()
   const remote = await api.call('parent', 'syncFamily', { familyCode: code })
-  assert.deepEqual(remote.snapshot.babies.find((v) => v.name === '竞态').records.map((v) => v.id), [first, second])
+  assert.deepEqual(
+    remote.snapshot.babies.find((v) => v.name === '竞态').records.map((v) => v.id),
+    [first, second]
+  )
+})
+
+test('two completely offline caregivers sharing a device can switch identities without sharing preferences', async (t) => {
+  const h = runtime(t),
+    s = personal(h),
+    f = h.util('family'),
+    p = h.show('home')
+  const mother = f.info().member.id
+  p.openFamily()
+  p.openLocalMember()
+  p.memberField(choice('role', '奶奶'))
+  p.memberField(change('阿婆', { field: 'nickname' }))
+  p.memberField(choice('defaultBottleMl', '180 ml'))
+  p.memberField(change(false, { field: 'haptic' }))
+  await p.saveMember()
+  assert.equal(f.info().members.length, 2)
+  assert.equal(f.info().member.nickname, '阿婆')
+  const guest = f.info().member.id
+  p.quickLog(tap({ type: 'bottle' }))
+  await p.localMemberTap(tap({ id: mother }))
+  assert.equal(p.data.large, false)
+  assert.equal(f.info().member.prefs.haptic, true)
+  p.quickLog(tap({ type: 'bottle' }))
+  assert.deepEqual(
+    s.baby().records.map((v) => [v.by, v.ml]),
+    [
+      ['阿婆', 180],
+      ['妈妈', 120]
+    ]
+  )
+  const next = h.reboot(),
+    family = next.util('family')
+  family.selectLocalMember(guest)
+  assert.equal(family.info().member.prefs.large, true)
+  assert.equal(family.info().member.prefs.haptic, false)
+  setCloud(next, service().client('real-user'))
+  assert.equal(await family.sync(), true)
+  assert.equal(family.info().local, false)
+  assert.equal(family.info().member.nickname, '阿婆')
+  assert.equal(family.info().members.length, 1)
+  assert.throws(() => family.selectLocalMember(mother), /本机成员/)
+})
+
+test('upload failure syncs the record immediately, then retries its private media and preserves the original offline file', async (t) => {
+  const h = runtime(t),
+    s = personal(h),
+    f = h.util('family'),
+    api = service(),
+    client = api.client('mother')
+  const p = h.show('home')
+  p.openLog('poop')
+  const form = h.logger(p)
+  await form.photo()
+  form.save()
+  const original = s.baby().records[0].photo
+  setCloud(h, {
+    ...client,
+    uploadFile: async () => {
+      throw Error('offline')
+    }
+  })
+  assert.equal(await f.sync(), true)
+  assert.equal(s.baby().records[0].photo, original)
+  let reply = await api.call('mother', 'bootstrap')
+  const baby = (data) => data.snapshot.babies.find((b) => b.id === s.baby().id)
+  assert.equal(baby(reply).records[0].photo, '')
+  setCloud(h, client)
+  assert.equal(await f.sync(), true)
+  reply = await api.call('mother', 'bootstrap')
+  const id = baby(reply).records[0].photo
+  assert.match(id, /^cloud:/)
+  assert.equal(f.mediaSource(id), original)
+  const peer = await api.call('father', 'joinFamily', { familyCode: reply.activeFamilyCode })
+  assert.match(peer.mediaUrls[id], /^https:/)
+  const invalid = structuredClone(peer.snapshot)
+  baby({ snapshot: invalid }).records[0].photo = id.replace(reply.activeFamilyCode, 'ZZ123456')
+  baby({ snapshot: invalid }).records[0].updatedAt += 1000
+  const denied = await api.call('father', 'syncFamily', {
+    familyCode: reply.activeFamilyCode,
+    snapshot: invalid
+  })
+  assert.equal(denied.error.code, 'INVALID_MEDIA')
+})
+
+test('explicit environments preserve unpublished local work and isolate already-linked environments', async (t) => {
+  const h = runtime(t),
+    s = personal(h, '第一环境'),
+    f = h.util('family')
+  const spaces = { first: service(), second: service() },
+    calls = []
+  const code = f.info().familyCode
+  wx.cloud = {
+    init: (opts) => calls.push(opts),
+    callFunction: (o) => spaces[o.config.env].client('wx').callFunction(o)
+  }
+  assert.equal(await f.setEnv('first'), true)
+  assert.equal(f.info().familyCode, code)
+  assert.equal(s.baby().name, '第一环境')
+  assert.deepEqual(calls.at(-1), { env: 'first', traceUser: true })
+  assert.equal(await f.setEnv('second'), true)
+  assert.notEqual(f.info().familyCode, code)
+  assert.equal(f.info().families.length, 1)
+  assert.ok(s.load().babies.every((b) => b.name !== '第一环境'))
+  assert.equal(await f.setEnv('first'), true)
+  assert.equal(f.info().familyCode, code)
+  assert.equal(s.baby().name, '第一环境')
+  await assert.rejects(() => f.setEnv('not a valid/env'), /云环境/)
+})
+
+test('offline code collision on promotion never imports the other family or leaves a stale invite behind', async (t) => {
+  const api = service(),
+    h = runtime(t),
+    f = h.util('family'),
+    s = personal(h, '本机手记')
+  const old = f.info().familyCode
+  await api.call('other', 'createFamily', { familyCode: old, member: { role: '爸爸' } })
+  setCloud(h, api.client('mine'))
+  await f.sync()
+  assert.notEqual(f.info().familyCode, old)
+  assert.equal(s.baby().name, '本机手记')
+  assert.equal(f.info().families.length, 1)
+  assert.equal((await f.previewFamily(old)).familyName, '宝宝')
+  const peer = await api.call('other', 'bootstrap')
+  assert.ok(peer.snapshot.babies.every((b) => b.name !== '本机手记'))
+  assert.equal((await api.call('mine', 'syncFamily', { familyCode: old })).error.code, 'FORBIDDEN')
 })

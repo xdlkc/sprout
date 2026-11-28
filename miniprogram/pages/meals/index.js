@@ -1,5 +1,6 @@
 const { create } = require('../../utils/page')
 const store = require('../../utils/store')
+const family = require('../../utils/family')
 const food = require('../../utils/nutrition')
 const media = require('../../utils/media')
 const { svgURI } = require('../../utils/icons')
@@ -24,7 +25,7 @@ Page(
     },
     view(b, day) {
       const d = store.dayData(b, day)
-      const meals = d.meals.map((m, i) => ({ ...m, name: food.slots[i], caption: m.foods.join(' · ') }))
+      const meals = d.meals.map((m, i) => ({ ...m, photo: family.mediaSource(m.photo), name: food.slots[i], caption: m.foods.join(' · ') }))
       return {
         delivery: b.delivery,
         stage: b.stage,
@@ -82,6 +83,7 @@ Page(
       this.showSheet('meal', food.slots[i] + ' · 添加餐食', {
         slot: i,
         mealDraft: d,
+        mealPhotoSrc: family.mediaSource(d.photo),
         custom: '',
         customFoods: d.foods.filter((f) => !known.includes(f))
       })
@@ -119,7 +121,7 @@ Page(
       try {
         const photo = await media.choosePhoto()
         if (token === this._mealKey && this.data.sheet === 'meal')
-          this.setData({ 'mealDraft.photo': photo })
+          this.setData({ 'mealDraft.photo': photo, mealPhotoSrc: photo })
       } catch (e) {
         media.photoError(e)
       }

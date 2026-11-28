@@ -29,7 +29,8 @@ function create(tab, page) {
     },
     onShow() {
       if (!this._unsubscribe) this._unsubscribe = family.subscribe(() => {
-        this.refresh()
+        try { this.refresh() }
+        catch (e) { this.setData({ startupError: e.message, sheet: '' }); return }
         if (this.data.sheet === 'joinFamily' && !this.data.preview && this.data.inviteCode.length === 8) this.previewCode()
       })
       const global = getApp().globalData
@@ -137,7 +138,7 @@ function create(tab, page) {
     goHome() {
       getApp().globalData.day = dateKey()
       if (tab === 0) {
-        this.setData({ day: dateKey(), filter: 0 })
+        this.setData({ day: dateKey(), filter: filters.indexOf(family.info().member.prefs.defaultFilter) })
         this.refresh()
         wx.pageScrollTo({ scrollTop: 0 })
       } else wx.switchTab({ url: route('home') })
@@ -206,6 +207,7 @@ function create(tab, page) {
       this.openLog(e.currentTarget.dataset.type)
     },
     openLog(type, values = {}, id = '') {
+      if (type === 'bottle' && !id) values = { ml: family.info().member.prefs.defaultBottleMl, ...values }
       this.showSheet('log', (id ? '编辑' : '') + labels[type], {
         request: { type, day: this.data.day, values, id }
       })

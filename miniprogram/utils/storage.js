@@ -47,4 +47,11 @@ function write(state, head = HEAD) {
   }
   old.filter((key) => !keys.includes(key)).forEach(removeQuietly)
 }
-module.exports = { read, write }
+function remove(head) {
+  const manifest = wx.getStorageSync(head)
+  if (manifest) {
+    wx.removeStorageSync(head)
+    manifest.keys.forEach(removeQuietly)
+  }
+}
+module.exports = { read, write, remove }

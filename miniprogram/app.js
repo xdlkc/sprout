@@ -14,9 +14,10 @@ App({
   },
   onShow(options = {}) {
     if (options.query && options.query.familyCode) this.globalData.invite = options.query.familyCode
-    family.schedule(0)
+    family.setForeground(true)
     const now = dateKey()
     if (this.globalData.day === this.globalData.lastToday) this.globalData.day = now
     this.globalData.lastToday = now
-  }
+  },
+  onHide() { family.setForeground(false) }
 })

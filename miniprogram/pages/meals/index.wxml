@@ -182,7 +182,7 @@
             wx:if="{{mealDraft.photo}}"
             class="preview group"
             mode="aspectFill"
-            src="{{mealDraft.photo}}"
+            src="{{mealPhotoSrc}}"
           />
         </view>
         <choice-group

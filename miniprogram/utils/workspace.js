@@ -6,7 +6,9 @@ const filters = ['全部', '喝奶', '便尿', '睡眠']
 const volumes = [90, 120, 150, 180]
 const elder = (role) => ['奶奶', '外婆', '爷爷', '外公'].includes(role)
 function familyCode(value) {
-  const code = String(value || '').trim().toUpperCase()
+  const code = String(value || '')
+    .trim()
+    .toUpperCase()
   return /^[A-Z0-9]{8}$/.test(code) && /[A-Z]/.test(code) && /\d/.test(code) ? code : ''
 }
 function generateCode(randomIndex) {
@@ -22,13 +24,20 @@ function generateCode(randomIndex) {
 function memberProfile(input = {}, previous = {}) {
   const role = roles.includes(input.role) ? input.role : previous.role || roles[0]
   const prefs = { ...previous.prefs, ...input.prefs }
+  if (role !== previous.role && elder(role) && typeof input.prefs?.large !== 'boolean') prefs.large = true
+  const fallbackName = previous.nickname && previous.nickname !== previous.role ? previous.nickname : role
   return {
     role,
-    nickname: String(input.nickname === undefined ? previous.nickname || role : input.nickname).trim().slice(0, 16) || role,
+    nickname:
+      String(input.nickname === undefined ? fallbackName : input.nickname)
+        .trim()
+        .slice(0, 16) || role,
     prefs: {
       large: typeof prefs.large === 'boolean' ? prefs.large : elder(role),
       haptic: prefs.haptic !== false,
-      defaultBottleMl: volumes.includes(Number(prefs.defaultBottleMl)) ? Number(prefs.defaultBottleMl) : 120,
+      defaultBottleMl: volumes.includes(Number(prefs.defaultBottleMl))
+        ? Number(prefs.defaultBottleMl)
+        : 120,
       defaultFilter: filters.includes(prefs.defaultFilter) ? prefs.defaultFilter : filters[0]
     }
   }
@@ -39,8 +48,13 @@ const emptyMeal = (time) => ({ time, foods: [], status: [], photo: '' })
 const emptyDay = () => ({ water: 0, meals: times.map(emptyMeal) })
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 function safeKey(value) {
-  return typeof value === 'string' && value.length > 0 && value.length <= 128 &&
-    !['__proto__', 'prototype', 'constructor'].includes(value) && !/[./$\u0000]/.test(value)
+  return (
+    typeof value === 'string' &&
+    value.length > 0 &&
+    value.length <= 128 &&
+    !['__proto__', 'prototype', 'constructor'].includes(value) &&
+    !/[./$\u0000]/.test(value)
+  )
 }
 function usedStock(records) {
   const used = new Map()
@@ -70,7 +84,12 @@ function entries(snapshot = {}) {
     for (const { updatedAt, ...record } of records) add('record', record.id, record, updatedAt)
     for (const { updatedAt, ...item } of items) {
       // A physical stock count includes all logged feeds. Merge that baseline, then deduct the merged feeds once.
-      add('item', item.id, { ...item, remaining: cents(item.remaining + (used.get(item.id) || 0)) }, updatedAt)
+      add(
+        'item',
+        item.id,
+        { ...item, remaining: cents(item.remaining + (used.get(item.id) || 0)) },
+        updatedAt
+      )
     }
     for (const [id, value] of Object.entries(checked)) add('vaccine', id, value)
     for (const [id, value] of Object.entries(timers)) add('timer', id, value)
@@ -86,11 +105,20 @@ function entries(snapshot = {}) {
   return out
 }
 function snapshotOf(rows) {
-  const babies = new Map(), revisions = {}
+  const babies = new Map(),
+    revisions = {}
   for (const [key, row] of rows) {
     const [babyId, kind] = key.split('/')
     if (kind === 'baby' && !row.deleted)
-      babies.set(babyId, { ...row.value, updatedAt: row.updatedAt, records: [], items: [], days: {}, checked: {}, timers: {} })
+      babies.set(babyId, {
+        ...row.value,
+        updatedAt: row.updatedAt,
+        records: [],
+        items: [],
+        days: {},
+        checked: {},
+        timers: {}
+      })
   }
   let clock = 0
   for (const [key, row] of rows) {
@@ -124,7 +152,8 @@ function snapshotOf(rows) {
   return { version: 1, babies: Array.from(babies.values()), revisions, clock }
 }
 function stamp(before, after, by) {
-  const old = entries(before), next = entries(after)
+  const old = entries(before),
+    next = entries(after)
   const updatedAt = Math.max(Date.now(), (before.clock || 0) + 1)
   for (const [key, row] of next) {
     const prior = old.get(key)
@@ -143,8 +172,12 @@ function merge(left, right) {
   for (const [key, b] of entries(right)) {
     const a = rows.get(key)
     // Equal millisecond edits converge in either direction; deletion wins a tie.
-    if (!a || b.updatedAt > a.updatedAt || (b.updatedAt === a.updatedAt &&
-        (b.deleted || (!a.deleted && JSON.stringify(b.value) > JSON.stringify(a.value)))))
+    if (
+      !a ||
+      b.updatedAt > a.updatedAt ||
+      (b.updatedAt === a.updatedAt &&
+        (b.deleted || (!a.deleted && JSON.stringify(b.value) > JSON.stringify(a.value))))
+    )
       rows.set(key, b)
   }
   return snapshotOf(rows)
