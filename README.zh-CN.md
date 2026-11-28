@@ -47,6 +47,7 @@ npm run verify
 | 环境变量 | 默认值 | 说明 |
 | --- | --- | --- |
 | `WECHAT_DEVTOOLS_CLI` | `/Applications/wechatwebdevtools.app/Contents/MacOS/cli` | 自定义微信开发者工具 `cli` 可执行文件路径 |
+| `WECHAT_DEVTOOLS_AUTO_PORT` | `9421` | `npm run devtools:e2e` 连接模拟器所使用的自动化 WebSocket 端口 |
 
 ## 目录结构
 

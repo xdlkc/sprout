@@ -47,6 +47,7 @@ npm run verify
 | Environment Variable | Default | Description |
 | --- | --- | --- |
 | `WECHAT_DEVTOOLS_CLI` | `/Applications/wechatwebdevtools.app/Contents/MacOS/cli` | Custom path to the WeChat DevTools `cli` binary |
+| `WECHAT_DEVTOOLS_AUTO_PORT` | `9421` | WebSocket automation port used by `npm run devtools:e2e` |
 
 ## Architecture & Directory Layout
 
