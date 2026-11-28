@@ -308,7 +308,7 @@ async function joinFamily(input, inputMember) {
       remember(code, displayName(reply.snapshot), true)
       connected = true
     } catch (e) {
-      if (e.reason || !account().joined[code] || !read(code)?.profiles[dir.identity]) throw e
+      if (scope !== scopeAtJoin || e.reason || !account().joined[code] || !read(code)?.profiles[dir.identity]) throw e
       remember(code, account().joined[code], true)
       updateMember(inputMember)
       markOffline()
@@ -363,7 +363,7 @@ async function synchronize() {
     const s = read(code)
     if (
       (s && s.linked && !s.profiles[dir.identity]?.localJoin && !remote.has(code)) ||
-      (remote.size && s?.pristine && !s.linked)
+      (remote.size && !remote.has(code) && s?.pristine && !s.linked)
     )
       delete a.joined[code]
   }
@@ -513,7 +513,7 @@ function setForeground(value) {
   foreground = value
   clearTimeout(retry)
   retry = null
-  if (value) schedule(0)
+  if (value && dir && account().active) schedule(0)
 }
 function mediaSource(path) {
   if (!path || !path.startsWith('cloud://')) return path || ''

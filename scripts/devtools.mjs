@@ -30,6 +30,19 @@ async function connectMini() {
   }
 }
 
+async function launchPage(mini, path) {
+  // DevTools can expose its automation port just before the first WebView is registered.
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const page = await mini.reLaunch(path)
+      if (page) return page
+      throw Error('WebView is not ready')
+    } catch (e) {
+      if (attempt >= 3 || !/rawPath|getPageMetaByWebviewId|WebView is not ready/i.test(e.message)) throw e
+      await new Promise((resolve) => setTimeout(resolve, 350))
+    }
+  }
+}
 async function evalPage(mini, method, ...args) {
   return mini.evaluate(
     (m, a) => {
@@ -56,7 +69,9 @@ async function choose(page, groupId, label) {
   const group = await visible(page, groupId)
   for (const button of await group.$$('button')) {
     if ((await button.text()).trim() === label) {
-      await button.tap()
+      // Dispatch the native tap even for chips below the scrollable drawer's fold.
+      await button.trigger('tap')
+      await page.waitFor(80)
       return
     }
   }
@@ -124,11 +139,12 @@ async function familyFlow(mini, originalHome) {
   await visible(originalHome, '.code-input')
   const share = await evalPage(mini, 'onShareAppMessage')
   assert.equal(share.path, '/pages/home/index?familyCode=' + code)
-  const home = await mini.reLaunch(share.path)
+  const home = await launchPage(mini, share.path)
   try {
     await visible(home, '.code-input')
     assert.equal(await home.data('inviteCode'), code)
     await visible(home, '.badge.ok.member-edit')
+    await home.waitFor(250)
     await choose(home, '#member-roles', '奶奶')
     assert.equal(await home.data('memberDraft.prefs.large'), true)
     await choose(home, '#member-volumes', '150 ml')
@@ -164,7 +180,7 @@ async function e2e() {
     if (msg.type === 'error') consoleErrors.push(JSON.stringify(msg.args))
   })
   try {
-    let home = await mini.reLaunch('/pages/home/index')
+    let home = await launchPage(mini, '/pages/home/index')
     await visible(home, '.tile-main')
     await home.waitFor(300)
 
@@ -358,6 +374,6 @@ try {
   const setup = /CLI|cliPath|http port|service port|登录|扫码|not found|launch wechat|Command failed/i.test(
     e.message
   )
-  console.error(e.message + (setup ? '\n' + help : '\n开发者工具 E2E 未通过。'))
+  console.error((e.stack || e.message) + (setup ? '\n' + help : '\n开发者工具 E2E 未通过。'))
   process.exitCode = 1
 }
