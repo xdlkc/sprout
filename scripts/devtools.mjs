@@ -112,7 +112,7 @@ async function layout(mini, page) {
           const overflow = []
           groups.forEach((nodes, i) =>
             (nodes || []).forEach((r) => {
-              if (r.width && (r.left < -1 || r.right > width + 1))
+              if (r.width && (r.left < 0 || r.right > width))
                 overflow.push([selectors[i], r.left, r.right])
             })
           )
@@ -121,7 +121,7 @@ async function layout(mini, page) {
       })
   )
   assert.ok(result.header, page.path + ' 家庭入口缺失')
-  assert.ok(Number((await page.size()).width) <= result.width + 1, page.path + ' 页面横向溢出')
+  assert.ok(Number((await page.size()).width) <= result.width, page.path + ' 页面横向溢出')
   assert.deepEqual(result.overflow, [], page.path + ' ' + result.width + 'px 横向溢出')
   return result.width
 }

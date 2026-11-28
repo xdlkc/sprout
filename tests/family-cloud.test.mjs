@@ -24,8 +24,13 @@ const fresh = () =>
 const prefs = { large: true, haptic: false, defaultBottleMl: 150, defaultFilter: '喝奶' }
 test('clean family codes have both character classes, reject malformed input and vary across 10,000 draws', () => {
   const codes = new Set()
+  let seed = 982451653
+  function randomIndex(limit) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+    return Math.floor((seed / 2 ** 32) * limit)
+  }
   for (let n = 0; n < 10000; n++) {
-    const code = ws.generateCode()
+    const code = ws.generateCode(randomIndex)
     assert.match(code, /^(?=.*[A-Z])(?=.*[2-9])[A-HJ-NP-Z2-9]{8}$/)
     assert.equal(ws.familyCode(' ' + code.toLowerCase() + ' '), code)
     codes.add(code)
