@@ -11,7 +11,8 @@
 ### 1. 在微信开发者工具中打开并多端同步
 
 1. 打开 **微信开发者工具**（`/Applications/wechatwebdevtools.app`），导入本仓库根目录（`.`）。
-2. 默认已绑定腾讯云 CloudBase PostgreSQL 环境（`<your-env-id>`），打开即自动完成云端连接与同步：
+2. 在日常页的示例提示中点「录入我的宝宝」，填写昵称、出生日期、性别、出生孕周和分娩方式。默认保存时会清空当前档案的示例内容，同时移除未动过的其他示例宝宝。关闭清空开关可保留示例。档案列表也支持单独添加宝宝，或确认后删除档案。
+3. 默认已绑定腾讯云 CloudBase PostgreSQL 环境（`<your-env-id>`），打开即自动完成云端连接与同步：
    - 点击小程序左上角家庭胶囊可查看当前 **8 位家庭码**、确认 `☁️ 云同步已连接 · CloudBase` 状态，并通过微信卡片（`?familyCode=XXXXXXXX`）或复制家庭码邀请家人加入；
    - 可选微信原生 `wx.cloud` 模式：若需切换到微信开发者工具内置的 `cloud1-...` 环境，执行 `npm run cloud:deploy -- <你的云环境ID>` 部署 `cloudfunctions/anxinya-sync`，再在「家庭空间 -> 云环境 ID」填入对应 ID 即可。
 
@@ -31,10 +32,10 @@ npm run verify
 | 模块 | 代码入口 | 核心交互控件与联动能力 |
 | --- | --- | --- |
 | 家庭空间与云隔离 | [miniprogram/utils/family.js](./miniprogram/utils/family.js)、[miniprogram/utils/cloud.js](./miniprogram/utils/cloud.js)、[cloudbase/migrations/](./cloudbase/migrations)、[cloudfunctions/anxinya-sync/index.js](./cloudfunctions/anxinya-sync/index.js) | 随机生成 8 位字母+数字家庭码、微信转发邀请卡片（`?familyCode=XXXXXXXX`）、加入前家庭预览、进入后填写身份（`妈妈`/`爸爸`/`奶奶`/`外婆`/`月嫂`及自定义称呼，选长辈自动默认开启大字版）与个人独立偏好配置（界面字号、触感震动、快捷瓶喂奶量、默认筛选）、时间线记录人署名，以及 CloudBase PostgreSQL `anxinya_rpc` / `wx.cloud` 乐观并发合并同步 |
-| 日常记录 | [miniprogram/pages/home/index.js](./miniprogram/pages/home/index.js) | 亲喂左右双秒表与补记滑块、瓶喂毫升滑块/步进器及配方奶库存自动扣减回退、排便 7 色圆点（含胆道闭锁与果冻血便预警）及照片毛玻璃隐私开关、湿尿片计数、洗澡水温与日常护理标签、睡眠计时器、打针疫苗/体温（含 `<3月龄 ≥38℃` 急诊强提示）/补剂打卡、身长/体重/头围步进录入，以及自然语言速记 |
+| 日常记录 | [miniprogram/pages/home/index.js](./miniprogram/pages/home/index.js) | 亲喂左右双秒表与补记滑块、瓶喂毫升滑块/步进器及配方奶库存自动扣减回退、排便 7 色圆点（含胆道闭锁与果冻血便预警）及照片毛玻璃隐私开关、湿尿片计数、洗澡水温与日常护理标签、睡眠计时与补记时长预览（含半小时至三小时的快捷选项）、打针疫苗/体温（含 `<3月龄 ≥38℃` 急诊强提示）/补剂打卡、身长/体重/头围步进录入，以及自然语言速记。日常、趋势和月子餐共享日期，支持前后切换及一键回今天 |
 | 趋势儿保 | [miniprogram/pages/trends/index.js](./miniprogram/pages/trends/index.js) | 今日 24 小时分布条、7 日柱状图、按性别区分的 WHO `P3`/`P50`/`P97` 生长发育曲线（`Canvas 2D` 与矢量双渲染，支持早产纠正月龄切换）、0–12 月龄疫苗接种核对本，以及儿科问诊一页纸摘要卡一键复制 |
-| 月子餐 | [miniprogram/pages/meals/index.js](./miniprogram/pages/meals/index.js) | 顺产/剖宫产切换、产后 4 阶段饮食宜忌标签、`-200ml` / `+200ml` 温水打卡杯、一日六餐拍照与食材标签点选（支持自定义食材与妈妈状态标记）、蛋白质/铁/钙/膳食纤维动态重算，以及 48 小时内母乳饮食与宝宝粘液血丝便/湿疹交叉关联提示 |
-| 物品登记（支持京东） | [miniprogram/pages/inventory/index.js](./miniprogram/pages/inventory/index.js) | 一键「读取剪贴板」与智能识别京东分享文案（`【京东】https://3.cn/... 「...」`、`item.jd.com`、`u.jd.com`、SKU 及京东口令，兼容淘宝/拼多多）、云端短链重定向 SKU 解析、`京东` 专属角标、一键跳转「京东购物」微信小程序（`wx91d27dbf599dff74`，取消或不支持时自动降级复制链接）、奶粉开罐 28 天倒计时，以及体重联动纸尿裤升码预警 |
+| 月子餐 | [miniprogram/pages/meals/index.js](./miniprogram/pages/meals/index.js) | 顺产/剖宫产切换、按宝宝日龄初始化的产后 4 阶段饮食宜忌标签、`-200ml` / `+200ml` 温水打卡杯、一日六餐拍照与食材标签点选（支持自定义食材与妈妈状态标记）、蛋白质/铁/钙/膳食纤维动态重算，以及 48 小时内母乳饮食与宝宝粘液血丝便/湿疹交叉关联提示 |
+| 物品登记（支持京东） | [miniprogram/pages/inventory/index.js](./miniprogram/pages/inventory/index.js) | 粘贴京东商品链接、短链、SKU 或分享文案后，可点识别、键盘确认或直接保存，也可一键读取剪贴板。两种云模式均可填入品牌、名称和品类规格，已知 SKU 时保留去除跟踪参数的商品链接。标题暂不可用时提示已识别的 SKU 或链接。购买信息等选填项可展开。带京东角标的物品可跳转「京东购物」小程序（`wx91d27dbf599dff74`），未能打开时可复制链接。也支持淘宝和拼多多分享文案、奶粉开罐倒计时及体重联动纸尿裤升码提示 |
 
 ### 命令行脚本与环境变量
 
@@ -42,9 +43,9 @@ npm run verify
 | --- | --- |
 | `npm run verify` | 依次执行 `npm run check:mp` 与 `npm test` 全量校验 |
 | `npm run check:mp` | 通过 [scripts/check-mp.mjs](./scripts/check-mp.mjs) 校验小程序与云函数结构、页面与组件注册、WXML/WXSS 语法、事件绑定、`< 2 MiB` 主包体积红线，并调用官方 `wcc`/`wcsc` 编译器实测编译 |
-| `npm test` | 使用 `node --test` 运行全部 63 项交互、CloudBase PostgreSQL 与 `wx.cloud` 权限隔离、双人并发合并、京东解析与异常恢复测试 |
+| `npm test` | 使用 `node --test` 运行交互、CloudBase PostgreSQL 与 `wx.cloud` 权限隔离、双人并发合并、京东解析与异常恢复测试 |
 | `npm run devtools:open` | 通过 CLI 自动在微信开发者工具中打开本项目（[scripts/devtools.mjs](./scripts/devtools.mjs)） |
-| `npm run devtools:e2e` | 通过 `miniprogram-automator` 连接模拟器实测 CloudBase PG 实时同步、4 大页签、8 个抽屉、家庭邀请与偏好配置及京东剪贴板导入 |
+| `npm run devtools:e2e` | 通过 `miniprogram-automator` 连接模拟器实测 CloudBase PG 实时同步、4 大页签、8 个抽屉、家庭邀请与偏好配置、示例转新生儿档案、京东剪贴板导入、字号切换定位及滚动后底栏边界 |
 | `npm run cloud:deploy -- <环境ID>` | 将云函数 `cloudfunctions/anxinya-sync` 一键上传部署（云端安装依赖）至指定微信 `wx.cloud` 云开发环境 |
 
 | 环境变量 | 默认值 | 说明 |
@@ -64,7 +65,7 @@ npm run verify
 │   └── migrations/                # CloudBase PostgreSQL 版本化建表与 SECURITY DEFINER RPC 迁移脚本
 ├── cloudfunctions/
 │   └── anxinya-sync/              # 微信原生云函数：OPENID 鉴权、8位家庭码隔离、并发合并与京东短链解析
-├── miniprogram/                   # 小程序客户端发布源码目录（总计约 340 KB）
+├── miniprogram/                   # 小程序客户端发布源码目录（小于 2 MiB）
 │   ├── app.js                     # 应用生命周期、分享家庭码捕获与云存储启动引导
 │   ├── app.json                   # WebView 渲染器、页面路由、全局组件与自定义 tabBar 配置
 │   ├── app.wxss                   # 鼠尾草绿与暖米色视觉变量及长辈大字模式样式
@@ -72,12 +73,12 @@ npm run verify
 │   ├── assets/                    # 本地矢量插画与示例 WebP 图片资源
 │   ├── components/                # baby-header、bottom-sheet、logger-form、number-control、choice-group、quick-entry、record-list
 │   ├── pages/                     # home、trends、meals、inventory 四大主页面
-│   ├── templates/                 # 共享 WXML 模板（journal.wxml 与 family.wxml）
+│   ├── templates/                 # 共享 WXML 模板（手记、家庭与日期切换）
 │   └── utils/                     # 领域模块（family、family-page、workspace、cloud、store、storage、inventory、records、who）
 ├── scripts/
 │   ├── check-mp.mjs               # 结构完整性、AST、云函数语法、主包体积与官方 WCC/WCSC 编译审计
 │   └── devtools.mjs               # 微信开发者工具 CLI 启动、云函数部署与真机模拟器 E2E 脚本
-└── tests/                         # 63 项自动化测试（home、trends-meals、inventory、jd、family-client、family-cloud、audit）
+└── tests/                         # 自动化测试（home、trends-meals、inventory、jd、family-client、family-cloud、audit）
 ```
 
 ## 开发者联调与上线准备
@@ -88,8 +89,8 @@ npm run verify
 1. **开启服务端口（用于运行 `npm run devtools:open`、`npm run devtools:e2e` 与 `npm run cloud:deploy`）**：
    - 打开 `微信开发者工具`（`/Applications/wechatwebdevtools.app`）并扫码登录。
    - 进入 **设置 -> 安全设置**，将 **服务端口** 设为 **开启**。
-2. **正式版 `request` 合法域名配置（用于 CloudBase PostgreSQL 网关）**：
-   - 开发与体验阶段可直接联调；正式提交审核发布前，请在微信公众平台后台「开发管理 -> 开发设置 -> 服务器域名 -> `request` 合法域名」中添加：`https://<your-env-id>.api.tcloudbasegateway.com`。
+2. **正式版 `request` 合法域名配置**：
+   - 开发与体验阶段可直接联调；正式提交审核发布前，请在微信公众平台后台「开发管理 -> 开发设置 -> 服务器域名 -> `request` 合法域名」中添加：`https://<your-env-id>.api.tcloudbasegateway.com`。PostgreSQL 模式下，京东识别还需添加 `https://item.m.jd.com`，并按实际使用的短链及跳转地址配置[京东解析器允许的域名](./miniprogram/utils/jd-html.js)。
 3. **微信公众平台用户隐私保护指引**：
    - 正式提审前，请在公众平台后台「设置 -> 服务内容声明 -> 用户隐私保护指引」中声明相册/相机（`wx.chooseMedia`）、麦克风（`wx.getRecorderManager`）及剪贴板（`wx.getClipboardData` / `wx.setClipboardData`）用途。
 

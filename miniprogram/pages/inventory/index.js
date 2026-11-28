@@ -6,6 +6,35 @@ const { dateKey, round, clamp } = require('../../utils/date')
 const { art } = require('../../utils/icons')
 const cloud = require('../../utils/cloud')
 const media = require('../../utils/media')
+const { canonical } = require('../../utils/jd-html')
+
+function applySpec(d, cat, consumed, size, unit) {
+  const previous = inv.specs[d.cat]
+  const defaults = inv.specs[cat]
+  if (cat !== d.cat && size == null && !d.id && Number(d.size) === previous.size && d.unit === previous.unit) {
+    size = defaults.size
+    unit = defaults.unit
+  }
+  if (cat !== d.cat && (d.id || cat === '奶粉') && !unit) unit = defaults.unit
+  d.cat = cat
+  if (unit) d.unit = unit
+  if (size != null) {
+    d.size = size
+    d.remaining = Math.max(0, round(d.qty * size - consumed, 2))
+  }
+}
+function fillDraft(current, parsed, consumed, original = current) {
+  const d = { ...current }
+  for (const key of ['name', 'brand', 'diaperSize', 'price']) {
+    if (parsed[key] !== undefined && parsed[key] !== '' && d[key] === original[key]) d[key] = parsed[key]
+  }
+  if (d.cat === original.cat) {
+    if (d.size === original.size && d.unit === original.unit) {
+      applySpec(d, parsed.cat || d.cat, consumed, parsed.size, parsed.unit)
+    } else if (parsed.cat) d.cat = parsed.cat
+  }
+  return d
+}
 Page(
   create(3, {
     data: {
@@ -17,7 +46,9 @@ Page(
       presets: inv.presets.map((p) => p.brand + ' ' + (p.diaperSize || p.size + p.unit)),
       diapers: inv.diapers,
       units: ['g', 'ml', '片', '粒', '个', '次'],
-      importText: ''
+      importText: '',
+      resolvingJd: false,
+      moreFields: false
     },
     view(b) {
       const q = this.data.query.trim().toLowerCase(),
@@ -49,8 +80,12 @@ Page(
       const i = id ? store.baby().items.find((v) => v.id === id) : null
       const d = i ? { ...i } : inv.blank()
       this._consumed = round(d.size * d.qty - d.remaining, 2)
-      this._pasteRequest = {}
-      this.showSheet('item', id ? '编辑物品' : '登记物品', { itemDraft: d, importText: '' })
+      this._itemSession = {}
+      this._importJob = null
+      this.showSheet('item', id ? '编辑物品' : '登记物品', {
+        itemDraft: d, importText: '', resolvingJd: false,
+        moreFields: Boolean(i && (i.temp || i.url || i.price === 0 || i.price || i.note))
+      })
     },
     newFromLogger(pending) {
       this._returnLog = pending
@@ -73,9 +108,12 @@ Page(
       else wx.switchTab({ url: '/pages/' + back.source + '/index' })
     },
     closed() {
+      this._itemSession = null
+      this._importJob = null
       if (this._returnLog) this.backToLogger()
     },
     preset(e) {
+      this._importJob = null
       const p = inv.presets[Number(e.currentTarget.dataset.index)]
       const previous = this.data.itemDraft
       const d = { ...inv.blank(), ...p, id: previous.id || '', remaining: p.size }
@@ -86,13 +124,16 @@ Page(
         d.opened = previous.opened
         d.remaining = Math.max(0, round(d.qty * d.size - this._consumed, 2))
       } else this._consumed = 0
-      this.setData({ itemDraft: d })
+      this.setData({ itemDraft: d, resolvingJd: false })
     },
     changeField(key, value) {
-      const d = { ...this.data.itemDraft, [key]: value }
-      if (key === 'url') Object.assign(d, { platform: '', jdSku: '' }, inv.purchase({ url: value }))
-      if (key === 'cat') {
-        d.unit = { 奶粉: 'g', 纸尿裤: '片', 洗护医药: 'ml', 喂养器具: '个' }[value]
+      const d = { ...this.data.itemDraft }
+      if (key === 'cat') applySpec(d, value, this._consumed)
+      else d[key] = value
+      if (key === 'url') {
+        this._importJob = null
+        Object.assign(d, inv.purchase({ url: value }))
+        this.setData({ resolvingJd: false })
       }
       if (key === 'size' || key === 'qty')
         d.remaining = Math.max(0, round((Number(d.size) || 0) * (Number(d.qty) || 0) - this._consumed, 2))
@@ -113,48 +154,73 @@ Page(
       )
     },
     importInput(e) {
-      this.setData({ importText: e.detail.value })
+      if (e.detail.value !== this.data.importText) {
+        this._importJob = null
+        this.setData({ importText: e.detail.value, resolvingJd: false })
+      }
     },
-    async parseText(raw) {
-      const parsed = inv.parseProduct(raw)
-      this.setData({ importText: raw })
-      if (!parsed.url) return media.toast('没有识别到商品链接或口令')
-      const d = { ...this.data.itemDraft, url: parsed.url, jdSku: parsed.jdSku, platform: parsed.platform }
-      for (const key of ['name', 'brand', 'cat', 'size', 'unit', 'diaperSize', 'price']) {
-        if (parsed[key] !== undefined && parsed[key] !== '') d[key] = parsed[key]
-      }
-      if (parsed.cat && !parsed.unit) d.unit = { 奶粉: 'g', 纸尿裤: '片', 洗护医药: 'ml', 喂养器具: '个' }[parsed.cat]
-      if (parsed.size) d.remaining = Math.max(0, round(d.size * d.qty - this._consumed, 2))
-      this.setData({ itemDraft: d })
-      if (!parsed.name && /^https?:\/\/(?:3\.cn|u\.jd\.com)\//i.test(parsed.url)) {
-        const token = this._pasteRequest, result = await cloud.resolveJdProduct(parsed.url)
-        if (this.data.sheet !== 'item' || token !== this._pasteRequest || this.data.importText !== raw || this.data.itemDraft.url !== parsed.url) return
-        if (result.sku || result.title) {
-          const enriched = inv.parseProduct('【京东】' + (result.url || parsed.url) + (result.title ? ' 「' + result.title + '」' : ''))
-          const current = { ...this.data.itemDraft }
-          for (const [key, value] of Object.entries(enriched))
-            if (value !== '' && current[key] === d[key]) current[key] = value
-          if (result.sku) current.jdSku = result.sku
-          if (current.remaining === d.remaining && current.size !== d.size) current.remaining = Math.max(0, round(current.size * current.qty - this._consumed, 2))
-          this.setData({ itemDraft: current })
+    toggleMoreFields() {
+      this.setData({ moreFields: !this.data.moreFields })
+    },
+    parseText(raw) {
+      const text = String(raw || '')
+      if (this._importJob?.text === text) return this._importJob.promise
+      const job = { text }
+      this._importJob = job
+      job.promise = this.fillImport(job).finally(() => {
+        if (this._importJob === job) {
+          this._importJob = null
+          if (this.data.resolvingJd) this.setData({ resolvingJd: false })
         }
+      })
+      return job.promise
+    },
+    async fillImport(job) {
+      const parsed = inv.parseProduct(job.text)
+      const resolve = !parsed.name && parsed.platform === '京东' && /^https?:\/\//i.test(parsed.url)
+      this.setData({ importText: job.text, resolvingJd: resolve })
+      if (!parsed.url) return media.toast('没有识别到商品链接或口令')
+      const initial = fillDraft(this.data.itemDraft, parsed, this._consumed)
+      Object.assign(initial, { url: parsed.url, jdSku: parsed.jdSku, platform: parsed.platform })
+      this.setData({ itemDraft: initial })
+      let nextDraft = initial
+      if (resolve) {
+        const result = await cloud.resolveJdProduct(parsed.url)
+        if (this.data.sheet !== 'item' || this._importJob !== job) return
+        const sku = result.sku || parsed.jdSku
+        const url = canonical(sku) || parsed.url
+        const enriched = result.title ? inv.parseProduct('【京东】' + url + ' 「' + result.title + '」') : {}
+        nextDraft = { ...fillDraft(this.data.itemDraft, enriched, this._consumed, initial), url, jdSku: sku }
+        this.setData({ itemDraft: nextDraft })
       }
-      media.toast('已填入商品信息')
+      if (nextDraft.name || nextDraft.brand) media.toast('已填入商品信息')
+      else if (nextDraft.jdSku) media.toast('已识别京东 SKU ' + nextDraft.jdSku + '，请补充品牌名称')
+      else media.toast('已填入链接，请补充品牌名称')
+      return nextDraft
     },
     jdExample() { return this.parseText(inv.jdExample) },
-    paste() {
-      return this.data.importText.trim() ? this.parseText(this.data.importText) : this.readClipboard()
+    paste(e) {
+      if (e?.type === 'confirm') this.importInput(e)
+      return this.data.importText.trim() ? this.parseText(this.data.importText) : this.clipboardPaste()
     },
-    async readClipboard() {
-      const token = this._pasteRequest
+    async clipboardPaste() {
+      const session = this._itemSession, text = this.data.importText
       try {
         await media.permission()
         const result = await media.call((opts) => wx.getClipboardData(opts))
-        if (this.data.sheet === 'item' && token === this._pasteRequest) return this.parseText(result.data)
+        if (this.data.sheet === 'item' && session === this._itemSession && text === this.data.importText)
+          return this.parseText(result.data)
       } catch (_) { media.toast('请将商品链接或口令粘贴到输入框') }
     },
-    saveItem() {
-      const d = this.data.itemDraft
+    async saveItem() {
+      let d = this.data.itemDraft
+      if (!d.name && !d.brand && this.data.importText.trim()) {
+        const session = this._itemSession
+        const filled = await this.paste()
+        if (!filled || this.data.sheet !== 'item' || session !== this._itemSession) return
+        d = this.data.itemDraft
+        if (!d.name && !d.brand) return
+      }
       if (this._returnLog && d.cat !== '奶粉') return media.toast('请选择奶粉品类')
       let id
       if (

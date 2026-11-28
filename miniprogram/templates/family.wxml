@@ -32,7 +32,7 @@
     <button class="secondary join-space" bindtap="openJoin">输入8位家庭码加入其他家庭</button>
     <button class="tool" bindtap="newFamily">新建独立家庭空间</button>
   </view>
-  <view class="group">
+  <view class="group sheet-end">
     <text class="badge">{{space.connected ? '☁️ 云同步已连接 · CloudBase' : '📱 本地模式 · 联网后自动多端同步'}}</text>
     <view class="actions member-edit">
       <button class="tool" bindtap="syncNow" disabled="{{familyBusy}}">{{familyBusy ? '同步中…' : '立即同步'}}</button>

@@ -1,12 +1,12 @@
 const family = require('./family')
-const { uid, profile } = require('./seed')
+const { uid, profile, postpartumStage } = require('./seed')
 const { dateKey, validDay, round, epoch, timeKey } = require('./date')
 const records = require('./records')
 const timers = require('./timers')
 const inventory = require('./inventory')
 const { emptyDay } = require('./nutrition')
 const vaccines = require('./vaccines')
-const load = family.load
+const load = () => family.load()
 function baby(s = load()) {
   return s.babies.find((b) => b.id === s.active)
 }
@@ -22,18 +22,49 @@ function find(rows, id) {
   if (!row) throw Error('这条记录已不存在')
   return row
 }
+function untouchedDemo(b, revisions) {
+  // Seed data shares one revision. Later edits, including deletions, belong to the family.
+  return b.demo && !b.keepDemo &&
+    b.records.every((r) => !r.by && r.updatedAt === b.updatedAt) &&
+    b.items.every((i) => i.updatedAt === b.updatedAt) &&
+    Object.entries(revisions).every(([key, r]) =>
+      !key.startsWith(b.id + '/') || (!r.deleted && r.updatedAt === b.updatedAt))
+}
 function saveProfile(d) {
   return transact((b, s) => {
     const name = String(d.name || '').trim()
-    if (!name || !validDay(d.birth) || d.birth > dateKey()) throw Error('请检查昵称及出生日期')
+    if (!name) throw Error('请填写宝宝昵称')
+    if (!validDay(d.birth)) throw Error('请选择出生日期')
+    if (d.birth > dateKey()) throw Error('出生日期不能晚于今天')
     const gest = inventory.number(d.gest, 22, 42, '出生孕周')
     const fields = { name, birth: d.birth, sex: d.sex === 'boys' ? 'boys' : 'girls', gest }
-    const target = d.id ? find(s.babies, d.id) : profile({})
-    if (target.records.some((r) => dateKey(r.at) < fields.birth)) throw Error('出生日期晚于已有记录')
+    const target = d.id ? find(s.babies, d.id) : profile(fields)
+    if (target.demo && d.keepDemo !== true) {
+      delete target.demo
+      delete target.keepDemo
+      Object.assign(target, { records: [], items: [], days: {}, timers: {}, checked: {}, stage: postpartumStage(d.birth) })
+      if (d.removeOtherDemos !== false)
+        s.babies = s.babies.filter((v) => v.id === target.id || !untouchedDemo(v, s.revisions))
+    } else {
+      if (target.demo) target.keepDemo = true
+      const earliest = target.records.reduce((at, r) => Math.min(at, r.at), Infinity)
+      if (Number.isFinite(earliest) && dateKey(earliest) < d.birth)
+        throw Error('出生日期晚于最早记录（' + dateKey(earliest) + '），请先删除早期记录或新建宝宝档案')
+    }
+    if (['顺产', '剖宫产'].includes(d.delivery)) fields.delivery = d.delivery
     Object.assign(target, fields)
     if (!d.id) s.babies.push(target)
     s.active = target.id
     return target.id
+  })
+}
+function deleteProfile(id) {
+  return transact((b, s) => {
+    const target = find(s.babies, id)
+    if (s.babies.length === 1 && !target.demo) throw Error('请至少保留一份宝宝档案')
+    s.babies = s.babies.filter((v) => v.id !== id)
+    if (!s.babies.length) s.babies.push(profile({ name: '宝宝' }))
+    if (s.active === id) s.active = s.babies[0].id
   })
 }
 function switchBaby(id) {
@@ -195,6 +226,7 @@ module.exports = {
   baby,
   transact,
   saveProfile,
+  deleteProfile,
   switchBaby,
   large,
   saveRecord,

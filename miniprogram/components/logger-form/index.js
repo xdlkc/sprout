@@ -4,7 +4,7 @@ const records = require('../../utils/records')
 const timers = require('../../utils/timers')
 const { options, colors, measures } = require('../../utils/catalog')
 const vaccines = require('../../utils/vaccines')
-const { dateKey, round } = require('../../utils/date')
+const { dateKey, epoch, timeKey, round } = require('../../utils/date')
 const media = require('../../utils/media')
 const { ui } = require('../../utils/icons')
 Component({
@@ -15,6 +15,7 @@ Component({
     o: options,
     colors,
     ui,
+    sleepMinutes: [30, 60, 120, 180],
     vaccines: vaccines.names,
     metrics: Object.entries(measures).map(([key, [label, unit, min, max]]) => ({
       key,
@@ -78,8 +79,16 @@ Component({
           .filter((v) => v.name === d.vaccine)
           .map((v) => ({ id: v.id, label: v.age + ' · 第' + v.dose + '剂' }))
       )
+      let sleepPreview = ''
+      if (d.type === 'sleep' && d.mode === '手动补记') {
+        try {
+          const minutes = Math.round(records.sleepInterval(d, this._original).duration / 60000)
+          sleepPreview = '共 ' + Math.floor(minutes / 60) + ' 小时 ' + (minutes % 60) + ' 分钟'
+        } catch (e) { sleepPreview = e.message }
+      }
       this.setData({
         d,
+        sleepPreview,
         photoSrc: family.mediaSource(d.photo),
         formulas: list.map((x) => ({
           id: x.id,
@@ -129,7 +138,11 @@ Component({
     },
     tapChoice(e) {
       this.update(e.currentTarget.dataset.field, e.currentTarget.dataset.value)
-      media.tactile()
+    },
+    sleepPreset(e) {
+      const d = this.data.d
+      const end = epoch(d.startDay, d.startTime) + Number(e.currentTarget.dataset.minutes) * 60000
+      this.present({ ...d, endDay: dateKey(end), endTime: timeKey(end) })
     },
     formula(e) {
       this.update('itemId', this.data.formulas[Number(e.detail.value)].id)

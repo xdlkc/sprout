@@ -1,7 +1,7 @@
 <view wx:if="{{mounted}}" class="overlay {{shown ? 'shown' : ''}}">
   <view class="mask" catchtap="dismiss" catchtouchmove="noop" aria-label="关闭弹窗"></view>
   <view
-    class="drawer {{large ? 'elder' : ''}}"
+    class="drawer {{large ? 'elder' : ''}} {{keyboard > 0 ? 'keyboard' : ''}}"
     aria-role="dialog"
     aria-label="{{title}}"
     style="bottom:{{keyboard}}px;max-height:calc(90vh - {{keyboard}}px)"

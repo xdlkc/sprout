@@ -1,5 +1,7 @@
 const ws = require('./workspace')
 const { uid } = require('./seed')
+const { dateKey } = require('./date')
+const jd = require('./jd-html')
 
 const DEFAULT_PG_ENV = '<your-env-id>'
 const PG_ENVIRONMENTS = {
@@ -73,12 +75,18 @@ function httpRequest(options, timeoutMs = 12000) {
       fn(val)
     }
     try {
-      wx.request({
+      const request = wx.request({
         ...options,
         timeout: timeoutMs,
         success: done(resolve),
         fail: done(reject)
       })
+      if (options.redirect === 'manual' && request?.onHeadersReceived) {
+        request.onHeadersReceived(({ header, statusCode }) => {
+          if ((!statusCode || (statusCode >= 300 && statusCode < 400)) && (header?.Location || header?.location))
+            done(resolve)({ statusCode: statusCode || 302, header })
+        })
+      }
     } catch (e) {
       clearTimeout(timer)
       reject(e)
@@ -151,7 +159,7 @@ function defaultSnapshot() {
         id: uid(),
         name: '宝宝',
         sex: 'girls',
-        birth: new Date().toISOString().slice(0, 10),
+        birth: dateKey(),
         gest: 40,
         delivery: '顺产',
         stage: 0
@@ -169,7 +177,17 @@ async function withMediaUrls(result) {
 }
 
 async function callPg(action, data = {}) {
-  if (action === 'resolveJdProduct') return {}
+  if (action === 'resolveJdProduct') {
+    return jd.resolve(data.url, async (url) => {
+      const res = await httpRequest({
+        url, method: 'GET', header: { Accept: 'text/html' }, redirect: 'manual', dataType: 'text'
+      }, 4000)
+      return {
+        location: res.header?.Location || res.header?.location,
+        body: !res.statusCode || res.statusCode === 200 ? res.data : ''
+      }
+    })
+  }
 
   if (action === 'createFamily') {
     const snapshot = ws.merge({}, data.snapshot && data.snapshot.babies?.length ? data.snapshot : defaultSnapshot())
@@ -184,7 +202,7 @@ async function callPg(action, data = {}) {
     }
     let state = await pgRpc('getFamilyState', { familyCode: data.familyCode })
     for (let attempt = 0; attempt < 8; attempt++) {
-      const merged = ws.merge(state.snapshot, data.snapshot)
+      const merged = ws.mergeFamily(state.snapshot, data.snapshot)
       const saved = await pgRpc('saveFamilySnapshot', {
         familyCode: data.familyCode,
         expectedRevision: state.revision,

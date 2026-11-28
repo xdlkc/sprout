@@ -126,6 +126,108 @@ async function layout(mini, page) {
   return result.width
 }
 
+async function modeLeft(page, large) {
+  const header = await visible(page, '#baby-header')
+  const modes = await header.$('.modes')
+  await (await modes.$$('button'))[large ? 1 : 0].tap()
+  await page.waitFor(160)
+  assert.equal(await page.data('large'), large)
+  return Number((await modes.offset()).left)
+}
+
+async function inventoryFooter(mini, page) {
+  async function measure() {
+    return mini.evaluate(() => new Promise((resolve) => {
+      const q = wx.createSelectorQuery()
+      q.select('.screen >>> .sheet-body').boundingClientRect()
+      for (const selector of ['.footer', '.stock-remaining', '.stock-opened', '.more-fields'])
+        q.select(selector).boundingClientRect()
+      q.exec(([body, footer, remaining, opened, more]) => resolve({ body, footer, remaining, opened, more }))
+    }))
+  }
+  const before = await measure()
+  assert.ok(before.body && before.footer && before.more, '登记物品抽屉布局缺失')
+  const gapToSheetBodyBottom = before.body.bottom - before.footer.bottom
+  assert.ok(Math.abs(gapToSheetBodyBottom) <= 2, '吸底栏底部间隙 ' + gapToSheetBodyBottom + 'px')
+  const cdp = mini.CDP()
+  const { root } = await cdp.sendCommand('DOM', 'getDocument', { depth: -1, pierce: true })
+  // Slotted controls are under the sheet's component boundary in the inspector tree.
+  function optionsButton(node) {
+    if (node.nodeName === 'button' && node.attributes?.includes('item-options')) return node
+    for (const child of [...(node.children || []), ...(node.shadowRoots || [])]) {
+      const result = optionsButton(child)
+      if (result) return result
+    }
+  }
+  const options = optionsButton(root)
+  assert.ok(options, '未找到选填项按钮')
+  await cdp.sendCommand('DOM', 'scrollIntoViewIfNeeded', {
+    nodeId: options.nodeId, rect: { x: 0, y: before.more.height + before.footer.height, width: 1, height: 1 }
+  })
+  await page.waitFor(220)
+  const after = await measure()
+  assert.ok(Math.abs(after.body.bottom - after.footer.bottom) <= 2, '滚到底部后保存栏离开底边')
+  for (const field of [after.remaining, after.opened, after.more]) {
+    assert.ok(field && field.height > 0 && field.top >= after.body.top - 2 &&
+      field.bottom <= after.footer.top + 2, '保存物品遮住底部控件')
+  }
+  if (before.more.bottom > before.footer.top)
+    assert.ok(after.more.top < before.more.top, '登记物品未实际滚动')
+}
+
+async function demoProfileFlow(mini, home) {
+  const originalId = await home.data('babyId'), originalDay = await home.data('day')
+  // Run the real profile forms, store transactions and merge stamps on an in-memory family.
+  // A connected family's journals and deletion revisions must never be part of the fixture.
+  await mini.evaluate(() => {
+    const family = require('utils/family.js'), ws = require('utils/workspace.js')
+    const seed = require('utils/seed.js').initial()
+    const { load, commit } = family
+    let fixture = { ...ws.stamp({}, seed), active: seed.active, large: load().large }
+    getApp().restoreProfileFixture = () => {
+      Object.assign(family, { load, commit })
+      delete getApp().restoreProfileFixture
+    }
+    family.load = () => fixture
+    family.commit = (before, next) => {
+      fixture = { ...ws.stamp(before, next), active: next.active, large: next.large }
+    }
+  })
+  try {
+    await evalPage(mini, 'refresh')
+    await home.waitFor(180)
+    await (await visible(home, '.demo-start')).trigger('tap')
+    const nickname = await visible(home, '#profile-nickname')
+    const today = await home.data('today')
+    assert.equal(await home.data('profileDraft.clearDemo'), true)
+    await nickname.input('晨晨')
+    await evalPage(mini, 'profileField', { currentTarget: { dataset: { field: 'birth' } }, detail: { value: today } })
+    await evalPage(mini, 'profileField', { detail: { field: 'gest', value: 40 } })
+    await evalPage(mini, 'profileSex', { currentTarget: { dataset: { sex: 'boys' } } })
+    await choose(home, '#profile-delivery', '剖宫产')
+    await (await visible(home, '.footer .primary')).trigger('tap')
+    await home.waitFor(240)
+    assert.deepEqual([await home.data('sheet'), await home.data('demo'), await home.data('babyName'), await home.data('count')],
+      ['', false, '晨晨', 0])
+    const state = await mini.evaluate(() => {
+      const { babies } = require('utils/store.js').load()
+      const [b] = babies
+      return [babies.length, b.birth, b.sex, b.gest, b.delivery, b.stage, b.records.length, b.items.length,
+        Object.keys(b.timers).length, Object.keys(b.days).length, Object.keys(b.checked).length]
+    })
+    assert.deepEqual(state, [1, today, 'boys', 40, '剖宫产', 0, 0, 0, 0, 0, 0])
+    await evalPage(mini, 'openProfiles')
+    assert.equal((await home.data('profiles')).length, 1)
+  } finally {
+    await mini.evaluate(() => getApp().restoreProfileFixture())
+    await dismissSheet(mini, home)
+    await evalPage(mini, 'refresh')
+    await evalPage(mini, 'dateChange', { detail: { value: originalDay } })
+    assert.equal(await home.data('babyId'), originalId)
+    assert.equal(await home.data('day'), originalDay)
+  }
+}
+
 async function familyFlow(mini, originalHome) {
   for (let i = 0; i < 40 && !(await originalHome.data('space'))?.connected; i++) {
     await originalHome.waitFor(150)
@@ -190,14 +292,13 @@ async function e2e() {
 
     const originalMode = await home.data('large')
     home = await familyFlow(mini, home)
+    await demoProfileFlow(mini, home)
     await evalPage(mini, 'filterTap', { currentTarget: { dataset: { index: 0 } } })
     // 1. Verify Standard / Elder large-text mode toggle & D3 tap
-    await evalPage(mini, 'setMode', { detail: { large: true } })
-    await home.waitFor(180)
-    assert.equal(await home.data('large'), true)
-    await evalPage(mini, 'setMode', { detail: { large: false } })
-    await home.waitFor(180)
-    assert.equal(await home.data('large'), false)
+    const stdLeft = await modeLeft(home, false)
+    const elderLeft = await modeLeft(home, true)
+    assert.ok(Math.abs(stdLeft - elderLeft) < 8, '字号切换横向偏移 ' + (elderLeft - stdLeft) + 'px')
+    assert.ok(Math.abs(await modeLeft(home, false) - stdLeft) < 8)
 
     // Exercise a vacant day so a caregiver's existing D3 entry keeps its ID and attribution.
     const originalDay = await home.data('day')
@@ -345,6 +446,7 @@ async function e2e() {
             await visible(page, '.smart-paste')
             await evalPage(mini, 'jdExample')
             await layout(mini, page)
+            await inventoryFooter(mini, page)
             await dismissSheet(mini, page)
           }
         }
@@ -362,7 +464,7 @@ async function e2e() {
     console.log(
       '微信开发者工具 E2E 通过 · ' +
         measured +
-        'px · 标准/长辈 · 4 页签 · 家庭邀请与偏好 · 京东剪贴板 · 零溢出及运行错误'
+        'px · 字号切换定位 · 4 页签 · 新生儿档案 · 家庭邀请与偏好 · 京东剪贴板 · 底栏与横向布局'
     )
   } finally {
     mini.disconnect()

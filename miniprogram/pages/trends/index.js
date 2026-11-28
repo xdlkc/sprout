@@ -42,7 +42,6 @@ Page(
         const g = who.chart(b, day, this.data.metric, this.data.corrected, this.data.zoom, this.data.point)
         this._chart = g
         return {
-          canvasReady: false,
           fallback: who.fallback(g),
           points: g.points,
           selected: g.selected,
@@ -61,10 +60,13 @@ Page(
       return { doses, completed: doses.filter((x) => x.done).length, other }
     },
     closed() {
-      if (this.data.viewIndex === 2) this.refresh()
+      if (this.data.viewIndex === 2) {
+        this.setData({ canvasReady: false })
+        this.refresh()
+      }
     },
     afterRefresh() {
-      if (this.data.viewIndex !== 2 || !wx.createSelectorQuery) return
+      if (this.data.viewIndex !== 2 || this.data.sheet || !wx.createSelectorQuery) return
       const g = this._chart
       wx.nextTick(() => {
         wx.createSelectorQuery()
@@ -73,12 +75,12 @@ Page(
           .fields({ node: true, size: true, rect: true })
           .exec((res) => {
             const el = res && res[0]
-            if (!el || !el.node || !el.width || g !== this._chart || this.data.viewIndex !== 2) return
+            if (!el || !el.node || !el.width || g !== this._chart || this.data.sheet || this.data.viewIndex !== 2) return
             try {
               const win = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync()
               who.draw(el.node, el.width, el.height, win.pixelRatio || 1, g)
               this._bounds = el
-              this.setData({ canvasReady: true })
+              if (!this.data.canvasReady) this.setData({ canvasReady: true })
             } catch (_) {
               this.setData({ canvasReady: false })
             }
@@ -86,7 +88,9 @@ Page(
       })
     },
     selectView(e) {
-      this.setData({ viewIndex: Number(e.currentTarget.dataset.index) })
+      const viewIndex = Number(e.currentTarget.dataset.index)
+      if (viewIndex === this.data.viewIndex) return
+      this.setData({ viewIndex, canvasReady: false })
       this.refresh()
     },
     selectMetric(e) {

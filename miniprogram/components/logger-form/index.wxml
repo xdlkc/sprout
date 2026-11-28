@@ -94,6 +94,12 @@
           </picker>
         </view>
       </view>
+      <view class="actions">
+        <button wx:for="{{sleepMinutes}}" wx:key="*this" class="pill" data-minutes="{{item}}" bindtap="sleepPreset">
+          {{item === 30 ? '30分钟' : item / 60 + '小时'}}
+        </button>
+      </view>
+      <view class="muted hint">{{sleepPreview}}</view>
     </block>
     <view wx:if="{{d.type === 'sleep'}}">
       <choice-group

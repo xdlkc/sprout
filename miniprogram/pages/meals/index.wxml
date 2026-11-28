@@ -17,14 +17,9 @@
       bind:home="goHome"
     />
     <view class="page-body">
-      <view class="page-title">
+      <view class="page-title dated-title">
         <text class="h1">月子餐</text>
-        <picker mode="date" value="{{day}}" start="{{birth}}" end="{{today}}" bindchange="dateChange">
-          <view class="tool">
-            <image class="icon sm" src="{{ui.cal}}" />
-            {{dateLabel}} ﹀
-          </view>
-        </picker>
+        <include src="../../templates/date-stepper.wxml" />
       </view>
       <view class="panel">
         <view class="segment">
@@ -103,9 +98,9 @@
             </view>
             <view class="tags">
               <text wx:for="{{item.foods}}" wx:for-item="f" wx:key="*this" class="tag">{{f}}</text>
-              <text wx:if="{{!item.foods.length}}" class="muted">待记录</text>
+              <text wx:if="{{!item.foods.length && !item.photo}}" class="muted">待记录</text>
             </view>
-            <button class="meal-add" data-index="{{index}}" bindtap="mealEdit">＋ 添加</button>
+            <button class="meal-add" data-index="{{index}}" bindtap="mealEdit">{{item.foods.length || item.photo ? '编辑' : '＋ 添加'}}</button>
           </view>
         </view>
       </view>
@@ -223,13 +218,13 @@
           <button class="primary" bindtap="closeSheet">合计 {{macro.total}} {{macro.unit}}</button>
         </view>
       </block>
-      <block wx:elif="{{sheet === 'allergy'}}">
+      <view wx:elif="{{sheet === 'allergy'}}" class="sheet-end">
         <view class="badge warn">48 小时内先后出现 · 可供儿科问诊参考</view>
         <view wx:for="{{matches}}" wx:key="key" class="panel">
           <text class="h3">{{item.food}} · {{item.symptom}}</text>
           <view class="muted">{{item.date}} {{item.slot}} → {{item.when}}</view>
         </view>
-      </block>
+      </view>
     </bottom-sheet>
   </block>
 </view>

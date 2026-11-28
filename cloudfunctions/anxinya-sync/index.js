@@ -1,6 +1,6 @@
 const cloud = require('wx-server-sdk')
 const crypto = require('crypto')
-const { familyCode, generateCode, memberProfile, merge } = require('./workspace')
+const { familyCode, generateCode, memberProfile, merge, mergeFamily } = require('./workspace')
 const { resolveJdProduct } = require('./jd')
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
 const db = cloud.database({ throwOnNotFound: false })
@@ -239,7 +239,7 @@ async function dispatch(event, openid) {
     } else if (event.action === 'syncFamily') {
       if (!event.snapshot) return
       const current = await family(tx, code)
-      const snapshot = merge(current.snapshot, event.snapshot)
+      const snapshot = mergeFamily(current.snapshot, event.snapshot)
       if (!snapshot.babies.length) deny('INVALID_SNAPSHOT', '家庭至少需要一份宝宝档案')
       familyFiles(code, snapshot)
       await familyRef(tx, code).set({ data: { snapshot, ...names(snapshot) } })

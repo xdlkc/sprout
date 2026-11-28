@@ -40,7 +40,7 @@
   top: 3rpx;
   bottom: 3rpx;
   border-radius: 6rpx;
-  min-width: 7rpx;
+  min-width: 16rpx;
 }
 .summaries {
   display: grid;
@@ -116,6 +116,14 @@ canvas.plot-layer {
   font-size: var(--small);
 }
 .dose-date {
+  display: inline-flex;
+  align-items: center;
+  min-height: 50rpx;
+  padding: 6rpx 14rpx;
+  white-space: nowrap;
+  border: 1px solid #cbd8c7;
+  border-radius: 28rpx;
+  background: #edf2e8;
   font-size: var(--tiny);
   color: #52765d;
 }

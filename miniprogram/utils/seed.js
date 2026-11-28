@@ -1,4 +1,4 @@
-const { dateKey, shift, epoch } = require('./date')
+const { dateKey, shift, epoch, days } = require('./date')
 const { presets, blank } = require('./inventory')
 const { emptyDay, times } = require('./nutrition')
 let sequence = 0
@@ -7,16 +7,21 @@ function uid() {
     Date.now().toString(36) + '-' + (++sequence).toString(36) + '-' + Math.random().toString(36).slice(2, 8)
   )
 }
+function postpartumStage(birth) {
+  const age = days(birth, dateKey())
+  return age < 7 ? 0 : age < 14 ? 1 : age < 30 ? 2 : 3
+}
 function profile(fields) {
+  const birth = fields.birth || dateKey()
   return {
     id: uid(),
     name: '',
     sex: 'girls',
-    birth: dateKey(),
+    birth,
     gest: 40,
     demo: false,
     delivery: '顺产',
-    stage: 0,
+    stage: postpartumStage(birth),
     items: [],
     records: [],
     days: {},
@@ -155,4 +160,4 @@ function initial() {
   const babies = [example('小芽', 'girls', 68, 36, day), example('小满', 'boys', 148, 40, day)]
   return { version: 1, active: babies[0].id, large: false, babies }
 }
-module.exports = { uid, profile, initial }
+module.exports = { uid, profile, initial, postpartumStage }

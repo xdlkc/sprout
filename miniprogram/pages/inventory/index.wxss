@@ -72,4 +72,5 @@
   flex-wrap: wrap;
 }
 .jd-badge { color: #994733; background: #f7e6dc; font-weight: 700; }
+.more-fields { margin-top: 16rpx; }
 .item-name { overflow-wrap: anywhere; }

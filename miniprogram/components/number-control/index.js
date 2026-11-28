@@ -14,6 +14,7 @@ Component({
   data: { shown: '', ticks: 1, pos: 0 },
   observers: {
     'value,min,max,step'(v, lo, hi, step) {
+      if (this._dragging) return
       this.setData({
         shown: Number(v).toFixed(step < 1 ? 1 : 0),
         ticks: Math.max(1, Math.round((hi - lo) / step)),
@@ -31,8 +32,18 @@ Component({
     nudge(e) {
       this.emit(this.data.value + Number(e.currentTarget.dataset.by) * this.data.step)
     },
+    sliding(e) {
+      this._dragging = true
+      const value = this.data.min + Number(e.detail.value) * this.data.step
+      this.setData({ shown: value.toFixed(this.data.step < 1 ? 1 : 0) })
+    },
     slider(e) {
-      this.emit(this.data.min + Number(e.detail.value) * this.data.step)
+      this._dragging = false
+      const { min, max, step } = this.data
+      const pos = Number(e.detail.value)
+      const value = clamp(min + pos * step, min, max)
+      this.setData({ pos, shown: value.toFixed(step < 1 ? 1 : 0), ticks: Math.max(1, Math.round((max - min) / step)) })
+      this.emit(value)
     }
   }
 })

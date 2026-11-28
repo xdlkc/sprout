@@ -3,6 +3,41 @@ import assert from 'node:assert/strict'
 import { runtime, personal, tap, change, choice } from './runtime.mjs'
 import { renderer } from './templates.mjs'
 
+test('category defaults update new stock, retain custom specs and preserve consumed stock on edit', async (t) => {
+  const h = runtime(t), s = personal(h), p = h.show('inventory'), view = renderer(h)
+  p.itemEdit(tap({}))
+  p.qtyStep(tap({ by: 1 }))
+  for (const [cat, size, unit] of [['纸尿裤', 68, '片'], ['洗护医药', 300, 'ml'], ['喂养器具', 1, '个'], ['奶粉', 800, 'g']]) {
+    p.itemField(change(cat, { field: 'cat' }))
+    const d = p.data.itemDraft
+    assert.deepEqual([d.size, d.unit, d.remaining], [size, unit, 2 * size])
+  }
+  await p.parseText('【京东】https://3.cn/x 「世喜学饮杯」')
+  assert.deepEqual([p.data.itemDraft.size, p.data.itemDraft.remaining], [1, 2])
+  p.itemField(change(7, { field: 'size' }))
+  p.itemField(change('洗护医药', { field: 'cat' }))
+  assert.deepEqual([p.data.itemDraft.size, p.data.itemDraft.unit, p.data.itemDraft.remaining], [7, '个', 14])
+  await p.parseText('【京东】https://3.cn/y 「宜婴纸尿裤」')
+  assert.deepEqual([p.data.itemDraft.size, p.data.itemDraft.remaining], [7, 14])
+  await p.parseText('【京东】https://3.cn/z 「宜婴纸尿裤 L码60片」')
+  assert.deepEqual([p.data.itemDraft.size, p.data.itemDraft.unit, p.data.itemDraft.remaining], [60, '片', 120])
+  p.itemField(change(98, { field: 'remaining' }))
+  p.saveItem()
+  p.itemEdit(tap({ id: s.baby().items[0].id }))
+  assert.equal(p.data.moreFields, true)
+  view.find(p, (n) => n.props.class === 'tool more-fields').fire()
+  assert.ok(!view.render(p).some((n) => n.dataset.field === 'url'))
+  p.itemField(change('喂养器具', { field: 'cat' }))
+  assert.deepEqual([p.data.itemDraft.size, p.data.itemDraft.remaining], [60, 98])
+  const parse = h.util('inventory').parseProduct
+  assert.equal(parse('https://3.cn/x 「婴儿奶瓶高温消毒烘干一体机 多功能」').brand, '')
+  for (const [name, brand, cat] of [['Ddrops维生素D3', 'Ddrops', '洗护医药'], ['小白熊辅食机', '小白熊', '喂养器具'],
+    ['BioGaia益生菌', 'BioGaia', '洗护医药'], ['君乐宝一段奶粉', '君乐宝', '奶粉']]) {
+    const parsed = parse('https://3.cn/x 「' + name + '」')
+    assert.deepEqual([parsed.brand, parsed.cat], [brand, cat])
+  }
+})
+
 test('inventory presets, quantity math, smart paste, clipboard, search, use, restock, edit and delete', async (t) => {
   const h = runtime(t),
     s = personal(h),

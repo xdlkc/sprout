@@ -22,6 +22,23 @@ const fresh = () =>
     }
   )
 const prefs = { large: true, haptic: false, defaultBottleMl: 150, defaultFilter: '喝奶' }
+test('conflicting offline profile deletions preserve the last committed family journal on sync and retry', async () => {
+  const api = service()
+  const base = ws.stamp({}, { babies: [
+    { id: 'first', name: '甲', records: [{ id: 'feed', type: 'bottle', ml: 90 }] },
+    { id: 'second', name: '乙' }
+  ] })
+  const { familyCode } = await api.call('mother', 'createFamily', { snapshot: base })
+  await api.call('father', 'joinFamily', { familyCode })
+  const keepFirst = ws.stamp(base, { babies: [base.babies[0]] })
+  const keepSecond = ws.stamp(base, { babies: [base.babies[1]] })
+  await api.call('mother', 'syncFamily', { familyCode, snapshot: keepFirst })
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const { snapshot } = await api.call('father', 'syncFamily', { familyCode, snapshot: keepSecond })
+    assert.deepEqual(snapshot.babies, keepFirst.babies)
+    assert.deepEqual(snapshot.revisions, keepFirst.revisions)
+  }
+})
 test('clean family codes have both character classes, reject malformed input and vary across 10,000 draws', () => {
   const codes = new Set()
   let seed = 982451653

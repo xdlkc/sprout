@@ -63,8 +63,31 @@ button::after {
 button[disabled] {
   opacity: 0.47;
 }
-button:active {
+.primary,
+.secondary,
+.danger,
+.tool,
+.pill,
+.square,
+.tile-main {
+  transition: background-color 0.12s ease, opacity 0.12s ease, transform 0.12s ease;
+}
+.primary:active,
+.secondary:active,
+.danger:active,
+.tool:active,
+.pill:active,
+.square:active,
+.tile-main:active {
   transform: scale(0.98);
+  opacity: 0.9;
+}
+.stat:active,
+.rec-main:active,
+.bar:active,
+.fill:active {
+  transform: none;
+  opacity: 0.9;
 }
 .page-body {
   padding: 4rpx 30rpx calc(168rpx + env(safe-area-inset-bottom));
@@ -104,6 +127,20 @@ button:active {
 }
 .page-title {
   margin: 8rpx 0 20rpx;
+}
+.dated-title,
+.date-stepper {
+  flex-wrap: wrap;
+}
+.date-stepper {
+  display: flex;
+  align-items: center;
+  gap: 6rpx;
+}
+.date-stepper .day-step {
+  min-width: 52rpx;
+  padding: 0 9rpx;
+  font-size: calc(var(--small) + 8rpx);
 }
 .h1,
 .hero-title {
@@ -289,7 +326,7 @@ button:active {
   background: #fffef9;
   box-shadow: 0 2rpx 7rpx #ccd4c5;
   border-radius: 14rpx;
-  font-weight: 750;
+  font-weight: 600;
 }
 .field {
   display: block;
@@ -322,12 +359,26 @@ button:active {
 .footer {
   display: flex;
   gap: 12rpx;
-  margin-top: 24rpx;
   position: sticky;
   bottom: 0;
+  z-index: 30;
+  margin: 28rpx -32rpx 0;
+  padding: 16rpx 32rpx 20rpx;
   background: #fffef9;
-  padding: 12rpx 0 4rpx;
-  z-index: 1;
+  border-top: 1px solid #e6eadf;
+}
+.sheet-end {
+  padding-bottom: 28rpx;
+}
+.demo-choice {
+  padding: 16rpx;
+  margin-bottom: 20rpx;
+  background: #edf2e6;
+  border-radius: 18rpx;
+  font-size: var(--small);
+}
+.profile-name {
+  overflow-wrap: anywhere;
 }
 .footer button {
   flex: 1;

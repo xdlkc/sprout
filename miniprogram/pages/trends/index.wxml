@@ -17,14 +17,9 @@
       bind:home="goHome"
     />
     <view class="page-body">
-      <view class="page-title">
+      <view class="page-title dated-title">
         <text class="h1">趋势儿保</text>
-        <picker mode="date" value="{{day}}" start="{{birth}}" end="{{today}}" bindchange="dateChange">
-          <view class="tool">
-            <image class="icon sm" src="{{ui.cal}}" />
-            {{dateLabel}} ﹀
-          </view>
-        </picker>
+        <include src="../../templates/date-stepper.wxml" />
       </view>
       <view class="segment views">
         <button

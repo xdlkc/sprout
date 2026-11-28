@@ -133,6 +133,7 @@ export function audit(project = root) {
   expect(/exports\.main\s*=/.test(source(path.join(fn, manifest.main))), '云函数缺少 main')
   const mp = path.resolve(project, p.miniprogramRoot)
   expect(source(path.join(mp, 'utils/workspace.js')) === source(path.join(fn, 'workspace.js')), '两端合并逻辑不一致')
+  expect(source(path.join(mp, 'utils/jd-html.js')) === source(path.join(fn, 'jd-html.js')), '两端京东解析逻辑不一致')
   function resolve(owner, ref) {
     expect(typeof ref === 'string' && ref.length && !/^(?:\w+:|\/\/)/.test(ref), '资源路径无效 ' + ref)
     const target = ref.startsWith('/')

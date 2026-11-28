@@ -27,7 +27,7 @@
       backgroundColor="#e2e6d9"
       block-color="#306650"
       block-size="22"
-      bindchanging="slider"
+      bindchanging="sliding"
       bindchange="slider"
     />
     <view wx:else class="fill"></view>

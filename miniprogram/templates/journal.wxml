@@ -9,23 +9,29 @@
 <block wx:elif="{{sheet === 'profiles'}}">
   <view wx:for="{{profiles}}" wx:key="id" class="between panel">
     <button class="fill" style="text-align: left" data-id="{{item.id}}" bindtap="switchProfile">
-      <view class="row">
-        <text class="h3">{{item.name}}</text>
+      <view class="row wrap">
+        <text class="h3 profile-name">{{item.name}}</text>
         <text wx:if="{{item.active}}" class="badge ok">当前</text>
         <text wx:if="{{item.demo}}" class="tag">示例</text>
       </view>
       <text class="muted">{{item.birth}} 出生</text>
     </button>
     <button class="tool" data-id="{{item.id}}" bindtap="editProfile">编辑</button>
+    <button wx:if="{{profiles.length > 1 || item.demo}}" class="tool" data-id="{{item.id}}" bindtap="confirmDeleteProfile">删除档案</button>
   </view>
   <view class="footer"><button class="primary" bindtap="editProfile">＋ 添加宝宝</button></view>
 </block>
 <block wx:elif="{{sheet === 'profile'}}">
+  <label wx:if="{{profileDraft.demo}}" class="between demo-choice">
+    <text>清空示例记录，作为我的真实宝宝开始记录</text>
+    <switch checked="{{profileDraft.clearDemo}}" color="#306650" data-field="clearDemo" bindchange="profileField" />
+  </label>
   <text class="field-label">宝宝昵称</text>
   <input
+    id="profile-nickname"
     class="field"
     value="{{profileDraft.name}}"
-    maxlength="8"
+    maxlength="16"
     placeholder="宝宝昵称"
     data-field="name"
     adjust-position="{{false}}"
@@ -58,7 +64,18 @@
     value="{{profileDraft.gest}}"
     bind:change="profileField"
   />
-  <view class="footer"><button class="primary" bindtap="saveProfile">保存档案</button></view>
+  <choice-group id="profile-delivery" label="分娩方式" field="delivery" choices="{{deliveries}}" value="{{profileDraft.delivery}}" segmented bind:choose="profileField" />
+  <view class="footer">
+    <button wx:if="{{canDeleteProfile}}" class="danger" data-id="{{profileDraft.id}}" bindtap="confirmDeleteProfile">删除档案</button>
+    <button class="primary" bindtap="saveProfile">保存档案</button>
+  </view>
+</block>
+<block wx:elif="{{sheet === 'deleteProfile'}}">
+  <view class="muted">此档案的记录和物品将一并删除。</view>
+  <view class="footer">
+    <button class="secondary" bindtap="keepProfile">保留</button>
+    <button class="danger" bindtap="deleteProfile">确认删除</button>
+  </view>
 </block>
 <block wx:elif="{{sheet === 'deleteRecord'}}">
   <view class="panel">{{deleteLabel}}</view>

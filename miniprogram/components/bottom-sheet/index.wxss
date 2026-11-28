@@ -21,8 +21,12 @@
   box-shadow: 0 -8rpx 48rpx rgba(30, 48, 37, 0.12);
   display: flex;
   flex-direction: column;
+  padding-bottom: env(safe-area-inset-bottom);
   transform: translateY(104%);
   transition: transform 0.2s ease-out;
+}
+.drawer.keyboard {
+  padding-bottom: 0;
 }
 .shown .mask {
   opacity: 1;
@@ -57,5 +61,5 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
-  padding: 0 32rpx calc(24rpx + env(safe-area-inset-bottom));
+  padding: 0 32rpx;
 }

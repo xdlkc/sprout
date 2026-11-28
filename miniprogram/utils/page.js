@@ -5,7 +5,7 @@ const { filters } = require('./catalog')
 const records = require('./records')
 const { labels } = require('./catalog')
 const { ui } = require('./icons')
-const { dateKey, prettyDay } = require('./date')
+const { dateKey, prettyDay, shift, validDay } = require('./date')
 const media = require('./media')
 const route = (name) => '/pages/' + name + '/index'
 function create(tab, page) {
@@ -23,13 +23,14 @@ function create(tab, page) {
       sheetTitle: '',
       request: {},
       profileDraft: {},
+      deliveries: ['顺产', '剖宫产'],
       startupError: '',
       ...familyPage.familyFields,
       ...page.data
     },
     onShow() {
       if (!this._unsubscribe) this._unsubscribe = family.subscribe(() => {
-        try { this.refresh() }
+        try { this.refresh(true) }
         catch (e) { this.setData({ startupError: e.message, sheet: '' }); return }
         if (this.data.sheet === 'joinFamily' && !this.data.preview && this.data.inviteCode.length === 8) this.previewCode()
       })
@@ -84,7 +85,7 @@ function create(tab, page) {
           covered: Boolean(this.data.sheet)
         })
     },
-    refresh() {
+    refresh(fromSync) {
       const b = store.baby(), space = family.info()
       const memberKey = space.familyCode + '/' + space.member.id
       if (this._familyCode && (this._familyCode !== space.familyCode || this._profileId !== b.id)) {
@@ -94,30 +95,41 @@ function create(tab, page) {
         this.setData({ sheet: '', request: {}, day: dateKey() })
       }
       this._familyCode = space.familyCode
+      if (fromSync === true && this.data.sheet && this.data.sheet !== 'family') {
+        this._refreshOnClose = true
+        this.setData({ space })
+        return
+      }
+      this._refreshOnClose = false
       const prefKey = memberKey + '/' + space.member.prefs.defaultFilter
       if (tab === 0 && this._prefKey !== prefKey) {
         this._prefKey = prefKey
         this.setData({ filter: filters.indexOf(space.member.prefs.defaultFilter) })
       }
-      const day = this.data.day || dateKey()
+      const today = dateKey()
+      const selected = this.data.day || today
+      const day = selected < b.birth ? b.birth : selected > today ? today : selected
+      getApp().globalData.day = day
       this._profileId = b.id
       this.setData({
         space,
+        day,
+        babyId: b.id,
         babyName: b.name,
-        demo: b.demo,
+        demo: Boolean(b.demo),
         birth: b.birth,
         large: store.load().large,
-        today: dateKey(),
+        today,
         dateLabel: prettyDay(day),
         ...page.view.call(this, b, day)
       })
       this.syncBar()
       if (page.afterRefresh) page.afterRefresh.call(this)
     },
-    run(fn, msg) {
+    run(fn, msg, haptic = true) {
       try {
         fn()
-        media.tactile()
+        if (haptic) media.tactile()
         this.refresh()
         if (msg) media.toast(msg)
         return true
@@ -134,6 +146,7 @@ function create(tab, page) {
       this.setData({ sheet: '', request: {} })
       this.syncBar()
       if (page.closed) page.closed.call(this)
+      if (this._refreshOnClose) this.refresh()
     },
     goHome() {
       getApp().globalData.day = dateKey()
@@ -144,13 +157,22 @@ function create(tab, page) {
       } else wx.switchTab({ url: route('home') })
     },
     dateChange(e) {
-      const day = e.detail.value
-      getApp().globalData.day = day
+      this.selectDay(e.detail.value)
+    },
+    selectDay(day) {
+      if (!validDay(day)) return
       this.setData({ day })
       this.refresh()
     },
+    stepDay(e) {
+      const by = Number(e.currentTarget.dataset.by)
+      if (by === -1 || by === 1) this.selectDay(shift(this.data.day, by))
+    },
+    goToday() {
+      this.selectDay(dateKey())
+    },
     setMode(e) {
-      this.run(() => store.large(e.detail.large))
+      if (this.data.large !== e.detail.large) this.run(() => store.large(e.detail.large), '', false)
     },
     openProfiles() {
       const state = store.load()
@@ -158,13 +180,13 @@ function create(tab, page) {
         id: b.id,
         name: b.name,
         birth: b.birth,
-        demo: b.demo,
+        demo: Boolean(b.demo),
         active: state.active === b.id
       }))
       this.showSheet('profiles', '宝宝档案', { profiles })
     },
     switchProfile(e) {
-      if (!this.run(() => store.switchBaby(e.currentTarget.dataset.id))) return
+      if (!this.run(() => store.switchBaby(e.currentTarget.dataset.id), '', false)) return
       getApp().globalData.day = dateKey()
       this.setData({ day: dateKey() })
       this.closeSheet()
@@ -172,11 +194,19 @@ function create(tab, page) {
     },
     editProfile(e) {
       const id = e.currentTarget.dataset.id,
-        b = store.load().babies.find((v) => v.id === id)
+        babies = store.load().babies,
+        b = babies.find((v) => v.id === id)
+      if (id && !b) {
+        this.openProfiles()
+        return media.toast('这份档案已不存在')
+      }
       const d = b
-        ? { id: b.id, name: b.name, birth: b.birth, gest: b.gest, sex: b.sex }
-        : { name: '', birth: dateKey(), gest: 40, sex: 'girls' }
-      this.showSheet('profile', id ? '编辑宝宝档案' : '添加宝宝', { profileDraft: d })
+        ? { id, name: b.name, birth: b.birth, gest: b.gest, sex: b.sex, delivery: b.delivery || '顺产',
+            demo: Boolean(b.demo), clearDemo: Boolean(b.demo) }
+        : { name: '', birth: dateKey(), gest: 40, sex: 'girls', delivery: '顺产' }
+      this.showSheet('profile', id ? '编辑宝宝档案' : '添加宝宝', {
+        profileDraft: d, canDeleteProfile: Boolean(b && (babies.length > 1 || b.demo))
+      })
     },
     profileField(e) {
       this.setData({
@@ -187,14 +217,27 @@ function create(tab, page) {
       this.setData({ 'profileDraft.sex': e.currentTarget.dataset.sex })
     },
     saveProfile() {
-      if (!this.run(() => store.saveProfile(this.data.profileDraft), '档案已保存')) return
+      const d = this.data.profileDraft
+      if (!this.run(() => store.saveProfile({ ...d, keepDemo: d.clearDemo === false }), '档案已保存')) return
       getApp().globalData.day = dateKey()
       this.setData({ day: dateKey() })
       this.closeSheet()
       this.refresh()
     },
+    confirmDeleteProfile(e) {
+      const target = store.load().babies.find((b) => b.id === e.currentTarget.dataset.id)
+      if (target) this.showSheet('deleteProfile', '删除' + target.name + '的档案？', {
+        deleteProfileId: target.id, returnToProfile: this.data.sheet === 'profile'
+      })
+    },
+    keepProfile() {
+      if (this.data.returnToProfile) this.showSheet('profile', '编辑宝宝档案')
+      else this.openProfiles()
+    },
+    deleteProfile() {
+      if (this.run(() => store.deleteProfile(this.data.deleteProfileId), '档案已删除')) this.openProfiles()
+    },
     openQuick() {
-      media.tactile()
       this.showSheet('quick', '快速添加')
     },
     openVoice() {

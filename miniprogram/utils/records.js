@@ -87,6 +87,17 @@ function alerts(d, b) {
     return '未满 3 月龄且体温 ≥38℃，请立即急诊就医。'
   return ''
 }
+function sleepInterval(d, old) {
+  if (!validDay(d.startDay) || !validDay(d.endDay)) throw Error('请检查睡眠日期')
+  const same = old &&
+    d.startDay === dateKey(old.at) && d.startTime === timeKey(old.at) &&
+    d.endDay === dateKey(old.end) && d.endTime === timeKey(old.end)
+  const at = same ? old.at : epoch(d.startDay, d.startTime)
+  const end = same ? old.end : epoch(d.endDay, d.endTime)
+  if (!Number.isFinite(end - at) || end <= at) throw Error('醒来时间须晚于入睡时间，请检查日期')
+  if (d.endDay > dateKey()) throw Error('醒来日期不能晚于今天')
+  return { at, end, duration: same ? old.duration : end - at, segments: same ? old.segments : [[at, end]] }
+}
 function prepare(b, d, old) {
   if (!labels[d.type] || !validDay(d.day) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(d.time))
     throw Error('请检查记录时间')
@@ -131,27 +142,9 @@ function prepare(b, d, old) {
       if (!d.care.length) throw Error('请至少选择一个护理项目')
       Object.assign(r, { care: d.care, bathTemp: number(d.bathTemp, 36, 40, '水温') })
       break
-    case 'sleep': {
-      if (!validDay(d.startDay) || !validDay(d.endDay)) throw Error('请检查睡眠日期')
-      const same =
-        old &&
-        d.startDay === dateKey(old.at) &&
-        d.startTime === timeKey(old.at) &&
-        d.endDay === dateKey(old.end) &&
-        d.endTime === timeKey(old.end)
-      const start = same ? old.at : epoch(d.startDay, d.startTime)
-      const end = same ? old.end : epoch(d.endDay, d.endTime)
-      if (!Number.isFinite(end - start) || end <= start || dateKey(end) > dateKey())
-        throw Error('醒来时间须晚于入睡时间，请检查日期')
-      Object.assign(r, {
-        at: start,
-        end,
-        duration: same ? old.duration : end - start,
-        segments: same ? old.segments : [[start, end]],
-        method: d.method
-      })
+    case 'sleep':
+      Object.assign(r, sleepInterval(d, old), { method: d.method })
       break
-    }
     case 'health':
       r.sub = d.sub
       if (d.sub === '量体温')
@@ -264,4 +257,4 @@ function filterDay(b, day, index) {
     .filter((r) => groups[index].includes(r.type))
     .map(describe)
 }
-module.exports = { onDay, latest, draft, editable, alerts, prepare, stats, describe, slices, filterDay }
+module.exports = { onDay, latest, draft, editable, alerts, sleepInterval, prepare, stats, describe, slices, filterDay }

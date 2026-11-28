@@ -111,8 +111,10 @@ module.exports = {
         await run()
         this.refresh()
         this.openFamily()
-        media.tactile()
-        if (message) media.toast(message)
+        if (message) {
+          media.tactile()
+          media.toast(message)
+        }
       } catch (e) {
         media.toast(e.message || '请检查网络后重试')
       } finally {

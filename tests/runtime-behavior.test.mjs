@@ -3,6 +3,57 @@ import assert from 'node:assert/strict'
 import { runtime, personal, tap, change, choice } from './runtime.mjs'
 import { renderer } from './templates.mjs'
 
+test('slider dragging updates only the local reading and commits exactly once on release', (t) => {
+  const h = runtime(t), changes = []
+  const number = h.component('number-control', { field: 'temp', min: 36, max: 40, step: 0.1, value: 37 },
+    { change: (e) => { changes.push(e.detail); number.setData({ value: e.detail.value }) } })
+  number.sliding(change(14))
+  assert.deepEqual([number.data.shown, number.data.pos, number.data.value], ['37.4', 10, 37])
+  number.setData({ value: 36.5 })
+  assert.deepEqual([number.data.shown, number.data.pos], ['37.4', 10])
+  number.sliding(change(19))
+  assert.deepEqual(changes, [])
+  number.slider(change(19))
+  assert.deepEqual(changes, [{ field: 'temp', value: 37.9 }])
+  assert.deepEqual([number.data.shown, number.data.pos, number._dragging], ['37.9', 19, false])
+})
+
+test('sleep duration presets cross midnight, update the preview, and retain the validated duration on save', (t) => {
+  const h = runtime(t), s = personal(h), p = h.show('home'), view = renderer(h)
+  p.dateChange(change('2026-06-14'))
+  p.openLog('sleep')
+  const f = view.find(p, (n) => n.tag === 'logger-form').component
+  f.picker(change('23:30', { field: 'startTime' }))
+  assert.match(f.data.sleepPreview, /醒来时间须晚于/)
+  for (const minutes of [30, 60, 120, 180]) {
+    view.find(p, (n) => n.dataset.minutes === minutes).fire()
+    assert.equal(f.data.sleepPreview, '共 ' + Math.floor(minutes / 60) + ' 小时 ' + minutes % 60 + ' 分钟')
+  }
+  assert.deepEqual([f.data.d.endDay, f.data.d.endTime], ['2026-06-15', '02:30'])
+  f.save()
+  assert.equal(s.baby().records[0].duration, 180 * 60000)
+})
+
+test('navigation and draft choices stay quiet while saved care actions honor haptic preferences', (t) => {
+  const h = runtime(t), home = h.show('home')
+  const before = h.calls.vibrate.length
+  home.openQuick()
+  home.closeSheet()
+  home.statTap(tap({ index: 1 }))
+  home.closeSheet()
+  home.setMode({ detail: { large: true } })
+  home.openProfiles()
+  home.switchProfile(tap({ id: home.data.profiles[1].id }))
+  const meals = h.show('meals')
+  meals.preference(tap({ field: 'stage', value: 1 }))
+  meals.openLog('poop')
+  const f = h.logger(meals)
+  f.tapChoice(tap({ field: 'color', value: '黄金色' }))
+  assert.equal(h.calls.vibrate.length, before)
+  f.save()
+  assert.equal(h.calls.vibrate.length, before + 1)
+})
+
 test('voice commands fill editable native logger drafts, typed fallback and optional audio survive saving', async (t) => {
   const h = runtime(t),
     s = personal(h),

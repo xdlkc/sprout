@@ -1,3 +1,15 @@
+.demo-banner {
+  padding: 10rpx 18rpx;
+  margin-bottom: 14rpx;
+  border-radius: 22rpx;
+  background: #eaf0e3;
+  font-size: var(--small);
+}
+.demo-start {
+  min-height: 54rpx;
+  border-radius: 32rpx;
+  padding: 7rpx 18rpx;
+}
 .hero {
   overflow: hidden;
   border-radius: 36rpx;
@@ -39,10 +51,6 @@
   width: fit-content;
   font-size: var(--small);
   font-weight: 650;
-}
-.down {
-  width: 17rpx;
-  height: 17rpx;
 }
 .hero-title {
   display: block;
@@ -120,8 +128,8 @@
   position: absolute;
   right: 0;
   top: 0;
-  width: 57rpx;
-  height: 54rpx;
+  min-width: 56rpx;
+  min-height: 56rpx;
   display: flex;
   justify-content: flex-end;
   padding: 9rpx;
@@ -129,8 +137,8 @@
 .micro view {
   display: grid;
   place-items: center;
-  width: 27rpx;
-  height: 27rpx;
+  width: 36rpx;
+  height: 36rpx;
   border: 1px solid #cdd8c7;
   border-radius: 50%;
   background: #fffef8;

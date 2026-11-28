@@ -2,6 +2,149 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { runtime, personal, tap, change } from './runtime.mjs'
 import { renderer } from './templates.mjs'
+import serverJd from '../cloudfunctions/anxinya-sync/jd.js'
+
+const sku = '100215958532'
+const canonical = 'https://item.jd.com/' + sku + '.html'
+const mobile = 'https://item.m.jd.com/product/' + sku + '.html'
+const tracked = canonical + '?pcdk=YJqSOyWgWQTAzCJiIvqXDpdcDUEmhagI7OCsEhhnT8aSNvnUehH1C2wvPvdDMEGU.qliT.8Idm'
+const title = '新贝奶瓶消毒烘干一体机 蒸汽消毒机消毒柜婴儿奶瓶消毒器带烘干8035'
+const html = '<title>' + title + '【图片 价格 品牌 评论】-京东</title><meta name="keywords" content="' + title + ', 京东"/>'
+
+test('a tracked JD URL, clipboard, keyboard confirmation, SKU and direct Save all fill the same PG inventory item', async (t) => {
+  const h = runtime(t), s = personal(h), p = h.show('inventory'), view = renderer(h)
+  const requests = []
+  wx.request = (options) => { requests.push(options) }
+  h.util('cloud').init()
+  for (const entry of ['paste', 'clipboard', 'confirm', 'sku', 'save']) {
+    p.itemEdit(tap({}))
+    const input = view.find(p, (n) => n.events.confirm && n.tag === 'input')
+    let importing
+    if (entry === 'clipboard') {
+      wx.setClipboardData({ data: tracked })
+      importing = view.find(p, (n) => n.props.class === 'tool clipboard-paste').fire()
+    } else if (entry === 'confirm') importing = input.fire('confirm', { value: tracked })
+    else {
+      input.fire('input', { value: entry === 'sku' ? sku : tracked })
+      importing = entry === 'save' ? p.saveItem() : view.find(p, (n) => n.props.class === 'tool smart-paste').fire()
+    }
+    await new Promise(setImmediate)
+    assert.equal(p.data.resolvingJd, true, entry)
+    assert.equal(requests.length, 1)
+    const req = requests.pop()
+    assert.deepEqual([req.url, req.timeout, req.method, req.header], [mobile, 4000, 'GET', { Accept: 'text/html' }])
+    req.success({ statusCode: 200, data: html })
+    await importing
+    assert.equal(p.data.resolvingJd, false, entry)
+    const d = entry === 'save' ? s.baby().items[0] : p.data.itemDraft
+    assert.deepEqual([d.platform, d.jdSku, d.url, d.brand, d.name, d.cat, d.size, d.unit, d.remaining],
+      ['京东', sku, canonical, '新贝', '奶瓶消毒烘干一体机', '喂养器具', 1, '个', 1], entry)
+    assert.equal(h.calls.toast.at(-1), entry === 'save' ? '物品已保存' : '已填入商品信息')
+  }
+})
+
+test('JD resolvers clean SEO and entities, use keyword metadata for generic titles and validate each redirect', async (t) => {
+  const h = runtime(t), cloud = h.util('cloud')
+  const visited = []
+  let response
+  wx.request = (o) => {
+    visited.push(o.url)
+    assert.equal(o.redirect, 'manual')
+    const page = response(o.url)
+    o.success({ header: { location: page.location }, data: page.body, statusCode: page.location ? 302 : 200 })
+  }
+  cloud.init()
+  const resolvers = [
+    (raw) => cloud.resolveJdProduct(raw),
+    (raw) => serverJd.resolveJdProduct(raw, async (url) => {
+      visited.push(url.href)
+      return response(url.href)
+    })
+  ]
+  for (const resolve of resolvers) {
+    for (const body of [html, ...['302 Found', '京东(JD.COM)', ''].map((generic, index) =>
+      '<title>' + generic + '</title><meta content="' + title + (index ? '，京东' : ', 京东') + '" name="keywords">')]) {
+      response = () => ({ body })
+      visited.length = 0
+      assert.deepEqual(await resolve(tracked), { sku, url: canonical, title })
+      assert.deepEqual(visited, [mobile])
+    }
+    response = () => ({ body: '<title>新贝 A&amp;B &quot;净&#39;【参数】｜京东商城</title>' })
+    assert.equal((await resolve(mobile)).title, '新贝 A&B "净\'')
+    const short = 'https://3.cn/short'
+    for (const redirect of [
+      { location: canonical },
+      { body: '<title>302 Found</title><script>window.location.href="' + canonical + '"</script>' },
+      { body: '<script>var product = {"wareId":"' + sku + '"}</script>' },
+      { body: '<script>var product = {"skuId":' + sku + '}</script>' }
+    ]) {
+      visited.length = 0
+      response = (url) => url === short ? redirect : { body: html }
+      assert.deepEqual(await resolve(short), { sku, url: canonical, title })
+      assert.deepEqual(visited, [short, mobile])
+    }
+    visited.length = 0
+    response = () => ({ location: 'https://example.org/' + sku })
+    for (const raw of ['https://3.cn.example.net/a', 'https://item.jd.com@example.org/a', 'https://3.cn:999/a', short]) {
+      assert.deepEqual(await resolve(raw), { sku: '', url: '', title: '' })
+    }
+    assert.deepEqual(visited, [short])
+  }
+})
+
+test('failed lookups show the SKU or link actually retained and stale requests leave newer imports alone', async (t) => {
+  const h = runtime(t), p = h.show('inventory'), cloud = h.util('cloud')
+  let request
+  wx.request = (o) => { request = o }
+  cloud.init()
+  p.itemEdit(tap({}))
+  const resolving = p.parseText(tracked)
+  request.fail({})
+  await resolving
+  assert.equal(p.data.itemDraft.url, canonical)
+  assert.equal(h.calls.toast.at(-1), '已识别京东 SKU ' + sku + '，请补充品牌名称')
+  const short = 'https://u.jd.com/missing'
+  const missing = p.parseText(short)
+  request.success({ data: '<title>京东(JD.COM)</title>' })
+  await missing
+  assert.equal(p.data.itemDraft.url, short)
+  assert.equal(h.calls.toast.at(-1), '已填入链接，请补充品牌名称')
+  const stale = p.parseText(tracked)
+  await p.parseText('【京东】https://3.cn/new 「贝亲 奶瓶300ml」')
+  request.success({ data: html })
+  await stale
+  assert.equal(p.data.itemDraft.brand, '贝亲')
+  const editing = p.parseText(tracked)
+  p.itemField(change('自定义名称', { field: 'name' }))
+  request.success({ data: html })
+  await editing
+  assert.equal(p.data.itemDraft.name, '自定义名称')
+})
+
+test('a native header-only redirect resolves once when Save is tapped during recognition', async (t) => {
+  const h = runtime(t), s = personal(h), p = h.show('inventory')
+  const urls = [], short = 'https://wqs.jd.com/share'
+  let productRequest
+  wx.request = (o) => {
+    urls.push(o.url)
+    if (o.url === short) return {
+      onHeadersReceived(listener) { listener({ header: { Location: mobile } }) }
+    }
+    productRequest = o
+  }
+  h.util('cloud').init()
+  p.itemEdit(tap({}))
+  p.importInput(change(short))
+  const importing = p.paste()
+  const firstSave = p.saveItem(), secondSave = p.saveItem()
+  await new Promise(setImmediate)
+  assert.deepEqual(urls, [short, mobile])
+  productRequest.success({ statusCode: 200, data: html })
+  await Promise.all([importing, firstSave, secondSave])
+  assert.equal(s.baby().items.length, 1)
+  assert.equal(s.baby().items[0].url, canonical)
+  assert.equal(p.data.sheet, '')
+})
 
 test('JD share title, SKU variants, quoted/trailing copy, brands, category, pack size, diaper size, price and tokens', (t) => {
   const h = runtime(t),

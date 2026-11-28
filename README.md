@@ -11,7 +11,8 @@ A native WeChat Mini-Program MVP for 0-12 month infant daily care logging, WHO g
 ### 1. Open in WeChat DevTools & Sync Across Devices
 
 1. Launch **WeChat DevTools** (`/Applications/wechatwebdevtools.app`) and import this repository root (`.`).
-2. Multi-device cloud sync works out of the box via the bound Tencent CloudBase PostgreSQL environment (`<your-env-id>`):
+2. On the Daily Care sample banner, choose **录入我的宝宝** (Enter my baby) to set a nickname, birth date, sex, gestational age and delivery mode. Saving clears the selected sample journal and removes untouched sample siblings. Turn off the clear-samples switch to keep the example. The profile list also supports adding a separate baby and confirming profile deletion.
+3. Multi-device cloud sync works out of the box via the bound Tencent CloudBase PostgreSQL environment (`<your-env-id>`):
    - Open the top-left **Family Space** pill in the Mini-Program to view your 8-character Family Code, share an invite card (`?familyCode=XXXXXXXX`), or verify `CloudBase` connection status.
    - Optional WeChat `wx.cloud` mode: if you prefer a native WeChat DevTools `wx.cloud` environment (`cloud1-...`), run `npm run cloud:deploy -- <your-env-id>` to deploy `cloudfunctions/anxinya-sync` and enter that environment ID in the **Family Space** drawer.
 
@@ -31,10 +32,10 @@ npm run verify
 | Module | Entry | Core Interactive Controls |
 | --- | --- | --- |
 | Family Space & Isolation | [miniprogram/utils/family.js](./miniprogram/utils/family.js), [miniprogram/utils/cloud.js](./miniprogram/utils/cloud.js), [cloudbase/migrations/](./cloudbase/migrations), [cloudfunctions/anxinya-sync/index.js](./cloudfunctions/anxinya-sync/index.js) | Random 8-char alphanumeric Family Code generation, WeChat invite card sharing (`?familyCode=XXXXXXXX`), family preview & join onboarding, member identity roles (mother/father/grandparents/nanny + custom nickname), per-member UI preferences (Standard vs. Elder large-text, haptics, quick bottle `ml`, default filter), timeline recorder attribution, and optimistic concurrent merge sync over CloudBase PostgreSQL RPC or `wx.cloud` |
-| Daily Care | [miniprogram/pages/home/index.js](./miniprogram/pages/home/index.js) | Dual L/R breastfeeding live timers & retroactive sliders, formula/expressed milk logger with automatic stock gram deduction, 7-color stool swatches (biliary atresia & blood-stool alerts) with private blurred photos, wet-diaper counter, bath/care chips, sleep timer, vaccine/fever (`<3m` urgent alert)/supplement logger, length/weight/head circumference steppers, and natural-language quick entry |
+| Daily Care | [miniprogram/pages/home/index.js](./miniprogram/pages/home/index.js) | Dual L/R breastfeeding live timers & retroactive sliders, formula/expressed milk logger with automatic stock gram deduction, 7-color stool swatches (biliary atresia & blood-stool alerts) with private blurred photos, wet-diaper counter, bath/care chips, sleep timer and manual duration preview with 30-minute to 3-hour presets, vaccine/fever (`<3m` urgent alert)/supplement logger, length/weight/head circumference steppers, and natural-language quick entry. Daily Care, Trends and Meals share date arrows and a return-to-today action |
 | Trends & Clinic | [miniprogram/pages/trends/index.js](./miniprogram/pages/trends/index.js) | 24-hour daily distribution lanes, 7-day bar charts, sex-specific WHO `P3`/`P50`/`P97` growth curves (`Canvas 2D` + SVG fallback) with premature corrected-age switch, 0-12 month immunization checklist, and one-tap clipboard export of a pediatric clinic summary card |
-| Postpartum Meals | [miniprogram/pages/meals/index.js](./miniprogram/pages/meals/index.js) | Vaginal vs. C-section delivery toggle, 4 postpartum stage dietary chips, `-200ml` / `+200ml` hydration tracker, 6 meal slots with preset/custom food chips & photos, live protein/iron/calcium/fiber recalculation, and 48-hour maternal diet to infant symptom correlation |
-| Supply Inventory (JD Supported) | [miniprogram/pages/inventory/index.js](./miniprogram/pages/inventory/index.js) | One-tap clipboard import & smart parser for JD share text (`3.cn`, `item.jd.com`, `u.jd.com`, JD SKUs & tokens) + Taobao/PDD, cloud short-link SKU resolver, JD badge, one-tap jump to the official JD WeChat Mini-Program (`wx91d27dbf599dff74`) with copy-link fallback, 28-day opened-formula countdown, and weight-linked diaper upgrade warning |
+| Postpartum Meals | [miniprogram/pages/meals/index.js](./miniprogram/pages/meals/index.js) | Vaginal vs. C-section delivery toggle, 4 postpartum stages initially selected from the baby’s age, `-200ml` / `+200ml` hydration tracker, 6 meal slots with preset/custom food chips & photos, live protein/iron/calcium/fiber recalculation, and 48-hour maternal diet to infant symptom correlation |
+| Supply Inventory (JD Supported) | [miniprogram/pages/inventory/index.js](./miniprogram/pages/inventory/index.js) | Import JD links, short links, SKUs or share text from the clipboard, keyboard or Save action. Both cloud modes fill the brand, name and category-specific pack size and retain a canonical link when the SKU is known. If a title is unavailable, the form shows what it found. Optional purchase fields expand on demand. JD items open in the official WeChat Mini-Program (`wx91d27dbf599dff74`) with a copy-link fallback. Inventory also supports Taobao and PDD share text, opened-formula countdowns and weight-linked diaper warnings |
 
 ### CLI Commands & Environment Variables
 
@@ -42,9 +43,9 @@ npm run verify
 | --- | --- |
 | `npm run verify` | Runs `npm run check:mp` followed by `npm test` |
 | `npm run check:mp` | Validates Mini-Program & Cloud Function structure, page/component registration, WXML/WXSS syntax, handler bindings, `< 2 MiB` client bundle budget, and WeChat `wcc`/`wcsc` compilation via [scripts/check-mp.mjs](./scripts/check-mp.mjs) |
-| `npm test` | Executes all 63 behavioral, CloudBase PostgreSQL & `wx.cloud` isolation, concurrent merge, JD parser, and compiler-fixture tests via `node --test` |
+| `npm test` | Executes the behavioral, CloudBase PostgreSQL & `wx.cloud` isolation, concurrent merge, JD parser, and compiler-fixture tests via `node --test` |
 | `npm run devtools:open` | Opens this project in WeChat DevTools via CLI ([scripts/devtools.mjs](./scripts/devtools.mjs)) |
-| `npm run devtools:e2e` | Drives all 4 tabs, 8 drawers, live CloudBase PG sync, family invite/preferences flow, and JD clipboard import inside WeChat DevTools |
+| `npm run devtools:e2e` | Drives all 4 tabs, 8 drawers, live CloudBase PG sync, family invites and preferences, demo-to-newborn conversion, JD clipboard import, header position and scrolled sheet footer bounds inside WeChat DevTools |
 | `npm run cloud:deploy -- <env-id>` | Deploys `cloudfunctions/anxinya-sync` with remote dependency installation to a native WeChat `wx.cloud` environment |
 
 | Environment Variable | Default | Description |
@@ -64,7 +65,7 @@ npm run verify
 │   └── migrations/                # Versioned CloudBase PostgreSQL schema & SECURITY DEFINER RPC migrations
 ├── cloudfunctions/
 │   └── anxinya-sync/              # Native wx.cloud function: OPENID auth, family isolation, merge & JD resolver
-├── miniprogram/                   # Shippable Mini-Program client package (~340 KB)
+├── miniprogram/                   # Shippable Mini-Program client package (under 2 MiB)
 │   ├── app.js                     # App lifecycle, invite query capture & family/cloud bootstrap
 │   ├── app.json                   # WebView renderer, routes, global components & custom tabBar
 │   ├── app.wxss                   # Design tokens, sage-and-cream palette & elder large-text rules
@@ -72,12 +73,12 @@ npm run verify
 │   ├── assets/                    # Local SVG illustrations & sample WebP media
 │   ├── components/                # baby-header, bottom-sheet, logger-form, number-control, choice-group, quick-entry, record-list
 │   ├── pages/                     # home, trends, meals, inventory
-│   ├── templates/                 # Shared WXML templates (journal.wxml & family.wxml)
+│   ├── templates/                 # Shared WXML templates (journal, family & date stepper)
 │   └── utils/                     # Domain modules (family, family-page, workspace, cloud, store, storage, inventory, records, who)
 ├── scripts/
 │   ├── check-mp.mjs               # Structural, AST, cloud function, bundle-size & WCC/WCSC compiler audit
 │   └── devtools.mjs               # WeChat DevTools CLI launcher, cloud deployer & live simulator E2E runner
-└── tests/                         # 63 automated tests (home, trends-meals, inventory, jd, family-client, family-cloud, audit)
+└── tests/                         # Automated tests (home, trends-meals, inventory, jd, family-client, family-cloud, audit)
 ```
 
 ## Developer Verification & Release Setup
@@ -88,8 +89,8 @@ npm run verify
 1. **Enable IDE Service Port (for `npm run devtools:open`, `npm run devtools:e2e`, and `npm run cloud:deploy`)**:
    - Open WeChat DevTools (`/Applications/wechatwebdevtools.app`) and sign in via WeChat QR code.
    - Open **Settings -> Security Settings** and turn **Service Port** **On**.
-2. **Production Domain Allowlist (for CloudBase PostgreSQL Gateway)**:
-   - Before submitting the Mini-Program for production release on `mp.weixin.qq.com`, add `https://<your-env-id>.api.tcloudbasegateway.com` to **Development Management -> Development Settings -> Server Domain -> `request` Legal Domains**.
+2. **Production request domains**:
+   - Before submitting the Mini-Program for production release on `mp.weixin.qq.com`, add `https://<your-env-id>.api.tcloudbasegateway.com` to **Development Management -> Development Settings -> Server Domain -> `request` Legal Domains**. JD lookup in PostgreSQL mode also uses `https://item.m.jd.com`. Allow the JD short-link and redirect hosts used by your imports from the [JD resolver allowlist](./miniprogram/utils/jd-html.js).
 3. **WeChat Console Privacy Declarations**:
    - Declare album/camera (`wx.chooseMedia`), microphone (`wx.getRecorderManager`), and clipboard (`wx.getClipboardData` / `wx.setClipboardData`) usage in the WeChat Mini-Program console privacy settings.
 

@@ -6,7 +6,6 @@ const timers = require('../../utils/timers')
 const { dateKey, days, prettyDay } = require('../../utils/date')
 const { tiles, icon } = require('../../utils/icons')
 const { filters, labels, groups } = require('../../utils/catalog')
-const { tactile } = require('../../utils/media')
 const metrics = [
   ['奶量', 'ml', 'bottle', '#c98764'],
   ['亲喂', '分钟', 'heart', '#709478'],
@@ -85,7 +84,6 @@ Page(
       const idx = Number(e.currentTarget.dataset.index)
       this.showSheet('stat', ['瓶喂奶量', '亲喂时长', '便尿记录', '睡眠记录'][idx], { statIndex: idx })
       this.statRows()
-      tactile()
     },
     statRows() {
       const b = store.baby(),

@@ -17,7 +17,6 @@ Page(
   create(2, {
     data: {
       stages: food.stages,
-      deliveries: ['顺产', '剖宫产'],
       momStatus: ['恶露正常', '涨奶', '通畅', '情绪好'],
       foodGroups: Object.entries(food.foodGroups).map(([name, choices]) => ({ name, choices })),
       custom: '',
@@ -42,11 +41,7 @@ Page(
     },
     preference(e) {
       const { field, value } = e.currentTarget.dataset
-      this.run(() =>
-        store.transact((b) => {
-          b[field] = value
-        })
-      )
+      this.run(() => store.transact((b) => { b[field] = value }), '', false)
     },
     waterTap(e) {
       const by = Number(e.currentTarget.dataset.by)
@@ -80,7 +75,7 @@ Page(
       this._mealKey = {}
       const d = JSON.parse(JSON.stringify(store.dayData(store.baby(), this.data.day).meals[i]))
       const known = [].concat(...Object.values(food.foodGroups))
-      this.showSheet('meal', food.slots[i] + ' · 添加餐食', {
+      this.showSheet('meal', food.slots[i] + (d.foods.length || d.photo ? ' · 编辑餐食' : ' · 添加餐食'), {
         slot: i,
         mealDraft: d,
         mealPhotoSrc: family.mediaSource(d.photo),

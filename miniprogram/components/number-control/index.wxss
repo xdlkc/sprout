@@ -2,6 +2,7 @@
   padding: 15rpx 0;
 }
 .reading {
+  font-variant-numeric: tabular-nums;
   color: #306650;
   font-size: calc(var(--text) + 12rpx);
 }

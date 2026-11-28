@@ -84,10 +84,13 @@ function fallback(g) {
   )
 }
 function draw(canvas, width, height, dpr, g) {
-  canvas.width = Math.round(width * dpr)
-  canvas.height = Math.round(height * dpr)
+  const w = Math.round(width * dpr), h = Math.round(height * dpr)
+  if (canvas.width !== w) canvas.width = w
+  if (canvas.height !== h) canvas.height = h
   const c = canvas.getContext('2d')
-  c.scale(canvas.width / 312, canvas.height / 174)
+  c.setTransform(w / 312, 0, 0, h / 174, 0, 0)
+  c.clearRect(0, 0, 312, 174)
+  c.lineWidth = 1
   c.font = '10px sans-serif'
   c.fillStyle = '#617168'
   c.textAlign = 'right'

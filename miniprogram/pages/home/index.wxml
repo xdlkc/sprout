@@ -17,6 +17,10 @@
       bind:home="goHome"
     />
     <view class="page-body">
+      <view wx:if="{{demo}}" class="between demo-banner">
+        <text>当前为示例数据</text>
+        <button class="primary demo-start" data-id="{{babyId}}" bindtap="editProfile">录入我的宝宝</button>
+      </view>
       <view class="hero card">
         <view class="scene">
           <image
@@ -26,13 +30,7 @@
             bindtap="openProfiles"
             aria-label="宝宝档案"
           />
-          <picker mode="date" start="{{birth}}" end="{{today}}" value="{{day}}" bindchange="dateChange">
-            <view class="date">
-              <image class="icon sm" src="{{ui.sun}}" />
-              {{dateFull}}
-              <image class="down" src="{{ui.down}}" />
-            </view>
-          </picker>
+          <include src="../../templates/date-stepper.wxml" />
           <button class="hero-title" bindtap="openProfiles">{{babyName}}的日常</button>
           <view class="hero-tools">
             <button class="age" bindtap="openProfiles">

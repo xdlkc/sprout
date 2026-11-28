@@ -6,9 +6,10 @@
   background: #fbfaf5;
 }
 .head {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
-  gap: 10rpx;
+  gap: 8rpx;
   padding: 0 30rpx 20rpx;
   max-width: 960rpx;
   margin: auto;
@@ -21,7 +22,7 @@
 }
 .brand {
   gap: 9rpx;
-  margin-right: auto;
+  justify-self: start;
   font-size: 39rpx;
   font-weight: 820;
   white-space: nowrap;
@@ -56,6 +57,8 @@
   height: 16rpx;
 }
 .modes {
+  grid-column: 1 / -1;
+  justify-self: start;
   padding: 4rpx;
   border: 1px solid #d5ddcf;
   background: #edf1e5;
@@ -73,9 +76,6 @@
   border-radius: 22rpx;
   box-shadow: 0 2rpx 5rpx #d0d9c7;
 }
-.big {
-  flex-wrap: wrap;
-}
 .big .brand {
   font-size: 44rpx;
 }
@@ -90,7 +90,6 @@
   font-weight: 500;
 }
 
-.head { flex-wrap: wrap; gap: 8rpx; }
 .family-pill {
   flex: none;
   padding: 8rpx 12rpx;
@@ -100,4 +99,3 @@
   font-size: 22rpx;
 }
 .big .family-pill { font-size: 28rpx; }
-.big .modes { margin-left: auto; }

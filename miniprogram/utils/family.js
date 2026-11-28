@@ -219,7 +219,7 @@ function accept(reply, localCode, sent, acknowledged) {
   if (sent && !sent.incomplete && space.generation === sent.generation) local = null
   // Upload paths in unchanged rows have the same version as their local file. Prefer the cloud copy.
   if (sent && local) local = withUploadedPaths(local, sent.snapshot)
-  const snapshot = local ? ws.merge(reply.snapshot, local) : reply.snapshot
+  const snapshot = local ? ws.mergeFamily(reply.snapshot, local) : reply.snapshot
   write(code, {
     files: { ...space.files, ...sent?.files },
     snapshot,

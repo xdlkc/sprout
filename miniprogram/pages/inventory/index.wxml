@@ -123,10 +123,11 @@
               value="{{importText}}"
               placeholder="粘贴【京东】分享文案、item.jd.com 链接或口令" maxlength="2400"
               bindinput="importInput"
+              bindconfirm="paste" confirm-type="done"
             />
             <view class="actions member-edit">
-              <button class="tool smart-paste" bindtap="paste">智能识别</button>
-              <button class="tool clipboard-paste" bindtap="readClipboard">读取剪贴板</button>
+              <button class="tool smart-paste" bindtap="paste" disabled="{{resolvingJd}}">{{resolvingJd ? '识别中…' : '智能识别'}}</button>
+              <button class="tool clipboard-paste" bindtap="clipboardPaste">读取剪贴板</button>
               <button class="tool" bindtap="jdExample">京东示例</button>
             </view>
           </view>
@@ -209,19 +210,6 @@
               />
             </view>
           </view>
-          <view class="group">
-            <view>
-              <text class="field-label">包装标注温度（℃，选填）</text>
-              <input
-                class="field"
-                type="digit"
-                value="{{itemDraft.temp}}"
-                data-field="temp"
-                adjust-position="{{false}}"
-                bindinput="itemField"
-              />
-            </view>
-          </view>
         </block>
         <block wx:if="{{itemDraft.cat === '纸尿裤'}}">
           <choice-group
@@ -259,9 +247,9 @@
           </view>
         </view>
         <view>
-          <text class="field-label">当前余量</text>
+          <text class="field-label">当前余量（{{itemDraft.unit}}）</text>
           <input
-            class="field"
+            class="field stock-remaining"
             type="digit"
             value="{{itemDraft.remaining}}"
             data-field="remaining"
@@ -269,7 +257,7 @@
             bindinput="itemField"
           />
         </view>
-        <view class="between group">
+        <view class="between group stock-opened">
           <text>已开封</text>
           <switch
             checked="{{itemDraft.opened}}"
@@ -288,48 +276,64 @@
         >
           <view class="field">开封日期 · {{itemDraft.openDate}} ﹀</view>
         </picker>
-        <view class="group">
-          <view>
-            <text class="field-label">购买链接或口令</text>
-            <input
-              class="field"
-              type="text"
-              value="{{itemDraft.url}}"
-              data-field="url"
-              adjust-position="{{false}}"
-              bindinput="itemField"
-              maxlength="1500"
-              placeholder="https://… 或口令"
-            />
-          </view>
-        </view>
-        <view class="two">
-          <view>
-            <text class="field-label">购买价（元）</text>
+        <button id="item-options" class="tool more-fields" bindtap="toggleMoreFields" aria-expanded="{{moreFields}}">
+          更多选填项 {{moreFields ? '︿' : '﹀'}}
+        </button>
+        <block wx:if="{{moreFields}}">
+          <view wx:if="{{itemDraft.cat === '奶粉'}}" class="group">
+            <text class="field-label">包装标注温度（℃，选填）</text>
             <input
               class="field"
               type="digit"
-              value="{{itemDraft.price}}"
-              data-field="price"
+              value="{{itemDraft.temp}}"
+              data-field="temp"
               adjust-position="{{false}}"
               bindinput="itemField"
-              placeholder="选填"
             />
           </view>
-          <view>
-            <text class="field-label">备注</text>
-            <input
-              class="field"
-              type="text"
-              value="{{itemDraft.note}}"
-              data-field="note"
-              adjust-position="{{false}}"
-              bindinput="itemField"
-              maxlength="100"
-              placeholder="选填"
-            />
+          <view class="group">
+            <view>
+              <text class="field-label">购买链接或口令</text>
+              <input
+                class="field"
+                type="text"
+                value="{{itemDraft.url}}"
+                data-field="url"
+                adjust-position="{{false}}"
+                bindinput="itemField"
+                maxlength="1500"
+                placeholder="https://… 或口令"
+              />
+            </view>
           </view>
-        </view>
+          <view class="two">
+            <view>
+              <text class="field-label">购买价（元）</text>
+              <input
+                class="field"
+                type="digit"
+                value="{{itemDraft.price}}"
+                data-field="price"
+                adjust-position="{{false}}"
+                bindinput="itemField"
+                placeholder="选填"
+              />
+            </view>
+            <view>
+              <text class="field-label">备注</text>
+              <input
+                class="field"
+                type="text"
+                value="{{itemDraft.note}}"
+                data-field="note"
+                adjust-position="{{false}}"
+                bindinput="itemField"
+                maxlength="100"
+                placeholder="选填"
+              />
+            </view>
+          </view>
+        </block>
         <view class="footer"><button class="primary" bindtap="saveItem">保存物品</button></view>
       </block>
       <block wx:elif="{{sheet === 'buy'}}">

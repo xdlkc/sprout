@@ -3,6 +3,120 @@ import assert from 'node:assert/strict'
 import { runtime, tap, choice, change, personal } from './runtime.mjs'
 import { renderer } from './templates.mjs'
 
+test('the demo banner converts 小芽 into a newborn and clears sample data across sync and restart', (t) => {
+  const h = runtime(t, { now: new Date(2026, 10, 29, 8).getTime() })
+  const s = h.util('store'), home = h.show('home'), view = renderer(h)
+  const before = s.load(), id = s.baby().id, today = home.data.today
+  assert.equal(s.baby().name, '小芽')
+  assert.ok(s.baby().records.length && s.baby().items.length && Object.keys(s.baby().checked).length)
+  s.timer('sleep', 'start', { day: today })
+  view.find(home, (n) => n.props.class === 'primary demo-start').fire()
+  assert.equal(home.data.profileDraft.id, id)
+  assert.equal(home.data.profileDraft.clearDemo, true)
+  const nickname = view.find(home, (n) => n.dataset.field === 'name')
+  assert.equal(nickname.props.maxlength, '16')
+  nickname.fire('input', { value: '晨晨' })
+  view.find(home, (n) => n.dataset.sex === 'boys').fire()
+  view.find(home, (n) => n.dataset.field === 'birth').fire('change', { value: today })
+  home.profileField(choice('gest', 40))
+  view.find(home, (n) => n.dataset.v === '剖宫产').fire()
+  home.saveProfile()
+  const b = s.baby()
+  assert.deepEqual([b.id, b.name, b.sex, b.birth, b.gest, b.delivery, b.stage],
+    [id, '晨晨', 'boys', '2026-11-29', 40, '剖宫产', 0])
+  assert.equal(Object.hasOwn(b, 'demo'), false)
+  assert.deepEqual([b.records, b.items, b.days, b.timers, b.checked], [[], [], {}, {}, {}])
+  assert.equal(home.data.demo, false)
+  assert.equal(home.data.count, 0)
+  const merged = h.util('workspace').merge(before, s.load())
+  assert.deepEqual(merged.babies, [b])
+  const meals = h.reboot().show('meals')
+  assert.deepEqual([meals.data.babyName, meals.data.delivery, meals.data.stage], ['晨晨', '剖宫产', 0])
+})
+
+test('real records constrain birth changes, stage follows age on creation and explicit retention preserves samples', (t) => {
+  const h = runtime(t), s = h.util('store'), { dateKey, shift } = h.util('date'), today = dateKey()
+  const draft = { name: '宝宝', birth: today, gest: 40 }
+  assert.throws(() => s.saveProfile({ ...draft, name: ' ' }), /请填写宝宝昵称/)
+  assert.throws(() => s.saveProfile({ ...draft, birth: '' }), /请选择出生日期/)
+  assert.throws(() => s.saveProfile({ ...draft, birth: shift(today, 1) }), /出生日期不能晚于今天/)
+  const demo = s.baby(), sibling = s.load().babies[1]
+  const home = h.show('home')
+  home.editProfile(tap({ id: sibling.id }))
+  home.profileField(change(false, { field: 'clearDemo' }))
+  home.saveProfile()
+  assert.ok(s.baby().demo && s.baby().records.length)
+  s.saveProfile({ ...draft, id: demo.id })
+  assert.ok(s.load().babies.some((b) => b.id === sibling.id && b.records.length > 0))
+  for (const [age, stage] of [[6, 0], [7, 1], [13, 1], [14, 2], [29, 2], [30, 3]]) {
+    s.saveProfile({ ...draft, birth: shift(today, -age) })
+    assert.equal(s.baby().stage, stage)
+  }
+  const b = s.baby()
+  s.saveRecord(h.util('records').draft(b, 'pee', shift(today, -5)))
+  s.saveRecord(h.util('records').draft(b, 'pee', shift(today, -7)))
+  assert.throws(() => s.saveProfile({ ...draft, id: b.id }), {
+    message: '出生日期晚于最早记录（' + shift(today, -7) + '），请先删除早期记录或新建宝宝档案'
+  })
+  assert.equal(s.baby().birth, b.birth)
+  assert.equal(s.baby().records.length, 2)
+})
+
+test('converting a demo keeps a sibling with caregiver edits and honors removeOtherDemos', (t) => {
+  const h = runtime(t), s = h.util('store'), [first, second] = s.load().babies
+  s.switchBaby(second.id)
+  s.itemAction(second.items[0].id, 'use')
+  s.saveProfile({ ...first, name: '真实宝宝' })
+  assert.deepEqual(s.load().babies.map((b) => b.id), [first.id, second.id])
+  const next = runtime(t, { reboot: true }), other = next.util('store')
+  other.saveProfile({ ...other.baby(), removeOtherDemos: false })
+  assert.equal(other.load().babies.length, 2)
+})
+
+test('profile deletion can be canceled, switches active babies, and resets the last demo to one blank profile', (t) => {
+  const h = runtime(t), s = h.util('store'), home = h.show('home'), view = renderer(h)
+  const [first, second] = s.load().babies
+  home.editProfile(tap({ id: first.id }))
+  home.profileField(change('未保存', { field: 'name' }))
+  view.find(home, (n) => n.dataset.id === first.id && n.props.class === 'danger').fire()
+  assert.equal(home.data.sheet, 'deleteProfile')
+  home.keepProfile()
+  assert.equal(home.data.profileDraft.name, '未保存')
+  assert.equal(s.baby().name, '小芽')
+  home.openProfiles()
+  home.confirmDeleteProfile(tap({ id: first.id }))
+  home.deleteProfile()
+  assert.equal(s.baby().id, second.id)
+  assert.equal(home.data.profiles.length, 1)
+  s.deleteProfile(second.id)
+  assert.equal(s.load().babies.length, 1)
+  assert.deepEqual([s.baby().name, s.baby().demo, s.baby().records], ['宝宝', false, []])
+  assert.throws(() => s.deleteProfile(s.baby().id), /至少保留/)
+  assert.equal(h.reboot().util('store').baby().id, s.baby().id)
+})
+
+test('date arrows and return to today share the selected day across tabs and stop at birth and today', (t) => {
+  const h = runtime(t), date = h.util('date'), today = date.dateKey(), birth = date.shift(today, -2)
+  personal(h, '团团', { birth })
+  const home = h.show('home'), view = renderer(h)
+  const arrow = (p, by) => view.find(p, (n) => n.props.class === 'tool day-step' && Number(n.dataset.by) === by)
+  assert.equal(arrow(home, 1).props.disabled, true)
+  arrow(home, -1).fire()
+  assert.equal(home.data.day, date.shift(today, -1))
+  const trends = h.show('trends')
+  arrow(trends, -1).fire()
+  trends.stepDay(tap({ by: -1 }))
+  assert.equal(trends.data.day, birth)
+  assert.equal(arrow(trends, -1).props.disabled, true)
+  const meals = h.show('meals')
+  assert.equal(meals.data.day, birth)
+  arrow(meals, 1).fire()
+  assert.equal(meals.data.day, date.shift(today, -1))
+  view.find(meals, (n) => n.props.class === 'tool day-today').fire()
+  meals.stepDay(tap({ by: 1 }))
+  assert.equal(h.show('home').data.day, today)
+})
+
 test('App, four native tab pages, example profiles, global date, large text and the center button', (t) => {
   const h = runtime(t),
     home = h.show('home')

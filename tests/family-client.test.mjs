@@ -12,6 +12,44 @@ const grandma = {
   nickname: '阿婆',
   prefs: { large: true, haptic: false, defaultBottleMl: 180, defaultFilter: '喝奶' }
 }
+test('a sync during entry preserves the form and refreshes the daily timeline when the sheet closes', async (t) => {
+  const h = runtime(t), s = personal(h), family = h.util('family'), home = h.show('home')
+  const api = service()
+  setCloud(h, api.client('mother'))
+  await family.sync()
+  home.openLog('bottle')
+  const view = renderer(h), f = view.find(home, (n) => n.tag === 'logger-form').component
+  f.choose(choice('ml', 180))
+  s.saveRecord(h.util('records').draft(s.baby(), 'pee', home.data.today))
+  assert.equal(await family.sync(), true)
+  assert.equal(home.data.space.connected, true)
+  assert.equal(home.data.sheet, 'log')
+  assert.equal(home.data.count, 0)
+  const form = view.find(home, (n) => n.tag === 'logger-form').component
+  assert.equal(form, f)
+  assert.equal(form.data.d.ml, 180)
+  home.closeSheet()
+  assert.equal(home.data.count, 1)
+})
+
+test('the default PostgreSQL snapshot uses the local birth date around midnight', async (t) => {
+  const zone = process.env.TZ
+  process.env.TZ = 'Asia/Shanghai'
+  t.after(() => {
+    if (zone === undefined) delete process.env.TZ
+    else process.env.TZ = zone
+  })
+  const h = runtime(t, { now: Date.UTC(2026, 10, 28, 16, 10) })
+  const cloud = h.util('cloud')
+  let birth
+  wx.request = (o) => {
+    birth = o.data.payload.snapshot.babies[0].birth
+    o.success({ statusCode: 200, data: {} })
+  }
+  cloud.init()
+  await cloud.call('createFamily')
+  assert.equal(birth, '2026-11-29')
+})
 test('local families preserve separate babies, records, stock, meal slots, vaccines and drafts through switching and reboot', async (t) => {
   const h = runtime(t),
     s = personal(h, '青芽'),

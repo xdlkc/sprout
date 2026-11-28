@@ -182,4 +182,11 @@ function merge(left, right) {
   }
   return snapshotOf(rows)
 }
-module.exports = { roles, filters, volumes, elder, familyCode, generateCode, memberProfile, stamp, merge }
+function mergeFamily(current, incoming) {
+  const merged = merge(current, incoming)
+  // Two caregivers can each delete the other's last remaining baby while offline.
+  // Honor the first committed deletion and retain that family's last journal.
+  if (!merged.babies.length && current?.babies?.length && incoming?.babies?.length) return current
+  return merged
+}
+module.exports = { roles, filters, volumes, elder, familyCode, generateCode, memberProfile, stamp, merge, mergeFamily }
