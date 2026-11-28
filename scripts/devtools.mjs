@@ -38,8 +38,8 @@ async function launchPage(mini, path) {
       if (page) return page
       throw Error('WebView is not ready')
     } catch (e) {
-      if (attempt >= 3 || !/rawPath|getPageMetaByWebviewId|WebView is not ready/i.test(e.message)) throw e
-      await new Promise((resolve) => setTimeout(resolve, 350))
+      if (attempt >= 15 || !/rawPath|getPageMetaByWebviewId|WebView is not ready/i.test(e.message)) throw e
+      await new Promise((resolve) => setTimeout(resolve, 400))
     }
   }
 }
@@ -127,7 +127,11 @@ async function layout(mini, page) {
 }
 
 async function familyFlow(mini, originalHome) {
+  for (let i = 0; i < 40 && !(await originalHome.data('space'))?.connected; i++) {
+    await originalHome.waitFor(150)
+  }
   const initial = await originalHome.data('space')
+  assert.equal(initial.connected, true, 'CloudBase PG 实时云同步未就绪')
   const code = initial.familyCode
   assert.match(code, /^(?=.*[A-Z])(?=.*\d)[A-Z0-9]{8}$/)
   const header = await visible(originalHome, '#baby-header')

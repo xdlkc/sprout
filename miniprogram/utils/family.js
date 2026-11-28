@@ -468,7 +468,7 @@ function sync() {
   return running
 }
 function schedule(ms = 250) {
-  if (!wx.cloud || !foreground) return
+  if ((!wx.cloud && typeof wx.request !== 'function') || !foreground) return
   clearTimeout(retry)
   retry = setTimeout(() => {
     retry = null
@@ -490,8 +490,9 @@ function start() {
     })
 }
 async function setEnv(value) {
-  const env = String(value || '').trim()
-  if (env && !/^[A-Za-z0-9_-]{1,80}$/.test(env)) throw Error('请检查云环境 ID')
+  const raw = String(value || '').trim()
+  if (raw && !/^[A-Za-z0-9_-]{1,80}$/.test(raw)) throw Error('请检查云环境 ID')
+  const env = cloud.isPg() && raw === cloud.defaultEnv() ? '' : raw
   if (env === settings.env) return sync()
   if (running) await running
   const next = clone(settings)

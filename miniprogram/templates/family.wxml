@@ -33,12 +33,12 @@
     <button class="tool" bindtap="newFamily">新建独立家庭空间</button>
   </view>
   <view class="group">
-    <text class="badge">{{space.connected ? '☁️ 云同步已连接' : '📱 本地模式 · 部署云函数后自动多端同步'}}</text>
+    <text class="badge">{{space.connected ? '☁️ 云同步已连接 · CloudBase' : '📱 本地模式 · 联网后自动多端同步'}}</text>
     <view class="actions member-edit">
       <button class="tool" bindtap="syncNow" disabled="{{familyBusy}}">{{familyBusy ? '同步中…' : '立即同步'}}</button>
       <button class="tool" bindtap="toggleEnv">云环境 ID</button>
     </view>
-    <input wx:if="{{envOpen}}" class="field member-edit" value="{{envDraft}}" placeholder="云开发环境 ID（选填）" maxlength="80" bindinput="envInput" adjust-position="{{false}}" />
+    <input wx:if="{{envOpen}}" class="field member-edit" value="{{envDraft}}" placeholder="默认已绑定 CloudBase（可切换其他环境 ID）" maxlength="80" bindinput="envInput" adjust-position="{{false}}" />
   </view>
 </block>
 <block wx:elif="{{sheet === 'joinFamily' || sheet === 'memberPrefs'}}">

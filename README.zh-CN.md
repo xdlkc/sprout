@@ -2,19 +2,18 @@
 
 [English](./README.md) | 简体中文
 
-面向 0–12 月龄新手家庭的原生微信小程序 MVP，涵盖宝宝日常照护记录、WHO 生长曲线与儿保疫苗追踪、妈妈分阶段月子餐营养管理、支持京东（JD）的母婴物资登记，以及基于**微信云开发（CloudBase）+ 8 位数字字母家庭码**的多成员协同与数据隔离。
+面向 0–12 月龄新手家庭的原生微信小程序 MVP，涵盖宝宝日常照护记录、WHO 生长曲线与儿保疫苗追踪、妈妈分阶段月子餐营养管理、支持京东（JD）的母婴物资登记，以及基于**腾讯云开发 CloudBase PostgreSQL / 微信云开发双模兼容 + 8 位数字字母家庭码**的多成员协同与数据隔离。
 
-**定位与架构边界**：采用原生微信小程序 + 云函数架构（`miniprogramRoot: "miniprogram/"`，`cloudfunctionRoot: "cloudfunctions/"`），内置「本地优先 + 云开发乐观合并」双引擎存储：每个家庭由随机生成的 **8 位大写字母+数字家庭码**（严格同时包含字母与数字）及服务端微信 `OPENID` 鉴权隔离；在未部署云函数或离线环境下亦可 100% 正常使用，联网或部署云函数后自动同步待传记录与照片。无社区信息流、无广告与商城干扰。
+**定位与架构边界**：采用原生微信小程序架构（`miniprogramRoot: "miniprogram/"`，`cloudfunctionRoot: "cloudfunctions/"`），内置「本地优先 + 云开发乐观合并」双引擎存储。客户端默认直连已绑定的腾讯云 CloudBase PostgreSQL 环境（`<your-env-id>`，通过 `SECURITY DEFINER` 存储过程 `public.anxinya_rpc` 与 PG 私有存储桶 `anxinya` 完成原子同步与行级安全隔离），同时完整保留微信原生 `wx.cloud`（`cloudfunctions/anxinya-sync`）兼容模式；每个家庭由随机生成的 **8 位大写字母+数字家庭码**（严格同时包含字母与数字）与服务端身份摘要隔离，离线环境下亦可 100% 正常使用，联网后自动补传同步。无社区信息流、无广告与商城干扰。
 
 ## 快速开始
 
-### 1. 在微信开发者工具中打开并启用云同步
+### 1. 在微信开发者工具中打开并多端同步
 
 1. 打开 **微信开发者工具**（`/Applications/wechatwebdevtools.app`），导入本仓库根目录（`.`）。
-2. 开启跨微信号多手机实时同步：
-   - 点击开发者工具顶部工具栏的 **「云开发」** 按钮，开通或选择你的云开发环境（得到形如 `cloud1-...` 的环境 ID）；
-   - 在左侧目录树右键点击 `cloudfunctions/anxinya-sync`，选择 **「上传并部署：云端安装依赖」**（或在终端执行 `npm run cloud:deploy -- <你的云环境ID>`）。
-   - 即使尚未部署云函数，8 位家庭码隔离、同机多照护人切换、京东剪贴板导入等全部功能均可在本地模式下直接使用，云端就绪后会自动补传同步。
+2. 默认已绑定腾讯云 CloudBase PostgreSQL 环境（`<your-env-id>`），打开即自动完成云端连接与同步：
+   - 点击小程序左上角家庭胶囊可查看当前 **8 位家庭码**、确认 `☁️ 云同步已连接 · CloudBase` 状态，并通过微信卡片（`?familyCode=XXXXXXXX`）或复制家庭码邀请家人加入；
+   - 可选微信原生 `wx.cloud` 模式：若需切换到微信开发者工具内置的 `cloud1-...` 环境，执行 `npm run cloud:deploy -- <你的云环境ID>` 部署 `cloudfunctions/anxinya-sync`，再在「家庭空间 -> 云环境 ID」填入对应 ID 即可。
 
 ### 2. 运行本地自动化验证
 
@@ -31,7 +30,7 @@ npm run verify
 
 | 模块 | 代码入口 | 核心交互控件与联动能力 |
 | --- | --- | --- |
-| 家庭空间与云隔离 | [miniprogram/utils/family.js](./miniprogram/utils/family.js)、[cloudfunctions/anxinya-sync/index.js](./cloudfunctions/anxinya-sync/index.js) | 随机生成 8 位字母+数字家庭码、微信转发邀请卡片（`?familyCode=XXXXXXXX`）、加入前家庭预览、进入后填写身份（`妈妈`/`爸爸`/`奶奶`/`外婆`/`月嫂`及自定义称呼，选长辈自动默认开启大字版）与个人独立偏好配置（界面字号、触感震动、快捷瓶喂奶量、默认筛选）、时间线记录人署名，以及多人并发乐观合并同步 |
+| 家庭空间与云隔离 | [miniprogram/utils/family.js](./miniprogram/utils/family.js)、[miniprogram/utils/cloud.js](./miniprogram/utils/cloud.js)、[cloudbase/migrations/](./cloudbase/migrations)、[cloudfunctions/anxinya-sync/index.js](./cloudfunctions/anxinya-sync/index.js) | 随机生成 8 位字母+数字家庭码、微信转发邀请卡片（`?familyCode=XXXXXXXX`）、加入前家庭预览、进入后填写身份（`妈妈`/`爸爸`/`奶奶`/`外婆`/`月嫂`及自定义称呼，选长辈自动默认开启大字版）与个人独立偏好配置（界面字号、触感震动、快捷瓶喂奶量、默认筛选）、时间线记录人署名，以及 CloudBase PostgreSQL `anxinya_rpc` / `wx.cloud` 乐观并发合并同步 |
 | 日常记录 | [miniprogram/pages/home/index.js](./miniprogram/pages/home/index.js) | 亲喂左右双秒表与补记滑块、瓶喂毫升滑块/步进器及配方奶库存自动扣减回退、排便 7 色圆点（含胆道闭锁与果冻血便预警）及照片毛玻璃隐私开关、湿尿片计数、洗澡水温与日常护理标签、睡眠计时器、打针疫苗/体温（含 `<3月龄 ≥38℃` 急诊强提示）/补剂打卡、身长/体重/头围步进录入，以及自然语言速记 |
 | 趋势儿保 | [miniprogram/pages/trends/index.js](./miniprogram/pages/trends/index.js) | 今日 24 小时分布条、7 日柱状图、按性别区分的 WHO `P3`/`P50`/`P97` 生长发育曲线（`Canvas 2D` 与矢量双渲染，支持早产纠正月龄切换）、0–12 月龄疫苗接种核对本，以及儿科问诊一页纸摘要卡一键复制 |
 | 月子餐 | [miniprogram/pages/meals/index.js](./miniprogram/pages/meals/index.js) | 顺产/剖宫产切换、产后 4 阶段饮食宜忌标签、`-200ml` / `+200ml` 温水打卡杯、一日六餐拍照与食材标签点选（支持自定义食材与妈妈状态标记）、蛋白质/铁/钙/膳食纤维动态重算，以及 48 小时内母乳饮食与宝宝粘液血丝便/湿疹交叉关联提示 |
@@ -43,16 +42,16 @@ npm run verify
 | --- | --- |
 | `npm run verify` | 依次执行 `npm run check:mp` 与 `npm test` 全量校验 |
 | `npm run check:mp` | 通过 [scripts/check-mp.mjs](./scripts/check-mp.mjs) 校验小程序与云函数结构、页面与组件注册、WXML/WXSS 语法、事件绑定、`< 2 MiB` 主包体积红线，并调用官方 `wcc`/`wcsc` 编译器实测编译 |
-| `npm test` | 使用 `node --test` 运行全部 62 项交互、云函数 `OPENID` 权限隔离、双人并发合并、京东解析与异常恢复测试 |
+| `npm test` | 使用 `node --test` 运行全部 63 项交互、CloudBase PostgreSQL 与 `wx.cloud` 权限隔离、双人并发合并、京东解析与异常恢复测试 |
 | `npm run devtools:open` | 通过 CLI 自动在微信开发者工具中打开本项目（[scripts/devtools.mjs](./scripts/devtools.mjs)） |
-| `npm run devtools:e2e` | 通过 `miniprogram-automator` 连接模拟器实测 4 大页签、8 个抽屉、家庭邀请与偏好配置及京东剪贴板导入 |
-| `npm run cloud:deploy -- <环境ID>` | 将云函数 `cloudfunctions/anxinya-sync` 一键上传部署（云端安装依赖）至指定微信云开发环境 |
+| `npm run devtools:e2e` | 通过 `miniprogram-automator` 连接模拟器实测 CloudBase PG 实时同步、4 大页签、8 个抽屉、家庭邀请与偏好配置及京东剪贴板导入 |
+| `npm run cloud:deploy -- <环境ID>` | 将云函数 `cloudfunctions/anxinya-sync` 一键上传部署（云端安装依赖）至指定微信 `wx.cloud` 云开发环境 |
 
 | 环境变量 | 默认值 | 说明 |
 | --- | --- | --- |
 | `WECHAT_DEVTOOLS_CLI` | `/Applications/wechatwebdevtools.app/Contents/MacOS/cli` | 自定义微信开发者工具 `cli` 可执行文件路径 |
 | `WECHAT_DEVTOOLS_AUTO_PORT` | `9421` | `npm run devtools:e2e` 连接模拟器所使用的自动化 WebSocket 端口 |
-| `WECHAT_CLOUD_ENV` | *（空）* | 运行 `npm run cloud:deploy` 时默认使用的云开发环境 ID（未通过命令行参数传入时生效） |
+| `WECHAT_CLOUD_ENV` | *（空）* | 运行 `npm run cloud:deploy` 时默认使用的微信 `wx.cloud` 环境 ID（未通过命令行参数传入时生效） |
 
 ## 目录结构
 
@@ -61,9 +60,11 @@ npm run verify
 ├── project.config.json            # 小程序与云函数目录配置（miniprogramRoot + cloudfunctionRoot）
 ├── project.private.config.json    # 本地开发者工具编译设置
 ├── package.json                   # 验证、模拟器自动化与云函数部署脚本
+├── cloudbase/
+│   └── migrations/                # CloudBase PostgreSQL 版本化建表与 SECURITY DEFINER RPC 迁移脚本
 ├── cloudfunctions/
-│   └── anxinya-sync/              # 微信云函数：OPENID 鉴权、8位家庭码隔离、并发合并同步与京东短链解析
-├── miniprogram/                   # 小程序客户端发布源码目录（总计约 335 KB）
+│   └── anxinya-sync/              # 微信原生云函数：OPENID 鉴权、8位家庭码隔离、并发合并与京东短链解析
+├── miniprogram/                   # 小程序客户端发布源码目录（总计约 340 KB）
 │   ├── app.js                     # 应用生命周期、分享家庭码捕获与云存储启动引导
 │   ├── app.json                   # WebView 渲染器、页面路由、全局组件与自定义 tabBar 配置
 │   ├── app.wxss                   # 鼠尾草绿与暖米色视觉变量及长辈大字模式样式
@@ -71,24 +72,24 @@ npm run verify
 │   ├── assets/                    # 本地矢量插画与示例 WebP 图片资源
 │   ├── components/                # baby-header、bottom-sheet、logger-form、number-control、choice-group、quick-entry、record-list
 │   ├── pages/                     # home、trends、meals、inventory 四大主页面
-│   ├── templates/                 # 共享 WXML 模板（journal.wxml：宝宝档案、家庭空间、邀请加入与成员偏好）
+│   ├── templates/                 # 共享 WXML 模板（journal.wxml 与 family.wxml）
 │   └── utils/                     # 领域模块（family、family-page、workspace、cloud、store、storage、inventory、records、who）
 ├── scripts/
 │   ├── check-mp.mjs               # 结构完整性、AST、云函数语法、主包体积与官方 WCC/WCSC 编译审计
 │   └── devtools.mjs               # 微信开发者工具 CLI 启动、云函数部署与真机模拟器 E2E 脚本
-└── tests/                         # 62 项自动化测试（home、trends-meals、inventory、jd、family-client、family-cloud、audit）
+└── tests/                         # 63 项自动化测试（home、trends-meals、inventory、jd、family-client、family-cloud、audit）
 ```
 
 ## 开发者联调与上线准备
 
 <details>
-<summary>开启微信开发者工具服务端口、云函数部署与隐私指引声明</summary>
+<summary>开启微信开发者工具服务端口、正式版服务器域名配置与隐私指引声明</summary>
 
 1. **开启服务端口（用于运行 `npm run devtools:open`、`npm run devtools:e2e` 与 `npm run cloud:deploy`）**：
    - 打开 `微信开发者工具`（`/Applications/wechatwebdevtools.app`）并扫码登录。
    - 进入 **设置 -> 安全设置**，将 **服务端口** 设为 **开启**。
-2. **微信云开发多手机同步配置**：
-   - 在开发者工具顶部点击 **「云开发」** 开通环境后，右键 `cloudfunctions/anxinya-sync` 选择 **「上传并部署：云端安装依赖」**（[cloudfunctions/anxinya-sync/index.js](./cloudfunctions/anxinya-sync/index.js)）。若账号下有多个云环境，也可在小程序顶部「家庭空间」抽屉内指定目标 `云环境 ID`。
+2. **正式版 `request` 合法域名配置（用于 CloudBase PostgreSQL 网关）**：
+   - 开发与体验阶段可直接联调；正式提交审核发布前，请在微信公众平台后台「开发管理 -> 开发设置 -> 服务器域名 -> `request` 合法域名」中添加：`https://<your-env-id>.api.tcloudbasegateway.com`。
 3. **微信公众平台用户隐私保护指引**：
    - 正式提审前，请在公众平台后台「设置 -> 服务内容声明 -> 用户隐私保护指引」中声明相册/相机（`wx.chooseMedia`）、麦克风（`wx.getRecorderManager`）及剪贴板（`wx.getClipboardData` / `wx.setClipboardData`）用途。
 

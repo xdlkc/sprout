@@ -406,3 +406,159 @@ test('offline code collision on promotion never imports the other family or leav
   assert.ok(peer.snapshot.babies.every((b) => b.name !== '本机手记'))
   assert.equal((await api.call('mine', 'syncFamily', { familyCode: old })).error.code, 'FORBIDDEN')
 })
+
+test('CloudBase PostgreSQL gateway transport syncs family snapshots, resolves revision conflicts and signs uploaded media', async (t) => {
+  const h = runtime(t),
+    s = personal(h, '云端芽'),
+    f = h.util('family'),
+    ws = h.util('workspace')
+  const p = h.show('home')
+  p.openLog('poop')
+  const form = h.logger(p)
+  await form.photo()
+  form.save()
+
+  const baseFs = wx.getFileSystemManager()
+  wx.getFileSystemManager = () => ({
+    ...baseFs,
+    readFileSync: (filePath) => {
+      if (!h.files.has(filePath)) throw Error('ENOENT')
+      return new Uint8Array([1, 2, 3, 4]).buffer
+    }
+  })
+
+  const pgState = { families: new Map(), uploads: [], injectedConflict: false }
+  wx.request = (opts) => {
+    const u = String(opts.url)
+    if (u.includes('/v1/storages/object/sign/anxinya')) {
+      const out = (opts.data.paths || []).map((objectPath) => ({
+        fullSignedURL: 'https://<your-env-id>.api.tcloudbasegateway.com/signed/' + objectPath
+      }))
+      opts.success({ statusCode: 200, data: out })
+      return
+    }
+    if (u.includes('/v1/storages/object/anxinya/')) {
+      pgState.uploads.push(u)
+      opts.success({ statusCode: 200, data: { Key: u.split('/object/')[1] } })
+      return
+    }
+    if (u.endsWith('/v1/rdb/rest/rpc/anxinya_rpc')) {
+      const payload = opts.data.payload
+      const openid = 'tcb_' + payload.clientToken.slice(0, 20)
+      if (payload.action === 'bootstrap') {
+        const list = [...pgState.families.values()].filter((row) => row.members.has(openid))
+        if (!list.length) {
+          opts.success({
+            statusCode: 200,
+            data: { openid, families: [], activeFamilyCode: '', member: null, members: [], snapshot: null }
+          })
+          return
+        }
+        const cur = list[0]
+        opts.success({
+          statusCode: 200,
+          data: {
+            openid,
+            activeFamilyCode: cur.code,
+            familyCode: cur.code,
+            familyName: cur.familyName,
+            babyNames: [cur.familyName],
+            revision: cur.revision,
+            member: cur.members.get(openid),
+            members: [...cur.members.values()].map(({ id, role, nickname }) => ({ id, role, nickname })),
+            snapshot: cur.snapshot,
+            mediaFiles: cur.mediaFiles,
+            families: list.map((x) => ({ familyCode: x.code, familyName: x.familyName, babyNames: [x.familyName] }))
+          }
+        })
+        return
+      }
+      if (payload.action === 'createFamily') {
+        const code = payload.familyCode
+        const me = { id: 'm1', ...ws.memberProfile(payload.member) }
+        const row = {
+          code,
+          familyName: payload.snapshot.babies[0].name,
+          revision: 1,
+          snapshot: payload.snapshot,
+          mediaFiles: [],
+          members: new Map([[openid, me]])
+        }
+        pgState.families.set(code, row)
+        opts.success({
+          statusCode: 200,
+          data: {
+            openid,
+            activeFamilyCode: code,
+            familyCode: code,
+            familyName: row.familyName,
+            babyNames: [row.familyName],
+            revision: row.revision,
+            member: me,
+            members: [{ id: me.id, role: me.role, nickname: me.nickname }],
+            snapshot: row.snapshot,
+            mediaFiles: []
+          }
+        })
+        return
+      }
+      if (payload.action === 'getFamilyState') {
+        const row = pgState.families.get(payload.familyCode)
+        opts.success({
+          statusCode: 200,
+          data: {
+            openid,
+            activeFamilyCode: row.code,
+            familyCode: row.code,
+            familyName: row.familyName,
+            babyNames: [row.familyName],
+            revision: row.revision,
+            member: row.members.get(openid),
+            members: [...row.members.values()].map(({ id, role, nickname }) => ({ id, role, nickname })),
+            snapshot: row.snapshot,
+            mediaFiles: row.mediaFiles
+          }
+        })
+        return
+      }
+      if (payload.action === 'saveFamilySnapshot') {
+        const row = pgState.families.get(payload.familyCode)
+        if (!pgState.injectedConflict) {
+          pgState.injectedConflict = true
+          row.revision += 1
+          opts.success({ statusCode: 200, data: { conflict: true, revision: row.revision, snapshot: row.snapshot } })
+          return
+        }
+        row.snapshot = payload.snapshot
+        row.revision += 1
+        const photo = row.snapshot.babies[0].records[0]?.photo || ''
+        row.mediaFiles = photo.startsWith('cloud://') ? [photo] : []
+        const me = row.members.get(openid)
+        opts.success({
+          statusCode: 200,
+          data: {
+            openid,
+            activeFamilyCode: row.code,
+            familyCode: row.code,
+            familyName: row.familyName,
+            babyNames: [row.familyName],
+            revision: row.revision,
+            member: me,
+            members: [{ id: me.id, role: me.role, nickname: me.nickname }],
+            snapshot: row.snapshot,
+            mediaFiles: row.mediaFiles
+          }
+        })
+      }
+    }
+  }
+
+  h.util('cloud').init('')
+  assert.equal(h.util('cloud').isPg(), true)
+  assert.equal(await f.sync(), true)
+  assert.equal(f.info().connected, true)
+  assert.equal(pgState.uploads.length, 1)
+  assert.equal(pgState.injectedConflict, true)
+  assert.match(s.baby().records[0].photo, /^cloud:\/\/<your-env-id>\/anxinya\//)
+  assert.equal(await f.setEnv('<your-env-id>'), true)
+})
