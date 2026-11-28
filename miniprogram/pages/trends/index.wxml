@@ -7,6 +7,7 @@
   </view>
   <block wx:else>
     <baby-header
+      id="baby-header"
       name="{{babyName}}"
       demo="{{demo}}"
       large="{{large}}"

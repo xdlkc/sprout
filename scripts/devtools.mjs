@@ -49,6 +49,72 @@ async function dismissSheet(mini, page) {
   assert.equal(await page.data('sheet'), '')
 }
 
+async function layout(mini, page) {
+  const result = await mini.evaluate(() => new Promise((resolve) => {
+    const width = wx.getWindowInfo().windowWidth
+    const selectors = ['.screen', '.screen >>> .head', '.screen >>> .family-pill', '.screen >>> .modes',
+      '.page-body', '.page-title', '.panel', '.screen >>> .drawer', '.family-code', '.family-actions',
+      '.screen >>> .sheet-body >>> .field', '.screen >>> .sheet-body >>> .footer', '.screen >>> .sheet-body >>> .chip-group']
+    const q = wx.createSelectorQuery()
+    selectors.forEach((sel) => q.selectAll(sel).boundingClientRect())
+    q.exec((groups) => {
+      const overflow = []
+      groups.forEach((nodes, i) => (nodes || []).forEach((r) => {
+        if (r.width && (r.left < -1 || r.right > width + 1)) overflow.push([selectors[i], r.left, r.right])
+      }))
+      resolve({ width, overflow, header: groups[2]?.length })
+    })
+  }))
+  assert.ok(result.header, page.path + ' 家庭入口缺失')
+  assert.ok(Number((await page.size()).width) <= result.width + 1, page.path + ' 页面横向溢出')
+  assert.deepEqual(result.overflow, [], page.path + ' ' + result.width + 'px 横向溢出')
+  return result.width
+}
+
+async function familyFlow(mini, originalHome) {
+  const initial = await originalHome.data('space')
+  const code = initial.familyCode
+  assert.match(code, /^(?=.*[A-Z])(?=.*\d)[A-Z0-9]{8}$/)
+  // The header is a custom component. Dispatch its native event through its registered page instance.
+  await mini.evaluate(() => getCurrentPages().slice(-1)[0].selectComponent('#baby-header').family())
+  await originalHome.waitFor('.family-code')
+  assert.equal((await (await originalHome.$('.family-code')).text()).trim(), code)
+  await layout(mini, originalHome)
+  await (await originalHome.$('.join-space')).tap()
+  await originalHome.waitFor('.code-input')
+  const share = await evalPage(mini, 'onShareAppMessage')
+  assert.equal(share.path, '/pages/home/index?familyCode=' + code)
+  const home = await mini.reLaunch(share.path)
+  try {
+    await home.waitFor('.code-input')
+    assert.equal(await home.data('inviteCode'), code)
+    await home.waitFor('.badge.ok.member-edit')
+    await evalPage(mini, 'memberField', { detail: { field: 'role', value: '奶奶' } })
+    assert.equal(await home.data('memberDraft.prefs.large'), true)
+    await evalPage(mini, 'memberField', { detail: { field: 'defaultBottleMl', value: '150 ml' } })
+    await evalPage(mini, 'memberField', { detail: { field: 'defaultFilter', value: '喝奶' } })
+    await layout(mini, home)
+    await (await home.$('.save-member')).tap()
+    await home.waitFor('.family-code')
+    const member = (await home.data('space')).member
+    assert.equal(member.role, '奶奶')
+    assert.equal(member.prefs.defaultBottleMl, 150)
+    assert.equal(await home.data('large'), true)
+    assert.equal(await home.data('filter'), 1)
+    await layout(mini, home)
+    await (await home.$('.tool.member-edit')).tap()
+    await home.waitFor('.save-member')
+    assert.equal(await home.data('sheet'), 'memberPrefs')
+    await layout(mini, home)
+  } finally {
+    await evalPage(mini, 'openMemberPrefs')
+    await home.setData({ memberDraft: initial.member })
+    await evalPage(mini, 'saveMember')
+    await dismissSheet(mini, home)
+  }
+  return home
+}
+
 async function e2e() {
   const mini = await connectMini()
   const errors = []
@@ -58,10 +124,11 @@ async function e2e() {
     if (msg.type === 'error') consoleErrors.push(JSON.stringify(msg.args))
   })
   try {
-    const home = await mini.reLaunch('/pages/home/index')
+    let home = await mini.reLaunch('/pages/home/index')
     await home.waitFor('.tile-main')
     await home.waitFor(300)
 
+    home = await familyFlow(mini, home)
     // 1. Verify Standard / Elder large-text mode toggle & D3 tap
     await evalPage(mini, 'setMode', { detail: { large: true } })
     await home.waitFor(180)
@@ -90,12 +157,13 @@ async function e2e() {
 
     // 3. Verify 1-tap bottle quick-log updates daily ml & delete refunds stock cleanly
     const beforeMl = Number((await home.data('stats'))[0].value)
-    const beforeCount = (await home.data('rows')).length
+    const beforeIds = (await home.data('rows')).map((row) => row.id)
+    const beforeCount = beforeIds.length
     const microBtns = await home.$$('.micro')
     await microBtns[1].tap()
     await home.waitFor(250)
     assert.ok(Number((await home.data('stats'))[0].value) > beforeMl)
-    const addedId = (await home.data('rows'))[0].id
+    const addedId = (await home.data('rows')).find((r) => !beforeIds.includes(r.id)).id
     await evalPage(mini, 'recordAction', { detail: { action: 'delete', id: addedId } })
     await home.waitFor(180)
     assert.equal(await home.data('sheet'), 'deleteRecord')
@@ -162,7 +230,38 @@ async function e2e() {
     await (await inv.$('.add-item')).tap()
     await inv.waitFor(220)
     assert.equal(await inv.data('sheet'), 'item')
+    const jdText = '【京东】https://3.cn/2-abcXYZ 「德国爱他美卓傲1段 800g」'
+    await mini.mockWxMethod('getClipboardData', { data: jdText })
+    try {
+      await (await inv.$('.clipboard-paste')).tap()
+      await inv.waitFor(250)
+      const draft = await inv.data('itemDraft')
+      assert.equal(draft.platform, '京东')
+      assert.equal(draft.brand, '爱他美')
+      assert.equal(draft.size, 800)
+      assert.equal(draft.name, '德国爱他美卓傲1段 800g')
+    } finally { await mini.restoreWxMethod('getClipboardData') }
+    await layout(mini, inv)
     await dismissSheet(mini, inv)
+
+    const originalMode = await inv.data('large')
+    let measured
+    try {
+      for (const large of [false, true]) {
+        await evalPage(mini, 'setMode', { detail: { large } })
+        for (const name of ['home', 'trends', 'meals', 'inventory']) {
+          const page = await mini.switchTab('/pages/' + name + '/index')
+          await page.waitFor('.screen')
+          await page.waitFor(100)
+          assert.equal(await page.data('large'), large)
+          measured = await layout(mini, page)
+          await evalPage(mini, 'openFamily')
+          await page.waitFor('.family-code')
+          await layout(mini, page)
+          await dismissSheet(mini, page)
+        }
+      }
+    } finally { await evalPage(mini, 'setMode', { detail: { large: originalMode } }) }
 
     // Return simulator to Home tab cleanly
     await mini.switchTab('/pages/home/index')
@@ -170,7 +269,7 @@ async function e2e() {
 
     assert.deepEqual(errors, [], '开发者工具报告了运行异常: ' + errors.join('; '))
     assert.deepEqual(consoleErrors, [], '控制台报错: ' + consoleErrors.join('; '))
-    console.log('微信开发者工具真机模拟器 E2E 通过 · 4 大主页签 · 8 大记录抽屉 · 零运行异常')
+    console.log('微信开发者工具 E2E 通过 · ' + measured + 'px · 标准/长辈 · 4 页签 · 家庭邀请与偏好 · 京东剪贴板 · 零溢出及运行错误')
   } finally {
     mini.disconnect()
   }
