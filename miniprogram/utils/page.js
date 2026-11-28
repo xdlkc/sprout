@@ -1,4 +1,7 @@
 const store = require('./store')
+const family = require('./family')
+const familyPage = require('./family-page')
+const { filters } = require('./catalog')
 const records = require('./records')
 const { labels } = require('./catalog')
 const { ui } = require('./icons')
@@ -8,6 +11,7 @@ const route = (name) => '/pages/' + name + '/index'
 function create(tab, page) {
   return {
     ...page,
+    ...familyPage.methods,
     data: {
       ui,
       day: '',
@@ -20,9 +24,14 @@ function create(tab, page) {
       request: {},
       profileDraft: {},
       startupError: '',
+      ...familyPage.familyFields,
       ...page.data
     },
     onShow() {
+      if (!this._unsubscribe) this._unsubscribe = family.subscribe(() => {
+        this.refresh()
+        if (this.data.sheet === 'joinFamily' && !this.data.preview && this.data.inviteCode.length === 8) this.previewCode()
+      })
       const global = getApp().globalData
       let b
       try {
@@ -43,13 +52,22 @@ function create(tab, page) {
         else if (pending.kind === 'newFormula') this.newFromLogger(pending)
         else if (pending.kind === 'filter') this.setData({ filter: pending.filter }, () => this.refresh())
       }
+      if (global.invite) {
+        const code = global.invite
+        global.invite = ''
+        this.openJoin(code)
+      }
       if (page.shown) page.shown.call(this)
     },
     onHide() {
+      if (this._unsubscribe) this._unsubscribe()
+      this._unsubscribe = null
       if (page.hidden) page.hidden.call(this)
       media.stop(this)
     },
     onUnload() {
+      if (this._unsubscribe) this._unsubscribe()
+      this._unsubscribe = null
       if (page.hidden) page.hidden.call(this)
       media.stop(this)
     },
@@ -66,10 +84,24 @@ function create(tab, page) {
         })
     },
     refresh() {
-      const b = store.baby(),
-        day = this.data.day || dateKey()
+      const b = store.baby(), space = family.info()
+      const memberKey = space.familyCode + '/' + space.member.id
+      if (this._familyCode && (this._familyCode !== space.familyCode || this._profileId !== b.id)) {
+        this._returnLog = null
+        getApp().globalData.pending = null
+        getApp().globalData.day = dateKey()
+        this.setData({ sheet: '', request: {}, day: dateKey() })
+      }
+      this._familyCode = space.familyCode
+      const prefKey = memberKey + '/' + space.member.prefs.defaultFilter
+      if (tab === 0 && this._prefKey !== prefKey) {
+        this._prefKey = prefKey
+        this.setData({ filter: filters.indexOf(space.member.prefs.defaultFilter) })
+      }
+      const day = this.data.day || dateKey()
       this._profileId = b.id
       this.setData({
+        space,
         babyName: b.name,
         demo: b.demo,
         birth: b.birth,

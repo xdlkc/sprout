@@ -121,7 +121,18 @@ export function audit(project = root) {
     expect(cfg.setting[key] === true, 'project.setting.' + key)
   expect(/^(touristappid|wx[\da-z]{16})$/i.test(p.appid), 'project.config.json AppID 无效')
   expect(typeof cfg.setting.urlCheck === 'boolean', 'project.setting.urlCheck')
+  expect(p.cloudfunctionRoot === 'cloudfunctions/' && cfg.cloudfunctionRoot === p.cloudfunctionRoot,
+    'cloudfunctionRoot 应为 cloudfunctions/')
+  expect(p.appid === '<your-wechat-appid>' && cfg.appid === p.appid, '安心芽 AppID 不匹配')
+  const fn = path.join(project, p.cloudfunctionRoot, 'anxinya-sync')
+  const manifest = json(path.join(fn, 'package.json'))
+  expect(manifest.name === 'anxinya-sync' && manifest.main === 'index.js' && manifest.dependencies?.['wx-server-sdk'],
+    '云函数入口或 wx-server-sdk 依赖缺失')
+  for (const name of fs.readdirSync(fn).filter((name) => name.endsWith('.js')))
+    parseJS(source(path.join(fn, name)), { ecmaVersion: 2022 })
+  expect(/exports\.main\s*=/.test(source(path.join(fn, manifest.main))), '云函数缺少 main')
   const mp = path.resolve(project, p.miniprogramRoot)
+  expect(source(path.join(mp, 'utils/workspace.js')) === source(path.join(fn, 'workspace.js')), '两端合并逻辑不一致')
   function resolve(owner, ref) {
     expect(typeof ref === 'string' && ref.length && !/^(?:\w+:|\/\/)/.test(ref), '资源路径无效 ' + ref)
     const target = ref.startsWith('/')

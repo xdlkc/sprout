@@ -9,6 +9,7 @@
     <text wx:if="{{demo}}" class="demo">示例</text>
     <image class="chev" src="{{ui.down}}" />
   </button>
+  <button class="family-pill" bindtap="family" aria-label="家庭空间与成员">家庭空间</button>
   <view class="modes">
     <button class="{{!large ? 'active' : ''}}" data-mode="normal" bindtap="mode">标准模式</button>
     <button class="{{large ? 'active' : ''}}" data-mode="large" bindtap="mode">长辈大字版</button>

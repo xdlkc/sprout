@@ -185,9 +185,10 @@ test('quota errors keep both the old record and formula stock; retry commits bot
   const id = s.saveItem({ ...inv.blank(), ...inv.presets[0] })
   p.openLog('bottle')
   const f = h.logger(p)
+  const head = [...h.disk.keys()].find((k) => k.endsWith('.' + h.util('family').info().familyCode))
   const write = wx.setStorageSync
   wx.setStorageSync = (k, v) => {
-    if (k === 'anxinya.journal.v1') throw Error('quota')
+    if (k === head) throw Error('quota')
     write(k, v)
   }
   f.save()
@@ -196,7 +197,7 @@ test('quota errors keep both the old record and formula stock; retry commits bot
   assert.equal(
     h
       .util('storage')
-      .read()
+      .read(head).snapshot
       .babies.find((b) => b.id === s.baby().id).records.length,
     0
   )
@@ -241,13 +242,14 @@ test('large journals span multiple storage keys; interrupted writes leave the la
 
 test('unreadable journal offers recovery without replacing the existing data', (t) => {
   const h = runtime(t),
-    original = structuredClone(h.disk.get('anxinya.journal.v1'))
-  h.disk.set('anxinya.journal.v1', { keys: ['missing'] })
+    head = [...h.disk.keys()].find((k) => k.endsWith('.' + h.util('family').info().familyCode)),
+    original = structuredClone(h.disk.get(head))
+  h.disk.set(head, { keys: ['missing'] })
   const next = h.reboot(),
     p = next.show('home')
   assert.match(p.data.startupError, /不完整/)
-  assert.deepEqual(next.disk.get('anxinya.journal.v1'), { keys: ['missing'] })
-  next.disk.set('anxinya.journal.v1', original)
+  assert.deepEqual(next.disk.get(head), { keys: ['missing'] })
+  next.disk.set(head, original)
   p.retryJournal()
   assert.equal(p.data.startupError, '')
   assert.equal(p.data.babyName, '小芽')

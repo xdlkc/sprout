@@ -71,3 +71,5 @@
 .elder .item-top {
   flex-wrap: wrap;
 }
+.jd-badge { color: #994733; background: #f7e6dc; font-weight: 700; }
+.item-name { overflow-wrap: anywhere; }

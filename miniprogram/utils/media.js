@@ -1,10 +1,11 @@
+const family = require('./family')
 const { uid } = require('./seed')
 function toast(title) {
   wx.showToast({ title, icon: 'none' })
 }
 function tactile() {
   try {
-    if (wx.vibrateShort) wx.vibrateShort({ type: 'light', fail() {} })
+    if (family.info().member.prefs.haptic && wx.vibrateShort) wx.vibrateShort({ type: 'light', fail() {} })
   } catch (_) {}
 }
 function call(api, opts = {}) {
@@ -27,7 +28,7 @@ function prefix() {
   return wx.env.USER_DATA_PATH + '/anxinya-'
 }
 function keep(path, kind = 'image') {
-  if (!path || path.startsWith('/assets/') || path.startsWith(prefix())) return path || ''
+  if (!path || path.startsWith('/assets/') || path.startsWith('cloud://') || path.startsWith(prefix())) return path || ''
   const ext = (path.match(/\.(png|jpe?g|webp|heic|mp3|m4a|aac)$/i) || [
     null,
     kind === 'audio' ? 'mp3' : 'jpg'

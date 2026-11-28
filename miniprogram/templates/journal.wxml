@@ -67,3 +67,4 @@
     <button class="danger" bindtap="deleteRecord">确认删除</button>
   </view>
 </block>
+<include src="./family.wxml" />

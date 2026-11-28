@@ -61,17 +61,58 @@ function number(value, lo, hi, label) {
     throw Error('请检查' + label)
   return n
 }
+const brands = ['爱他美', '皇家美素佳儿', '美素佳儿', '飞鹤', '合生元', 'a2', '惠氏', '雅培', '雀巢',
+  '好奇', '帮宝适', '大王', '尤妮佳', '一级帮', 'Babycare', '妙思乐', '贝亲', '星鲨', '童年故事', '布朗博士', '世喜', '可优比', '全棉时代']
+const jdExample = '【京东】https://3.cn/2-abcXYZ 「德国爱他美（Aptamil）卓傲1段 婴儿配方奶粉 800g」 点击链接直接打开'
 function parseProduct(raw) {
   const text = String(raw || '').trim()
-  const link = text.match(/https?:\/\/[^\s，。；【】《》<>）)]+/i)
-  const token = text.match(/([$￥¥€₴₤₳₵₲₭₽])([A-Za-z0-9_-]{4,32})[$￥¥€₴₤₳₵₲₭₽]/)
-  const title = text.match(/[【《]([^】》]{2,48})[】》]/)
-  const preset = presets.find((p) => text.includes(p.brand))
-  return {
-    url: link ? link[0] : token ? token[0] : '',
-    name: title ? title[1] : '',
-    brand: preset ? preset.brand : ''
+  const link = text.match(/https?:\/\/[^\s，。；【】《》「」『』<>）)"'！￥]+|(?:^|\s)((?:item(?:\.m)?\.jd\.com|3\.cn|u\.jd\.com|(?:www\.)?jingxi\.com)\/[^\s「」『』，。]+)/i)
+  let url = link ? (link[1] ? 'https://' + link[1] : link[0]).replace(/[.,;!]+$/, '') : ''
+  const host = (url.match(/^https?:\/\/([^/?#:]+)/i) || [])[1] || ''
+  const marker = /^(?:京东(?:商城)?|淘宝(?:网)?|天猫(?:超市)?|拼多多)$/i
+  const jdToken = text.match(/(?:\d{1,3}[:：]\/\s*)?[！!]([A-Za-z0-9_-]{4,40})[！!]/)
+  const token = jdToken || text.match(/([$￥¥€₴₤₳₵₲₭₽])([A-Za-z0-9_-]{4,40})\1/)
+  const bare = text.match(/^(?:JD\s*)?(?:SKU\s*[:：=]?\s*)?(\d{6,16})$/i)
+  const param = text.match(/[?&\s](?:wareId|sku)=(\d{6,16})(?!\d)|^(?:wareId|sku)=(\d{6,16})$/i)
+  const jd = /(?:^|\.)(?:jd\.com|3\.cn|jingxi\.com)$/i.test(host) || /【京东(?:商城)?】/.test(text) ||
+    !!bare || !!jdToken || (!!param && !host)
+  const pathSku = jd && url.match(/\/(?:product\/)?(\d{6,16})\.html(?:[?#/]|$)/i)
+  const jdSku = jd ? (bare?.[1] || pathSku?.[1] || param?.[1] || param?.[2] || '') : ''
+  const platform = jd ? '京东' : /(?:^|\.)(?:yangkeduo\.com|pinduoduo\.com|pdd\.cn)$/i.test(host) || /【拼多多】/.test(text)
+    ? '拼多多' : /(?:^|\.)(?:taobao\.com|tmall\.com|tb\.cn)$/i.test(host) || /【(?:淘宝|天猫).*?】/.test(text) || (!host && token)
+      ? '淘宝' : url ? '电商' : ''
+  const quoted = text.match(/[「『《]([^」』》]+)[」』》]/)
+  let name = quoted ? quoted[1].trim() : ''
+  if (!name) {
+    const brackets = text.match(/【[^】]+】/g) || []
+    name = brackets.map((s) => s.slice(1, -1).trim()).find((s) => !marker.test(s)) || ''
   }
+  if (!name && (link || token)) {
+    name = text.replace(link ? link[0] : '\u0000', ' ').replace(token ? token[0] : '\u0000', ' ')
+      .replace(/【(?:京东(?:商城)?|淘宝(?:网)?|天猫(?:超市)?|拼多多)】/g, ' ')
+      .replace(/(?:点击链接|复制(?:本条|这条|此|打开|链接|口令)|打开(?:京东|手机淘宝)|立即抢购).*$/, '')
+      .replace(/^[\s:：/！!]+|[\s:：/！!]+$/g, '').trim()
+    if (/^(?:复制|链接|口令|分享|购买)$/.test(name)) name = ''
+  }
+  const title = name.toLowerCase()
+  const brand = brands.find((v) => title.includes(v.toLowerCase())) ||
+    (name.match(/^([^\s（(【]{1,20})(?=[\s（(])/) || [])[1] || ''
+  const cat = /纸尿裤|拉拉裤|尿不湿/.test(name) ? '纸尿裤' : /奶瓶|奶嘴|吸奶器|温奶器/.test(name) ? '喂养器具'
+    : /奶粉|配方奶|[一二三四1-4]段/.test(name) ? '奶粉' : /润肤|面霜|护臀|D3|\bAD\b|维生素AD|益生菌|湿巾/i.test(name) ? '洗护医药' : ''
+  const size = name.match(/(\d+(?:\.\d+)?)\s*(ml|g|毫升|克|片|粒)(?![a-z])/i)
+  const diaper = cat === '纸尿裤' && name.match(/(?:^|[^A-Za-z])(XXL|XL|NB|S|M|L)(?=[^A-Za-z]|$)/i)
+  const priceText = text.replace(url || '\u0000', '').replace(token ? token[0] : '\u0000', '')
+  const price = priceText.match(/[¥￥]\s*(\d+(?:\.\d{1,2})?)|(\d+(?:\.\d{1,2})?)\s*元/)
+  if (!url) url = jdSku ? 'https://item.jd.com/' + jdSku + '.html' : token ? token[0] : ''
+  return { url, platform, jdSku, name, brand, ...(cat ? { cat } : {}),
+    ...(size ? { size: Number(size[1]), unit: ({ '毫升': 'ml', '克': 'g' })[size[2]] || size[2].toLowerCase() } : {}),
+    ...(diaper ? { diaperSize: diaper[1].toUpperCase() } : {}),
+    ...(price ? { price: Number(price[1] || price[2]) } : {}) }
+}
+function purchase(item) {
+  const p = parseProduct(item.url)
+  return { platform: item.platform === '京东' ? '京东' : p.platform || item.platform || '',
+    jdSku: p.jdSku || item.jdSku || '' }
 }
 function normalize(input, previous) {
   const i = { ...blank(), ...input }
@@ -102,7 +143,10 @@ function normalize(input, previous) {
   if (i.opened && (!validDay(i.openDate) || i.openDate > dateKey())) throw Error('请检查开封日期')
   if (i.price !== '') i.price = number(i.price, 0, 1000000, '购买价')
   i.url = i.url.trim()
-  if (i.url && !parseProduct(i.url).url) throw Error('请填写购买链接或淘口令')
+  const parsed = parseProduct(i.url)
+  if (i.url && !parsed.url) throw Error('请填写购买链接或口令')
+  if (i.url) i.url = parsed.url
+  Object.assign(i, i.url ? purchase(i) : { platform: '', jdSku: '' })
   return i
 }
 function describe(i, weight, day = dateKey()) {
@@ -119,6 +163,7 @@ function describe(i, weight, day = dateKey()) {
   const capacity = Math.max(round(i.qty * i.size, 2), i.remaining)
   return {
     ...i,
+    ...purchase(i),
     capacity,
     percent: (i.remaining * 100) / capacity,
     label,
@@ -127,4 +172,4 @@ function describe(i, weight, day = dateKey()) {
     upgrade: i.cat === '纸尿裤' && Boolean(weight && i.maxWeight && weight >= i.maxWeight)
   }
 }
-module.exports = { categories, diapers, presets, visuals, blank, number, parseProduct, normalize, describe }
+module.exports = { categories, diapers, presets, visuals, blank, number, parseProduct, purchase, jdExample, normalize, describe }

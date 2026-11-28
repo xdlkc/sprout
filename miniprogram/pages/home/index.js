@@ -1,5 +1,6 @@
 const { create } = require('../../utils/page')
 const store = require('../../utils/store')
+const family = require('../../utils/family')
 const rec = require('../../utils/records')
 const timers = require('../../utils/timers')
 const { dateKey, days, prettyDay } = require('../../utils/date')
@@ -68,6 +69,7 @@ Page(
         return
       }
       const d = rec.draft(b, type, day)
+      if (type === 'bottle') d.ml = family.info().member.prefs.defaultBottleMl
       if (type === 'health') d.sub = '喂补剂/药'
       if (type === 'growth' && !rec.latest(b, 'growth')) {
         this.openLog(type)

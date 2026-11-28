@@ -1,0 +1,53 @@
+<block wx:if="{{sheet === 'family'}}">
+  <view class="family-card">
+    <text class="field-label">8位家庭码</text>
+    <text class="family-code" user-select>{{space.familyCode}}</text>
+    <view class="actions">
+      <button class="tool" bindtap="copyFamilyCode">复制家庭码</button>
+      <button class="tool" open-type="share">微信转发邀请家人</button>
+    </view>
+  </view>
+  <view class="group">
+    <text class="field-label">家庭成员</text>
+    <view class="tags">
+      <text wx:for="{{space.members}}" wx:key="id" class="badge ok">{{item.nickname}}{{item.self ? '（我）' : ''}}</text>
+    </view>
+    <button class="tool member-edit" bindtap="openMemberPrefs">修改我的身份与偏好</button>
+  </view>
+  <view wx:if="{{space.families.length > 1}}" class="group">
+    <text class="field-label">切换家庭</text>
+    <view class="actions">
+      <button wx:for="{{space.families}}" wx:key="familyCode" class="pill {{space.familyCode === item.familyCode ? 'on' : ''}}" data-code="{{item.familyCode}}" bindtap="switchSpace">
+        {{item.familyName}} · {{item.familyCode}}
+      </button>
+    </view>
+  </view>
+  <view class="actions family-actions">
+    <button class="secondary join-space" bindtap="openJoin">输入8位家庭码加入其他家庭</button>
+    <button class="tool" bindtap="newFamily">新建独立家庭空间</button>
+  </view>
+  <view class="group">
+    <text class="badge">{{space.connected ? '☁️ 云同步已连接' : '📱 本地模式 · 部署云函数后自动多端同步'}}</text>
+    <view class="actions member-edit">
+      <button class="tool" bindtap="syncNow" disabled="{{familyBusy}}">{{familyBusy ? '同步中…' : '立即同步'}}</button>
+      <button class="tool" bindtap="toggleEnv">云环境 ID</button>
+    </view>
+    <input wx:if="{{envOpen}}" class="field member-edit" value="{{envDraft}}" placeholder="云开发环境 ID（选填）" maxlength="80" bindinput="envInput" adjust-position="{{false}}" />
+  </view>
+</block>
+<block wx:elif="{{sheet === 'joinFamily' || sheet === 'memberPrefs'}}">
+  <view wx:if="{{sheet === 'joinFamily'}}">
+    <text class="field-label">8位家庭码</text>
+    <input class="field code-input" value="{{inviteCode}}" maxlength="8" bindinput="codeInput" placeholder="A8K3M9X2" adjust-position="{{false}}" />
+    <view wx:if="{{preview}}" class="badge ok member-edit">{{preview.familyName}} · {{preview.memberCount}} 位成员</view>
+    <button wx:elif="{{previewHint}}" class="tool member-edit" bindtap="previewCode">{{previewHint}} · 重试</button>
+  </view>
+  <choice-group label="我的家庭身份" field="role" choices="{{roles}}" value="{{memberDraft.role}}" bind:choose="memberField" />
+  <text class="field-label">显示称呼</text>
+  <input class="field" value="{{memberDraft.nickname}}" maxlength="16" placeholder="{{memberDraft.role}}" bindinput="memberField" adjust-position="{{false}}" />
+  <choice-group label="界面字号" field="large" choices="{{familySizes}}" value="{{memberDraft.prefs.large ? familySizes[1] : familySizes[0]}}" segmented bind:choose="memberField" />
+  <view class="between"><text class="field-label">触感震动</text><switch color="#306650" checked="{{memberDraft.prefs.haptic}}" data-field="haptic" bindchange="memberField" /></view>
+  <choice-group label="瓶喂快捷奶量" field="defaultBottleMl" choices="{{familyVolumes}}" value="{{memberDraft.prefs.defaultBottleMl + ' ml'}}" bind:choose="memberField" />
+  <choice-group label="默认时间线筛选" field="defaultFilter" choices="{{familyFilters}}" value="{{memberDraft.prefs.defaultFilter}}" segmented bind:choose="memberField" />
+  <view class="footer"><button class="primary save-member" disabled="{{familyBusy || (sheet === 'joinFamily' && !preview)}}" bindtap="saveMember">{{sheet === 'joinFamily' ? '确认加入并应用配置' : '保存配置'}}</button></view>
+</block>

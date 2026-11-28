@@ -1,17 +1,20 @@
-const store = require('./utils/store')
+const family = require('./utils/family')
 const { dateKey } = require('./utils/date')
 App({
   globalData: { day: '', lastToday: '', pending: null },
-  onLaunch() {
+  onLaunch(options = {}) {
+    if (options.query && options.query.familyCode) this.globalData.invite = options.query.familyCode
     this.globalData.day = dateKey()
     this.globalData.lastToday = this.globalData.day
     try {
-      store.load()
+      family.start()
     } catch (e) {
       wx.showModal({ title: '手记暂时无法读取', content: e.message, showCancel: false })
     }
   },
-  onShow() {
+  onShow(options = {}) {
+    if (options.query && options.query.familyCode) this.globalData.invite = options.query.familyCode
+    family.schedule(0)
     const now = dateKey()
     if (this.globalData.day === this.globalData.lastToday) this.globalData.day = now
     this.globalData.lastToday = now

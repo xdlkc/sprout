@@ -13,6 +13,7 @@ Component({
     }
   },
   methods: {
+    family() { this.triggerEvent('family') },
     profiles() {
       this.triggerEvent('profiles')
     },

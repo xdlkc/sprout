@@ -1,5 +1,6 @@
 {
   "description": "安心芽 · 宝宝照护手记",
+  "cloudfunctionRoot": "cloudfunctions/",
   "miniprogramRoot": "miniprogram/",
   "compileType": "miniprogram",
   "appid": "<your-wechat-appid>",

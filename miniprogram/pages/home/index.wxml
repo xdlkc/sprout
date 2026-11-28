@@ -11,6 +11,7 @@
       demo="{{demo}}"
       large="{{large}}"
       bind:profiles="openProfiles"
+      bind:family="openFamily"
       bind:mode="setMode"
       bind:home="goHome"
     />

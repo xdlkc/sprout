@@ -251,7 +251,8 @@ function describe(r) {
     title: labels[r.type],
     time: timeKey(r.at),
     value,
-    tags: tags.filter(Boolean).join(' · '),
+    by: r.by || '',
+    tags: tags.concat(r.by).filter(Boolean).join(' · '),
     photo: r.photo || '',
     private: Boolean(r.private),
     audio: r.audio || ''

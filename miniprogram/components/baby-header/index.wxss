@@ -89,3 +89,15 @@
   padding-left: 5rpx;
   font-weight: 500;
 }
+
+.head { flex-wrap: wrap; gap: 8rpx; }
+.family-pill {
+  flex: none;
+  padding: 8rpx 12rpx;
+  border-radius: 30rpx;
+  background: #e6efdf;
+  color: #365d46;
+  font-size: 22rpx;
+}
+.big .family-pill { font-size: 28rpx; }
+.big .modes { margin-left: auto; }

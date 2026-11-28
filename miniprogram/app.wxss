@@ -416,3 +416,17 @@ button:active {
 .startup-error {
   margin: 180rpx 30rpx 0;
 }
+
+.family-card {
+  padding: 22rpx;
+  background: #edf2e6;
+  border: 1px solid #d4dfcc;
+  border-radius: 24rpx;
+}
+.family-code, .code-input {
+  font-family: Menlo, Consolas, monospace;
+  letter-spacing: 4rpx;
+}
+.family-code { display: block; margin: 0 0 16rpx; color: #30563e; font-size: 52rpx; }
+.member-edit { margin-top: 12rpx; }
+.family-actions { align-items: stretch; }

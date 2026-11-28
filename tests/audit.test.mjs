@@ -8,9 +8,12 @@ import { root, audit } from '../scripts/check-mp.mjs'
 test('structural checks reject broken native project fixtures', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'anxinya-audit-'))
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
-  for (const file of ['project.config.json', 'project.private.config.json', 'miniprogram'])
-    fs.cpSync(path.join(root, file), path.join(dir, file), { recursive: true })
+  for (const file of ['project.config.json', 'project.private.config.json', 'miniprogram', 'cloudfunctions'])
+    fs.cpSync(path.join(root, file), path.join(dir, file), { recursive: true, filter: (file) => path.basename(file) !== 'node_modules' })
   const cases = [
+    ['check isolated cloud root', 'project.config.json', (x) => x.replace('cloudfunctions/', 'miniprogram/'), /cloudfunctionRoot/],
+    ['require CloudBase SDK', 'cloudfunctions/anxinya-sync/package.json', (x) => x.replace('wx-server-sdk', 'other'), /wx-server-sdk/],
+    ['syntax check the function', 'cloudfunctions/anxinya-sync/index.js', (x) => x + '\nconst =', /Unexpected token/],
     [
       'reject missing handler on an included template',
       'miniprogram/templates/journal.wxml',

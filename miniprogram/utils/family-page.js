@@ -1,0 +1,97 @@
+const family = require('./family')
+const ws = require('./workspace')
+const media = require('./media')
+const clean = (value) => String(value || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8)
+const sizes = ['标准模式', '长辈大字版']
+const familyFields = { roles: ws.roles, familySizes: sizes, familyVolumes: ws.volumes.map((n) => n + ' ml'), familyFilters: ws.filters }
+
+module.exports = {
+  familyFields,
+  methods: {
+    onLoad(options = {}) {
+      if (options.familyCode) getApp().globalData.invite = options.familyCode
+    },
+    onShareAppMessage() {
+      const code = family.info().familyCode
+      return { title: '邀请加入「' + this.data.babyName + '」家庭照护空间 · 家庭码 ' + code,
+        path: '/pages/home/index?familyCode=' + code }
+    },
+    openFamily() {
+      const space = family.info()
+      this.showSheet('family', '家庭空间与成员', { space, envDraft: space.env, envOpen: false, familyBusy: false })
+    },
+    copyFamilyCode() { media.copy(family.info().familyCode, '家庭码已复制') },
+    openMemberPrefs() {
+      this.showSheet('memberPrefs', '我的身份与偏好', { memberDraft: family.info().member, familyBusy: false })
+    },
+    openJoin(code) {
+      const inviteCode = clean(typeof code === 'string' ? code : '')
+      this.showSheet('joinFamily', '加入家庭', { inviteCode, memberDraft: ws.memberProfile(), preview: null,
+        previewHint: '', familyBusy: false })
+      if (ws.familyCode(inviteCode)) return this.previewCode()
+    },
+    codeInput(e) {
+      const inviteCode = clean(e.detail.value)
+      this.setData({ inviteCode, preview: null, previewHint: '' })
+      if (inviteCode.length === 8) this.previewCode()
+      return inviteCode
+    },
+    async previewCode() {
+      const code = this.data.inviteCode, token = {}
+      this._previewRequest = token
+      const current = () => this._previewRequest === token && this.data.sheet === 'joinFamily' && this.data.inviteCode === code
+      try {
+        const preview = await family.previewFamily(code)
+        if (current()) this.setData({ preview, previewHint: '' })
+      } catch (e) {
+        if (current()) this.setData({ preview: null, previewHint: e.message || '暂时无法验证家庭码' })
+      }
+    },
+    memberField(e) {
+      const { field, value } = e.detail
+      const d = this.data.memberDraft
+      if (field === 'role') {
+        const nickname = d.nickname === d.role || !d.nickname ? value : d.nickname
+        this.setData({ 'memberDraft.role': value, 'memberDraft.nickname': nickname,
+          'memberDraft.prefs.large': ws.elder(value) ? true : d.prefs.large })
+      } else if (field === 'large') this.setData({ 'memberDraft.prefs.large': value === sizes[1] })
+      else if (field === 'defaultBottleMl') this.setData({ 'memberDraft.prefs.defaultBottleMl': parseInt(value, 10) })
+      else if (field === 'defaultFilter') this.setData({ 'memberDraft.prefs.defaultFilter': value })
+      else if (e.currentTarget.dataset.field === 'haptic') this.setData({ 'memberDraft.prefs.haptic': value })
+      else this.setData({ 'memberDraft.nickname': value })
+    },
+    async familyAction(run, message) {
+      if (this.data.familyBusy) return
+      this.setData({ familyBusy: true })
+      try {
+        await run()
+        this.refresh()
+        this.openFamily()
+        media.tactile()
+        if (message) media.toast(message)
+      } catch (e) { media.toast(e.message || '请检查网络后重试') }
+      finally { this.setData({ familyBusy: false }) }
+    },
+    saveMember() {
+      if (this.data.sheet === 'joinFamily') {
+        if (this.data.preview?.familyCode !== this.data.inviteCode) return this.previewCode()
+        return this.familyAction(() => family.joinFamily(this.data.inviteCode, this.data.memberDraft), '已加入家庭')
+      }
+      return this.familyAction(() => family.updateMember(this.data.memberDraft), '配置已保存')
+    },
+    newFamily() { return this.familyAction(() => family.createFamily(), '已创建独立家庭') },
+    switchSpace(e) { return this.familyAction(() => family.switchFamily(e.currentTarget.dataset.code)) },
+    toggleEnv() { this.setData({ envOpen: !this.data.envOpen }) },
+    envInput(e) { this.setData({ envDraft: e.detail.value }) },
+    async syncNow() {
+      if (this.data.familyBusy) return
+      this.setData({ familyBusy: true })
+      try {
+        const ok = await family.setEnv(this.data.envDraft)
+        this.refresh()
+        media.toast(ok ? '家庭已同步' : '已保存在本机，稍后自动重试')
+      } catch (e) { media.toast(e.message) }
+      finally { this.setData({ familyBusy: false }) }
+    }
+  }
+}

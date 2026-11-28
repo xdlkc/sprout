@@ -11,6 +11,7 @@
       demo="{{demo}}"
       large="{{large}}"
       bind:profiles="openProfiles"
+      bind:family="openFamily"
       bind:mode="setMode"
       bind:home="goHome"
     />
@@ -40,7 +41,7 @@
             <image src="{{item.art}}" />
           </button>
           <button class="fill item-name" data-id="{{item.id}}" bindtap="itemEdit">
-            <text class="muted">{{item.brand}} · {{item.cat}}</text>
+            <view class="row wrap"><text class="muted">{{item.brand}} · {{item.cat}}</text><text wx:if="{{item.platform === '京东'}}" class="badge jd-badge">京东</text></view>
             <view class="h3">{{item.name}}</view>
           </button>
           <button
@@ -113,16 +114,20 @@
           </button>
         </view>
         <view class="group">
-          <text class="field-label">商品链接 / 淘口令</text>
-          <view class="row">
+          <text class="field-label">京东 / 淘宝分享链接或口令</text>
+          <view>
             <input
               class="field fill"
               adjust-position="{{false}}"
               value="{{importText}}"
-              placeholder="粘贴商品分享文字"
+              placeholder="粘贴【京东】分享文案、item.jd.com 链接或口令" maxlength="2400"
               bindinput="importInput"
             />
-            <button class="tool" bindtap="paste">智能粘贴</button>
+            <view class="actions member-edit">
+              <button class="tool smart-paste" bindtap="paste">智能识别</button>
+              <button class="tool clipboard-paste" bindtap="readClipboard">读取剪贴板</button>
+              <button class="tool" bindtap="jdExample">京东示例</button>
+            </view>
           </view>
         </view>
         <choice-group
@@ -284,7 +289,7 @@
         </picker>
         <view class="group">
           <view>
-            <text class="field-label">购买链接或淘口令</text>
+            <text class="field-label">购买链接或口令</text>
             <input
               class="field"
               type="text"
@@ -293,7 +298,7 @@
               adjust-position="{{false}}"
               bindinput="itemField"
               maxlength="1500"
-              placeholder="https://… 或淘口令"
+              placeholder="https://… 或口令"
             />
           </view>
         </view>
@@ -331,7 +336,11 @@
           <text class="h3">{{selectedItem.brand}} · {{selectedItem.name}}</text>
           <view class="link-text"><text user-select>{{selectedItem.url || '待添加购买链接'}}</text></view>
         </view>
-        <view class="footer">
+        <view wx:if="{{selectedItem.platform === '京东'}}" class="footer">
+          <button class="primary open-jd" bindtap="openJd">打开京东小程序</button>
+          <button class="secondary" bindtap="copyLink">复制京东链接</button>
+        </view>
+        <view wx:else class="footer">
           <button class="secondary" data-id="{{selectedItem.id}}" bindtap="itemEdit">编辑链接</button>
           <button wx:if="{{selectedItem.url}}" class="primary" bindtap="copyLink">复制链接 / 口令</button>
         </view>

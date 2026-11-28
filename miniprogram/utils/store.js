@@ -1,30 +1,20 @@
-const storage = require('./storage')
-const { uid, initial, profile } = require('./seed')
+const family = require('./family')
+const { uid, profile } = require('./seed')
 const { dateKey, validDay, round, epoch, timeKey } = require('./date')
 const records = require('./records')
 const timers = require('./timers')
 const inventory = require('./inventory')
 const { emptyDay } = require('./nutrition')
 const vaccines = require('./vaccines')
-let state
-function load() {
-  if (state) return state
-  const saved = storage.read()
-  if (saved && (saved.version !== 1 || !saved.babies.some((b) => b.id === saved.active)))
-    throw Error('手记版本无法读取')
-  const next = saved || initial()
-  if (!saved) storage.write(next)
-  state = next
-  return state
-}
+const load = family.load
 function baby(s = load()) {
   return s.babies.find((b) => b.id === s.active)
 }
 function transact(update) {
-  const next = JSON.parse(JSON.stringify(load()))
+  const before = load()
+  const next = JSON.parse(JSON.stringify(before))
   const result = update(baby(next), next)
-  storage.write(next)
-  state = next
+  family.commit(before, next)
   return result
 }
 function find(rows, id) {
@@ -52,9 +42,7 @@ function switchBaby(id) {
   })
 }
 function large(value) {
-  transact((b, s) => {
-    s.large = Boolean(value)
-  })
+  family.updateMember({ prefs: { large: Boolean(value) } })
 }
 function formulaStock(b, r, old) {
   const deltas = new Map()

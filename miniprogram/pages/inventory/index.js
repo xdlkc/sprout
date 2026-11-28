@@ -4,6 +4,7 @@ const inv = require('../../utils/inventory')
 const { latest } = require('../../utils/records')
 const { dateKey, round, clamp } = require('../../utils/date')
 const { art } = require('../../utils/icons')
+const cloud = require('../../utils/cloud')
 const media = require('../../utils/media')
 Page(
   create(3, {
@@ -89,6 +90,7 @@ Page(
     },
     changeField(key, value) {
       const d = { ...this.data.itemDraft, [key]: value }
+      if (key === 'url') Object.assign(d, { platform: '', jdSku: '' }, inv.purchase({ url: value }))
       if (key === 'cat') {
         d.unit = { 奶粉: 'g', 纸尿裤: '片', 洗护医药: 'ml', 喂养器具: '个' }[value]
       }
@@ -113,28 +115,43 @@ Page(
     importInput(e) {
       this.setData({ importText: e.detail.value })
     },
-    parseText(raw) {
+    async parseText(raw) {
       const parsed = inv.parseProduct(raw)
-      if (!parsed.url) return media.toast('没有识别到链接或淘口令')
-      const d = { ...this.data.itemDraft, url: parsed.url }
-      if (parsed.name) d.name = parsed.name
-      if (parsed.brand) d.brand = parsed.brand
-      this.setData({ itemDraft: d, importText: raw })
+      this.setData({ importText: raw })
+      if (!parsed.url) return media.toast('没有识别到商品链接或口令')
+      const d = { ...this.data.itemDraft, url: parsed.url, jdSku: parsed.jdSku, platform: parsed.platform }
+      for (const key of ['name', 'brand', 'cat', 'size', 'unit', 'diaperSize', 'price']) {
+        if (parsed[key] !== undefined && parsed[key] !== '') d[key] = parsed[key]
+      }
+      if (parsed.cat && !parsed.unit) d.unit = { 奶粉: 'g', 纸尿裤: '片', 洗护医药: 'ml', 喂养器具: '个' }[parsed.cat]
+      if (parsed.size) d.remaining = Math.max(0, round(d.size * d.qty - this._consumed, 2))
+      this.setData({ itemDraft: d })
+      if (!parsed.name && /^https?:\/\/(?:3\.cn|u\.jd\.com)\//i.test(parsed.url)) {
+        const token = this._pasteRequest, result = await cloud.resolveJdProduct(parsed.url)
+        if (this.data.sheet !== 'item' || token !== this._pasteRequest || this.data.importText !== raw || this.data.itemDraft.url !== parsed.url) return
+        if (result.sku || result.title) {
+          const enriched = inv.parseProduct('【京东】' + (result.url || parsed.url) + (result.title ? ' 「' + result.title + '」' : ''))
+          const current = { ...this.data.itemDraft }
+          for (const [key, value] of Object.entries(enriched))
+            if (value !== '' && current[key] === d[key]) current[key] = value
+          if (result.sku) current.jdSku = result.sku
+          if (current.remaining === d.remaining && current.size !== d.size) current.remaining = Math.max(0, round(current.size * current.qty - this._consumed, 2))
+          this.setData({ itemDraft: current })
+        }
+      }
       media.toast('已填入商品信息')
     },
-    async paste() {
-      if (this.data.importText.trim()) {
-        this.parseText(this.data.importText)
-        return
-      }
+    jdExample() { return this.parseText(inv.jdExample) },
+    paste() {
+      return this.data.importText.trim() ? this.parseText(this.data.importText) : this.readClipboard()
+    },
+    async readClipboard() {
       const token = this._pasteRequest
       try {
         await media.permission()
         const result = await media.call((opts) => wx.getClipboardData(opts))
-        if (this.data.sheet === 'item' && token === this._pasteRequest) this.parseText(result.data)
-      } catch (_) {
-        media.toast('请将商品链接或口令粘贴到输入框')
-      }
+        if (this.data.sheet === 'item' && token === this._pasteRequest) return this.parseText(result.data)
+      } catch (_) { media.toast('请将商品链接或口令粘贴到输入框') }
     },
     saveItem() {
       const d = this.data.itemDraft
@@ -159,8 +176,9 @@ Page(
       const i = store.baby().items.find((v) => v.id === id)
       if (!i) return
       if (action === 'buy') {
-        this.showSheet('buy', '购买链接', { selectedItem: { ...i } })
-        if (i.url) media.copy(i.url, '购买链接或口令已复制')
+        const selectedItem = { ...i, ...inv.purchase(i) }
+        this.showSheet('buy', '购买链接', { selectedItem })
+        if (selectedItem.platform !== '京东' && i.url) media.copy(i.url, '购买链接或口令已复制')
       } else if (action === 'delete')
         this.showSheet('deleteItem', '删除这件物品？', { selectedItem: { ...i } })
       else if (action === 'restock')
@@ -183,6 +201,15 @@ Page(
     deleteItem() {
       if (this.run(() => store.itemAction(this.data.selectedItem.id, 'delete'), '物品已删除'))
         this.closeSheet()
+    },
+    openJd() {
+      const i = this.data.selectedItem
+      const fallback = () => media.copy(i.url, '未打开京东，链接已复制')
+      if (!wx.navigateToMiniProgram) return fallback()
+      try {
+        wx.navigateToMiniProgram({ appId: 'wx91d27dbf599dff74',
+          path: i.jdSku ? 'pages/item/detail/detail?sku=' + i.jdSku : 'pages/index/index', fail: fallback })
+      } catch (_) { fallback() }
     },
     copyLink() {
       if (this.data.selectedItem.url) media.copy(this.data.selectedItem.url, '已复制')

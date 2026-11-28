@@ -1,8 +1,8 @@
 // Commit the manifest last. A quota error or interrupted write leaves the last journal intact.
 const HEAD = 'anxinya.journal.v1'
 const CHUNK = 60000
-function read() {
-  const manifest = wx.getStorageSync(HEAD)
+function read(head = HEAD) {
+  const manifest = wx.getStorageSync(head)
   if (!manifest) return null
   if (!Array.isArray(manifest.keys)) throw Error('本机手记索引无法读取')
   const body = manifest.keys
@@ -21,8 +21,8 @@ function removeQuietly(key) {
     /* The next write can reuse this slot. */
   }
 }
-function write(state) {
-  const old = (wx.getStorageSync(HEAD) || {}).keys || []
+function write(state, head = HEAD) {
+  const old = (wx.getStorageSync(head) || {}).keys || []
   const body = JSON.stringify(state)
   const keys = []
   const written = []
@@ -34,13 +34,13 @@ function write(state) {
         keys.push(old[i])
         continue
       }
-      const base = HEAD + '.' + i + '.'
+      const base = head + '.' + i + '.'
       const key = base + (old[i] === base + 'a' ? 'b' : 'a')
       wx.setStorageSync(key, chunk)
       written.push(key)
       keys.push(key)
     }
-    wx.setStorageSync(HEAD, { keys })
+    wx.setStorageSync(head, { keys })
   } catch (error) {
     written.forEach(removeQuietly)
     throw Error('保存失败，请检查本机存储空间后重试')
