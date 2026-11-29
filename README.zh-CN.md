@@ -2,7 +2,7 @@
 
 [English](./README.md) | 简体中文
 
-安心芽是面向宝宝第一年的原生微信手记。照护人可以共享日常记录、WHO 生长曲线、月子餐与物资记录，也可以带着照片，就当前宝宝的手记向芽芽提问。
+安心芽是面向宝宝第一年的原生微信手记。照护人可以共享日常记录、成长相册、WHO 生长曲线、月子餐与物资记录，也可以带着照片，就当前宝宝的手记向芽芽提问。
 
 小程序保留可离线编辑的手记，通过 CloudBase PostgreSQL 17 和私有云存储同步。无状态 Rust 助手部署在同一上海环境 `<your-env-id>` 的云托管服务中。数据库验证调用者身份与家庭成员关系，每个家庭均有一个同时包含大写字母和数字的八位邀请码。
 
@@ -38,12 +38,13 @@ npm run verify
 
 ### 核心模块说明
 
-小程序共有六个原生页面。日常记录、趋势儿保、月子餐、物品登记是四个主页签，亲喂与吸奶、芽芽智能助手各有独立子页面。
+小程序共有七个原生页面。日常记录、趋势儿保、月子餐、物品登记是四个主页签，成长记录、亲喂与吸奶、芽芽智能助手各有独立子页面。
 
 | 模块 | 代码入口 | 核心交互控件与联动能力 |
 | --- | --- | --- |
 | 家庭空间与云隔离 | [miniprogram/utils/family.js](./miniprogram/utils/family.js)、[miniprogram/utils/cloud.js](./miniprogram/utils/cloud.js)、[cloudbase/migrations/](./cloudbase/migrations) | 家人可分享随机生成的 8 位字母数字家庭码或转发微信邀请卡片。祖辈默认使用大字版，父母、月嫂等其他身份默认使用标准字号。触感震动默认开启，瓶喂快捷奶量为 120 ml，时间线默认显示「全部」。添加本机照护人时也能调整这四项设置。时间线标注记录人，家庭数据通过 CloudBase PostgreSQL RPC 乐观合并同步。 |
 | 日常记录 | [miniprogram/pages/home/index.js](./miniprogram/pages/home/index.js) | 亲喂入口与首页计时快捷操作、瓶喂毫升滑块/步进器及配方奶库存自动扣减回退、排便 7 色圆点（含胆道闭锁与果冻血便预警）及照片毛玻璃隐私开关、湿尿片计数、洗澡水温与日常护理标签、睡眠计时与补记时长预览（含半小时至三小时的快捷选项）、打针疫苗/体温（含 `<3月龄 ≥38℃` 急诊强提示）/补剂打卡、身长/体重/头围步进录入，以及自然语言速记。日常、趋势和月子餐共享日期，支持前后切换及一键回今天 |
+| 成长记录 | [成长记录页](./miniprogram/pages/moments/index.js) | 从首页打开相册，或点底栏中央的「＋」开始记录。每条可写最多 1000 字、添加最多 9 张照片，也可以只写文字或只放照片。可选择里程碑标签和日期。相册按时间倒序显示记录时的宝宝日龄与照护人，点标签可筛选，点照片可翻看同组图片。 |
 | 亲喂母乳 | [miniprogram/pages/nursing/index.js](./miniprogram/pages/nursing/index.js) | 换侧会保存刚喂完的一侧，另一侧从 `00:00` 开始。左侧喂 10 秒、右侧喂 15 秒，会生成两条记录。当天明细显示次数和左右侧累计时长。新计时建议从上次吸空侧的另一侧开始，支持暂停、重计本侧和放弃本次。可手动补记 1–45 分钟、选择过去的日期，也可在当天明细里编辑记录或确认删除。 |
 | 趋势儿保 | [miniprogram/pages/trends/index.js](./miniprogram/pages/trends/index.js) | 今日 24 小时分布条、7 日柱状图、按性别区分的 WHO `P3`/`P50`/`P97` 生长发育曲线（`Canvas 2D` 与矢量双渲染，支持早产纠正月龄切换）、0–12 月龄疫苗接种核对本，以及儿科问诊一页纸摘要卡一键复制 |
 | 月子餐 | [miniprogram/pages/meals/index.js](./miniprogram/pages/meals/index.js) | 顺产/剖宫产切换、按宝宝日龄初始化的产后 4 阶段饮食宜忌标签、`-200ml` / `+200ml` 温水打卡杯、一日六餐拍照与食材标签点选（支持自定义食材与妈妈状态标记）、蛋白质/铁/钙/膳食纤维动态重算，以及 48 小时内母乳饮食与宝宝粘液血丝便/湿疹交叉关联提示 |
@@ -57,11 +58,15 @@ QBB 风格的食物目录分为八类，共 100 项，每项都有独立 SVG 矢
 
 ### 使用芽芽智能助手
 
-对话和流式对话分别使用 `POST /api/v1/chat` 与 `POST /api/v1/chat/stream`。客户端发送 `familyCode`、`sessionId`、`activeBabyId`、`day`、`message`、`images` 和可选的单宝宝本机草稿。优先通过 `wx.cloud.callContainer` 携带 `X-WX-SERVICE: anxinya-harness` 与微信 Bearer JWT。原生接口不可用时走本环境的 HTTPS 域名，遇到 401 刷新身份并重试一次。[云托管小程序访问文档](https://docs.cloudbase.net/run/develop/access/mini)
+对话和流式对话分别使用 `POST /api/v1/chat` 与 `POST /api/v1/chat/stream`。客户端发送 `familyCode`、`sessionId`、`activeBabyId`、`day`、`message`、`images` 和可选的单宝宝本机草稿。优先通过 `wx.cloud.callContainer` 携带 `X-WX-SERVICE: anxinya-harness` 与微信 Bearer JWT。原生接口不可用或微信在发送前拒绝服务主机时，客户端会访问同一环境的已认证 HTTPS 端点，遇到 401 刷新身份并重试一次。[云托管小程序访问文档](https://docs.cloudbase.net/run/develop/access/mini)
 
-模型调用前，家庭 RPC 会核验调用者身份和家庭成员关系。使用匿名令牌、身份缺失或身份无效时返回 401 `WECHAT_AUTH_REQUIRED`，非成员返回 403 `FAMILY_FORBIDDEN`。默认对话模型读取当前宝宝的近期照护、六餐、生长测量和库存。对话模型仅支持文本时，由视觉模型读取附图。建议卡片支持餐食、生长、亲喂与吸奶、瓶喂、睡眠、排便、排尿、护理、健康和库存，逐张由照护人确认入账。[助手页面](./miniprogram/pages/agent/index.js)
+模型调用前，家庭 RPC 会核验调用者身份和家庭成员关系。使用匿名令牌、身份缺失或身份无效时返回 401 `WECHAT_AUTH_REQUIRED`，非成员返回 403 `FAMILY_FORBIDDEN`。默认对话模型读取当前宝宝的近期照护、六餐、生长测量、成长记录的文字和标签，以及库存。对话模型仅支持文本时，由视觉模型读取附图。建议卡片支持带文字与标签的成长记录，以及餐食、生长测量、亲喂与吸奶、瓶喂、睡眠、排便、排尿、护理、健康和库存，逐张由照护人确认入账。[助手页面](./miniprogram/pages/agent/index.js)
 
 家庭对话历史、`USER.md`、`MEMORY.md`、历史检索和反思修订均按已验证的家庭隔离，可跨设备与云托管副本使用。后端选择对话和视觉模型，运营者在密码保护的控制台管理全局提示词与 `SKILL.md`。[Rust 服务](./harness)
+
+### 写成长记录
+
+点首页成长记录卡片的「＋ 写记录」打开编辑框。照片可以分次添加、逐张移除，保存后可从相册或时间线编辑。离线时照片保存在本机，所有照片上传到家庭私有存储后，家人即可按原顺序查看整组照片。删除记录前会请你确认。芽芽可以读取里程碑文字和标签，照护人可在聊天时主动附上想讨论的照片。[成长记录页](./miniprogram/pages/moments/index.js)
 
 ### 记录生长测量
 
@@ -129,7 +134,7 @@ QBB 风格的食物目录分为八类，共 100 项，每项都有独立 SVG 矢
 │   ├── custom-tab-bar/            # 四页签 + 居中凸起「+」速记按钮自定义导航栏
 │   ├── assets/                    # 本地矢量插画与示例 WebP 图片资源
 │   ├── components/                # baby-header、bottom-sheet、logger-form、number-control、choice-group、quick-entry、record-list
-│   ├── pages/                     # home、trends、meals、inventory 四个页签及 nursing、agent 子页面
+│   ├── pages/                     # home、trends、meals、inventory 四个页签及 moments、nursing、agent 子页面
 │   ├── templates/                 # 共享 WXML 模板（手记、家庭与日期切换）
 │   └── utils/                     # 领域模块（family、family-page、workspace、cloud、store、storage、inventory、records、who）
 ├── scripts/
@@ -146,7 +151,7 @@ QBB 风格的食物目录分为八类，共 100 项，每项都有独立 SVG 矢
 1. **开启服务端口（用于运行 `npm run devtools:open`、`npm run devtools:e2e` 与 `npm run cloud:deploy`）**：
    - 打开 `微信开发者工具`（`/Applications/wechatwebdevtools.app`）并扫码登录。
    - 进入 **设置 -> 安全设置**，将 **服务端口** 设为 **开启**。
-   - 选择宽度为 390 px 的模拟器。脚本在 SDK 边界核对云托管请求，在临时手记中确认建议卡片、保存并删除 120 ml 吸奶记录，也会检查关闭真实手记的餐食选择器后原选择仍然保留。
+   - 选择宽度为 390 px 的模拟器。脚本向已部署的云托管助手发送问候语，并在临时手记中核对请求内容、确认建议卡片、保存并删除 120 ml 吸奶记录，还会在两种字号下创建、编辑、删除多图成长记录，实测三种相册列数，并检查关闭真实手记的餐食选择器后原选择仍然保留。
    - 剪贴板测试会把示例购物链接复制到模拟器剪贴板，再粘贴到物品草稿中。若出现隐私弹窗，脚本会点微信原生的「同意并继续」按钮。助手照片测试使用小程序自带的图片作为草稿附件。
 2. **正式版 `request` 合法域名配置**：
    - 开发与体验阶段可直接联调；正式提交审核发布前，请在微信公众平台后台「开发管理 -> 开发设置 -> 服务器域名 -> `request` 合法域名」中添加：`https://<your-env-id>.api.tcloudbasegateway.com` 和 `https://<your-cloudrun-domain>`。PostgreSQL 模式下，京东识别还需添加 `https://item.m.jd.com`，并按实际使用的短链及跳转地址配置[京东解析器允许的域名](./miniprogram/utils/jd-html.js)。

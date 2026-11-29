@@ -257,6 +257,13 @@ function create(tab, page) {
       this.openLog(e.currentTarget.dataset.type)
     },
     openLog(type, values = {}, id = '') {
+      if (type === 'moment') {
+        wx.navigateTo({
+          url: route('moments') + (id ? '?edit=' + encodeURIComponent(id) : '?compose=1'),
+          success: () => { if (this.data.sheet) this.closeSheet() }
+        })
+        return
+      }
       if (type === 'breast') {
         const { way, mode, side, pumpedMl, minutes, audio } = values
         return openNursing(id ? { id } : { day: this.data.day, way, mode, side, pumpedMl, minutes, audio }, () => {
@@ -299,15 +306,13 @@ function create(tab, page) {
         const { title, value } = records.describe(r)
         this.showSheet('deleteRecord', '删除这条记录？', {
           deleteId: id,
-          deleteLabel: title + ' · ' + value
+          deleteLabel: [title, value].filter(Boolean).join(' · ')
         })
       }
     },
     deleteRecord() {
       const r = store.baby().records.find((v) => v.id === this.data.deleteId)
-      if (r && this.run(() => store.removeRecord(r.id), '记录已删除')) {
-        media.discard(r.photo)
-        media.discard(r.audio)
+      if (r && this.run(() => store.deleteRecord(r.id), '记录已删除')) {
         this.closeSheet()
       }
     }

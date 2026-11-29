@@ -6,7 +6,8 @@ const labels = {
   care: '洗澡护理',
   sleep: '睡眠',
   health: '打针健康',
-  growth: '生长测量'
+  growth: '生长测量',
+  moment: '成长记录'
 }
 const tones = {
   breast: '#f8eee9',
@@ -16,7 +17,8 @@ const tones = {
   care: '#edf4ed',
   sleep: '#f3f0f5',
   health: '#f9efeb',
-  growth: '#f1f4e8'
+  growth: '#f1f4e8',
+  moment: '#faeddf'
 }
 const colors = [
   ['黄金色', '#dab44d'],
@@ -30,6 +32,7 @@ const colors = [
 const sides = ['左侧', '右侧']
 const options = {
   sides,
+  momentTags: ['第一次笑', '抬头翻身', '学坐爬行', '咿呀学语', '辅食初尝', '出门玩耍', '百天周岁', '日常萌照'],
   breastWays: ['亲喂', '吸奶器'],
   pumpSides: ['双侧', ...sides],
   modes: ['实时计时', '手动补记'],
@@ -47,13 +50,14 @@ const options = {
   reactions: ['无反应', '低热', '红肿', '皮疹'],
   meds: ['维生素D3', '维生素AD', '铁剂', '益生菌', '退烧药']
 }
-const filters = ['全部', '喝奶', '便尿', '睡眠', '护理医疗']
+const filters = ['全部', '喝奶', '便尿', '睡眠', '护理医疗', '成长记录']
 const groups = [
   Object.keys(labels),
   ['bottle', 'breast'],
   ['poop', 'pee'],
   ['sleep'],
-  ['care', 'health', 'growth']
+  ['care', 'health', 'growth'],
+  ['moment']
 ]
 const measures = {
   length: ['身长', 'cm', 30, 95],

@@ -45,6 +45,7 @@ const paths = {
 }
 
 const shapes = {
+  moment: `<g transform="rotate(-12 21 22)"><rect x="5" y="8" width="29" height="32" rx="4" fill="#a9bea4"/></g><g transform="rotate(8 27 26)"><rect x="12" y="10" width="30" height="32" rx="4" fill="#fff1d9"/><rect x="16" y="14" width="22" height="20" rx="2" fill="#efc2a3"/><circle cx="32" cy="19" r="2.5" fill="#ffedaf"/><path d="m16 29 7-8 7 8 3-4 5 6v3H16Z" fill="#b1c4a3"/><path d="M20 38h10" stroke="#bf8c71"/></g>`,
   breast: `<path d="M11 39c-.6-7 2.7-13 8.3-15l8 1c6.3 2.3 8.4 7.2 8.3 14Z" fill="#e5a496"/><path d="M11 29c0-6.3 2-12 2.4-15 1-6.6 10.8-10 16.3-5.5 3.3 2.6 2.7 6.8 1.8 9.5L27 25l-6-4c-3 4-6.3 6-10 8Z" fill="#946e58"/><path d="M17.8 14.8c4 .6 7.7-1 9.5-4.2l2.6 3-.4 4.5c-.8 5.3-3.6 7.4-7.1 7-3.7-.4-6.1-4.2-5.6-7.8Z" fill="#f7ddbd"/><path d="M22.5 18.2q1.2 1.2 2.5.2" fill="none"/><path d="M19.1 30c2.2-5.1 7.4-9.1 13-7.7 5.6 1.5 7.1 8.4 1.4 12.5l-7.6 4.1Z" fill="#f6cfad"/><path d="M28.5 24.3c.2-3.2 3.8-4.7 6.1-2.6 2.1 1.9 1.5 4.7-.6 5.7-2.6 1.2-5-.2-5.5-3.1Z" fill="#ffe6c7"/><path d="m19.4 30.7 12.6 4.1M15.1 27.1c.7 5.1 4.4 8.7 10.9 9.4l5.1-2.4" fill="none"/>`,
   bottle: `<g transform="rotate(23 24 24)"><path d="M21 10V7a3 3 0 0 1 6 0v3l2 2.8v2.5H19v-2.5Z" fill="#edbe93"/><rect x="14.2" y="14" width="19.5" height="6.3" rx="2.2" fill="#9ebca9"/><path d="M17 20h14l1.6 4v12q0 4-4.1 4h-9q-4 0-4-4V24Z" fill="#fff0d0"/><path d="M16.1 28.7q4.2-2.2 8 0t8.1 0v7.2q0 3.6-3.8 3.6H20q-3.7 0-3.7-3.6Z" stroke="none" fill="#eacb89"/><path d="M26.3 24.5h3.9m-3.9 4.9h3.9m-3.9 4.9h3.9m-12-17.2h11" fill="none"/></g>`,
   poop: `<path d="M13.4 24.1c-3.4-.8-4.2-4.8-.8-7.2 2.7-1.9 6.2-1.2 8.8-3.3 1.6-1.4 1.8-3.7.8-6.6 7 1.6 11.7 6.3 10.2 10.4 4.2.9 6.3 4.6 3.7 8.1 4.5 1.1 6 4.5 5 7.5-1.6 5-8.4 6.7-17 6.6-9.8-.1-17.4-1.5-18.2-7.6-.4-3.9 2.8-6.7 7.5-7.9Z" fill="#d6ad76"/><path d="M15.5 23.2q6.6 1.9 12.8-.8M20.5 16.2q3.3 1 6.1 0" fill="none"/><path d="M16 29.7v.9m13.8-.9v.9m-9 1q1.9 2.3 4.3 0" fill="none" stroke-width="1.9"/><g stroke="none" fill="#df9d83"><ellipse cx="13" cy="32" rx="2.3" ry="1.2"/><ellipse cx="33" cy="32" rx="2.3" ry="1.2"/></g>`,
@@ -99,7 +100,7 @@ function art(name) {
   return memo[name]
 }
 const { labels, tones } = require('./catalog')
-const tiles = Object.keys(labels).map((type) => ({
+const tiles = ['breast', 'bottle', 'poop', 'pee', 'care', 'sleep', 'health', 'growth'].map((type) => ({
   type,
   label: labels[type],
   art: art(type),

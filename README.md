@@ -2,7 +2,7 @@
 
 English | [简体中文](./README.zh-CN.md)
 
-Anxinya is a native WeChat journal for a baby’s first year. Caregivers share daily records, WHO growth charts, postpartum meals and supplies, and can ask a photo-aware assistant about the selected baby’s journal.
+Anxinya is a native WeChat journal for a baby’s first year. Caregivers share daily records, photo memories, WHO growth charts, postpartum meals and supplies, and can ask a photo-aware assistant about the selected baby’s journal.
 
 The Mini-Program keeps an editable offline journal and syncs through CloudBase PostgreSQL 17 and private Storage. The stateless Rust assistant runs in CloudBase Run in the same Shanghai environment, `<your-env-id>`. PostgreSQL verifies the caller and family membership. Each family has an eight-character invitation code containing both uppercase letters and digits.
 
@@ -38,12 +38,13 @@ npm run verify
 
 ### Feature Modules
 
-The app has six native pages. Daily Care, Trends, Meals and Inventory are tabs. Nursing and the AI assistant open as subpages.
+The app has seven native pages. Daily Care, Trends, Meals and Inventory are tabs. Growth Moments, Nursing and the AI assistant open as subpages.
 
 | Module | Entry | Core Interactive Controls |
 | --- | --- | --- |
 | Family Space & Isolation | [miniprogram/utils/family.js](./miniprogram/utils/family.js), [miniprogram/utils/cloud.js](./miniprogram/utils/cloud.js), [cloudbase/migrations/](./cloudbase/migrations) | Families share random 8-character alphanumeric codes or WeChat invite cards. Grandparents start with large text. Other roles, including parents and nannies, start with standard text. Haptics are on, quick bottle feeds use 120 ml and the timeline shows all entries. All four settings are also editable when adding a caregiver on this device. Timeline entries name the recorder, and family data syncs through optimistic merges over CloudBase PostgreSQL RPC. |
 | Daily Care | [miniprogram/pages/home/index.js](./miniprogram/pages/home/index.js) | Nursing entry and active timer controls, formula/expressed milk logger with automatic stock gram deduction, 7-color stool swatches (biliary atresia & blood-stool alerts) with private blurred photos, wet-diaper counter, bath/care chips, sleep timer and manual duration preview with 30-minute to 3-hour presets, vaccine/fever (`<3m` urgent alert)/supplement logger, length/weight/head circumference steppers, and natural-language quick entry. Daily Care, Trends and Meals share date arrows and a return-to-today action |
+| Growth Moments | [Growth Moments page](./miniprogram/pages/moments/index.js) | Open the album from Daily Care, or start an entry from the center ＋. Save a note of up to 1,000 characters, up to nine photos, or both. Add milestone tags and a date. The album shows the baby’s age at each entry, the caregiver and the newest moments first. Tap a tag to filter or a photo to browse its gallery. |
 | Nursing | [miniprogram/pages/nursing/index.js](./miniprogram/pages/nursing/index.js) | Switching sides saves the completed side and starts the other at `00:00`. Ten seconds on the left and fifteen on the right produce two records. The daily list shows the count and time on each side. Start on the suggested side opposite the last drained side, pause, reset the current side, or discard it. Manual entry supports 1–45 minutes, including past dates. Use the daily list to edit a record or confirm its deletion. |
 | Trends & Clinic | [miniprogram/pages/trends/index.js](./miniprogram/pages/trends/index.js) | 24-hour daily distribution lanes, 7-day bar charts, sex-specific WHO `P3`/`P50`/`P97` growth curves (`Canvas 2D` + SVG fallback) with premature corrected-age switch, 0-12 month immunization checklist, and one-tap clipboard export of a pediatric clinic summary card |
 | Postpartum Meals | [miniprogram/pages/meals/index.js](./miniprogram/pages/meals/index.js) | Vaginal vs. C-section delivery toggle, 4 postpartum stages initially selected from the baby’s age, `-200ml` / `+200ml` hydration tracker, 6 meal slots with preset/custom food chips & photos, live protein/iron/calcium/fiber recalculation, and 48-hour maternal diet to infant symptom correlation |
@@ -57,11 +58,15 @@ Choose **吸奶器** in Nursing to record 5–500 ml expressed from both, left o
 
 ### Using the AI assistant
 
-Chat and streaming use `POST /api/v1/chat` and `POST /api/v1/chat/stream`. The client sends `familyCode`, `sessionId`, `activeBabyId`, `day`, `message`, `images` and an optional single-baby draft. It uses `wx.cloud.callContainer` with `X-WX-SERVICE: anxinya-harness` and a WeChat Bearer JWT. An unavailable native interface falls back to the environment’s HTTPS domain. A 401 refreshes authentication once. [CloudBase Mini-Program access](https://docs.cloudbase.net/en/run/develop/access/mini)
+Chat and streaming use `POST /api/v1/chat` and `POST /api/v1/chat/stream`. The client sends `familyCode`, `sessionId`, `activeBabyId`, `day`, `message`, `images` and an optional single-baby draft. It uses `wx.cloud.callContainer` with `X-WX-SERVICE: anxinya-harness` and a WeChat Bearer JWT. If the native interface is unavailable or WeChat rejects the service host before dispatch, the client uses the same environment’s authenticated HTTPS endpoint. A 401 refreshes authentication once. [CloudBase Mini-Program access](https://docs.cloudbase.net/en/run/develop/access/mini)
 
-The family RPC checks the caller’s identity and family membership before any model call. Anonymous tokens and missing or invalid identities receive 401 `WECHAT_AUTH_REQUIRED`. A nonmember receives 403 `FAMILY_FORBIDDEN`. The active baby’s recent care, meals, growth and inventory go to the configured chat model. The vision model reads attachments when the chat model accepts text only. Replies can propose meals, growth, nursing or pumping, bottle feeds, sleep, stool, urine, care, health and inventory. Each card requires a caregiver’s confirmation. [Assistant page](./miniprogram/pages/agent/index.js)
+The family RPC checks the caller’s identity and family membership before any model call. Anonymous tokens and missing or invalid identities receive 401 `WECHAT_AUTH_REQUIRED`. A nonmember receives 403 `FAMILY_FORBIDDEN`. The active baby’s recent care, meals, growth measurements, milestone text and tags, and inventory go to the configured chat model. The vision model reads attachments when the chat model accepts text only. Replies can propose text-and-tag growth moments, meals, measurements, nursing or pumping, bottle feeds, sleep, stool, urine, care, health and inventory. Each card requires a caregiver’s confirmation. [Assistant page](./miniprogram/pages/agent/index.js)
 
 Family histories, `USER.md`, `MEMORY.md`, recall and reflection revisions share the verified family scope across devices and CloudRun replicas. The backend chooses the chat and vision routes. Operators manage global prompts and `SKILL.md` in the password-protected console. [Rust Harness](./harness)
+
+### Sharing a growth moment
+
+Use **Write a moment** on the Daily Care banner to open the composer. You can add photos in several batches, remove individual images, and edit a saved entry from the album or timeline. Photos stay on the device while offline. Family sync publishes the gallery in its original order when every photo is available in private Storage. Deleting a moment asks for confirmation. The assistant receives milestone text and tags. Gallery images go to chat only when a caregiver attaches them there. [Growth Moments page](./miniprogram/pages/moments/index.js)
 
 ### Recording growth measurements
 
@@ -129,7 +134,7 @@ Before the first successful WeChat sign-in, a device can sync under a provisiona
 │   ├── custom-tab-bar/            # 4-tab bar with elevated center "+" quick-entry trigger
 │   ├── assets/                    # Local SVG illustrations & sample WebP media
 │   ├── components/                # baby-header, bottom-sheet, logger-form, number-control, choice-group, quick-entry, record-list
-│   ├── pages/                     # home, trends, meals, inventory (tabs), nursing and agent (subpages)
+│   ├── pages/                     # home, trends, meals, inventory (tabs), moments, nursing and agent (subpages)
 │   ├── templates/                 # Shared WXML templates (journal, family & date stepper)
 │   └── utils/                     # Domain modules (family, family-page, workspace, cloud, store, storage, inventory, records, who)
 ├── scripts/
@@ -146,7 +151,7 @@ Before the first successful WeChat sign-in, a device can sync under a provisiona
 1. **Enable IDE Service Port (for `npm run devtools:open`, `npm run devtools:e2e`, and `npm run cloud:deploy`)**:
    - Open WeChat DevTools (`/Applications/wechatwebdevtools.app`) and sign in via WeChat QR code.
    - Open **Settings -> Security Settings** and turn **Service Port** **On**.
-   - Use a 390 px simulator. The runner checks the CloudRun request at the SDK boundary, confirms a journal card, and saves and deletes a 120 ml pump record in a disposable fixture. It also checks that dismissing the live meal picker preserves the selected foods.
+   - Use a 390 px simulator. The runner sends a greeting to the deployed CloudRun assistant, verifies the journal request against a fixture, confirms a journal card, and saves and deletes a 120 ml pump record in a disposable fixture. In both text sizes it creates, edits and deletes a multi-photo moment and measures all three gallery layouts. It also checks that dismissing the live meal picker preserves the selected foods.
    - The clipboard test copies a sample shopping link to the simulator clipboard and pastes it into an inventory draft. The runner taps the native agreement button if the privacy prompt appears. The assistant photo check uses a bundled image in a draft.
 2. **Production request domains**:
    - Before submitting the Mini-Program for production release on `mp.weixin.qq.com`, add `https://<your-env-id>.api.tcloudbasegateway.com` and `https://<your-cloudrun-domain>` to **Development Management -> Development Settings -> Server Domain -> `request` Legal Domains**. JD lookup in PostgreSQL mode also uses `https://item.m.jd.com`. Allow the JD short-link and redirect hosts used by your imports from the [JD resolver allowlist](./miniprogram/utils/jd-html.js).

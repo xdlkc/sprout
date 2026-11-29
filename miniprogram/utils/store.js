@@ -2,6 +2,7 @@ const family = require('./family')
 const { uid, profile, postpartumStage } = require('./seed')
 const { dateKey, validDay, round, epoch, timeKey } = require('./date')
 const records = require('./records')
+const media = require('./media')
 const timers = require('./timers')
 const inventory = require('./inventory')
 const { emptyDay } = require('./nutrition')
@@ -105,23 +106,25 @@ function formulaStock(b, r, old) {
   }
 }
 function saveRecord(d, id) {
-  return transact((b) => {
-    const old = id ? find(b.records, id) : null
-    const row = records.prepare(b, d, old)
+  const current = baby()
+  const old = id ? find(current.records, id) : null
+  return media.commitMedia(records.prepare(current, d, old), old, (row) => transact((b) => {
     formulaStock(b, row, old)
     if (row.dose) delete b.checked[row.dose]
     row.id = old ? old.id : uid()
-    if (old) b.records[b.records.indexOf(old)] = row
+    if (old) b.records[b.records.findIndex((r) => r.id === id)] = row
     else b.records.push(row)
     return row.id
-  })
+  }))
 }
-function removeRecord(id) {
-  transact((b) => {
+function deleteRecord(id) {
+  const removed = transact((b) => {
     const row = find(b.records, id)
     formulaStock(b, {}, row)
     b.records.splice(b.records.indexOf(row), 1)
+    return media.localAttachments(row)
   })
+  media.discardRemoved(removed)
 }
 function privacy(id) {
   transact((b) => {
@@ -255,7 +258,8 @@ module.exports = {
   switchBaby,
   large,
   saveRecord,
-  removeRecord,
+  deleteRecord,
+  removeRecord: deleteRecord,
   privacy,
   toggleD3,
   timer,

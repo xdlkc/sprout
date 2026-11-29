@@ -15,7 +15,7 @@ fn compact(v: &Value, depth: u8) -> Value {
                 .filter(|(k, _)| {
                     !matches!(
                         k.as_str(),
-                        "photo" | "images" | "audio" | "dataUrl" | "url" | "avatar"
+                        "photo" | "photos" | "images" | "audio" | "dataUrl" | "url" | "avatar"
                     )
                 })
                 .take(48)

@@ -10,6 +10,15 @@ const growthDefaults = { weight: 4.5, length: 54, head: 36 }
 function onDay(b, day) {
   return b.records.filter((r) => dateKey(r.at) === day).sort((a, c) => c.at - a.at)
 }
+function momentCounts(rows) {
+  let momentCount = 0, photoCount = 0
+  for (const r of rows) {
+    if (r.type !== 'moment') continue
+    momentCount++
+    photoCount += r.photos?.length || 0
+  }
+  return { momentCount, photoCount }
+}
 function latest(b, type, until = Infinity, matches = () => true) {
   return b.records.reduce(
     (last, r) => (r.type === type && r.at <= until && (!last || last.at <= r.at) && matches(r) ? r : last),
@@ -52,6 +61,7 @@ function draft(b, type, day, now = Date.now(), way = '亲喂') {
     }
   }
   if (type === 'growth') return { type, at, day, time, ...growthFields(b, at) }
+  if (type === 'moment') return { type, at, day, time, text: '', photos: [], tags: [] }
   const items = b.items.filter((i) => i.cat === '奶粉' && !i.deleted)
   const item = items.find((i) => i.remaining > 0) || items[0]
   const fields = {
@@ -140,6 +150,16 @@ function prepare(b, d, old) {
   const at = old && d.day === dateKey(old.at) && d.time === timeKey(old.at) ? old.at : epoch(d.day, d.time)
   let r = { type: d.type, at }
   switch (d.type) {
+    case 'moment': {
+      const strings = (list) => (Array.isArray(list) ? list : [])
+        .filter((s) => typeof s === 'string').map((s) => s.trim()).filter(Boolean)
+      r.text = Array.from(typeof d.text === 'string' ? d.text.trim() : '').slice(0, 1000).join('')
+      r.photos = strings(d.photos)
+      if (r.photos.length > 9) throw Error('每次最多添加 9 张照片')
+      if (!r.text && !r.photos.length) throw Error('请填写成长文字或添加照片')
+      r.tags = [...new Set(strings(d.tags))].slice(0, 8)
+      break
+    }
     case 'breast': {
       const fields = breastFields(d)
       const pumping = fields.way === '吸奶器'
@@ -269,8 +289,15 @@ function growthReadings(r, { compactLength = false } = {}) {
   return readings
 }
 function describe(r) {
-  let value, tags
+  let value, tags, gallery
   switch (r.type) {
+    case 'moment': {
+      const photos = (r.photos || []).map(mediaSource).filter(Boolean)
+      gallery = { momentText: r.text || '', photos, photoIndexes: photos.map((_, i) => i) }
+      value = r.photos?.length ? r.photos.length + ' 张照片' : ''
+      tags = r.tags || []
+      break
+    }
     case 'breast':
       if (r.way === '吸奶器') {
         value = '吸出 ' + r.pumpedMl + ' ml'
@@ -315,6 +342,7 @@ function describe(r) {
     time: timeKey(r.at),
     value,
     by: r.by || '',
+    ...gallery,
     tags: tags.concat(r.by).filter(Boolean).join(' · '),
     photo: mediaSource(r.photo),
     private: Boolean(r.private),
@@ -328,5 +356,5 @@ function filterDay(b, day, index) {
 }
 module.exports = {
   onDay, latest, latestMeasure, growthKeys, growthReadings, lastBreastSide, lastPumpedMl, nursingDuration,
-  draft, editable, alerts, sleepInterval, prepare, stats, describe, slices, filterDay
+  draft, editable, alerts, sleepInterval, prepare, stats, describe, slices, filterDay, momentCounts
 }

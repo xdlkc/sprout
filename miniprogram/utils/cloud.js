@@ -223,7 +223,7 @@ async function callHarness(path, { method = 'POST', data = {} } = {}) {
         })
       } catch (e) {
         // A dispatched POST can already have saved the turn. Only retry setup failures.
-        if (!/not supported|unsupported|not implemented|not available|未初始化|不支持|未开通/i.test(e?.errMsg || e?.message || ''))
+        if (!/not supported|unsupported|not implemented|not available|errCode:\s*-501000\b[^\n]*\bInvalid host\b|未初始化|不支持|未开通/i.test(e?.errMsg || e?.message || ''))
           throw Error('智能助手服务暂未连接，请稍后再试')
       }
     }
@@ -396,9 +396,8 @@ async function uploadMedia(code, snapshot, openid) {
   const uploaded = new Map(),
     files = {}
   let incomplete = false
-  async function replace(row, field) {
-    const path = row[field]
-    if (!path || path.startsWith('/assets/') || path.startsWith('cloud://')) return
+  async function upload(path) {
+    if (path.startsWith('/assets/') || path.startsWith('cloud://')) return path
     if (!uploaded.has(path)) {
       const name = path.split('/').pop()
       try {
@@ -413,14 +412,24 @@ async function uploadMedia(code, snapshot, openid) {
         uploaded.set(path, '')
       }
     }
-    row[field] = uploaded.get(path)
+    return uploaded.get(path)
   }
   for (const b of copy.babies) {
+    const ready = []
     for (const r of b.records) {
-      await replace(r, 'photo')
-      await replace(r, 'audio')
+      if (r.photo) r.photo = await upload(r.photo)
+      if (r.audio) r.audio = await upload(r.audio)
+      if (Array.isArray(r.photos)) {
+        const photos = []
+        for (const path of r.photos) photos.push(await upload(path))
+        // A gallery is one revision. Publish it only once all of its photos are available.
+        if (photos.includes('')) continue
+        r.photos = photos
+      }
+      ready.push(r)
     }
-    for (const d of Object.values(b.days)) for (const m of d.meals) await replace(m, 'photo')
+    b.records = ready
+    for (const d of Object.values(b.days)) for (const m of d.meals) if (m.photo) m.photo = await upload(m.photo)
   }
   return { snapshot: copy, files, incomplete }
 }

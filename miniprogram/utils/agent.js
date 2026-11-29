@@ -10,17 +10,8 @@ async function chat(data) {
   return reply
 }
 async function choosePhotos(count) {
-  if (!count) return []
-  const options = { count, sourceType: ['album', 'camera'], sizeType: ['compressed'] }
-  let files
-  if (wx.chooseMedia) {
-    const result = await media.permission((o) => wx.chooseMedia(o), { ...options, mediaType: ['image'] })
-    files = result.tempFiles.map((f) => ({ path: f.tempFilePath, size: f.size }))
-  } else {
-    const result = await media.permission((o) => wx.chooseImage(o), options)
-    files = result.tempFilePaths.map((path, i) => ({ path, size: result.tempFiles?.[i]?.size }))
-  }
-  return Promise.all(files.slice(0, count).map((f) => f.size > imageLimit ? compressPhoto(f.path) : f.path))
+  const files = await media.choosePhotoFiles(count)
+  return Promise.all(files.map((f) => f.size > imageLimit ? compressPhoto(f.path) : f.path))
 }
 async function compressPhoto(path) {
   if (!wx.compressImage) throw Error('照片过大，请选择较小的图片')

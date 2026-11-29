@@ -200,6 +200,74 @@ async fn meal_skill_trace_and_pump_proposal_use_the_mobile_chat_contract() {
     );
 }
 #[tokio::test]
+async fn recent_milestones_reach_the_model_and_moment_cards_require_confirmation() {
+    let (up, base) = Mock::start(vec![
+        tool("baby_context_analyze", json!({})),
+        tool("propose_journal_entry", json!({"type":"moment","fields":{"text":" 今天能翻身了 ","tags":[" 抬头翻身 ","抬头翻身"]}})),
+        text("请确认这条成长记录。"),
+    ]).await;
+    let (pg, app) = app(&base).await;
+    pg.snapshot(A, json!({"babies":[{"id":"baby","records":[
+        {"id":"smile","type":"moment","day":"2026-06-10","text":"对爸爸笑了","tags":["第一次笑"],"photos":["private-gallery-path"],"by":"private-author"},
+        {"id":"past","type":"moment","day":"2026-06-07","text":"old-milestone"},
+        {"id":"future","type":"moment","day":"2026-06-15","text":"future-milestone"}]},
+        {"id":"sibling","records":[{"id":"other","type":"moment","day":"2026-06-12","text":"sibling-milestone"}]}]}));
+    let reply = api(
+        &app,
+        "POST",
+        "/api/v1/chat",
+        Some(json!({"activeBabyId":"baby","day":"2026-06-14","message":"记下今天能翻身了"})),
+    )
+    .await;
+    let calls = up.seen();
+    let prompt = calls[0].body["messages"][0]["content"].as_str().unwrap();
+    assert!(prompt.contains("对爸爸笑了") && prompt.contains("第一次笑"));
+    for excluded in [
+        "private-gallery-path",
+        "private-author",
+        "old-milestone",
+        "future-milestone",
+        "sibling-milestone",
+    ] {
+        assert!(!prompt.contains(excluded));
+    }
+    let message = calls[1].body["messages"]
+        .as_array()
+        .unwrap()
+        .last()
+        .unwrap();
+    let analysis: Value = serde_json::from_str(message["content"].as_str().unwrap()).unwrap();
+    let recent = analysis["recentMoments"].as_array().unwrap();
+    assert_eq!(recent.len(), 1);
+    assert_eq!(recent[0]["text"], "对爸爸笑了");
+    assert_eq!(recent[0]["tags"], json!(["第一次笑"]));
+    assert_eq!(
+        reply["proposedActions"],
+        json!([{"type":"moment","title":"moment","babyId":"baby","fields":{"text":"今天能翻身了","tags":["抬头翻身"]},"requiresConfirmation":true}])
+    );
+}
+
+#[test]
+fn moment_proposals_validate_unicode_text_optional_tags_and_exclude_gallery_paths() {
+    use anxinya_harness::domain::action;
+    let propose = |fields| action(&json!({"type":"moment","fields":fields}));
+    assert!(propose(json!({"text":"🌱".repeat(1000)})).is_ok());
+    assert!(propose(json!({"text":"笑了","tags":[]})).is_ok());
+    for fields in [
+        json!({"text":"  "}),
+        json!({"tags":["日常萌照"]}),
+        json!({"text":"芽".repeat(1001)}),
+        json!({"text":"笑了","tags":"标签"}),
+        json!({"text":"笑了","tags":[1]}),
+        json!({"text":"笑了","tags":[" "]}),
+        json!({"text":"笑了","tags":vec!["tag";9]}),
+        json!({"text":"笑了","photos":["private-photo"]}),
+    ] {
+        assert!(propose(fields).is_err());
+    }
+}
+
+#[tokio::test]
 async fn openai_replays_reasoning_and_retains_cards_history_and_recall() {
     let (up, base) = Mock::start(vec![
         tool(

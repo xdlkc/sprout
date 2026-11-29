@@ -48,6 +48,7 @@ fn record(row: &Value, zone: FixedOffset, first: i64, end: i64) -> Option<(i64, 
     }
     let fields: &[&str] = match kind {
         "growth" => &["weight", "length", "head"],
+        "moment" => &["text", "tags"],
         "breast" => &["way", "side", "drained", "minutes", "pumpedMl"],
         "bottle" => &["ml", "milk", "flags", "itemId"],
         "sleep" => &["minutes", "end", "method"],

@@ -4,7 +4,7 @@
       <view class="bullet" style="background:{{visuals[item.type].tone}}"></view>
       {{item.time}}
     </button>
-    <view class="rec-card">
+    <view class="rec-card {{item.type === 'moment' ? 'moment-row' : ''}}">
       <button class="rec-main" data-id="{{item.id}}" data-action="edit" bindtap="action">
         <view class="rec-art" style="background:{{visuals[item.type].tone}}">
           <image src="{{visuals[item.type].art}}" />
@@ -49,6 +49,13 @@
       >
         <image class="icon sm" src="{{trash}}" />
       </button>
+      <view wx:if="{{item.momentText}}" class="moment-text">{{item.momentText}}</view>
+      <view wx:if="{{item.photos && item.photos.length}}" class="moment-thumbs">
+        <button wx:for="{{item.photoIndexes}}" wx:for-item="i" wx:key="*this" class="moment-thumb"
+          data-id="{{item.id}}" data-index="{{i}}" bindtap="preview" aria-label="预览第 {{i + 1}} 张照片">
+          <image src="{{item.photos[i]}}" mode="aspectFill" />
+        </button>
+      </view>
     </view>
   </view>
 </view>

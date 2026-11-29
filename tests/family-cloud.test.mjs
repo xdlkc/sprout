@@ -22,6 +22,28 @@ const fresh = () =>
     }
   )
 const prefs = { large: true, haptic: false, defaultBottleMl: 150, defaultFilter: '喝奶' }
+test('moment galleries sign only distinct family files and reject malformed or oversized galleries atomically', async () => {
+  const api = service(), familyCode = 'ABCD2345'
+  const file = (n) => 'cloud://family-env/anxinya/' + familyCode + '/anxinya-' + n + '.jpg'
+  const base = fresh(), photo = '/assets/meal-1.webp'
+  const photos = [photo, file(1), file(1), ...Array.from({ length: 6 }, (_, i) => file(i + 2))]
+  base.babies[0].records.push({ type: 'moment', id: 'gallery', text: '', photos, tags: [], updatedAt: 1 })
+  const created = await api.call('mother', 'createFamily', { familyCode, snapshot: base })
+  assert.equal(created.activeFamilyCode, familyCode)
+  const allowed = [...new Set(photos.slice(1))]
+  assert.deepEqual(Object.keys(created.mediaUrls), allowed)
+  assert.ok(allowed.every((id) => created.mediaUrls[id].startsWith('https://')))
+  for (const invalid of [file(1), [...photos, photo], [''], [null], [{}], ['/assets/../x.jpg'],
+    ['wxfile://usr/anxinya-local.jpg'], [file(1).replace('family-env', 'invalid:env')], [file(1).replace(familyCode, 'EFGH6789')]]) {
+    const next = structuredClone(base)
+    Object.assign(next.babies[0].records[0], { photos: invalid, updatedAt: 2 })
+    const reply = await api.call('mother', 'syncFamily', { familyCode, snapshot: next })
+    assert.equal(reply.error.code, 'INVALID_MEDIA')
+  }
+  const peer = await api.call('father', 'joinFamily', { familyCode })
+  assert.deepEqual(peer.snapshot.babies[0].records[0].photos, photos)
+})
+
 test('conflicting offline profile deletions preserve the last committed family journal on sync and retry', async () => {
   const api = service()
   const base = ws.stamp({}, { babies: [

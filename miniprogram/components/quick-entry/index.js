@@ -53,6 +53,9 @@ Component({
     }
   },
   methods: {
+    writeMoment() {
+      this.triggerEvent('select', { type: 'moment' })
+    },
     input(e) {
       this.setData({ phrase: e.detail.value })
     },

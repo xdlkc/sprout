@@ -1,0 +1,92 @@
+<page-meta page-style="{{sheet ? 'overflow:hidden' : ''}}" />
+<view class="screen {{large ? 'elder' : ''}}">
+  <view class="page-body moments-body" style="padding-top:{{top}}px">
+    <view class="moments-header">
+      <button class="back" bindtap="back">‹ 返回</button>
+      <text class="h2">{{babyName}}的成长记录</text>
+      <button class="tool new-moment" bindtap="compose" disabled="{{!!error}}">＋ 记一条</button>
+    </view>
+    <view wx:if="{{error}}" class="panel">
+      {{error}} <button class="tool" bindtap="refresh">重新读取</button>
+    </view>
+    <block wx:else>
+      <view class="moment-summary">
+        <image src="{{momentArt}}" mode="aspectFit" />
+        <text><text class="total digit">{{momentCount}}</text> 条成长记录</text>
+        <text><text class="total digit">{{photoCount}}</text> 张照片</text>
+      </view>
+      <scroll-view class="scroll-row tag-filters" scroll-x>
+        <button class="pill {{!filter ? 'on' : ''}}" bindtap="selectTag" aria-pressed="{{!filter}}">全部</button>
+        <button wx:for="{{tags}}" wx:key="*this" class="pill {{filter === item ? 'on' : ''}}"
+          data-tag="{{item}}" bindtap="selectTag" aria-pressed="{{filter === item}}">{{item}}</button>
+      </scroll-view>
+      <view wx:if="{{!rows.length}}" class="moment-empty">
+        <text class="h3">宝宝的第一条成长记录</text>
+        <text class="muted">留下一句话，或选几张照片。</text>
+        <button class="primary" bindtap="compose">写成长记录</button>
+      </view>
+      <view wx:for="{{rows}}" wx:key="id" class="moment-card">
+        <view class="moment-date">
+          <text class="date digit">{{item.day}}</text>
+          <text class="muted digit">{{item.time}}</text>
+          <text class="age-badge">出生第 {{item.age}} 天</text>
+        </view>
+        <text wx:if="{{item.text}}" class="moment-text">{{item.text}}</text>
+        <view wx:if="{{item.photos.length}}" class="photo-grid cols-{{item.columns}}">
+          <button wx:for="{{item.photoIndexes}}" wx:for-item="i" wx:key="*this" class="photo-cell"
+            data-id="{{item.id}}" data-index="{{i}}" bindtap="preview" aria-label="预览第 {{i + 1}} 张照片">
+            <image mode="aspectFill" src="{{item.photos[i]}}" />
+          </button>
+        </view>
+        <view wx:if="{{item.tags.length}}" class="tags">
+          <text wx:for="{{item.tags}}" wx:for-item="tag" wx:key="*this" class="milestone">{{tag}}</text>
+        </view>
+        <view class="card-footer">
+          <text wx:if="{{item.by}}" class="caregiver">{{item.by}}</text>
+          <view class="card-actions">
+            <button class="edit-moment" data-id="{{item.id}}" bindtap="edit">编辑</button>
+            <button class="delete-moment" data-id="{{item.id}}" bindtap="confirmDelete">删除</button>
+          </view>
+        </view>
+      </view>
+    </block>
+  </view>
+  <bottom-sheet visible="{{!!sheet}}" title="{{sheet === 'delete' ? '删除这条成长记录？' : editId ? '编辑成长记录' : '写成长记录'}}" large="{{large}}" bind:dismiss="closeSheet">
+    <block wx:if="{{sheet === 'compose'}}">
+      <view class="between">
+        <text class="field-label">成长文字</text>
+        <text class="counter digit">{{textLength}} / 1000</text>
+      </view>
+      <textarea class="field moment-input" maxlength="1000" value="{{draft.text}}" placeholder="今天，宝宝有什么新发现？"
+        adjust-position="{{false}}" data-field="text" bindinput="field" />
+      <text class="field-label photo-label">照片</text>
+      <view class="picker-grid">
+        <view wx:for="{{picked}}" wx:key="index" class="picked-cell">
+          <image src="{{item.src}}" mode="aspectFill" />
+          <button class="remove-photo" data-index="{{index}}" catchtap="removePhoto" aria-label="移除第 {{index + 1}} 张照片">×</button>
+        </view>
+        <button wx:if="{{picked.length < 9}}" class="add-photos" bindtap="addPhotos" disabled="{{picking}}">
+          <text>＋ 添加照片</text><text>({{picked.length}}/9)</text>
+        </button>
+      </view>
+      <choice-group id="moment-tags" label="里程碑标签" field="tags" choices="{{tagChoices}}" multi value="{{draft.tags}}" bind:choose="toggleTag" />
+      <view class="two moment-pickers">
+        <picker mode="date" start="{{birth}}" end="{{today}}" value="{{draft.day}}" data-field="day" bindchange="field">
+          <text class="field-label">日期</text><view class="field">{{draft.day}} ﹀</view>
+        </picker>
+        <picker mode="time" value="{{draft.time}}" data-field="time" bindchange="field">
+          <text class="field-label">时间</text><view class="field">{{draft.time}} ﹀</view>
+        </picker>
+      </view>
+      <view class="footer"><button class="primary save-moment" bindtap="save" disabled="{{picking}}">保存成长记录</button></view>
+    </block>
+    <block wx:elif="{{sheet === 'delete'}}">
+      <text class="muted">文字与这条记录里的照片将从家庭手记中移除。</text>
+      <view class="footer">
+        <button class="secondary" bindtap="closeSheet">保留</button>
+        <button class="danger" bindtap="deleteRecord">确认删除</button>
+      </view>
+    </block>
+  </bottom-sheet>
+</view>
+<privacy-prompt id="privacy-prompt" large="{{large}}" />

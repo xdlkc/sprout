@@ -1,0 +1,111 @@
+.moments-body { padding-bottom: calc(48rpx + env(safe-area-inset-bottom)); }
+.moments-header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12rpx;
+  margin: 10rpx 0 22rpx;
+}
+.moments-header .h2 { overflow-wrap: anywhere; text-align: center; }
+.back { font-size: var(--small); color: var(--green); padding: 10rpx 0; }
+.new-moment { background: #ecf2e6; font-size: var(--small); }
+.moment-summary {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+  padding: 16rpx 22rpx;
+  background: #fbefdf;
+  border: 1px solid #ead6c0;
+  border-radius: 26rpx;
+  color: #735945;
+  font-size: var(--small);
+}
+.moment-summary image { flex: none; width: 67rpx; height: 67rpx; }
+.total { font-size: var(--title); font-weight: 700; }
+.tag-filters { margin-top: 20rpx; }
+.moment-empty {
+  display: grid;
+  justify-items: center;
+  gap: 16rpx;
+  padding: 76rpx 12rpx;
+}
+.moment-empty .primary { margin-top: 12rpx; }
+.moment-card {
+  margin-top: 20rpx;
+  border: 1px solid #e6dece;
+  border-radius: 28rpx;
+  background: #fffdf8;
+  padding: 22rpx;
+}
+.moment-date, .card-footer, .card-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12rpx;
+}
+.moment-date { font-size: var(--small); }
+.date { font-weight: 700; }
+.age-badge, .milestone, .caregiver {
+  padding: 4rpx 13rpx;
+  border-radius: 20rpx;
+  font-size: var(--tiny);
+  overflow-wrap: anywhere;
+}
+.age-badge { background: #f9e9db; color: #805439; }
+.milestone { background: #e9efe1; color: #4d684a; }
+.caregiver { background: #f2f0e9; color: #616557; }
+.moment-text { display: block; white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 16rpx; }
+.photo-grid, .picker-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8rpx;
+}
+.photo-grid, .moment-card .tags { margin-top: 16rpx; }
+.photo-grid.cols-1 { grid-template-columns: minmax(0, 1fr); }
+.photo-grid.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.photo-cell, .picked-cell, .add-photos {
+  position: relative;
+  aspect-ratio: 1;
+  min-width: 0;
+  border-radius: 14rpx;
+  overflow: hidden;
+  background: #f1eee5;
+}
+.cols-1 .photo-cell { aspect-ratio: 16 / 10; }
+.photo-cell image, .picked-cell image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.card-footer { margin-top: 18rpx; padding-top: 8rpx; border-top: 1px solid #eee9de; }
+.card-actions { margin-left: auto; color: var(--green); }
+.card-actions button { padding: 9rpx 4rpx; font-size: var(--small); }
+.delete-moment { color: #8a5949; }
+.counter { color: var(--muted); font-size: var(--tiny); }
+.moment-input { height: 190rpx; line-height: 1.5; }
+.photo-label { margin-top: 20rpx; }
+.remove-photo {
+  position: absolute;
+  top: 4rpx;
+  right: 4rpx;
+  width: 48rpx;
+  height: 48rpx;
+  line-height: 44rpx;
+  border-radius: 50%;
+  background: #fffaf0;
+  color: #774e3c;
+  font-size: 36rpx;
+}
+.add-photos {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  border: 1px dashed #aebda3;
+  background: #f3f5eb;
+  color: #516d51;
+  font-size: var(--small);
+}
+.moment-pickers { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+.moment-pickers .field { font-variant-numeric: tabular-nums; }

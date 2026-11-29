@@ -5,7 +5,7 @@ const rec = require('../../utils/records')
 const timers = require('../../utils/timers')
 const { openNursing, runTimer } = require('../../utils/timer-page')
 const { dateKey, days, prettyDay } = require('../../utils/date')
-const { tiles, icon } = require('../../utils/icons')
+const { tiles, icon, art } = require('../../utils/icons')
 const { filters, labels, groups } = require('../../utils/catalog')
 const metrics = [
   ['奶量', 'ml', 'bottle', '#c98764'],
@@ -15,11 +15,12 @@ const metrics = [
 ]
 Page(
   create(0, {
-    data: { tiles, filters, filter: 0, statIndex: 0, timers: [], rows: [] },
+    data: { tiles, filters, momentArt: art('moment'), filter: 0, statIndex: 0, timers: [], rows: [] },
     view(b, day) {
       const s = rec.stats(b, day)
       const values = [s.ml, s.breast, s.poop + ' / ' + s.pee, s.sleep]
       return {
+        ...rec.momentCounts(b.records),
         age: Math.max(0, days(b.birth, day)),
         dateFull: prettyDay(day, true),
         count: s.count,
@@ -55,6 +56,9 @@ Page(
     },
     d3Tap() {
       this.run(() => store.toggleD3(this.data.day))
+    },
+    openMoments(e) {
+      wx.navigateTo({ url: '/pages/moments/index' + (e.currentTarget.dataset.compose ? '?compose=1' : '') })
     },
     filterTap(e) {
       this.setData({ filter: Number(e.currentTarget.dataset.index) })

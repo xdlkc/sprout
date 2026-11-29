@@ -93,7 +93,7 @@ function publicMember(m) {
 }
 function familyFiles(code, snapshot) {
   const ids = new Set()
-  function add(value) {
+  function add(value, gallery = false) {
     if (!value || /^\/assets\/[\w-]+\.\w+$/.test(value)) return
     const path = String(value).split('/')
     if (
@@ -101,6 +101,7 @@ function familyFiles(code, snapshot) {
       path[0] !== 'cloud:' ||
       path[1] ||
       !path[2] ||
+      (gallery && !/^[a-z0-9_-]+$/i.test(path[2])) ||
       path[3] !== 'anxinya' ||
       path[4] !== code ||
       !/^anxinya-[a-z0-9-]+\.[a-z0-9]+$/i.test(path[5])
@@ -112,6 +113,13 @@ function familyFiles(code, snapshot) {
     for (const r of b.records) {
       add(r.photo)
       add(r.audio)
+      if (r.photos != null) {
+        if (!Array.isArray(r.photos) || r.photos.length > 9) deny('INVALID_MEDIA', '每次最多添加 9 张照片')
+        for (const path of r.photos) {
+          if (typeof path !== 'string' || !path) deny('INVALID_MEDIA', '照片路径无效')
+          add(path, true)
+        }
+      }
     }
     for (const day of Object.values(b.days)) for (const m of day.meals) add(m.photo)
   }

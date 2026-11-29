@@ -75,6 +75,7 @@
   min-width: 0;
 }
 .copy .muted {
+  overflow-wrap: anywhere;
   display: block;
   font-size: var(--tiny);
   font-weight: 450;
@@ -97,3 +98,25 @@
 .icon-btn {
   min-width: 42rpx;
 }
+.moment-row { flex-wrap: wrap; }
+.moment-text, .moment-thumbs {
+  flex-basis: 100%;
+  min-width: 0;
+  margin: 8rpx 6rpx 4rpx;
+}
+.moment-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: var(--small);
+}
+.moment-thumbs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6rpx;
+}
+.moment-thumb {
+  aspect-ratio: 1;
+  border-radius: 10rpx;
+  overflow: hidden;
+}
+.moment-thumb image { display: block; width: 100%; height: 100%; }

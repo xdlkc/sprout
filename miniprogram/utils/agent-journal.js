@@ -15,6 +15,7 @@ function pick(row, keys) {
 const fields = {
   meal: ['foods', 'slot', 'status', 'water'],
   growth: ['weight', 'length', 'head'],
+  moment: ['text', 'tags'],
   breast: ['way', 'side', 'drained', 'minutes', 'pumpedMl'],
   bottle: ['ml', 'milk', 'flags', 'itemId'],
   sleep: ['minutes', 'end', 'method'],
@@ -86,6 +87,7 @@ function details(type, f) {
   switch (type) {
     case 'meal': return [slots[f.slot], ...(f.foods || []), ...(f.status || []), f.water != null && '当日饮水 ' + f.water + ' ml']
     case 'growth': return growthReadings(f)
+    case 'moment': return [f.text, ...(f.tags || [])]
     case 'breast': return [f.way || '亲喂', f.side, f.way === '吸奶器' && f.pumpedMl + ' ml', f.minutes > 0 && f.minutes + ' 分钟']
     case 'bottle': return [f.milk, f.ml + ' ml', ...(f.flags || [])]
     case 'sleep': return [timeKey(f.at) + '–' + timeKey(f.end), (f.end - f.at) / 60000 + ' 分钟', f.method]

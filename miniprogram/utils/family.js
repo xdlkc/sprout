@@ -141,6 +141,7 @@ function commit(before, after) {
   write(code, {
     ...space,
     snapshot,
+    files: referencedFiles(snapshot, space.files),
     activeBaby: after.active,
     dirty: true,
     pristine: false,
@@ -221,10 +222,10 @@ function accept(reply, localCode, sent, acknowledged) {
   let local = mine ? space.snapshot : null
   if (sent && !sent.incomplete && space.generation === sent.generation) local = null
   // Upload paths in unchanged rows have the same version as their local file. Prefer the cloud copy.
-  if (sent && local) local = withUploadedPaths(local, sent.snapshot)
+  if (sent && local) local = withUploadedPaths(local, sent.files)
   const snapshot = local ? ws.mergeFamily(reply.snapshot, local) : reply.snapshot
   write(code, {
-    files: { ...space.files, ...sent?.files },
+    files: referencedFiles(snapshot, { ...space.files, ...sent?.files }),
     snapshot,
     generation: space.generation || 1,
     linked: true,
@@ -255,28 +256,32 @@ function samePrefs(a, b) {
     a.nickname === b.nickname && a.role === b.role && JSON.stringify(a.prefs) === JSON.stringify(b.prefs)
   )
 }
-function withUploadedPaths(local, uploaded) {
-  const next = clone(local)
-  for (const b of next.babies) {
-    const previous = uploaded.babies.find((v) => v.id === b.id)
-    if (!previous) continue
-    const records = new Map(previous.records.map((r) => [r.id, r]))
-    const replace = (row, sent, field) => {
-      if (
-        row[field] &&
-        !row[field].startsWith('cloud://') &&
-        sent &&
-        sent[field]?.endsWith('/' + row[field].split('/').pop())
-      )
-        row[field] = sent[field]
-    }
+function visitMedia(snapshot, visit) {
+  for (const b of snapshot.babies) {
     for (const r of b.records) {
-      replace(r, records.get(r.id), 'photo')
-      replace(r, records.get(r.id), 'audio')
+      if (r.photo) visit(r, 'photo')
+      if (r.audio) visit(r, 'audio')
+      if (Array.isArray(r.photos)) r.photos.forEach((_, i) => visit(r.photos, i))
     }
-    for (const [day, data] of Object.entries(b.days))
-      data.meals.forEach((m, i) => replace(m, previous.days[day]?.meals[i], 'photo'))
+    for (const day of Object.values(b.days))
+      for (const m of day.meals) if (m.photo) visit(m, 'photo')
   }
+}
+function referencedFiles(snapshot, files) {
+  const kept = {}
+  if (files && Object.keys(files).length) visitMedia(snapshot, (row, field) => {
+    const id = row[field]
+    if (files[id]) kept[id] = files[id]
+  })
+  return kept
+}
+function withUploadedPaths(local, files) {
+  const ids = new Map(Object.entries(files).map(([id, path]) => [path, id]))
+  if (!ids.size) return local
+  const next = clone(local)
+  visitMedia(next, (row, field) => {
+    if (ids.has(row[field])) row[field] = ids.get(row[field])
+  })
   return next
 }
 async function joinFamily(input, inputMember) {
@@ -553,6 +558,7 @@ module.exports = {
   setEnv,
   setForeground,
   mediaSource,
+  visitMedia,
   subscribe(fn) {
     listeners.add(fn)
     return () => listeners.delete(fn)

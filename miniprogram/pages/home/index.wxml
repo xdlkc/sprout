@@ -82,6 +82,16 @@
           </button>
         </view>
       </view>
+      <view class="moments-card" bindtap="openMoments">
+        <button class="moments-main" aria-label="打开成长记录" catchtap="openMoments">
+          <image class="moments-art" src="{{momentArt}}" mode="aspectFit" />
+          <view class="fill">
+            <view class="h3">成长记录</view>
+            <text class="moments-sub">{{momentCount ? momentCount + ' 条记录 · ' + photoCount + ' 张照片' : '记录文字与多图成长瞬间'}}</text>
+          </view>
+        </button>
+        <button class="moments-write" data-compose="1" catchtap="openMoments">＋ 写记录</button>
+      </view>
       <view class="section">
         <view class="section-head">
           <text class="h2">快速记录</text>

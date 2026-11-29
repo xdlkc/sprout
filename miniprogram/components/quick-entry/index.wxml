@@ -26,6 +26,9 @@
     </button>
   </view>
 </view>
+<button class="moment-entry" disabled="{{recording}}" bindtap="writeMoment">
+  <image class="icon" src="{{ui.photo}}" /> 写成长记录 · 文字 + 多图
+</button>
 <view class="footer">
   <button class="primary" disabled="{{recording}}" bindtap="parse">填入记录 ›</button>
 </view>

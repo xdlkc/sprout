@@ -92,6 +92,11 @@ async function layout(mini, page, privacyVisible = false) {
     'pages/agent/index': [
       '.assistant-head', '.assistant-title', '.baby-name', '.new-chat', '.conversation', '.starter',
       '.composer', '.question', '.composer button', '.message-text', '.journal-card'
+    ],
+    'pages/moments/index': [
+      '.moments-header', '.moments-header button', '.moments-header .h2', '.moment-summary', '.tag-filters',
+      '.moment-card', '.moment-text', '.photo-grid', '.photo-cell', '.card-actions', '.moment-empty',
+      '.moment-input', '.picker-grid', '.picked-cell', '.add-photos', '.moment-pickers', '.save-moment'
     ]
   }
   const selectors = [
@@ -101,6 +106,7 @@ async function layout(mini, page, privacyVisible = false) {
     '.family-actions', '.screen >>> .sheet-body >>> .field', '.screen >>> .sheet-body >>> .footer',
     '.screen >>> .sheet-body >>> .chip-group', '.screen >>> .rec-card'
   ]
+  if (page.path === 'pages/home/index') selectors.push('.moments-card', '.moments-main', '.moments-write')
   if (page.path === 'pages/meals/index' && await page.data('sheet') === 'meal') {
     // Tabs and selected foods scroll horizontally. Measure their viewports and the food grid.
     selectors.push('.meal-tools', '.food-search', '.food-tab-scroll', '.tray-scroll', '.food-results',
@@ -319,6 +325,83 @@ async function nursingFlow(mini, home) {
   return home
 }
 
+async function checkPhotoGrid(page, selector, count, columns) {
+  const cells = await page.$$(selector)
+  assert.equal(cells.length, count, selector)
+  const boxes = await Promise.all(cells.map(async (cell) => ({ ...await cell.offset(), ...await cell.size() })))
+  for (const [i, box] of boxes.entries()) {
+    assert.ok(box.width > 0 && box.height > 0 && box.left >= 0 && box.left + box.width <= 390.5, selector)
+    if (i % columns) {
+      assert.ok(Math.abs(box.top - boxes[i - 1].top) < 2, selector + ' 同行')
+      assert.ok(box.left >= boxes[i - 1].left + boxes[i - 1].width - 1, selector + ' 列间距')
+    }
+    if (i >= columns) {
+      const above = boxes[i - columns]
+      assert.ok(box.top >= above.top + above.height - 1 && Math.abs(box.left - above.left) < 2, selector + ' 换行')
+    }
+  }
+  if (columns === 1) assert.ok(boxes[0].width > boxes[0].height, '单图横幅')
+}
+
+async function momentsFlow(mini, home) {
+  const photos = [1, 2, 3, 4].map((n) => '/assets/meal-' + n + '.webp')
+  for (const large of [false, true]) {
+    await modeLeft(home, large)
+    await (await visible(home, large ? '.moments-write' : '.moments-main')).tap()
+    const page = await currentRoute(mini, 'pages/moments/index')
+    await waitForData(page, 'large', large)
+    if (!large) {
+      await visible(page, '.moment-empty')
+      await layout(mini, page)
+      await (await visible(page, '.new-moment')).tap()
+    }
+    await waitForData(page, 'sheet', 'compose')
+    const note = '今天第一次翻身，爸爸在旁边拍下了这一刻。'
+    await (await visible(page, '.moment-input')).input(note)
+    for (const end of [2, 4]) {
+      await mini.mockWxMethod('chooseMedia', { tempFiles: photos.slice(end - 2, end).map((tempFilePath) => ({ tempFilePath })) })
+      try {
+        await tapPrivate(mini, page, '.add-photos', 'picked.length', end)
+      } finally {
+        await mini.restoreWxMethod('chooseMedia')
+      }
+    }
+    await choose(page, '#moment-tags', '抬头翻身')
+    assert.deepEqual(await page.data('draft.tags'), ['抬头翻身'])
+    await checkPhotoGrid(page, '.picked-cell', 4, 3)
+    await layout(mini, page)
+    await (await visible(page, '.save-moment')).trigger('tap')
+    await waitForData(page, 'sheet', '')
+    await visible(page, '.moment-card')
+    assert.equal(await (await page.$('.moment-text')).text(), note)
+    assert.equal(await (await page.$('.milestone')).text(), '抬头翻身')
+    assert.equal(await (await page.$('.caregiver')).text(), '测试照护人')
+    assert.deepEqual(await page.data('rows[0].photos'), photos)
+    await checkPhotoGrid(page, '.photo-cell', 4, 2)
+    await layout(mini, page)
+
+    for (const [count, columns] of [[3, 3], [1, 1]]) {
+      await (await visible(page, '.edit-moment')).tap()
+      await visible(page, '.remove-photo')
+      while (await page.data('picked.length') > count) {
+        const size = await page.data('picked.length')
+        await (await page.$$('.remove-photo'))[size - 1].trigger('tap')
+        await waitForData(page, 'picked.length', size - 1)
+      }
+      await (await visible(page, '.save-moment')).trigger('tap')
+      await waitForData(page, 'photoCount', count)
+      await checkPhotoGrid(page, '.photo-cell', count, columns)
+    }
+    await (await visible(page, '.delete-moment')).tap()
+    await (await visible(page, '.danger')).trigger('tap')
+    await waitForData(page, 'momentCount', 0)
+    await (await visible(page, '.back')).tap()
+    home = await currentRoute(mini, 'pages/home/index')
+    assert.equal(await home.data('momentCount'), 0)
+  }
+  return home
+}
+
 async function agentFlow(mini, home, large) {
   await (await visible(home, '.agent-entry')).tap()
   const page = await currentRoute(mini, 'pages/agent/index')
@@ -349,12 +432,8 @@ async function agentFlow(mini, home, large) {
 
     if (!large) {
       const message = await mini.evaluate(async () => {
-        const agent = require('utils/agent.js')
-        const { family, babyId, day } = agent.journalTarget()
-        const babyContext = agent.babyContext(require('utils/store.js').baby(), day)
         const reply = await require('utils/cloud.js').callHarness('/api/v1/chat', { data: {
-          sessionId: 'devtools-live-' + Date.now(), day, activeBabyId: babyId,
-          message: '请用一句话简短回复：收到今日手记上下文。', images: [], babyContext: { ...babyContext, familyCode: family }
+          sessionId: 'devtools-live-' + Date.now(), message: '请简短回复一句你好。', images: []
         } })
         return reply?.message
       })
@@ -556,7 +635,7 @@ async function demoProfileFlow(mini, home) {
     family.load = () => fixture
     family.updateMember = ({ prefs }) => { fixture.large = prefs.large }
     family.commit = (before, next) => {
-      fixture = { ...ws.stamp(before, next), active: next.active, large: next.large }
+      fixture = { ...ws.stamp(before, next, '测试照护人'), active: next.active, large: next.large }
     }
   })
   try {
@@ -585,6 +664,7 @@ async function demoProfileFlow(mini, home) {
     })
     assert.deepEqual(state, [1, today, 'boys', 40, '剖宫产', 0, 0, 0, 0, 0, 0])
     home = await nursingFlow(mini, home)
+    home = await momentsFlow(mini, home)
     await evalPage(mini, 'openProfiles')
     assert.equal((await home.data('profiles')).length, 1)
   } catch (e) {
@@ -681,6 +761,7 @@ async function e2e() {
   try {
     let home = await launchPage(mini, '/pages/home/index')
     await visible(home, '.tile-main')
+    await visible(home, '.moments-card')
     await home.waitFor(300)
 
     home = await familyFlow(mini, home)
@@ -795,7 +876,7 @@ async function e2e() {
   assert.deepEqual(errors, [], '开发者工具报告了运行异常: ' + errors.join('; '))
   assert.deepEqual(consoleErrors, [], '控制台报错: ' + consoleErrors.join('; '))
   console.log('微信开发者工具 E2E 通过 · ' + measured +
-    'px · 两种字号 · 4 页签 · 亲喂与吸奶 · 芽芽智能助手云端回复与手记卡片 · 语音速记 · 百项餐食图鉴 · 新生儿档案 · 家庭邀请与偏好 · 京东剪贴板 · 底栏与横向布局')
+    'px · 两种字号 · 4 页签 · 成长记录与多图相册 · 亲喂与吸奶 · 芽芽智能助手云端回复与手记卡片 · 语音速记 · 百项餐食图鉴 · 新生儿档案 · 家庭邀请与偏好 · 京东剪贴板 · 底栏与横向布局')
 }
 try {
   if (!cliPath) throw Error('未找到微信开发者工具 CLI。')

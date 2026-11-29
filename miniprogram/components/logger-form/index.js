@@ -209,7 +209,7 @@ Component({
       if (this._saved) return
       if (store.baby().id !== this._babyId) return media.toast('宝宝档案已切换，请重新打开记录')
       try {
-        media.commitMedia(this.data.d, this._original, (d) => store.saveRecord(d, this.data.request.id))
+        store.saveRecord(this.data.d, this.data.request.id)
         this._saved = true
         media.tactile()
         this.triggerEvent('saved', { title: '记录已保存' })

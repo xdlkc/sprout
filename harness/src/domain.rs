@@ -300,6 +300,7 @@ pub fn analyze(ctx: &Value) -> Result<Value> {
     let mut pee = 0;
     let mut poop = 0;
     let mut growths = Vec::new();
+    let mut moments = Vec::new();
     let mut alerts = Vec::new();
     let mut symptoms = Vec::new();
     for (kind, r) in rows(ctx, p) {
@@ -348,6 +349,12 @@ pub fn analyze(ctx: &Value) -> Result<Value> {
         }
         if d > day {
             continue;
+        }
+        if kind == "moment" && (day - d).num_days() < 7 {
+            moments.push((
+                ts,
+                json!({"at":ts, "text":r["text"].as_str().unwrap_or(""), "tags":names(&r["tags"])}),
+            ));
         }
         if kind == "growth"
             && let Some(g) = growth(p, r, d)
@@ -443,14 +450,17 @@ pub fn analyze(ctx: &Value) -> Result<Value> {
         }
     }
     growths.sort_by(|a, b| a["date"].as_str().cmp(&b["date"].as_str()));
+    moments.sort_by_key(|(ts, _)| std::cmp::Reverse(*ts));
+    let recent_moments: Vec<_> = moments.into_iter().take(8).map(|(_, row)| row).collect();
     let [protein, iron, calcium, fiber] = macros.map(|v| (v * 100.).round() / 100.);
     Ok(
         json!({"day":day,"utcOffsetMinutes":offset,"profile":profile_digest(p),"daily":{"bottleMl":bottle,"feedingCount":feeds,"breastMinutes":breast,"pumpedMl":pumped_ml,"pumpedCount":pumped_count,"sleepMinutes":sleep as f64/60000.,"pee":pee,"poop":poop},
-        "growth":growths,"alerts":alerts,"maternalIntake":{"protein":protein,"iron":iron,"calcium":calcium,"fiber":fiber,"units":{"protein":"g","iron":"mg","calcium":"mg","fiber":"g"},"unknownFoods":unknown},"correlations":correlations,"correlationWindowHours":48}),
+        "growth":growths,"recentMoments":recent_moments,"alerts":alerts,"maternalIntake":{"protein":protein,"iron":iron,"calcium":calcium,"fiber":fiber,"units":{"protein":"g","iron":"mg","calcium":"mg","fiber":"g"},"unknownFoods":unknown},"correlations":correlations,"correlationWindowHours":48}),
     )
 }
-pub const KINDS: [&str; 10] = [
+pub const KINDS: [&str; 11] = [
     "meal",
+    "moment",
     "growth",
     "bottle",
     "breast",
@@ -469,6 +479,7 @@ pub fn action(args: &Value) -> Result<Value> {
     }
     let allowed: &[&str] = match kind {
         "meal" => &["foods", "slot", "status", "water"],
+        "moment" => &["text", "tags"],
         "growth" => &["weight", "length", "head"],
         "bottle" => &["ml", "milk", "flags", "itemId"],
         "breast" => &["way", "side", "drained", "minutes", "pumpedMl"],
@@ -507,7 +518,7 @@ pub fn action(args: &Value) -> Result<Value> {
                 .as_str()
                 .is_some_and(|s| chrono::NaiveTime::parse_from_str(s, "%H:%M").is_ok()),
             "at" | "end" => millis(value).is_some(),
-            "foods" | "flags" | "texture" | "care" | "reaction" | "status" => {
+            "foods" | "flags" | "texture" | "care" | "reaction" | "status" | "tags" => {
                 value.as_array().is_some_and(|a| {
                     a.iter()
                         .all(|s| s.as_str().is_some_and(|s| !s.trim().is_empty()))
@@ -544,6 +555,12 @@ pub fn action(args: &Value) -> Result<Value> {
     let range =
         |k: &str, min: f64, max: f64| e[k].as_f64().is_some_and(|n| (min..=max).contains(&n));
     let valid = match kind {
+        "moment" => {
+            e["text"]
+                .as_str()
+                .is_some_and(|s| (1..=1000).contains(&s.trim().chars().count()))
+                && e["tags"].as_array().is_none_or(|tags| tags.len() <= 8)
+        }
         "meal" => {
             strings("foods")
                 && e.get("water")
@@ -628,6 +645,19 @@ pub fn action(args: &Value) -> Result<Value> {
         ));
     }
     let mut fields = e.clone();
+    if kind == "moment" {
+        fields["text"] = json!(e["text"].as_str().unwrap().trim());
+        if let Some(tags) = e["tags"].as_array() {
+            let mut unique = Vec::new();
+            for tag in tags {
+                let tag = tag.as_str().unwrap().trim();
+                if !unique.contains(&tag) {
+                    unique.push(tag);
+                }
+            }
+            fields["tags"] = json!(unique);
+        }
+    }
     if kind == "growth" {
         fields["growthKeys"] = json!(
             ["weight", "length", "head"]

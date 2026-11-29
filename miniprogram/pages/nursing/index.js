@@ -124,7 +124,6 @@ Page({
         if (row || query.mode === 'manual') mode = 'manual'
         else if (query.mode === 'live' && day === today) mode = 'live'
         this._babyId = b.id
-        this._original = row
         const duration = row?.duration || 0
         const exact = duration % 60000 !== 0 || duration > 45 * 60000
         Object.assign(view, {
@@ -221,7 +220,7 @@ Page({
     if (this._saved) return
     try {
       if (store.baby().id !== this._babyId) throw Error('宝宝档案已切换，请返回重新打开')
-      media.commitMedia(this.data.draft, this._original, (d) => store.saveRecord(d, this._query.id))
+      store.saveRecord(this.data.draft, this._query.id)
       this._saved = true
       media.tactile()
       this.back()
@@ -243,8 +242,7 @@ Page({
     try {
       const row = store.baby().records.find((r) => r.id === this.data.deleteId && r.type === 'breast')
       if (row) {
-        store.removeRecord(row.id)
-        media.discard(row.audio)
+        store.deleteRecord(row.id)
         media.tactile()
         media.toast('记录已删除')
       }

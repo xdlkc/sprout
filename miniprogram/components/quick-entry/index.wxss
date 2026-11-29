@@ -1,3 +1,15 @@
 :host {
   display: block;
 }
+.moment-entry {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12rpx;
+  width: 100%;
+  margin-top: 18rpx;
+  padding: 17rpx 10rpx;
+  border-radius: 20rpx;
+  background: #faeddf;
+  color: #71523d;
+}

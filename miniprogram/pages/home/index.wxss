@@ -14,6 +14,34 @@
   overflow: hidden;
   border-radius: 36rpx;
 }
+.moments-card {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  margin-top: 18rpx;
+  padding: 18rpx;
+  border: 1px solid #ebd8c5;
+  border-radius: 28rpx;
+  background: #fbefdf;
+}
+.moments-main {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  gap: 14rpx;
+  text-align: left;
+}
+.moments-art { width: 78rpx; height: 78rpx; flex: none; }
+.moments-sub { color: #715c4c; font-size: var(--tiny); font-weight: 450; }
+.moments-write {
+  flex: none;
+  border: 1px solid #d9bda6;
+  border-radius: 32rpx;
+  padding: 10rpx 16rpx;
+  background: #fffaf2;
+  color: #76503a;
+  font-size: var(--small);
+}
 .scene {
   position: relative;
   isolation: isolate;

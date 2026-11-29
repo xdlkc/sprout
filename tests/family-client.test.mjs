@@ -53,6 +53,25 @@ function memberChoiceFields(view, page) {
     .map((n) => n.props.field || n.dataset.field)
 }
 
+test('uploadMedia uploads each local gallery file once to its family bucket with stable ordering', async (t) => {
+  const h = runtime(t), cloud = h.util('cloud'), code = 'TEST1234', env = cloud.defaultEnv()
+  const folder = '/v1/storages/object/anxinya/' + code + '/', prefix = 'cloud://' + env + '/anxinya/' + code + '/'
+  const names = ['anxinya-one.jpg', 'anxinya-two.png'], paths = names.map((n) => 'wxfile://usr/' + n)
+  const asset = '/assets/meal-1.webp', existing = prefix + 'anxinya-three.jpg'
+  const { requests } = mockPg(Object.fromEntries(names.map((n) => [folder + n, () => ({ data: {} })])))
+  wx.getFileSystemManager = () => ({ readFileSync: (path) => path })
+  cloud.init()
+  const photos = [paths[0], asset, existing, paths[1], paths[0]]
+  const snapshot = { babies: [{ records: [{ type: 'moment', photos }, { photo: paths[1] }], days: {} }] }
+  const sent = await cloud.uploadMedia(code, snapshot, wechatOpenid)
+  assert.equal(sent.incomplete, false)
+  assert.deepEqual(sent.snapshot.babies[0].records[0].photos, [prefix + names[0], asset, existing, prefix + names[1], prefix + names[0]])
+  assert.deepEqual(sent.files, Object.fromEntries(names.map((n, i) => [prefix + n, paths[i]])))
+  assert.deepEqual(requests.filter((r) => r.path.startsWith(folder)).map((r) => [r.path, r.method, r.data, r.header['Content-Type']]),
+    [[folder + names[0], 'POST', paths[0], 'image/jpeg'], [folder + names[1], 'POST', paths[1], 'image/png']])
+  assert.deepEqual(snapshot.babies[0].records[0].photos, [paths[0], asset, existing, paths[1], paths[0]])
+})
+
 test('concurrent PostgreSQL RPC and private media share a silent WeChat session across restarts', async (t) => {
   const h = runtime(t), cloud = h.util('cloud')
   const code = 'TEST1234', name = 'anxinya-test.jpg', file = 'wxfile://usr/' + name

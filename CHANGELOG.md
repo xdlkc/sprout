@@ -6,14 +6,16 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- Growth Moments opens from Daily Care and Quick Entry. Families can save text, up to nine photos or both, browse by milestone, and edit entries from the album or timeline. Offline galleries sync together once all their photos are uploaded. The assistant can read recent milestone text and tags and propose a moment for confirmation.
+  首页与快捷添加新增「成长记录」。照护人可单记文字、单放最多 9 张照片，或图文一起保存，按里程碑筛选，从相册或时间线编辑。离线记录在照片全部上传后整组同步。芽芽可读取近期里程碑文字与标签，并生成待照护人确认的成长记录卡。
 - The QBB-style meal picker includes 100 individually illustrated SVG foods in eight categories. Search by name, alias or pinyin initials, open frequently eaten foods, enter custom foods, or copy yesterday’s foods into an empty matching meal slot.
   六餐手记新增 QBB 风格食物目录，八类共 100 项，每项都有独立 SVG 插画。支持名称、别名、拼音首字母搜索、「最近常吃」、自定义食物，以及在空餐位点「沿用昨日」复制同餐位食物。
 - Breast-pump sessions (`way: "吸奶器"`) record both, left or right sides, 5–500 ml and optional timing up to 60 minutes. The journal and Harness report expressed volume and count separately from direct nursing minutes, feeding count and bottle intake.
   吸奶器可选双侧、左侧或右侧，记录 5–500 ml，支持计时、手动补记最长 60 分钟或单记奶量。手记与 Harness 分别汇总吸出奶量和次数、亲喂分钟数、喂养次数与瓶喂摄入。
 - The CloudBase Run Rust service uses shared PostgreSQL 17 for family conversations, memory, recall and guarded reflection. The password-protected `/admin` console manages direct HTTPS Kimi, GLM, MiniMax, DeepSeek and custom providers, chat/vision defaults, prompts, global skills, stdio/HTTP MCP, family inspection and rollback, and a multimodal playground.
   Rust 助手部署在云托管中，共享 PostgreSQL 17 按家庭存储对话、记忆、历史检索与反思。密码保护的 `/admin` 控制台管理 Kimi、GLM、MiniMax、DeepSeek 官方 HTTPS 直连及自定义供应商、对话与视觉模型、提示词、全局技能和 stdio／HTTP MCP，并支持按家庭查看与回滚及多模态试用。
-- The Mini-Program assistant uses the active family’s WeChat JWT over `wx.cloud.callContainer` or HTTPS. Caregivers can choose a scene-aware starter, attach three photos and confirm individual cards for all ten journal types.
-  小程序助手携带当前家庭的微信 JWT，通过 `wx.cloud.callContainer` 或 HTTPS 访问服务。照护人可以点选场景问题、附上最多三张照片，并对十种手记建议卡片逐张确认入账。
+- The Mini-Program assistant uses the active family’s WeChat JWT over `wx.cloud.callContainer` or HTTPS. Caregivers can choose a scene-aware starter, attach three photos and confirm individual cards for all eleven journal types.
+  小程序助手携带当前家庭的微信 JWT，通过 `wx.cloud.callContainer` 或 HTTPS 访问服务。照护人可以点选场景问题、附上最多三张照片，并对十一种手记建议卡片逐张确认入账。
 
 - Growth entries can include any combination of weight, length and head circumference. Caregivers can choose weight only, log directly from a WHO curve, or dictate several measurements together, including weights in jin. Curves and clinic summaries show the measurements taken, and diaper size reminders use the latest recorded weight.
   生长记录可任选体重、身长和头围，也可从 WHO 曲线直接登记，或语音一次输入多项测量（支持斤）。曲线与儿保摘要只显示实际测量值，纸尿裤升码提醒采用最近体重。
@@ -63,6 +65,9 @@ All notable changes to this project will be documented in this file.
   切换字号和页签时按压反馈保持在原位。拖动滑块就地预览，导航和草稿选择使用静默反馈。
 
 ### Fixed
+
+- Chat uses the authenticated HTTPS endpoint when WeChat rejects the native CloudRun host before dispatch.
+  微信在请求发出前拒绝云托管主机时，芽芽会通过同一环境的 HTTPS 端点完成已认证的对话请求。
 
 - Family members can use the assistant when their signed WeChat JWT omits `app_metadata.provider`. Anonymous tokens receive `WECHAT_AUTH_REQUIRED`.
   微信登录的家庭成员在 JWT 缺少 `app_metadata.provider` 时也能使用助手。使用匿名令牌时会返回 `WECHAT_AUTH_REQUIRED`。

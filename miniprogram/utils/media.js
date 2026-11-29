@@ -19,14 +19,22 @@ async function permission(api, options) {
     await call((opts) => wx.requirePrivacyAuthorize(opts))
   if (api) return call(api, options)
 }
+async function choosePhotoFiles(maxCount) {
+  const count = Math.min(9, Math.floor(maxCount))
+  if (!(count > 0)) return []
+  const options = { count, sourceType: ['album', 'camera'], sizeType: ['compressed'] }
+  if (wx.chooseMedia) {
+    const result = await permission((opts) => wx.chooseMedia(opts), { ...options, mediaType: ['image'] })
+    return result.tempFiles.slice(0, count).map((file) => ({ path: file.tempFilePath, size: file.size }))
+  }
+  const result = await permission((opts) => wx.chooseImage(opts), options)
+  return result.tempFilePaths.slice(0, count).map((path, i) => ({ path, size: result.tempFiles?.[i]?.size }))
+}
+async function choosePhotos(maxCount = 9) {
+  return (await choosePhotoFiles(maxCount)).map((file) => file.path)
+}
 async function choosePhoto() {
-  const result = await permission((opts) => wx.chooseMedia(opts), {
-    count: 1,
-    mediaType: ['image'],
-    sourceType: ['album', 'camera'],
-    sizeType: ['compressed']
-  })
-  return result.tempFiles[0].tempFilePath
+  return (await choosePhotos(1))[0]
 }
 function prefix() {
   return wx.env.USER_DATA_PATH + '/anxinya-'
@@ -41,6 +49,7 @@ function keep(path, kind = 'image') {
   try {
     wx.getFileSystemManager().copyFileSync(path, dest)
   } catch (_) {
+    discard(dest)
     throw Error('文件保存失败，请检查存储空间后重试')
   }
   return dest
@@ -52,22 +61,45 @@ function discard(path) {
     } catch (_) {}
   }
 }
+function attachments(row) {
+  return [row.photo, row.audio, ...(row.photos || [])].filter(Boolean)
+}
+function localAttachments(row) {
+  return row ? attachments(row).map(family.mediaSource).filter((path) => path.startsWith(prefix())) : []
+}
+function discardRemoved(previous, next) {
+  const removed = new Set(previous)
+  for (const path of localAttachments(next)) removed.delete(path)
+  if (!removed.size) return
+  // A synced ID and a local path can still refer to the same file in another entry.
+  family.visitMedia(family.load(), (row, field) => removed.delete(family.mediaSource(row[field])))
+  removed.forEach(discard)
+}
 // File copies and the journal commit form one user action. Failed writes can be retried.
 function commitMedia(draft, old, commit) {
-  const next = { ...draft },
-    added = []
+  const next = { ...draft }, added = new Map(), previous = localAttachments(old)
+  const copy = (path, kind) => {
+    if (added.has(path)) return added.get(path)
+    const saved = keep(path, kind)
+    if (saved !== path) added.set(path, saved)
+    return saved
+  }
+  let result
   try {
     for (const key of ['photo', 'audio']) {
-      if (!draft[key]) continue
-      next[key] = keep(draft[key], key)
-      if (next[key] !== draft[key]) added.push(next[key])
+      if (draft[key]) next[key] = copy(draft[key], key)
     }
-    commit(next)
+    if (draft.photos) {
+      if (draft.photos.length > 9) throw Error('每次最多添加 9 张照片')
+      next.photos = draft.photos.map((path) => copy(path, 'image'))
+    }
+    result = commit(next)
   } catch (e) {
     added.forEach(discard)
     throw e
   }
-  if (old) for (const key of ['photo', 'audio']) if (old[key] !== next[key]) discard(old[key])
+  discardRemoved(previous, next)
+  return result
 }
 function play(owner, src) {
   stop(owner)
@@ -104,14 +136,23 @@ function copy(data, message) {
 function photoError(e) {
   if (!/cancel/i.test(e.errMsg || '')) toast('未能选择照片，请检查微信隐私授权')
 }
+function previewPhotos(rows, { id, index }) {
+  const urls = rows.find((r) => r.id === id)?.photos
+  if (urls?.[index]) wx.previewImage({ current: urls[index], urls })
+}
 module.exports = {
   toast,
   tactile,
   call,
   permission,
+  choosePhotoFiles,
+  choosePhotos,
+  previewPhotos,
   choosePhoto,
   commitMedia,
   discard,
+  localAttachments,
+  discardRemoved,
   play,
   stop,
   copy,

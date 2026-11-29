@@ -1,0 +1,236 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { runtime, personal, tap, change } from './runtime.mjs'
+import { renderer } from './templates.mjs'
+import { service, connectPg } from './cloud-runtime.mjs'
+
+const assets = Array.from({ length: 9 }, (_, i) => '/assets/pic-' + i + '.jpg')
+
+test('moment schema supports text, photos or both and keeps daily filters and the eight tiles stable', (t) => {
+  const h = runtime(t), b = personal(h).baby(), r = h.util('records')
+  const { labels, options, filters, groups } = h.util('catalog'), { tiles, art } = h.util('icons')
+  const day = h.util('date').dateKey(), d = r.draft(b, 'moment', day)
+  assert.deepEqual(d, { type: 'moment', at: h.util('date').epoch(day, '15:30'), day, time: '15:30', text: '', photos: [], tags: [] })
+  assert.equal(labels.moment, '成长记录')
+  assert.deepEqual(tiles.map((i) => i.type), ['breast', 'bottle', 'poop', 'pee', 'care', 'sleep', 'health', 'growth'])
+  assert.notEqual(art('moment'), art('bottle'))
+  assert.deepEqual(groups[filters.indexOf('成长记录')], ['moment'])
+  assert.ok(h.util('workspace').filters.every((f) => filters.includes(f)))
+  assert.throws(() => r.prepare(b, { ...d, text: '  ', photos: [null, ' '] }), /请填写成长文字或添加照片/)
+  assert.throws(() => r.prepare(b, { ...d, photos: [...assets, assets[0]] }), /每次最多添加 9 张照片/)
+  const text = r.prepare(b, { ...d, text: '  宝宝笑了  ' })
+  assert.deepEqual([text.text, text.photos, text.tags], ['宝宝笑了', [], []])
+  const photos = r.prepare(b, { ...d, photos: [null, ' ', ' ' + assets[0], assets[1], 3] })
+  assert.deepEqual([photos.text, photos.photos], ['', assets.slice(0, 2)])
+  const both = r.prepare(b, { ...d, text: '🌱'.repeat(1001), photos: assets,
+    tags: ['', ' 第一次笑 ', '第一次笑', ...options.momentTags, '额外标签'] })
+  assert.equal(both.text, '🌱'.repeat(1000))
+  assert.deepEqual(both.photos, assets)
+  assert.deepEqual(both.tags, options.momentTags)
+  const described = r.describe({ ...both, id: 'one', by: '爸爸' })
+  assert.deepEqual([described.title, described.value, described.momentText, described.photos],
+    ['成长记录', '9 张照片', both.text, assets])
+  assert.equal(described.tags, [...options.momentTags, '爸爸'].join(' · '))
+  assert.equal(r.describe(text).value, '')
+  assert.deepEqual(r.describe({ type: 'moment', at: d.at }).photos, [])
+})
+
+test('multi-photo save, edit and delete roll back partial copies and keep every still-referenced file', (t) => {
+  const h = runtime(t), s = personal(h), r = h.util('records'), media = h.util('media')
+  const draft = r.draft(s.baby(), 'moment', h.util('date').dateKey())
+  const temp = ['wxfile://tmp/a.jpg', 'wxfile://tmp/b.png', 'wxfile://tmp/c.webp']
+  temp.forEach((path) => h.files.set(path, path))
+  const owned = () => [...h.files.keys()].filter((p) => p.startsWith('wxfile://usr/anxinya-')).sort()
+  assert.throws(() => s.saveRecord({ ...draft, photos: [temp[0], 'missing.jpg'] }), /文件保存失败/)
+  assert.deepEqual(owned(), [])
+  assert.throws(() => media.commitMedia({ photos: temp }, null, () => { throw Error('journal write failed') }), /write failed/)
+  assert.deepEqual(owned(), [])
+  const id = s.saveRecord({ ...draft, photos: [temp[0], temp[1], assets[0]] })
+  const row = () => s.baby().records.find((r) => r.id === id)
+  const [a, b] = row().photos
+  assert.match(a, /^wxfile:\/\/usr\/anxinya-.+\.jpg$/)
+  assert.match(b, /^wxfile:\/\/usr\/anxinya-.+\.png$/)
+  const d = { ...r.editable(s.baby(), row()), photos: [b, temp[2]] }
+  const write = wx.setStorageSync
+  wx.setStorageSync = () => { throw Error('storage quota') }
+  assert.throws(() => s.saveRecord(d, id), /保存失败/)
+  assert.throws(() => s.deleteRecord(id), /保存失败/)
+  assert.deepEqual(owned(), [a, b].sort())
+  assert.deepEqual(row().photos, [a, b, assets[0]])
+  wx.setStorageSync = write
+  s.saveRecord(d, id)
+  assert.equal(row().photos[0], b)
+  assert.match(row().photos[1], /\.webp$/)
+  assert.deepEqual(owned(), [...row().photos].sort())
+  const shared = s.saveRecord({ ...draft, photos: [b] })
+  s.deleteRecord(id)
+  assert.deepEqual(owned(), [b])
+  s.deleteRecord(shared)
+  assert.deepEqual(owned(), [])
+  assert.ok(temp.every((p) => h.files.has(p)))
+})
+
+test('gallery picker requests the remaining capacity via privacy consent and supports older WeChat clients', async (t) => {
+  const h = runtime(t), media = h.util('media'), calls = []
+  wx.requirePrivacyAuthorize = ({ success }) => { calls.push('privacy'); success({}) }
+  wx.chooseMedia = (o) => { calls.push(o); o.success({ tempFiles: assets.map((tempFilePath) => ({ tempFilePath })) }) }
+  assert.deepEqual(await media.choosePhotos(), assets)
+  assert.deepEqual(await media.choosePhotos(2), assets.slice(0, 2))
+  assert.deepEqual([calls[0], calls[2], calls[1].count, calls[3].count], ['privacy', 'privacy', 9, 2])
+  assert.deepEqual([calls[1].mediaType, calls[1].sourceType, calls[1].sizeType], [['image'], ['album', 'camera'], ['compressed']])
+  delete wx.chooseMedia
+  wx.chooseImage = (o) => { calls.push(o); o.success({ tempFilePaths: assets }) }
+  assert.deepEqual(await media.choosePhotos(3), assets.slice(0, 3))
+  assert.equal(calls[4], 'privacy')
+  assert.equal(calls[5].count, 3)
+  assert.deepEqual(await media.choosePhotos(0), [])
+  assert.equal(calls.length, 6)
+})
+
+test('Home, the center drawer and both timelines open the gallery for the active baby and preview ordered photos', async (t) => {
+  const h = runtime(t), s = personal(h, '小禾'), view = renderer(h), dates = h.util('date')
+  const day = dates.dateKey(), input = { type: 'moment', time: '12:00', day }
+  const id = s.saveRecord({ ...input, text: '第一次翻身', tags: ['抬头翻身'], photos: assets.slice(0, 4) })
+  s.saveRecord({ ...input, day: s.baby().birth, photos: [assets[8]], tags: ['日常萌照'] })
+  let home = h.show('home')
+  const cls = (page, name) => view.find(page, (n) => n.props.class?.split(' ').includes(name))
+  cls(home, 'moments-main').fire()
+  const p = h.current()
+  assert.equal(p.route, 'pages/moments/index')
+  assert.deepEqual([p.data.babyName, p.data.momentCount, p.data.photoCount], ['小禾', 2, 5])
+  assert.deepEqual(p.data.rows.map((r) => [r.day, r.age, r.columns, r.by]), [[day, 66, 2, '妈妈'], [s.baby().birth, 1, 1, '妈妈']])
+  view.find(p, (n) => n.dataset.tag === '日常萌照').fire()
+  assert.deepEqual(p.data.rows.map((r) => r.photos), [[assets[8]]])
+  assert.equal(p.data.momentCount, 2)
+  view.find(p, (n) => n.text === '全部').fire()
+  let preview
+  wx.previewImage = (o) => { preview = o }
+  view.find(p, (n) => n.props.class === 'photo-cell' && n.dataset.index === 2).fire()
+  assert.deepEqual(preview, { current: assets[2], urls: assets.slice(0, 4) })
+  p.back()
+  home = h.current()
+  const f = home.data.filters.indexOf('成长记录')
+  home.filterTap(tap({ index: f }))
+  assert.deepEqual(home.data.rows.map((r) => r.id), [id])
+  view.find(home, (n) => n.props.class === 'moment-thumb' && n.dataset.index === 1).fire()
+  assert.deepEqual(preview, { current: assets[1], urls: assets.slice(0, 4) })
+  for (const page of [home, h.show('trends')]) {
+    if (h.current() !== page) wx.switchTab({ url: '/' + page.route })
+    page.recordAction({ detail: { action: 'edit', id } })
+    const edit = h.current()
+    assert.deepEqual([edit.route, edit.data.sheet, edit.data.draft.text], ['pages/moments/index', 'compose', '第一次翻身'])
+    assert.deepEqual(edit.data.draft.photos, assets.slice(0, 4))
+    edit.back()
+  }
+  home = h.show('home')
+  home.getTabBar().tap(tap({ page: 'quick' }))
+  cls(home, 'moment-entry').fire()
+  const compose = h.current()
+  assert.deepEqual([compose.data.sheet, compose.data.editId], ['compose', ''])
+  compose.save()
+  assert.equal(h.calls.toast.at(-1), '请填写成长文字或添加照片')
+  let finish
+  wx.chooseMedia = (o) => { finish = o.success }
+  const late = compose.addPhotos()
+  await Promise.resolve()
+  await Promise.resolve()
+  compose.closeSheet()
+  compose.compose()
+  finish({ tempFiles: [{ tempFilePath: assets[0] }] })
+  await late
+  assert.deepEqual(compose.data.draft.photos, [])
+  compose.field(change('编辑期间切换宝宝', { field: 'text' }))
+  s.saveProfile({ name: '弟弟', birth: day, gest: 40 })
+  compose.save()
+  assert.deepEqual([compose.data.babyName, compose.data.momentCount, s.baby().records.length], ['弟弟', 0, 0])
+})
+
+test('gallery layout uses the requested column count for every supported photo count', (t) => {
+  const h = runtime(t), s = personal(h), day = h.util('date').dateKey()
+  for (let n = 1; n <= 9; n++) s.saveRecord({ type: 'moment', day, time: '0' + n + ':30', photos: assets.slice(0, n) })
+  const page = h.show('moments')
+  assert.deepEqual(page.data.rows.map((r) => [r.photos.length, r.columns]),
+    [[9, 3], [8, 3], [7, 3], [6, 3], [5, 3], [4, 2], [3, 3], [2, 2], [1, 1]])
+})
+
+test('a partial gallery upload survives restart, retries only missing photos and preserves concurrent edits', async (t) => {
+  let h = runtime(t), s = personal(h), family = h.util('family')
+  const api = service(), client = api.client('mother'), day = h.util('date').dateKey()
+  const temp = ['wxfile://tmp/one.jpg', 'wxfile://tmp/two.png', 'wxfile://tmp/three.jpg']
+  temp.forEach((p) => h.files.set(p, p))
+  const id = s.saveRecord({ type: 'moment', day, time: '13:00', photos: temp })
+  const babyId = s.baby().id, row = () => s.baby().records.find((r) => r.id === id)
+  const [a, b, c] = row().photos
+  let uploads = 0
+  connectPg(h, { ...client, upload() { if (++uploads === 2) throw Error('offline'); return {} } })
+  assert.equal(await family.sync(), true)
+  assert.equal(uploads, 3)
+  const remote = async () => (await api.call('mother', 'bootstrap')).snapshot.babies.find((b) => b.id === babyId).records
+  assert.deepEqual(await remote(), [])
+  assert.deepEqual(row().photos.map(family.mediaSource), [a, b, c])
+  h = h.reboot()
+  s = h.util('store')
+  family = h.util('family')
+  const folder = 'cloud://' + h.util('cloud').defaultEnv() + '/anxinya/' + family.info().familyCode + '/'
+  const fileId = (p) => folder + p.split('/').pop()
+  assert.deepEqual(row().photos, [fileId(a), b, fileId(c)])
+  connectPg(h, { ...client, upload() {
+    uploads++
+    s.saveRecord({ ...h.util('records').editable(s.baby(), row()), text: '顺序变了', photos: [b, fileId(c)] }, id)
+    return {}
+  } })
+  assert.equal(await family.sync(), true)
+  assert.equal(await family.sync(), true)
+  assert.equal(uploads, 4)
+  assert.deepEqual(row().photos, [fileId(b), fileId(c)])
+  assert.deepEqual((await remote())[0], row())
+  assert.equal(row().text, '顺序变了')
+  assert.deepEqual(row().photos.map(family.mediaSource), [b, c])
+  assert.ok(!h.files.has(a))
+  assert.notEqual(family.mediaSource(fileId(a)), a, 'a removed file must not hide a signed URL if another device restores it')
+  const joined = await api.call('father', 'joinFamily', { familyCode: family.info().familyCode })
+  assert.deepEqual(Object.keys(joined.mediaUrls), row().photos)
+  s.deleteRecord(id)
+  assert.ok([b, c].every((p) => !h.files.has(p)))
+  assert.equal(await family.sync(), true)
+  assert.deepEqual(await remote(), [])
+})
+
+test('family merge keeps independent moments, converges on whole-gallery edits and honors deletion on replay', (t) => {
+  const h = runtime(t), s = personal(h), ws = h.util('workspace')
+  const original = ws.stamp({}, { babies: [s.baby()] }), baby = original.babies[0]
+  const entry = (id, photos) => ({ type: 'moment', id, at: Date.now(), text: id, photos, tags: ['第一次笑'] })
+  const add = (record, by) => ws.stamp(original, { babies: [{ ...baby, records: [record] }] }, by)
+  const a = add(entry('a', assets), '爸爸'), b = add(entry('b', []), '妈妈')
+  const base = ws.mergeFamily(a, b)
+  assert.deepEqual(base.babies[0].records.map((r) => [r.id, r.photos, r.by]), [['a', assets, '爸爸'], ['b', [], '妈妈']])
+  const edit = structuredClone(base)
+  edit.babies[0].records[0].photos.reverse()
+  const edited = ws.stamp(base, edit, '妈妈')
+  assert.deepEqual(ws.mergeFamily(edited, base).babies, ws.mergeFamily(base, edited).babies)
+  assert.deepEqual(ws.mergeFamily(base, edited).babies[0].records[0].photos, [...assets].reverse())
+  const deleted = structuredClone(edited)
+  deleted.babies[0].records.shift()
+  const merged = ws.mergeFamily(ws.stamp(edited, deleted), a)
+  assert.deepEqual(merged.babies[0].records.map((r) => r.id), ['b'])
+  assert.equal(merged.revisions[baby.id + '/record/a'].deleted, true)
+})
+
+test('moment confirmation cards show text and tags and only send recent observations for the active baby', (t) => {
+  const h = runtime(t), s = personal(h), journal = h.util('agent-journal'), date = h.util('date')
+  const target = journal.journalTarget(), fields = { text: '宝宝笑了', tags: ['第一次笑'], photos: ['private-gallery'] }
+  const card = journal.journalCard({ type: 'moment', fields }, target)
+  assert.deepEqual([card.title, card.detail, card.committed], ['成长记录', '宝宝笑了 · 第一次笑', false])
+  assert.equal(s.baby().records.length, 0)
+  const id = journal.commitAction(card)
+  assert.deepEqual(s.baby().records[0].photos, [])
+  s.saveRecord({ type: 'moment', text: '较早记录', day: date.shift(target.day, -7), time: '12:00' })
+  s.saveRecord({ type: 'moment', text: '有图', photos: [assets[0]], day: target.day, time: '12:00' })
+  const ctx = journal.babyContext(s.baby(), target.day)
+  assert.equal(ctx.records.length, 2)
+  const r = ctx.records.find((r) => r.id === id)
+  assert.deepEqual([r.text, r.tags], [fields.text, fields.tags])
+  assert.ok(ctx.records.every((r) => !('photos' in r) && !('by' in r)))
+  s.saveProfile({ name: '妹妹', birth: target.day, gest: 40 })
+  assert.throws(() => journal.commitAction(card), /宝宝档案已切换/)
+})

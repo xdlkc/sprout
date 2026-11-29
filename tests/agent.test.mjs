@@ -275,7 +275,10 @@ test('an unavailable native interface uses authenticated HTTPS once, while an am
   assert.equal(call.header.Authorization, 'Bearer wechat-user-a')
   assert.equal(call.data.familyCode, familyCode)
   assert.equal(call.url.host, '<your-cloudrun-domain>')
+  wx.cloud.callContainer = async () => { throw Error('cloud.callContainer:fail Error: errCode: -501000 | errMsg: Invalid host.') }
+  assert.equal((await cloud.callHarness('/api/v1/chat', request)).message, '已收到')
+  assert.equal(mock.calls.length, 2)
   wx.cloud.callContainer = async () => { throw Error('request timeout') }
   await assert.rejects(cloud.callHarness('/api/v1/chat', request), /稍后再试/)
-  assert.equal(mock.calls.length, 1)
+  assert.equal(mock.calls.length, 2)
 })
