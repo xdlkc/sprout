@@ -20,7 +20,9 @@ function openNursing({ audio, ...params } = {}, onOpen) {
 function runTimer(type, action, values = {}) {
   try {
     const before = store.baby().timers[type]
-    const saved = store.timer(type, action, values)
+    const fields = action === 'finish' && before?.way === '吸奶器'
+      ? { way: before.way, pumpedMl: before.pumpedMl, ...values } : values
+    const saved = store.timer(type, action, fields)
     tactile()
     if (action === 'switch') {
       const side = values.side || oppositeSide(before.side)

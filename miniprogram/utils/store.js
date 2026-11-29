@@ -146,28 +146,38 @@ function timer(type, action, d = {}, now = Date.now()) {
   return transact((b) => {
     if (!['breast', 'sleep'].includes(type)) throw Error('未知计时项目')
     const t = b.timers[type]
+    if (t && type === 'breast' && d.way && d.way !== (t.way || '亲喂'))
+      throw Error('已有' + (t.way || '亲喂') + '计时')
     if (action === 'start') {
       if (d.day && d.day !== dateKey(now)) throw Error('历史日期请使用手动补记')
       if (!t) {
-        const side = type === 'breast' && !d.side ? timers.oppositeSide(records.lastBreastSide(b)) : d.side
-        b.timers[type] = timers.start(type, now, { ...d, side })
+        const fields = { ...d }
+        if (type === 'breast') {
+          if (d.way === '吸奶器' && d.pumpedMl === undefined) fields.pumpedMl = records.lastPumpedMl(b)
+          if (d.way !== '吸奶器' && !d.side) fields.side = timers.oppositeSide(records.lastBreastSide(b))
+        }
+        b.timers[type] = timers.start(type, now, fields)
       }
       return
     }
     if (!t) throw Error('计时尚未开始')
-    if (action === 'reset') {
-      b.timers[type] = timers.start(type, now, { side: d.side || t.side, method: d.method || t.method })
-      return
-    }
     if (action === 'cancel') {
       delete b.timers[type]
+      return
+    }
+    if (t.way === '吸奶器' && d.pumpedMl !== undefined) t.pumpedMl = timers.pumpVolume(d.pumpedMl)
+    if (action === 'volume' && t.way === '吸奶器') return
+    if (action === 'reset') {
+      b.timers[type] = timers.start(type, now, { ...t, side: d.side || t.side, method: d.method || t.method })
       return
     }
     if (d.method) t.method = d.method
     if (action === 'method') return
     if (action === 'pause' || action === 'switch') {
+      if (action === 'switch' && t.way === '吸奶器' && t.side === '双侧') return null
       b.timers[type] = timers.change(t, action, now, d.side)
-      if (action === 'pause' || type !== 'breast') return
+      // A pump side change restarts the clock. Finish saves the expressed volume once.
+      if (action === 'pause' || type !== 'breast' || t.way === '吸奶器') return
       if (!timers.elapsed(t, now)) return null
     } else if (action === 'finish') {
       delete b.timers[type]

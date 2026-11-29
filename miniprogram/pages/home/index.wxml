@@ -62,14 +62,14 @@
       <view wx:for="{{timers}}" wx:key="type" class="timer-banner">
         <button class="timer-name" data-type="{{item.type}}" bindtap="openTimer">
           <image class="icon sm" src="{{ui.clock}}" />
-          {{item.type === 'breast' ? item.side + '亲喂' : '睡眠'}} {{item.total}}
+          {{item.type === 'breast' ? (item.way === '吸奶器' ? item.side + '吸奶' : item.side + '亲喂') : '睡眠'}} {{item.total}}
         </button>
         <view class="actions">
           <button class="tool" data-type="{{item.type}}" data-action="pause" bindtap="timerTap">
             {{item.running ? '暂停' : '继续'}}
           </button>
           <button
-            wx:if="{{item.type === 'breast'}}"
+            wx:if="{{item.type === 'breast' && !(item.way === '吸奶器' && item.side === '双侧')}}"
             class="tool"
             data-type="breast"
             data-action="switch"
@@ -142,6 +142,7 @@
           <text class="muted">{{dateLabel}}</text>
           <text class="badge">{{detailRows.length}} 条记录</text>
         </view>
+        <view wx:if="{{statIndex === 1 && pumpedMl > 0}}" class="panel">吸奶器累计 · {{pumpedMl}} ml</view>
         <record-list rows="{{detailRows}}" bind:action="recordAction" />
         <view wx:if="{{!detailRows.length}}" class="empty">暂无记录</view>
         <view class="footer">

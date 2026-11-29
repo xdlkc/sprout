@@ -27,8 +27,11 @@ const colors = [
   ['浅黄色', '#f1dd92'],
   ['墨绿胎便', '#2b3831']
 ].map(([name, hex]) => ({ name, hex }))
+const sides = ['左侧', '右侧']
 const options = {
-  sides: ['左侧', '右侧'],
+  sides,
+  breastWays: ['亲喂', '吸奶器'],
+  pumpSides: ['双侧', ...sides],
   modes: ['实时计时', '手动补记'],
   milk: ['配方奶', '瓶喂母乳'],
   volumes: [60, 90, 120, 150, 180],

@@ -46,6 +46,11 @@ function parse(phrase, day = dateKey()) {
     .replace(/[零一二两三四五六七八九十百千]+(?:点[零一二三四五六七八九]+)?/g, spokenNumber)
   const match = s.match(/\d+(?:\.\d+)?/)
   const n = match ? Number(match[0]) : null
+  if (/吸奶|泵奶/.test(s)) {
+    const side = /左/.test(s) ? '左侧' : /右/.test(s) ? '右侧' : '双侧'
+    return { type: 'breast', way: '吸奶器', side, mode: '手动补记',
+      ...(n !== null ? { pumpedMl: clamp(Math.round(n), 5, 500) } : {}) }
+  }
   if (/亲喂|[左右][侧边乳]/.test(s)) {
     const side = /右/.test(s) ? '右侧' : '左侧'
     const manual = n === null ? {} : { minutes: clamp(Math.round(n), 1, 45), mode: '手动补记' }

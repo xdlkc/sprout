@@ -24,6 +24,7 @@ Page(
         dateFull: prettyDay(day, true),
         count: s.count,
         d3: s.d3,
+        pumpedMl: s.pumpedMl,
         milkPercent: Math.min(100, s.ml / 6),
         stats: metrics.map(([label, unit, name, color], i) => ({
           label,
@@ -89,7 +90,7 @@ Page(
     },
     statTap(e) {
       const idx = Number(e.currentTarget.dataset.index)
-      this.showSheet('stat', ['瓶喂奶量', '亲喂时长', '便尿记录', '睡眠记录'][idx], { statIndex: idx })
+      this.showSheet('stat', ['瓶喂奶量', '亲喂与吸奶', '便尿记录', '睡眠记录'][idx], { statIndex: idx })
       this.statRows()
     },
     statRows() {
