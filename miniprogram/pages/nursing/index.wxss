@@ -1,0 +1,133 @@
+.nursing-body {
+  padding-bottom: calc(48rpx + env(safe-area-inset-bottom));
+}
+.nursing-header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8rpx 16rpx;
+  margin-bottom: 20rpx;
+}
+.nursing-back {
+  min-height: 44px;
+  padding: 0 8rpx;
+  color: var(--green);
+}
+.nursing-back,
+.nursing-modes button,
+.side-choice,
+.timer-utilities button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.last-side {
+  margin-left: auto;
+}
+.nursing-modes {
+  margin-bottom: 16rpx;
+}
+.nursing-modes button,
+.nursing-form .pill {
+  min-height: 72rpx;
+}
+.stopwatch {
+  padding: 24rpx;
+}
+.clock-face {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8rpx;
+  padding: 16rpx 0 24rpx;
+}
+.timer-status {
+  color: var(--green);
+  background: #e6eee2;
+}
+.nursing-clock {
+  max-width: 100%;
+  font-size: 100rpx;
+  line-height: 1.15;
+  letter-spacing: -2rpx;
+  color: var(--ink);
+}
+.elder .nursing-clock {
+  font-size: 112rpx;
+}
+.nursing-sides,
+.timing-actions,
+.minute-presets,
+.nursing-stats {
+  display: grid;
+  gap: 12rpx;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.side-choice {
+  min-height: 104rpx;
+  border-radius: 24rpx;
+  border: 2rpx solid var(--line);
+  background: #fbfaf5;
+  color: var(--green);
+  font-size: calc(var(--text) + 6rpx);
+}
+.side-choice.selected {
+  background: #e6eee2;
+  border-color: var(--green);
+}
+.timing-actions,
+.nursing-stats {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.timing-actions {
+  margin-top: 20rpx;
+}
+.timing-actions button {
+  padding: 12rpx 4rpx;
+  min-height: 44px;
+}
+.start-feed {
+  grid-column: 1 / -1;
+}
+.timer-utilities {
+  display: flex;
+  justify-content: center;
+  gap: 24rpx;
+  margin-top: 8rpx;
+}
+.timer-utilities button {
+  min-height: 68rpx;
+  padding: 8rpx 12rpx;
+  font-size: var(--small);
+  color: var(--muted);
+}
+.nursing-stats {
+  padding: 20rpx 0;
+  gap: 0;
+}
+.nursing-stats view {
+  display: grid;
+  align-content: start;
+  gap: 8rpx;
+  padding: 0 16rpx;
+  overflow-wrap: anywhere;
+}
+.nursing-stats view + view {
+  border-left: 1px solid var(--line);
+}
+.nursing-form {
+  padding: 8rpx 24rpx 24rpx;
+}
+.minute-presets {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.minute-presets button {
+  padding: 8rpx 2rpx;
+}
+.save-feed {
+  margin-top: 12rpx;
+}
+.nursing button:active {
+  transform: none;
+  opacity: 0.8;
+}

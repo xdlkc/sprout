@@ -60,7 +60,7 @@
         </view>
       </view>
       <view wx:for="{{timers}}" wx:key="type" class="timer-banner">
-        <button class="timer-name" data-type="{{item.type}}" bindtap="logTap">
+        <button class="timer-name" data-type="{{item.type}}" bindtap="openTimer">
           <image class="icon sm" src="{{ui.clock}}" />
           {{item.type === 'breast' ? item.side + '亲喂' : '睡眠'}} {{item.total}}
         </button>

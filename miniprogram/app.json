@@ -1,5 +1,5 @@
 {
-  "pages": ["pages/home/index", "pages/trends/index", "pages/meals/index", "pages/inventory/index"],
+  "pages": ["pages/home/index", "pages/trends/index", "pages/meals/index", "pages/inventory/index", "pages/nursing/index"],
   "window": {
     "navigationStyle": "custom",
     "navigationBarTitleText": "安心芽",

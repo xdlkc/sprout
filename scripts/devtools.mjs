@@ -84,14 +84,15 @@ async function dismissSheet(mini, page) {
 }
 
 async function layout(mini, page) {
+  const nursing = page.path === 'pages/nursing/index'
   const result = await mini.evaluate(
-    () =>
+    (nursing) =>
       new Promise((resolve) => {
         const width = wx.getWindowInfo().windowWidth
         const selectors = [
           '.screen',
           '.screen >>> .head',
-          '.screen >>> .family-pill',
+          nursing ? '.nursing-header' : '.screen >>> .family-pill',
           '.screen >>> .modes',
           '.page-body',
           '.page-title',
@@ -106,6 +107,11 @@ async function layout(mini, page) {
           '.screen >>> .head >>> button',
           '.screen >>> .rec-card'
         ]
+        if (nursing) selectors.push(
+          '.nursing-header text', '.nursing-clock', '.nursing-stats text', '.nursing button',
+          '.nursing >>> .segment', '.nursing >>> .reading', '.nursing >>> .square',
+          '.nursing >>> .rec-card', '.nursing >>> .icon-btn', '.nursing-form .field'
+        )
         const q = wx.createSelectorQuery()
         selectors.forEach((sel) => q.selectAll(sel).boundingClientRect())
         q.exec((groups) => {
@@ -118,9 +124,10 @@ async function layout(mini, page) {
           )
           resolve({ width, overflow, header: groups[2]?.length })
         })
-      })
+      }),
+    nursing
   )
-  assert.ok(result.header, page.path + ' 家庭入口缺失')
+  assert.ok(result.header, page.path + ' 页头缺失')
   assert.ok(Number((await page.size()).width) <= result.width, page.path + ' 页面横向溢出')
   assert.deepEqual(result.overflow, [], page.path + ' ' + result.width + 'px 横向溢出')
   return result.width
@@ -133,6 +140,83 @@ async function modeLeft(page, large) {
   await page.waitFor(160)
   assert.equal(await page.data('large'), large)
   return Number((await modes.offset()).left)
+}
+
+async function currentRoute(mini, route) {
+  const until = Date.now() + 8000
+  do {
+    const page = await mini.currentPage()
+    if (page?.path === route && await mini.evaluate(() => {
+      const pages = getCurrentPages()
+      return pages[pages.length - 1]?.route
+    }) === route) return page
+    await new Promise((resolve) => setTimeout(resolve, 80))
+  } while (Date.now() < until)
+  throw Error('未进入 ' + route)
+}
+
+async function waitForData(page, field, value) {
+  const end = Date.now() + 8000
+  let current
+  do {
+    current = await page.data(field)
+    if (current === value) return
+    await page.waitFor(80)
+  } while (Date.now() < end)
+  assert.equal(current, value, page.path + ' ' + field)
+}
+
+async function nursingFlow(mini, home) {
+  const tileIndex = (await home.data('tiles')).findIndex((t) => t.type === 'breast')
+  const today = await home.data('today')
+  for (const large of [false, true]) {
+    await modeLeft(home, large)
+    await (await home.$$('.tile-main'))[tileIndex].tap()
+    const page = await currentRoute(mini, 'pages/nursing/index')
+    await visible(page, '.nursing-clock')
+    assert.equal(await page.data('large'), large)
+    assert.equal(await page.data('day'), today)
+    assert.deepEqual(await page.data('todayRows'), [])
+    await (await page.$$('.side-choice'))[0].tap()
+    await waitForData(page, 'timer.side', '左侧')
+    await page.waitFor(1200)
+    await (await visible(page, '#switch-feed')).tap()
+    await waitForData(page, 'todaySummary.count', 1)
+    const { timer, todayRows, todaySummary } = await page.data()
+    assert.equal(timer.side, '右侧')
+    assert.equal(timer.running, true)
+    assert.match(timer.total, /^00:0[01]$/)
+    assert.equal(todaySummary.count, 1)
+    assert.equal(todayRows[0].side, '左侧')
+    const list = await visible(page, '#nursing-records')
+    assert.match(await (await list.$('.title')).text(), /左侧\s*·\s*\d+ 秒/)
+    const elapsed = await mini.evaluate(() => {
+      const b = require('utils/store.js').baby()
+      const row = b.records[b.records.length - 1]
+      return [row.duration, b.timers.breast.started - row.at, b.timers.breast.segments.length]
+    })
+    assert.ok(elapsed[0] >= 1000)
+    assert.deepEqual(elapsed, [elapsed[0], elapsed[0], 0])
+    await layout(mini, page)
+    await (await visible(page, '#finish-feed')).tap()
+    await waitForData(page, 'todaySummary.count', 2)
+    assert.ok(!(await page.data('timer')))
+    const rows = await page.data('todayRows')
+    assert.deepEqual(rows.map((r) => r.side), ['右侧', '左侧'])
+    for (const r of rows) {
+      await evalPage(mini, 'recordAction', { detail: { id: r.id, action: 'delete' } })
+      await (await visible(page, '.danger')).trigger('tap')
+      await waitForData(page, 'deleteId', '')
+      await page.waitFor(200)
+    }
+    assert.deepEqual(await page.data('todayRows'), [])
+    await (await page.$$('.nursing-modes button'))[1].tap()
+    await visible(page, '.save-feed')
+    await layout(mini, page)
+    await (await page.$('.nursing-back')).tap()
+    await currentRoute(mini, 'pages/home/index')
+    assert.equal(await home.data('count'), 0)
+  }
 }
 
 async function inventoryFooter(mini, page) {
@@ -182,13 +266,14 @@ async function demoProfileFlow(mini, home) {
   await mini.evaluate(() => {
     const family = require('utils/family.js'), ws = require('utils/workspace.js')
     const seed = require('utils/seed.js').initial()
-    const { load, commit } = family
+    const { load, commit, updateMember } = family
     let fixture = { ...ws.stamp({}, seed), active: seed.active, large: load().large }
     getApp().restoreProfileFixture = () => {
-      Object.assign(family, { load, commit })
+      Object.assign(family, { load, commit, updateMember })
       delete getApp().restoreProfileFixture
     }
     family.load = () => fixture
+    family.updateMember = ({ prefs }) => { fixture.large = prefs.large }
     family.commit = (before, next) => {
       fixture = { ...ws.stamp(before, next), active: next.active, large: next.large }
     }
@@ -216,10 +301,16 @@ async function demoProfileFlow(mini, home) {
         Object.keys(b.timers).length, Object.keys(b.days).length, Object.keys(b.checked).length]
     })
     assert.deepEqual(state, [1, today, 'boys', 40, '剖宫产', 0, 0, 0, 0, 0, 0])
+    await nursingFlow(mini, home)
     await evalPage(mini, 'openProfiles')
     assert.equal((await home.data('profiles')).length, 1)
+  } catch (e) {
+    console.error('新生儿档案与亲喂流程', e.message)
+    throw e
   } finally {
     await mini.evaluate(() => getApp().restoreProfileFixture())
+    if ((await mini.currentPage())?.path === 'pages/nursing/index') await mini.navigateBack()
+    await currentRoute(mini, 'pages/home/index')
     await dismissSheet(mini, home)
     await evalPage(mini, 'refresh')
     await evalPage(mini, 'dateChange', { detail: { value: originalDay } })
@@ -318,9 +409,10 @@ async function e2e() {
     }
     await evalPage(mini, 'dateChange', { detail: { value: originalDay } })
 
-    // 2. Verify all 8 logger drawers open via real tile tap & dismiss cleanly
+    // The nursing tile is exercised on the isolated newborn above.
     assert.equal((await home.$$('.tile-main')).length, 8)
-    for (let i = 0; i < 8; i++) {
+    for (const [i, tile] of (await home.data('tiles')).entries()) {
+      if (tile.type === 'breast') continue
       const tiles = await home.$$('.tile-main')
       await tiles[i].tap()
       await home.waitFor(220)
@@ -464,7 +556,7 @@ async function e2e() {
     console.log(
       '微信开发者工具 E2E 通过 · ' +
         measured +
-        'px · 字号切换定位 · 4 页签 · 新生儿档案 · 家庭邀请与偏好 · 京东剪贴板 · 底栏与横向布局'
+        'px · 字号切换定位 · 4 页签及亲喂子页面 · 分侧计时与明细 · 新生儿档案 · 家庭邀请与偏好 · 京东剪贴板 · 底栏与横向布局'
     )
   } finally {
     mini.disconnect()

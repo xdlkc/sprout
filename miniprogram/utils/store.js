@@ -141,25 +141,40 @@ function toggleD3(day) {
   })
 }
 function timer(type, action, d = {}, now = Date.now()) {
+  if (type === 'breast' && action === 'switch' && d.side && baby().timers.breast?.side === d.side)
+    return null
   return transact((b) => {
     if (!['breast', 'sleep'].includes(type)) throw Error('未知计时项目')
     const t = b.timers[type]
     if (action === 'start') {
       if (d.day && d.day !== dateKey(now)) throw Error('历史日期请使用手动补记')
-      if (!t) b.timers[type] = timers.start(type, now, d)
+      if (!t) {
+        const side = type === 'breast' && !d.side ? timers.oppositeSide(records.lastBreastSide(b)) : d.side
+        b.timers[type] = timers.start(type, now, { ...d, side })
+      }
       return
     }
     if (!t) throw Error('计时尚未开始')
+    if (action === 'reset') {
+      b.timers[type] = timers.start(type, now, { side: d.side || t.side, method: d.method || t.method })
+      return
+    }
+    if (action === 'cancel') {
+      delete b.timers[type]
+      return
+    }
     if (d.method) t.method = d.method
     if (action === 'method') return
-    if (action === 'finish') {
-      const row = { ...timers.record(t, now), id: uid() }
-      b.records.push(row)
+    if (action === 'pause' || action === 'switch') {
+      b.timers[type] = timers.change(t, action, now, d.side)
+      if (action === 'pause' || type !== 'breast') return
+      if (!timers.elapsed(t, now)) return null
+    } else if (action === 'finish') {
       delete b.timers[type]
-      return row.id
-    }
-    if (!['pause', 'switch'].includes(action)) throw Error('未知计时操作')
-    timers.change(t, action, now, d.side)
+    } else throw Error('未知计时操作')
+    const row = { ...timers.record(t, now, action === 'switch' ? t.side : undefined), id: uid() }
+    b.records.push(row)
+    return row.id
   })
 }
 function saveItem(d) {

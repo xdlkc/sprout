@@ -63,6 +63,18 @@ test('structural checks reject broken native project fixtures', async (t) => {
       },
       /tabBar/
     ],
+    ['require the nursing subpage', 'miniprogram/app.json', (x) => {
+      const app = JSON.parse(x)
+      app.pages = app.pages.filter((p) => p !== 'pages/nursing/index')
+      return JSON.stringify(app)
+    }, /亲喂子页面/],
+    ['reject nursing replacing an existing tab', 'miniprogram/app.json', (x) => {
+      const app = JSON.parse(x)
+      app.tabBar.list[2].pagePath = 'pages/nursing/index'
+      return JSON.stringify(app)
+    }, /tabBar/],
+    ['check nursing controls', 'miniprogram/pages/nursing/index.wxml',
+      (x) => x.replace('bindtap="timerAction"', 'bindtap="missingTimerAction"'), /missingTimerAction/],
     ['reject missing component file', 'miniprogram/components/baby-header/index.wxss', () => null, /缺少/]
   ]
   for (const [name, file, change, error] of cases)

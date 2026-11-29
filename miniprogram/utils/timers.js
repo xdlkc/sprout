@@ -15,35 +15,40 @@ function intervals(t, now) {
 function elapsed(t, now = Date.now(), side) {
   return intervals(t, now).reduce((n, [a, b, s]) => n + (!side || s === side ? b - a : 0), 0)
 }
+function oppositeSide(side) {
+  return side === '左侧' ? '右侧' : '左侧'
+}
 function change(t, action, now, side) {
+  if (action === 'switch' && t.type === 'breast') {
+    const nextSide = side || oppositeSide(t.side)
+    return nextSide === t.side ? t : start('breast', now, { side: nextSide })
+  }
   const running = t.anchor != null
   t.segments = intervals(t, now)
-  if (action === 'switch') t.side = side || (t.side === '左侧' ? '右侧' : '左侧')
+  if (action === 'switch') t.side = side || oppositeSide(t.side)
   t.anchor = (action === 'pause' ? !running : running) ? now : null
+  return t
 }
-function record(t, now) {
+function record(t, now, completedSide) {
   const duration = elapsed(t, now)
   if (!duration) throw Error('请先开始计时')
   const base = { type: t.type, at: t.started, duration }
-  if (t.type === 'breast')
-    return {
-      ...base,
-      side: t.side,
-      drained: t.side,
-      left: elapsed(t, now, '左侧'),
-      right: elapsed(t, now, '右侧')
-    }
+  if (t.type === 'breast') {
+    // Finish can still receive a timer with both sides from an earlier app version.
+    const sideTime = (side) => completedSide ? (completedSide === side ? duration : 0) : elapsed(t, now, side)
+    return { ...base, side: t.side, drained: t.side, left: sideTime('左侧'), right: sideTime('右侧') }
+  }
   return { ...base, end: now, method: t.method, segments: intervals(t, now).map(([a, b]) => [a, b]) }
 }
 function display(t, now = Date.now()) {
   if (!t) return null
+  const total = clock(elapsed(t, now))
+  const base = { type: t.type, side: t.side, running: t.anchor != null, total }
+  if (t.type === 'breast') return { ...base, current: total }
   return {
-    type: t.type,
-    side: t.side,
-    running: t.anchor != null,
-    total: clock(elapsed(t, now)),
+    ...base,
     left: clock(elapsed(t, now, '左侧')),
     right: clock(elapsed(t, now, '右侧'))
   }
 }
-module.exports = { start, change, elapsed, record, display }
+module.exports = { start, oppositeSide, change, elapsed, record, display }

@@ -3,6 +3,7 @@ const store = require('../../utils/store')
 const family = require('../../utils/family')
 const rec = require('../../utils/records')
 const timers = require('../../utils/timers')
+const { openNursing, runTimer } = require('../../utils/timer-page')
 const { dateKey, days, prettyDay } = require('../../utils/date')
 const { tiles, icon } = require('../../utils/icons')
 const { filters, labels, groups } = require('../../utils/catalog')
@@ -76,9 +77,14 @@ Page(
       }
       this.run(() => store.saveRecord(d), '已记 · ' + labels[type])
     },
+    openTimer(e) {
+      if (e.currentTarget.dataset.type === 'breast') openNursing()
+      else this.logTap(e)
+    },
     timerTap(e) {
       const { type, action } = e.currentTarget.dataset
-      this.run(() => store.timer(type, action), action === 'finish' ? '计时已保存' : '')
+      runTimer(type, action)
+      this.refresh()
     },
     statTap(e) {
       const idx = Number(e.currentTarget.dataset.index)

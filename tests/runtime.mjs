@@ -1,6 +1,7 @@
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
+import { EventEmitter } from 'node:events'
 const require = createRequire(import.meta.url)
 export const mp = fileURLToPath(new URL('../miniprogram/', import.meta.url))
 const copy = (v) => (v === undefined ? undefined : structuredClone(v))
@@ -25,7 +26,8 @@ export function runtime(t, options = {}) {
     keyboard,
     clipboard = '',
     stopped = false
-  const pages = new Map(),
+  const stack = [],
+    tabs = new Map(),
     defs = new Map(),
     components = new Set()
   const recorder = {
@@ -98,6 +100,25 @@ export function runtime(t, options = {}) {
     },
     nextTick: queueMicrotask,
     pageScrollTo() {},
+    navigateTo(o) {
+      const url = new URL(o.url, 'https://miniprogram.local')
+      const eventChannel = new EventEmitter()
+      current?.onHide?.()
+      current = makePage(url.pathname.slice(1))
+      current.getOpenerEventChannel = () => eventChannel
+      stack.push(current)
+      current.onLoad?.(Object.fromEntries(url.searchParams))
+      current.onShow?.()
+      o.success?.({ eventChannel })
+    },
+    navigateBack(o = {}) {
+      const count = Math.min(o.delta || 1, stack.length - 1)
+      if (count < 1) return o.fail?.({ errMsg: 'navigateBack:fail' })
+      for (let i = 0; i < count; i++) stack.pop().onUnload?.()
+      current = stack.at(-1)
+      current.onShow?.()
+      o.success?.({})
+    },
     switchTab(o) {
       show(o.url.split('/')[2])
       o.success?.({})
@@ -113,7 +134,7 @@ export function runtime(t, options = {}) {
     last = d
   }
   globalThis.getApp = () => app
-  globalThis.getCurrentPages = () => (current ? [current] : [])
+  globalThis.getCurrentPages = () => stack.slice()
   function definition(base) {
     if (!defs.has(base)) {
       last = null
@@ -181,23 +202,26 @@ export function runtime(t, options = {}) {
     components.add(x)
     return x
   }
+  function makePage(base, bar) {
+    const d = definition(base)
+    return instance(d, d.data, { route: base, base, getTabBar: () => bar })
+  }
   function show(name) {
-    if (current && current !== pages.get(name)) current.onHide?.()
-    if (!pages.has(name)) {
-      const base = 'pages/' + name + '/index',
-        d = definition(base),
-        bar = component('custom-tab-bar')
-      const p = instance(d, d.data, { route: base, base, getTabBar: () => bar })
-      pages.set(name, p)
-      p.onLoad?.({})
+    const base = 'pages/' + name + '/index', cached = tabs.get(base)
+    if (current && current !== cached && tabs.has(current.route)) current.onHide?.()
+    for (const p of stack.slice().reverse()) if (!tabs.has(p.route)) p.onUnload?.()
+    current = cached || makePage(base, component('custom-tab-bar'))
+    stack.splice(0, stack.length, current)
+    if (!cached) {
+      tabs.set(base, current)
+      current.onLoad?.({})
     }
-    current = pages.get(name)
     current.onShow?.()
     return current
   }
   function stop() {
     if (stopped) return
-    for (const p of pages.values()) p.onUnload?.()
+    for (const p of new Set([...tabs.values(), ...stack])) p.onUnload?.()
     for (const c of [...components]) c.detach()
     stopped = true
   }

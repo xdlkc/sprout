@@ -29,10 +29,13 @@ npm run verify
 
 ### 核心模块说明
 
+小程序共有五个原生页面，包括四个主页签和一个可从日常记录或快速添加进入的亲喂子页面。
+
 | 模块 | 代码入口 | 核心交互控件与联动能力 |
 | --- | --- | --- |
 | 家庭空间与云隔离 | [miniprogram/utils/family.js](./miniprogram/utils/family.js)、[miniprogram/utils/cloud.js](./miniprogram/utils/cloud.js)、[cloudbase/migrations/](./cloudbase/migrations)、[cloudfunctions/anxinya-sync/index.js](./cloudfunctions/anxinya-sync/index.js) | 随机生成 8 位字母+数字家庭码、微信转发邀请卡片（`?familyCode=XXXXXXXX`）、加入前家庭预览、进入后填写身份（`妈妈`/`爸爸`/`奶奶`/`外婆`/`月嫂`及自定义称呼，选长辈自动默认开启大字版）与个人独立偏好配置（界面字号、触感震动、快捷瓶喂奶量、默认筛选）、时间线记录人署名，以及 CloudBase PostgreSQL `anxinya_rpc` / `wx.cloud` 乐观并发合并同步 |
-| 日常记录 | [miniprogram/pages/home/index.js](./miniprogram/pages/home/index.js) | 亲喂左右双秒表与补记滑块、瓶喂毫升滑块/步进器及配方奶库存自动扣减回退、排便 7 色圆点（含胆道闭锁与果冻血便预警）及照片毛玻璃隐私开关、湿尿片计数、洗澡水温与日常护理标签、睡眠计时与补记时长预览（含半小时至三小时的快捷选项）、打针疫苗/体温（含 `<3月龄 ≥38℃` 急诊强提示）/补剂打卡、身长/体重/头围步进录入，以及自然语言速记。日常、趋势和月子餐共享日期，支持前后切换及一键回今天 |
+| 日常记录 | [miniprogram/pages/home/index.js](./miniprogram/pages/home/index.js) | 亲喂入口与首页计时快捷操作、瓶喂毫升滑块/步进器及配方奶库存自动扣减回退、排便 7 色圆点（含胆道闭锁与果冻血便预警）及照片毛玻璃隐私开关、湿尿片计数、洗澡水温与日常护理标签、睡眠计时与补记时长预览（含半小时至三小时的快捷选项）、打针疫苗/体温（含 `<3月龄 ≥38℃` 急诊强提示）/补剂打卡、身长/体重/头围步进录入，以及自然语言速记。日常、趋势和月子餐共享日期，支持前后切换及一键回今天 |
+| 亲喂母乳 | [miniprogram/pages/nursing/index.js](./miniprogram/pages/nursing/index.js) | 换侧会保存刚喂完的一侧，另一侧从 `00:00` 开始。左侧喂 10 秒、右侧喂 15 秒，会生成两条记录。当天明细显示次数和左右侧累计时长。新计时建议从上次吸空侧的另一侧开始，支持暂停、重计本侧和放弃本次。可手动补记 1–45 分钟、选择过去的日期，也可在当天明细里编辑记录或确认删除。 |
 | 趋势儿保 | [miniprogram/pages/trends/index.js](./miniprogram/pages/trends/index.js) | 今日 24 小时分布条、7 日柱状图、按性别区分的 WHO `P3`/`P50`/`P97` 生长发育曲线（`Canvas 2D` 与矢量双渲染，支持早产纠正月龄切换）、0–12 月龄疫苗接种核对本，以及儿科问诊一页纸摘要卡一键复制 |
 | 月子餐 | [miniprogram/pages/meals/index.js](./miniprogram/pages/meals/index.js) | 顺产/剖宫产切换、按宝宝日龄初始化的产后 4 阶段饮食宜忌标签、`-200ml` / `+200ml` 温水打卡杯、一日六餐拍照与食材标签点选（支持自定义食材与妈妈状态标记）、蛋白质/铁/钙/膳食纤维动态重算，以及 48 小时内母乳饮食与宝宝粘液血丝便/湿疹交叉关联提示 |
 | 物品登记（支持京东） | [miniprogram/pages/inventory/index.js](./miniprogram/pages/inventory/index.js) | 粘贴京东商品链接、短链、SKU 或分享文案后，可点识别、键盘确认或直接保存，也可一键读取剪贴板。两种云模式均可填入品牌、名称和品类规格，已知 SKU 时保留去除跟踪参数的商品链接。标题暂不可用时提示已识别的 SKU 或链接。购买信息等选填项可展开。带京东角标的物品可跳转「京东购物」小程序（`wx91d27dbf599dff74`），未能打开时可复制链接。也支持淘宝和拼多多分享文案、奶粉开罐倒计时及体重联动纸尿裤升码提示 |
@@ -45,7 +48,7 @@ npm run verify
 | `npm run check:mp` | 通过 [scripts/check-mp.mjs](./scripts/check-mp.mjs) 校验小程序与云函数结构、页面与组件注册、WXML/WXSS 语法、事件绑定、`< 2 MiB` 主包体积红线，并调用官方 `wcc`/`wcsc` 编译器实测编译 |
 | `npm test` | 使用 `node --test` 运行交互、CloudBase PostgreSQL 与 `wx.cloud` 权限隔离、双人并发合并、京东解析与异常恢复测试 |
 | `npm run devtools:open` | 通过 CLI 自动在微信开发者工具中打开本项目（[scripts/devtools.mjs](./scripts/devtools.mjs)） |
-| `npm run devtools:e2e` | 通过 `miniprogram-automator` 连接模拟器实测 CloudBase PG 实时同步、4 大页签、8 个抽屉、家庭邀请与偏好配置、示例转新生儿档案、京东剪贴板导入、字号切换定位及滚动后底栏边界 |
+| `npm run devtools:e2e` | 通过 `miniprogram-automator` 连接模拟器实测 CloudBase PG 实时同步、四个主页签、七个记录抽屉、亲喂子页的分侧计时与两种字号布局、家庭邀请与偏好配置、示例转新生儿档案、京东剪贴板导入、字号切换定位及滚动后底栏边界 |
 | `npm run cloud:deploy -- <环境ID>` | 将云函数 `cloudfunctions/anxinya-sync` 一键上传部署（云端安装依赖）至指定微信 `wx.cloud` 云开发环境 |
 
 | 环境变量 | 默认值 | 说明 |
@@ -72,7 +75,7 @@ npm run verify
 │   ├── custom-tab-bar/            # 四页签 + 居中凸起「+」速记按钮自定义导航栏
 │   ├── assets/                    # 本地矢量插画与示例 WebP 图片资源
 │   ├── components/                # baby-header、bottom-sheet、logger-form、number-control、choice-group、quick-entry、record-list
-│   ├── pages/                     # home、trends、meals、inventory 四大主页面
+│   ├── pages/                     # home、trends、meals、inventory 四个页签及 nursing 亲喂子页面
 │   ├── templates/                 # 共享 WXML 模板（手记、家庭与日期切换）
 │   └── utils/                     # 领域模块（family、family-page、workspace、cloud、store、storage、inventory、records、who）
 ├── scripts/

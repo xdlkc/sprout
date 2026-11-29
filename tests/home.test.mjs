@@ -168,16 +168,22 @@ test('all eight logger tiles open, controls edit, saved records reach the timeli
   const types = home.data.tiles.map((v) => v.type)
   for (const type of types) {
     r.find(home, (n) => n.events.tap && n.props.class === 'tile-main' && n.dataset.type === type).fire()
-    const logger = r.find(home, (n) => n.tag === 'logger-form').component
-    if (['breast', 'sleep'].includes(type)) logger.choose(choice('mode', '手动补记'))
-    if (type === 'bottle') logger.choose(choice('milk', '瓶喂母乳'))
-    if (type === 'pee') logger.picker(change(true, { field: 'red' }))
-    if (type === 'care') logger.choose(choice('care', '抚触', true))
-    if (type === 'health') logger.choose(choice('site', '右大腿'))
-    r.find(
-      home,
-      (n) => n.owner === logger && n.tag === 'button' && n.props.class === 'primary' && n.events.tap
-    ).fire()
+    if (type === 'breast') {
+      const page = h.current()
+      r.find(page, (n) => n.dataset.mode === 'manual').fire()
+      r.find(page, (n) => n.props.class?.includes('save-feed')).fire()
+    } else {
+      const logger = r.find(home, (n) => n.tag === 'logger-form').component
+      if (type === 'sleep') logger.choose(choice('mode', '手动补记'))
+      if (type === 'bottle') logger.choose(choice('milk', '瓶喂母乳'))
+      if (type === 'pee') logger.picker(change(true, { field: 'red' }))
+      if (type === 'care') logger.choose(choice('care', '抚触', true))
+      if (type === 'health') logger.choose(choice('site', '右大腿'))
+      r.find(
+        home,
+        (n) => n.owner === logger && n.tag === 'button' && n.props.class === 'primary' && n.events.tap
+      ).fire()
+    }
     assert.equal(home.data.sheet, '', type)
     assert.equal(store.baby().records.at(-1).type, type)
     r.render(home)
@@ -308,6 +314,29 @@ test('D3 is a dated supplement record, fever warning uses actual age at the even
   assert.equal(date.addMonths('2026-01-31', 3), '2026-04-30')
 })
 
+test('switch commits ten seconds on the left and starts a fresh fifteen-second right feed', (t) => {
+  const h = runtime(t), s = personal(h), timers = h.util('timers'), rec = h.util('records')
+  const start = Date.now(), day = h.util('date').dateKey(start)
+  s.timer('breast', 'start', { day }, start)
+  const leftId = s.timer('breast', 'switch', {}, start + 10000)
+  assert.ok(leftId)
+  const [left] = s.baby().records
+  assert.deepEqual([left.id, left.at, left.type, left.side, left.drained, left.duration, left.left, left.right],
+    [leftId, start, 'breast', '左侧', '左侧', 10000, 10000, 0])
+  const active = s.baby().timers.breast
+  assert.deepEqual([active.started, active.anchor, active.segments], [start + 10000, start + 10000, []])
+  assert.deepEqual(timers.display(active, start + 10000),
+    { type: 'breast', side: '右侧', running: true, total: '00:00', current: '00:00' })
+  const rightId = s.timer('breast', 'finish', {}, start + 25000)
+  const right = s.baby().records[1]
+  assert.notEqual(rightId, leftId)
+  assert.deepEqual([right.id, right.at, right.side, right.drained, right.duration, right.left, right.right],
+    [rightId, start + 10000, '右侧', '右侧', 15000, 0, 15000])
+  assert.deepEqual(s.baby().timers, {})
+  assert.equal(rec.stats(s.baby(), day).count, 2)
+  assert.equal(rec.stats(s.baby(), day).breast, 0.4)
+})
+
 test('concurrent timers, pause, resume, side switch, background and restart keep millisecond precision', (t) => {
   const h = runtime(t),
     s = personal(h),
@@ -325,16 +354,15 @@ test('concurrent timers, pause, resume, side switch, background and restart keep
     home = next.show('home'),
     store = next.util('store')
   assert.equal(home.data.timers.length, 2)
-  assert.equal(home.data.timers[0].total, '00:03')
+  assert.equal(home.data.timers[0].total, '00:01')
   home.timerTap(tap({ type: 'breast', action: 'switch' }))
-  home.timerTap(tap({ type: 'breast', action: 'pause' }))
+  assert.equal(home.data.timers[0].running, true)
   home.timerTap(tap({ type: 'sleep', action: 'pause' }))
   next.tick(2000)
   for (const type of ['breast', 'sleep']) home.timerTap(tap({ type, action: 'finish' }))
-  const [breast, sleep] = store.baby().records
-  assert.equal(breast.left, 4000)
-  assert.equal(breast.right, 1000)
-  assert.equal(breast.duration, 5000)
+  const rows = store.baby().records, sleep = rows[3]
+  assert.deepEqual(rows.slice(0, 3).map((r) => [r.side, r.duration, r.left, r.right]),
+    [['左侧', 2000, 2000, 0], ['右侧', 1000, 0, 1000], ['左侧', 2000, 2000, 0]])
   assert.equal(sleep.duration, 5000)
   assert.equal(sleep.segments.length, 2)
   assert.equal(home.data.timers.length, 0)
@@ -342,7 +370,84 @@ test('concurrent timers, pause, resume, side switch, background and restart keep
   const f = next.logger(home)
   f.choose(choice('method', '抱睡'))
   f.save()
-  assert.equal(store.baby().records[1].duration, 5000)
+  assert.equal(store.baby().records.find((r) => r.id === sleep.id).duration, 5000)
+})
+
+test('empty and same-side switches, reset and cancel create no records and preserve the other timer', (t) => {
+  const h = runtime(t), s = personal(h), now = Date.now()
+  s.timer('breast', 'start', { side: '右侧' }, now)
+  s.timer('sleep', 'start', { method: '抱睡' }, now)
+  assert.equal(s.timer('breast', 'switch', {}, now), null)
+  assert.equal(s.baby().timers.breast.side, '左侧')
+  s.timer('breast', 'pause', {}, now + 100)
+  const paused = s.baby().timers.breast
+  assert.equal(s.timer('breast', 'switch', { side: '左侧' }, now + 200), null)
+  assert.deepEqual(s.baby().timers.breast, paused)
+  s.timer('breast', 'reset', {}, now + 300)
+  const fresh = s.baby().timers.breast
+  assert.deepEqual([fresh.side, fresh.started, fresh.anchor, fresh.segments], ['左侧', now + 300, now + 300, []])
+  s.timer('breast', 'cancel', {}, now + 400)
+  assert.equal(s.baby().timers.breast, undefined)
+  assert.equal(s.baby().timers.sleep.started, now)
+  s.timer('sleep', 'reset', {}, now + 500)
+  assert.equal(s.baby().timers.sleep.method, '抱睡')
+  assert.equal(s.baby().timers.sleep.anchor, now + 500)
+  s.timer('sleep', 'reset', { method: '奶睡' }, now + 600)
+  assert.equal(s.baby().timers.sleep.method, '奶睡')
+  s.timer('sleep', 'cancel')
+  assert.deepEqual([s.baby().timers, s.baby().records], [{}, []])
+})
+
+test('a fresh feed suggests the opposite of the latest drained side, with a fallback for older records', (t) => {
+  const h = runtime(t), s = personal(h), now = Date.now()
+  const nextSide = (side) => {
+    s.timer('breast', 'start', { side }, now)
+    const started = s.baby().timers.breast.side
+    s.timer('breast', 'cancel')
+    return started
+  }
+  assert.equal(nextSide(), '左侧')
+  const draft = h.util('records').draft(s.baby(), 'breast', h.util('date').dateKey())
+  s.saveRecord({ ...draft, time: '12:30', side: '右侧', drained: '左侧' })
+  s.saveRecord({ ...draft, time: '07:00', drained: '右侧' })
+  assert.equal(nextSide(), '右侧')
+  assert.equal(nextSide('左侧'), '左侧')
+  s.transact((b) => { delete b.records[0].drained })
+  assert.equal(nextSide(), '左侧')
+})
+
+test('a failed switch leaves the previous timer intact and a retry saves the side once', (t) => {
+  const h = runtime(t), s = personal(h), now = Date.now()
+  s.timer('breast', 'start', {}, now)
+  const initial = s.baby().timers.breast, write = wx.setStorageSync
+  wx.setStorageSync = () => { throw Error('quota') }
+  try {
+    assert.equal(s.timer('breast', 'switch', { side: '左侧' }, now + 2100), null)
+    assert.throws(() => s.timer('breast', 'switch', { side: '右侧' }, now + 2100), /保存失败/)
+    assert.deepEqual(s.baby().timers.breast, initial)
+    assert.deepEqual(s.baby().records, [])
+  } finally { wx.setStorageSync = write }
+  const id = s.timer('breast', 'switch', { side: '右侧' }, now + 2700)
+  assert.equal(s.timer('breast', 'switch', { side: '右侧' }, now + 3000), null)
+  assert.deepEqual(s.baby().records.map((r) => [r.id, r.duration]), [[id, 2700]])
+})
+
+test('finishing and editing a timer persisted by the old version preserves both side totals', (t) => {
+  const h = runtime(t), s = personal(h), start = Date.now()
+  s.transact((b) => {
+    b.timers.breast = { type: 'breast', side: '右侧', started: start, anchor: start + 10250,
+      segments: [[start, start + 10250, '左侧']] }
+  })
+  const id = s.timer('breast', 'finish', {}, start + 25000)
+  const home = h.show('home')
+  home.openLog('breast')
+  const nursing = h.current()
+  assert.deepEqual(nursing.data.todaySummary, { count: 1, left: '10 秒', right: '15 秒' })
+  nursing.recordAction({ detail: { action: 'edit', id } })
+  h.current().field(choice('drained', '左侧'))
+  h.current().save()
+  const [row] = s.baby().records
+  assert.deepEqual([row.duration, row.left, row.right, row.drained], [25000, 10250, 14750, '左侧'])
 })
 
 test('retroactive feeding and sleep persist on selected dates and split sleep across midnight', (t) => {
@@ -352,12 +457,13 @@ test('retroactive feeding and sleep persist on selected dates and split sleep ac
     rec = h.util('records')
   p.dateChange(change('2026-06-12'))
   p.quickLog(tap({ type: 'breast' }))
-  let f = h.logger(p)
-  assert.equal(f.data.d.mode, '手动补记')
-  f.choose(choice('minutes', 20))
-  f.save()
+  const nursing = h.current(), view = renderer(h)
+  assert.equal(nursing.data.mode, 'manual')
+  assert.equal(view.render(nursing).some((n) => n.dataset.mode === 'live'), false)
+  view.find(nursing, (n) => n.dataset.field === 'minutes' && n.dataset.value === 20).fire()
+  nursing.save()
   p.quickLog(tap({ type: 'sleep' }))
-  f = h.logger(p)
+  const f = h.logger(p)
   for (const [k, v] of Object.entries({
     startDay: '2026-06-12',
     startTime: '23:30',

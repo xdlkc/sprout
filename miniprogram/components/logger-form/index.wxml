@@ -1,5 +1,5 @@
 <view wx:if="{{d.type}}" class="logger">
-  <block wx:if="{{d.type === 'breast' || d.type === 'sleep'}}">
+  <block wx:if="{{d.type === 'sleep'}}">
     <view wx:if="{{liveAvailable}}">
       <choice-group
         field="mode"
@@ -10,53 +10,10 @@
         bind:choose="choose"
       />
     </view>
-    <view wx:if="{{d.type === 'breast'}}" class="badge ok">上次吸空侧 · {{lastSide}}</view>
-    <block wx:if="{{d.mode === '实时计时' && liveAvailable}}">
-      <view wx:if="{{d.type === 'breast'}}" class="circles">
-        <button
-          wx:for="{{o.sides}}"
-          wx:key="*this"
-          class="circle {{(timer ? timer.side : d.side) === item ? 'active' : ''}}"
-          data-side="{{item}}"
-          bindtap="timerAction"
-        >
-          <image class="icon" src="{{ui.heart}}" />
-          <text>{{item}}亲喂</text>
-          <text class="digit clock">{{(index === 0 ? timer.left : timer.right) || '00:00'}}</text>
-        </button>
-      </view>
-      <view wx:else class="sleep-clock">
-        <image class="icon" src="{{ui.moon}}" />
-        <text class="digit">{{timer.total || '00:00'}}</text>
-      </view>
-    </block>
-    <block wx:elif="{{d.type === 'breast'}}">
-      <choice-group
-        field="side"
-        label="喂奶侧"
-        choices="{{o.sides}}"
-        value="{{d.side}}"
-        segmented
-        bind:choose="choose"
-      />
-      <number-control
-        field="minutes"
-        label="亲喂时长"
-        unit="分钟"
-        min="{{1}}"
-        max="{{45}}"
-        step="{{1}}"
-        value="{{d.minutes}}"
-        bind:change="choose"
-      />
-      <choice-group
-        field="drained"
-        label="本次吸空侧"
-        choices="{{o.sides}}"
-        value="{{d.drained}}"
-        bind:choose="choose"
-      />
-    </block>
+    <view wx:if="{{d.mode === '实时计时' && liveAvailable}}" class="sleep-clock">
+      <image class="icon" src="{{ui.moon}}" />
+      <text class="digit">{{timer.total || '00:00'}}</text>
+    </view>
     <block wx:else>
       <view class="group">
         <text class="field-label">入睡时间</text>
@@ -101,15 +58,7 @@
       </view>
       <view class="muted hint">{{sleepPreview}}</view>
     </block>
-    <view wx:if="{{d.type === 'sleep'}}">
-      <choice-group
-        field="method"
-        label="入睡方式"
-        choices="{{o.methods}}"
-        value="{{d.method}}"
-        bind:choose="choose"
-      />
-    </view>
+    <choice-group field="method" label="入睡方式" choices="{{o.methods}}" value="{{d.method}}" bind:choose="choose" />
   </block>
   <block wx:elif="{{d.type === 'bottle'}}">
     <choice-group
@@ -351,14 +300,6 @@
       <block wx:else>
         <button class="secondary" data-action="pause" bindtap="timerAction">
           {{timer.running ? '暂停' : '继续'}}
-        </button>
-        <button
-          wx:if="{{d.type === 'breast'}}"
-          class="secondary"
-          data-action="switch"
-          bindtap="timerAction"
-        >
-          换侧
         </button>
         <button class="primary" data-action="finish" bindtap="timerAction">结束保存</button>
       </block>

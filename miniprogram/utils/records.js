@@ -2,6 +2,7 @@ const { dateKey, timeKey, epoch, shift, round, addMonths, validDay } = require('
 const { labels, groups, measures } = require('./catalog')
 const { number } = require('./inventory')
 const { mediaSource } = require('./family')
+const { oppositeSide } = require('./timers')
 const { doses } = require('./vaccines')
 function onDay(b, day) {
   return b.records.filter((r) => dateKey(r.at) === day).sort((a, c) => c.at - a.at)
@@ -12,17 +13,22 @@ function latest(b, type, until = Infinity) {
     null
   )
 }
+function lastBreastSide(b) {
+  const last = latest(b, 'breast')
+  return last && (last.drained || last.side)
+}
 function draft(b, type, day, now = Date.now()) {
   const time = timeKey(now)
   const at = epoch(day, time)
   const prev = latest(b, 'growth', at) || {}
   const items = b.items.filter((i) => i.cat === '奶粉' && !i.deleted)
   const item = items.find((i) => i.remaining > 0) || items[0]
+  const side = type === 'breast' && oppositeSide(lastBreastSide(b))
   const fields = {
     breast: {
       mode: day === dateKey(now) ? '实时计时' : '手动补记',
-      side: '左侧',
-      drained: '左侧',
+      side,
+      drained: side,
       minutes: 15
     },
     bottle: { milk: item ? '配方奶' : '瓶喂母乳', itemId: item ? item.id : '', ml: 120, flags: [] },
@@ -62,7 +68,10 @@ function editable(b, r) {
     time: timeKey(r.at),
     mode: '手动补记'
   }
-  if (r.type === 'breast') d.minutes = round(r.duration / 60000, 2)
+  if (r.type === 'breast') {
+    d.minutes = round(r.duration / 60000, 2)
+    d.drained = r.drained || r.side
+  }
   if (r.type === 'sleep')
     Object.assign(d, {
       startDay: dateKey(r.at),
@@ -200,15 +209,18 @@ function stats(b, day) {
     d3: rows.some((r) => r.sub === '喂补剂/药' && r.med === '维生素D3')
   }
 }
+function nursingDuration(ms) {
+  const seconds = ms > 0 ? Math.max(1, Math.round(ms / 1000)) : 0
+  if (seconds < 60) return seconds + ' 秒'
+  const minutes = Math.floor(seconds / 60), rest = seconds % 60
+  return rest ? minutes + ' 分 ' + rest + ' 秒' : minutes + ' 分钟'
+}
 function describe(r) {
   let value, tags
   switch (r.type) {
     case 'breast':
-      value =
-        r.duration < 60000
-          ? Math.max(1, Math.round(r.duration / 1000)) + ' 秒'
-          : round(r.duration / 60000) + ' 分钟'
-      tags = [r.side, r.drained + '吸空']
+      value = nursingDuration(r.duration)
+      tags = [r.side, (r.drained || r.side) + '吸空']
       break
     case 'bottle':
       value = r.ml + ' ml'
@@ -257,4 +269,4 @@ function filterDay(b, day, index) {
     .filter((r) => groups[index].includes(r.type))
     .map(describe)
 }
-module.exports = { onDay, latest, draft, editable, alerts, sleepInterval, prepare, stats, describe, slices, filterDay }
+module.exports = { onDay, latest, lastBreastSide, nursingDuration, draft, editable, alerts, sleepInterval, prepare, stats, describe, slices, filterDay }

@@ -152,10 +152,9 @@ export function audit(project = root) {
     Array.isArray(app.pages) && app.pages.length && new Set(app.pages).size === app.pages.length,
     'pages 配置无效'
   )
-  expect(
-    ['home', 'trends', 'meals', 'inventory'].every((n) => app.pages.includes('pages/' + n + '/index')),
-    '缺少主页签'
-  )
+  const mainTabs = ['home', 'trends', 'meals', 'inventory'].map((n) => 'pages/' + n + '/index')
+  expect(mainTabs.every((p) => app.pages.includes(p)), '缺少主页签')
+  expect(app.pages.includes('pages/nursing/index'), '缺少亲喂子页面')
   expect(
     app.tabBar?.custom === true && Array.isArray(app.tabBar.list) && app.tabBar.list.length === 4,
     'custom-tab-bar 配置无效'
@@ -169,7 +168,7 @@ export function audit(project = root) {
     expect(t.text && app.pages.includes(t.pagePath), 'tabBar 指向未注册页面')
     return t.pagePath
   })
-  expect(new Set(tabs).size === tabs.length && tabs.includes(app.pages[0]), 'tabBar 重复或首页未注册')
+  expect(mainTabs.every((p, i) => p === tabs[i]) && app.pages[0] === tabs[0], 'tabBar 页签或首页有误')
   expect(Array.isArray(json(resolve(appFile, app.sitemapLocation)).rules), 'sitemap 无效')
   definition(path.join(mp, 'app.js'), 'App')
   expect(fs.existsSync(path.join(mp, 'app.wxss')), '缺少 app.wxss')

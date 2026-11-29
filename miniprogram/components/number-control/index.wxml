@@ -2,8 +2,8 @@
   <view class="between">
     <text class="field-label">{{label}}</text>
     <view>
-      <text class="digit reading">{{shown}}</text>
-      <text class="unit">{{unit}}</text>
+      <text class="digit reading">{{exactShown || shown}}</text>
+      <text wx:if="{{!exactShown}}" class="unit">{{unit}}</text>
     </view>
   </view>
   <view class="row">

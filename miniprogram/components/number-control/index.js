@@ -6,6 +6,7 @@ Component({
     unit: String,
     field: String,
     value: Number,
+    readout: String,
     min: Number,
     max: Number,
     step: { type: Number, value: 1 },
@@ -13,12 +14,14 @@ Component({
   },
   data: { shown: '', ticks: 1, pos: 0 },
   observers: {
-    'value,min,max,step'(v, lo, hi, step) {
+    'value,min,max,step,readout'(v, lo, hi, step, readout) {
       if (this._dragging) return
+      const ticks = Math.max(1, Math.round((hi - lo) / step))
       this.setData({
+        exactShown: readout,
         shown: Number(v).toFixed(step < 1 ? 1 : 0),
-        ticks: Math.max(1, Math.round((hi - lo) / step)),
-        pos: Math.round((v - lo) / step)
+        ticks,
+        pos: clamp(Math.round((v - lo) / step), 0, ticks)
       })
     }
   },
@@ -35,14 +38,14 @@ Component({
     sliding(e) {
       this._dragging = true
       const value = this.data.min + Number(e.detail.value) * this.data.step
-      this.setData({ shown: value.toFixed(this.data.step < 1 ? 1 : 0) })
+      this.setData({ exactShown: '', shown: value.toFixed(this.data.step < 1 ? 1 : 0) })
     },
     slider(e) {
       this._dragging = false
       const { min, max, step } = this.data
       const pos = Number(e.detail.value)
       const value = clamp(min + pos * step, min, max)
-      this.setData({ pos, shown: value.toFixed(step < 1 ? 1 : 0), ticks: Math.max(1, Math.round((max - min) / step)) })
+      this.setData({ pos, exactShown: '', shown: value.toFixed(step < 1 ? 1 : 0), ticks: Math.max(1, Math.round((max - min) / step)) })
       this.emit(value)
     }
   }

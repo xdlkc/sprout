@@ -29,10 +29,13 @@ npm run verify
 
 ### Feature Modules
 
+The app has five native pages. Four are tabs, and the Nursing page opens from Daily Care or quick entry.
+
 | Module | Entry | Core Interactive Controls |
 | --- | --- | --- |
 | Family Space & Isolation | [miniprogram/utils/family.js](./miniprogram/utils/family.js), [miniprogram/utils/cloud.js](./miniprogram/utils/cloud.js), [cloudbase/migrations/](./cloudbase/migrations), [cloudfunctions/anxinya-sync/index.js](./cloudfunctions/anxinya-sync/index.js) | Random 8-char alphanumeric Family Code generation, WeChat invite card sharing (`?familyCode=XXXXXXXX`), family preview & join onboarding, member identity roles (mother/father/grandparents/nanny + custom nickname), per-member UI preferences (Standard vs. Elder large-text, haptics, quick bottle `ml`, default filter), timeline recorder attribution, and optimistic concurrent merge sync over CloudBase PostgreSQL RPC or `wx.cloud` |
-| Daily Care | [miniprogram/pages/home/index.js](./miniprogram/pages/home/index.js) | Dual L/R breastfeeding live timers & retroactive sliders, formula/expressed milk logger with automatic stock gram deduction, 7-color stool swatches (biliary atresia & blood-stool alerts) with private blurred photos, wet-diaper counter, bath/care chips, sleep timer and manual duration preview with 30-minute to 3-hour presets, vaccine/fever (`<3m` urgent alert)/supplement logger, length/weight/head circumference steppers, and natural-language quick entry. Daily Care, Trends and Meals share date arrows and a return-to-today action |
+| Daily Care | [miniprogram/pages/home/index.js](./miniprogram/pages/home/index.js) | Nursing entry and active timer controls, formula/expressed milk logger with automatic stock gram deduction, 7-color stool swatches (biliary atresia & blood-stool alerts) with private blurred photos, wet-diaper counter, bath/care chips, sleep timer and manual duration preview with 30-minute to 3-hour presets, vaccine/fever (`<3m` urgent alert)/supplement logger, length/weight/head circumference steppers, and natural-language quick entry. Daily Care, Trends and Meals share date arrows and a return-to-today action |
+| Nursing | [miniprogram/pages/nursing/index.js](./miniprogram/pages/nursing/index.js) | Switching sides saves the completed side and starts the other at `00:00`. Ten seconds on the left and fifteen on the right produce two records. The daily list shows the count and time on each side. Start on the suggested side opposite the last drained side, pause, reset the current side, or discard it. Manual entry supports 1–45 minutes, including past dates. Use the daily list to edit a record or confirm its deletion. |
 | Trends & Clinic | [miniprogram/pages/trends/index.js](./miniprogram/pages/trends/index.js) | 24-hour daily distribution lanes, 7-day bar charts, sex-specific WHO `P3`/`P50`/`P97` growth curves (`Canvas 2D` + SVG fallback) with premature corrected-age switch, 0-12 month immunization checklist, and one-tap clipboard export of a pediatric clinic summary card |
 | Postpartum Meals | [miniprogram/pages/meals/index.js](./miniprogram/pages/meals/index.js) | Vaginal vs. C-section delivery toggle, 4 postpartum stages initially selected from the baby’s age, `-200ml` / `+200ml` hydration tracker, 6 meal slots with preset/custom food chips & photos, live protein/iron/calcium/fiber recalculation, and 48-hour maternal diet to infant symptom correlation |
 | Supply Inventory (JD Supported) | [miniprogram/pages/inventory/index.js](./miniprogram/pages/inventory/index.js) | Import JD links, short links, SKUs or share text from the clipboard, keyboard or Save action. Both cloud modes fill the brand, name and category-specific pack size and retain a canonical link when the SKU is known. If a title is unavailable, the form shows what it found. Optional purchase fields expand on demand. JD items open in the official WeChat Mini-Program (`wx91d27dbf599dff74`) with a copy-link fallback. Inventory also supports Taobao and PDD share text, opened-formula countdowns and weight-linked diaper warnings |
@@ -45,7 +48,7 @@ npm run verify
 | `npm run check:mp` | Validates Mini-Program & Cloud Function structure, page/component registration, WXML/WXSS syntax, handler bindings, `< 2 MiB` client bundle budget, and WeChat `wcc`/`wcsc` compilation via [scripts/check-mp.mjs](./scripts/check-mp.mjs) |
 | `npm test` | Executes the behavioral, CloudBase PostgreSQL & `wx.cloud` isolation, concurrent merge, JD parser, and compiler-fixture tests via `node --test` |
 | `npm run devtools:open` | Opens this project in WeChat DevTools via CLI ([scripts/devtools.mjs](./scripts/devtools.mjs)) |
-| `npm run devtools:e2e` | Drives all 4 tabs, 8 drawers, live CloudBase PG sync, family invites and preferences, demo-to-newborn conversion, JD clipboard import, header position and scrolled sheet footer bounds inside WeChat DevTools |
+| `npm run devtools:e2e` | Drives all four tabs, seven logger drawers, the Nursing page in both text sizes, live CloudBase PG sync, family invites and preferences, demo-to-newborn conversion, JD clipboard import, header position and scrolled sheet footer bounds inside WeChat DevTools |
 | `npm run cloud:deploy -- <env-id>` | Deploys `cloudfunctions/anxinya-sync` with remote dependency installation to a native WeChat `wx.cloud` environment |
 
 | Environment Variable | Default | Description |
@@ -72,7 +75,7 @@ npm run verify
 │   ├── custom-tab-bar/            # 4-tab bar with elevated center "+" quick-entry trigger
 │   ├── assets/                    # Local SVG illustrations & sample WebP media
 │   ├── components/                # baby-header, bottom-sheet, logger-form, number-control, choice-group, quick-entry, record-list
-│   ├── pages/                     # home, trends, meals, inventory
+│   ├── pages/                     # home, trends, meals, inventory (tabs) and nursing (subpage)
 │   ├── templates/                 # Shared WXML templates (journal, family & date stepper)
 │   └── utils/                     # Domain modules (family, family-page, workspace, cloud, store, storage, inventory, records, who)
 ├── scripts/

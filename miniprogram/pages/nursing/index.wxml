@@ -1,0 +1,82 @@
+<page-meta page-style="{{deleteId ? 'overflow:hidden' : ''}}" />
+<view class="screen nursing {{large ? 'elder' : ''}}">
+  <view class="page-body nursing-body" style="padding-top:{{top}}px">
+    <view class="nursing-header">
+      <button class="nursing-back" bindtap="back" aria-label="返回">‹ 返回</button>
+      <text class="h2">{{editing ? '编辑亲喂记录' : '亲喂母乳'}}</text>
+      <text wx:if="{{lastSummary}}" class="badge last-side">{{lastSummary}}</text>
+    </view>
+    <view wx:if="{{error}}" class="panel">{{error}}</view>
+    <block wx:else>
+      <view wx:if="{{!editing && day === today}}" class="segment nursing-modes">
+        <button class="{{mode === 'live' ? 'on' : ''}}" data-mode="live" aria-pressed="{{mode === 'live'}}" bindtap="selectMode">实时计时</button>
+        <button class="{{mode === 'manual' ? 'on' : ''}}" data-mode="manual" aria-pressed="{{mode === 'manual'}}" bindtap="selectMode">手动补记</button>
+      </view>
+      <block wx:if="{{mode === 'live'}}">
+        <view class="card stopwatch">
+          <view class="clock-face">
+            <text class="badge timer-status">{{timer ? (timer.running ? '正在计时 · ' : '已暂停 · ') + timer.side : '待开始 · 推荐' + draftSide}}</text>
+            <text class="digit nursing-clock">{{timer ? timer.total : '00:00'}}</text>
+          </view>
+          <view class="nursing-sides">
+            <button wx:for="{{sides}}" wx:key="*this" class="side-choice {{(timer ? timer.side : draftSide) === item ? 'selected' : ''}}"
+              data-side="{{item}}" aria-pressed="{{(timer ? timer.side : draftSide) === item}}" bindtap="timerAction">{{item}}</button>
+          </view>
+          <view class="timing-actions">
+            <button wx:if="{{!timer}}" class="primary start-feed" data-action="start" bindtap="timerAction">开始{{draftSide}}计时</button>
+            <block wx:else>
+              <button class="secondary" data-action="pause" bindtap="timerAction">{{timer.running ? '暂停' : '继续'}}</button>
+              <button id="switch-feed" class="secondary" data-action="switch" bindtap="timerAction">换侧重计</button>
+              <button id="finish-feed" class="primary" data-action="finish" bindtap="timerAction">结束保存</button>
+            </block>
+          </view>
+          <view wx:if="{{timer}}" class="timer-utilities">
+            <button data-action="reset" bindtap="timerAction">重计本侧</button>
+            <button data-action="cancel" bindtap="timerAction">放弃本次</button>
+          </view>
+        </view>
+        <view class="section">
+          <view class="section-head"><text class="h2">今日亲喂记录</text></view>
+          <view class="card nursing-stats">
+            <view><text class="muted">今日次数</text><text class="digit">{{todaySummary.count}} 次</text></view>
+            <view><text class="muted">左侧累计</text><text class="digit">{{todaySummary.left}}</text></view>
+            <view><text class="muted">右侧累计</text><text class="digit">{{todaySummary.right}}</text></view>
+          </view>
+          <record-list wx:if="{{todayRows.length}}" id="nursing-records" rows="{{todayRows}}" bind:action="recordAction" />
+          <view wx:else class="empty">今日暂无亲喂记录</view>
+        </view>
+      </block>
+      <view wx:else class="panel nursing-form">
+        <text wx:if="{{!editing && day !== today}}" class="h3">手动补记</text>
+        <choice-group label="喂奶侧" field="side" choices="{{sides}}" value="{{draft.side}}" segmented bind:choose="field" />
+        <number-control label="亲喂时长" field="minutes" unit="分钟" min="{{1}}" max="{{45}}" step="{{1}}"
+          value="{{controlMinutes}}" readout="{{exactDuration}}" bind:change="field" />
+        <view class="minute-presets">
+          <button wx:for="{{presets}}" wx:key="*this" class="pill soft {{draft.minutes === item ? 'on' : ''}}"
+            data-field="minutes" data-value="{{item}}" bindtap="field">{{item}}分钟</button>
+        </view>
+        <choice-group label="本次吸空侧" field="drained" choices="{{sides}}" value="{{draft.drained}}" segmented bind:choose="field" />
+        <view class="group">
+          <text class="field-label">记录时间</text>
+          <view class="two">
+            <picker mode="date" start="{{birth}}" end="{{today}}" value="{{draft.day}}" data-field="day" bindchange="field">
+              <view class="field">{{draft.day}}</view>
+            </picker>
+            <picker mode="time" value="{{draft.time}}" data-field="time" bindchange="field">
+              <view class="field">{{draft.time}}</view>
+            </picker>
+          </view>
+        </view>
+        <button wx:if="{{draft.audio}}" class="tool" bindtap="play">播放语音备注</button>
+        <button class="primary full save-feed" bindtap="save">✓ {{editing ? '保存修改' : '保存记录'}}</button>
+      </view>
+    </block>
+  </view>
+  <bottom-sheet visible="{{!!deleteId}}" title="删除这条亲喂记录？" large="{{large}}" bind:dismiss="closeDelete">
+    <view class="panel">{{deleteLabel}}</view>
+    <view class="footer">
+      <button class="secondary" bindtap="closeDelete">保留</button>
+      <button class="danger" bindtap="deleteRecord">确认删除</button>
+    </view>
+  </bottom-sheet>
+</view>

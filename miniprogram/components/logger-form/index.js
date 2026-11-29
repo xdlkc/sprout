@@ -37,18 +37,15 @@ Component({
       }
       const active = b.timers[d.type]
       if (active && !old && d.mode === '实时计时') {
-        d.side = active.side
         d.method = active.method
       }
       this._saved = false
       this._babyId = b.id
       this._original = old
-      const last = records.latest(b, 'breast')
       this.setData({
         editing: Boolean(old),
         birth: b.birth,
-        today: dateKey(),
-        lastSide: last ? last.drained : '未记录'
+        today: dateKey()
       })
       this.present(d)
       this.tick()
@@ -118,7 +115,6 @@ Component({
         if (field === 'reaction' && adding)
           d.reaction = value === '无反应' ? [value] : d.reaction.filter((v) => v !== '无反应')
       } else d[field] = value
-      if (field === 'side') d.drained = value
       if (field === 'vaccine') d.dose = ''
       if (field === 'method' && d.mode === '实时计时' && store.baby().timers.sleep) {
         try {
@@ -158,19 +154,12 @@ Component({
       if (t || this.data.timer) this.setData({ timer: timers.display(t) })
     },
     timerAction(e) {
-      const { action, side } = e.currentTarget.dataset
-      const d = this.data.d,
-        active = store.baby().timers[d.type]
+      const { action } = e.currentTarget.dataset
       try {
-        const cmd = side ? (active ? 'switch' : 'start') : action
-        store.timer(d.type, cmd, {
-          day: this.data.request.day,
-          side: side || (cmd === 'start' ? d.side : undefined),
-          method: d.method
-        })
+        store.timer('sleep', action, { day: this.data.request.day, method: this.data.d.method })
         this.tick()
         media.tactile()
-        if (cmd === 'finish') this.triggerEvent('saved', { title: '计时已保存' })
+        if (action === 'finish') this.triggerEvent('saved', { title: '计时已保存' })
         else this.triggerEvent('timing')
       } catch (error) {
         media.toast(error.message)

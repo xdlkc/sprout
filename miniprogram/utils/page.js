@@ -7,6 +7,7 @@ const { labels } = require('./catalog')
 const { ui } = require('./icons')
 const { dateKey, prettyDay, shift, validDay } = require('./date')
 const media = require('./media')
+const { openNursing } = require('./timer-page')
 const route = (name) => '/pages/' + name + '/index'
 function create(tab, page) {
   return {
@@ -244,12 +245,22 @@ function create(tab, page) {
       this.showSheet('quick', '语音速记')
     },
     fromQuick(e) {
-      this.openLog(e.detail.type, e.detail)
+      const d = e.detail
+      if (d.type === 'breast') {
+        const draft = records.draft(store.baby(), 'breast', this.data.day)
+        this.openLog('breast', { ...draft, ...d, mode: 'manual' })
+      } else this.openLog(d.type, d)
     },
     logTap(e) {
       this.openLog(e.currentTarget.dataset.type)
     },
     openLog(type, values = {}, id = '') {
+      if (type === 'breast') {
+        const { mode, side, minutes, audio } = values
+        return openNursing(id ? { id } : { day: this.data.day, mode, side, minutes, audio }, () => {
+          if (this.data.sheet) this.closeSheet()
+        })
+      }
       if (type === 'bottle' && !id) values = { ml: family.info().member.prefs.defaultBottleMl, ...values }
       this.showSheet('log', (id ? '编辑' : '') + labels[type], {
         request: { type, day: this.data.day, values, id }
