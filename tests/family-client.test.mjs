@@ -51,6 +51,11 @@ async function familyRpc(api, openid, payload) {
   const action = ['getFamilyState', 'saveFamilySnapshot'].includes(payload.action) ? 'syncFamily' : payload.action
   return { data: await api.call(openid, action, payload) }
 }
+function memberChoiceFields(view, page) {
+  return view.render(page)
+    .filter((n) => n.owner === page && (n.tag === 'choice-group' || n.tag === 'switch'))
+    .map((n) => n.props.field || n.dataset.field)
+}
 
 test('concurrent PostgreSQL RPC and private media share a silent WeChat session across restarts', async (t) => {
   const h = runtime(t), cloud = h.util('cloud')
@@ -431,11 +436,11 @@ test('local families preserve separate babies, records, stock, meal slots, vacci
   assert.equal(f2.info().member.nickname, '爸爸')
   await assert.rejects(() => f2.switchFamily('NOPE1234'), /加入/)
 })
-test('share entry on all four tabs, verified preview, elder role defaults, personal quick feed and timeline author', async (t) => {
+test('all four tabs share an invite and joining applies defaults for the final role', async (t) => {
   const h = runtime(t),
-    f = h.util('family'),
-    s = personal(h, '芽宝'),
-    code = f.info().familyCode
+    f = h.util('family')
+  personal(h, '芽宝')
+  const code = f.info().familyCode
   const view = renderer(h)
   for (const tab of ['home', 'trends', 'meals', 'inventory']) {
     const p = h.show(tab)
@@ -452,23 +457,55 @@ test('share entry on all four tabs, verified preview, elder role defaults, perso
   }
   f.createFamily()
   const p = h.show('home')
+  const join = () => view.find(p, (n) => n.tag === 'button' && n.text === '确认加入家庭')
+  const chooseRole = (value) =>
+    view.find(p, (n) => n.owner.data.field === 'role' && n.dataset.v === value).fire()
   p.onLoad({ familyCode: code.toLowerCase() })
   p.onShow()
+  assert.equal(join().props.disabled, true)
   await p.previewCode()
   assert.equal(p.data.inviteCode, code)
   assert.equal(p.data.sheet, 'joinFamily')
   assert.match(p.data.preview.familyName, /芽宝/)
-  p.memberField(choice('role', '奶奶'))
+  assert.deepEqual(memberChoiceFields(view, p), ['role'])
+  chooseRole('奶奶')
   assert.equal(p.data.memberDraft.prefs.large, true)
-  assert.equal(p.data.memberDraft.nickname, '奶奶')
-  p.memberField(choice('large', '标准模式'))
+  chooseRole('爸爸')
   assert.equal(p.data.memberDraft.prefs.large, false)
-  p.memberField(choice('large', '长辈大字版'))
-  p.memberField(change('阿婆', { field: 'nickname' }))
-  p.memberField(change(false, { field: 'haptic' }))
-  p.memberField(choice('defaultBottleMl', '180 ml'))
-  p.memberField(choice('defaultFilter', '喝奶'))
-  await p.saveMember()
+  chooseRole('奶奶')
+  assert.equal(p.data.memberDraft.nickname, '奶奶')
+  view.find(p, (n) => n.tag === 'input' && n.props.placeholder === '奶奶').fire('input', { value: '' })
+  assert.equal(join().props.disabled, false)
+  const joining = join().fire()
+  assert.equal(join().props.disabled, true)
+  await joining
+  const member = f.info().member
+  assert.equal(member.role, '奶奶')
+  assert.equal(member.nickname, '奶奶')
+  assert.deepEqual(member.prefs, { large: true, haptic: true, defaultBottleMl: 120, defaultFilter: '全部' })
+  assert.equal(p.data.large, true)
+  assert.equal(p.data.filter, 0)
+  h.app.onShow({ query: { familyCode: code } })
+  p.onShow()
+  assert.equal(p.data.sheet, 'joinFamily')
+})
+test('the member preference editor saves personal settings for quick feeds and timeline attribution', async (t) => {
+  const h = runtime(t), s = personal(h, '芽宝'), f = h.util('family'), p = h.show('home'), view = renderer(h)
+  const button = (text) => view.find(p, (n) => n.tag === 'button' && n.text === text)
+  const choose = (field, value) => view.find(p, (n) => n.owner.data.field === field && n.dataset.v === value).fire()
+  const nickname = () => view.find(p, (n) => n.tag === 'input' && n.props.placeholder === p.data.memberDraft.role)
+  p.openFamily()
+  button('修改我的身份与偏好').fire()
+  assert.equal(p.data.sheet, 'memberPrefs')
+  choose('role', '奶奶')
+  choose('large', '标准模式')
+  assert.equal(p.data.memberDraft.prefs.large, false)
+  choose('large', '长辈大字版')
+  nickname().fire('input', { value: '阿婆' })
+  view.find(p, (n) => n.tag === 'switch' && n.dataset.field === 'haptic').fire('change', { value: false })
+  choose('defaultBottleMl', '180 ml')
+  choose('defaultFilter', '喝奶')
+  await button('保存配置').fire()
   assert.deepEqual(f.info().member.prefs, grandma.prefs)
   assert.equal(p.data.filter, 1)
   assert.equal(p.data.large, true)
@@ -481,14 +518,12 @@ test('share entry on all four tabs, verified preview, elder role defaults, perso
   assert.equal(r.by, '阿婆')
   assert.match(p.data.rows[0].tags, /阿婆/)
   p.openMemberPrefs()
-  p.memberField(choice('role', '爸爸'))
-  p.memberField(change('爸爸', { field: 'nickname' }))
-  await p.saveMember()
+  choose('role', '爸爸')
+  assert.equal(p.data.memberDraft.prefs.large, true)
+  nickname().fire('input', { value: '爸爸' })
+  await button('保存配置').fire()
   s.saveRecord(h.util('records').editable(s.baby(), r), r.id)
   assert.equal(s.baby().records[0].by, '爸爸')
-  h.app.onShow({ query: { familyCode: code } })
-  p.onShow()
-  assert.equal(p.data.sheet, 'joinFamily')
 })
 test('legacy chunked journal migrates once, preserving baby IDs, large text, files and later edits', (t) => {
   const old = runtime(t),
@@ -665,8 +700,11 @@ test('two completely offline caregivers sharing a device can switch identities w
     f = h.util('family'),
     p = h.show('home')
   const mother = f.info().member.id
+  const view = renderer(h)
   p.openFamily()
-  p.openLocalMember()
+  view.find(p, (n) => n.tag === 'button' && n.text === '添加本机照护人').fire()
+  assert.equal(p.data.sheet, 'memberPrefs')
+  assert.deepEqual(memberChoiceFields(view, p), ['role', 'large', 'haptic', 'defaultBottleMl', 'defaultFilter'])
   p.memberField(choice('role', '奶奶'))
   p.memberField(change('阿婆', { field: 'nickname' }))
   p.memberField(choice('defaultBottleMl', '180 ml'))

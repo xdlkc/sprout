@@ -14,6 +14,7 @@
 2. 在日常页的示例提示中点「录入我的宝宝」，填写昵称、出生日期、性别、出生孕周和分娩方式。默认保存时会清空当前档案的示例内容，同时移除未动过的其他示例宝宝。关闭清空开关可保留示例。档案列表也支持单独添加宝宝，或确认后删除档案。
 3. 点开左上角的「家庭空间」。微信会自动静默登录，同步成功后显示「☁️ 微信已登录 · 云同步已连接」。在另一台设备上用同一微信账号打开小程序，就能看到已同步的家庭。
    - 在这里可以查看并复制 **8 位家庭码**，也可以转发微信邀请卡片（`?familyCode=XXXXXXXX`）让其他照护人加入。
+   - 打开邀请卡片或输入家庭码，核对家庭预览，再选择自己的家庭身份。显示称呼可以留空，点「确认加入家庭」即可。加入后可在「家庭空间」的「修改我的身份与偏好」中调整个人设置。
    - 可选微信原生 `wx.cloud` 模式：若需切换到微信开发者工具内置的 `cloud1-...` 环境，执行 `npm run cloud:deploy -- <你的云环境ID>` 部署 `cloudfunctions/anxinya-sync`，再在「家庭空间 -> 云环境 ID」填入对应 ID 即可。
 
 使用剪贴板、选照片或录音时，如果微信需要隐私授权，当前抽屉上方会弹出隐私保护指引。点指引名称可阅读全文，点「同意并继续」会接着完成刚才的操作。选择「暂不同意」后，随时可以再点原来的按钮。如果设备阻止复制，弹窗会显示完整内容。也可以直接长按家庭码、购买链接、问诊摘要中的各行文字或助手回复来选取文字。
@@ -41,7 +42,7 @@ npm run verify
 
 | 模块 | 代码入口 | 核心交互控件与联动能力 |
 | --- | --- | --- |
-| 家庭空间与云隔离 | [miniprogram/utils/family.js](./miniprogram/utils/family.js)、[miniprogram/utils/cloud.js](./miniprogram/utils/cloud.js)、[cloudbase/migrations/](./cloudbase/migrations)、[cloudfunctions/anxinya-sync/index.js](./cloudfunctions/anxinya-sync/index.js) | 随机生成 8 位字母+数字家庭码、微信转发邀请卡片（`?familyCode=XXXXXXXX`）、加入前家庭预览、进入后填写身份（`妈妈`/`爸爸`/`奶奶`/`外婆`/`月嫂`及自定义称呼，选长辈自动默认开启大字版）与个人独立偏好配置（界面字号、触感震动、快捷瓶喂奶量、默认筛选）、时间线记录人署名，以及 CloudBase PostgreSQL `anxinya_rpc` / `wx.cloud` 乐观并发合并同步 |
+| 家庭空间与云隔离 | [miniprogram/utils/family.js](./miniprogram/utils/family.js)、[miniprogram/utils/cloud.js](./miniprogram/utils/cloud.js)、[cloudbase/migrations/](./cloudbase/migrations)、[cloudfunctions/anxinya-sync/index.js](./cloudfunctions/anxinya-sync/index.js) | 家人可分享随机生成的 8 位字母数字家庭码或转发微信邀请卡片。祖辈默认使用大字版，父母、月嫂等其他身份默认使用标准字号。触感震动默认开启，瓶喂快捷奶量为 120 ml，时间线默认显示「全部」。添加本机照护人时也能调整这四项设置。时间线标注记录人，家庭数据通过 CloudBase PostgreSQL RPC 或 `wx.cloud` 乐观合并同步。 |
 | 日常记录 | [miniprogram/pages/home/index.js](./miniprogram/pages/home/index.js) | 亲喂入口与首页计时快捷操作、瓶喂毫升滑块/步进器及配方奶库存自动扣减回退、排便 7 色圆点（含胆道闭锁与果冻血便预警）及照片毛玻璃隐私开关、湿尿片计数、洗澡水温与日常护理标签、睡眠计时与补记时长预览（含半小时至三小时的快捷选项）、打针疫苗/体温（含 `<3月龄 ≥38℃` 急诊强提示）/补剂打卡、身长/体重/头围步进录入，以及自然语言速记。日常、趋势和月子餐共享日期，支持前后切换及一键回今天 |
 | 亲喂母乳 | [miniprogram/pages/nursing/index.js](./miniprogram/pages/nursing/index.js) | 换侧会保存刚喂完的一侧，另一侧从 `00:00` 开始。左侧喂 10 秒、右侧喂 15 秒，会生成两条记录。当天明细显示次数和左右侧累计时长。新计时建议从上次吸空侧的另一侧开始，支持暂停、重计本侧和放弃本次。可手动补记 1–45 分钟、选择过去的日期，也可在当天明细里编辑记录或确认删除。 |
 | 趋势儿保 | [miniprogram/pages/trends/index.js](./miniprogram/pages/trends/index.js) | 今日 24 小时分布条、7 日柱状图、按性别区分的 WHO `P3`/`P50`/`P97` 生长发育曲线（`Canvas 2D` 与矢量双渲染，支持早产纠正月龄切换）、0–12 月龄疫苗接种核对本，以及儿科问诊一页纸摘要卡一键复制 |

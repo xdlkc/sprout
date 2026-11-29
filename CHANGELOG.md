@@ -33,6 +33,8 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- Joining a family now asks only for the 8-character code, family role and optional display name. Grandparents start with large text and other roles with standard text. Haptics start on, quick bottle feeds use 120 ml and the timeline shows all entries. After joining, members can change these settings under **Family Space → Edit my identity and preferences**.
+  加入家庭时只需输入 8 位家庭码、选择家庭身份，显示称呼可选。祖辈默认使用大字版，其他身份使用标准字号。触感震动默认开启，瓶喂快捷奶量为 120 ml，时间线默认显示「全部」。加入后可在「家庭空间」的「修改我的身份与偏好」中调整这些设置。
 - On the first verified sign-in, families linked to the provisional device token migrate automatically to the WeChat `OPENID`. The selected family, unsynced records and pending caregiver preferences carry over. A previously bound device keeps edits locally during an authentication outage.
 - Switching nursing sides saves the elapsed time as a separate record and starts the next side at `00:00`, including when the previous side was paused. A zero-time switch, reset or discard creates no record. New feeds suggest the opposite of the last drained side. Existing saved records retain their durations and side totals.
 

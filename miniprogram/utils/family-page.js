@@ -91,10 +91,11 @@ module.exports = {
       const d = this.data.memberDraft
       if (field === 'role') {
         const nickname = d.nickname === d.role || !d.nickname ? value : d.nickname
+        const elder = ws.elder(value)
         this.setData({
           'memberDraft.role': value,
           'memberDraft.nickname': nickname,
-          'memberDraft.prefs.large': ws.elder(value) ? true : d.prefs.large
+          'memberDraft.prefs.large': this.data.sheet === 'joinFamily' ? elder : elder || d.prefs.large
         })
       } else if (field === 'large') this.setData({ 'memberDraft.prefs.large': value === sizes[1] })
       else if (field === 'defaultBottleMl')
