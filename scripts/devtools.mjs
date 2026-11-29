@@ -81,7 +81,7 @@ async function dismissSheet(mini, page) {
   assert.equal(await page.data('sheet'), '')
 }
 
-async function layout(mini, page) {
+async function layout(mini, page, privacyVisible = false) {
   // The first selector on each route is its required, visible header.
   const subpages = {
     'pages/nursing/index': [
@@ -106,6 +106,10 @@ async function layout(mini, page) {
     selectors.push('.meal-tools', '.food-search', '.food-tab-scroll', '.tray-scroll', '.food-results',
       '.food-grid', '.food-tile', '.quick-add', '.footer button')
   } else selectors.push('.screen >>> .sheet-body >>> button')
+  if (privacyVisible) {
+    for (const part of ['.privacy-card', '.contract', '#agree-privacy-btn', '.secondary'])
+      selectors.push('#privacy-prompt >>> ' + part)
+  }
   const result = await mini.evaluate(
     (selectors) =>
       new Promise((resolve) => {
@@ -120,13 +124,14 @@ async function layout(mini, page) {
                 overflow.push([selectors[i], r.left, r.right])
             })
           )
-          const [headers] = groups
-          resolve({ width, overflow, header: headers?.some((r) => r.width > 0 && r.height > 0) })
+          const counts = groups.map((nodes) => (nodes || []).filter((r) => r.width > 0 && r.height > 0).length)
+          resolve({ width, overflow, counts })
         })
       }),
     selectors
   )
-  assert.ok(result.header, page.path + ' 页头缺失 ' + selectors[0])
+  assert.ok(result.counts[0], page.path + ' 页头缺失 ' + selectors[0])
+  if (privacyVisible) assert.deepEqual(result.counts.slice(-4), [1, 1, 1, 1], '隐私弹窗或按钮缺失')
   assert.equal(result.width, 390, '请将开发者工具模拟器宽度设为 390px')
   assert.equal(Boolean(await page.$('.screen.elder')), await page.data('large'), page.path + ' 字号模式')
   assert.ok(Number((await page.size()).width) <= result.width, page.path + ' 页面横向溢出')
@@ -156,15 +161,71 @@ async function currentRoute(mini, route) {
   throw Error('未进入 ' + route)
 }
 
-async function waitForData(page, field, value) {
+async function waitForData(page, field, value, whileWaiting) {
   const end = Date.now() + 8000
-  let current
   do {
-    current = await page.data(field)
-    if (current === value) return
+    if (await page.data(field) === value) return
+    if (whileWaiting) await whileWaiting()
     await page.waitFor(80)
   } while (Date.now() < end)
-  assert.equal(current, value, page.path + ' ' + field)
+  assert.equal(await page.data(field), value, page.path + ' ' + field)
+}
+
+async function tapPrivate(mini, page, selector, field, value) {
+  const prompt = await visible(page, '#privacy-prompt')
+  await (await visible(page, selector)).tap()
+  await waitForData(page, field, value, async () => {
+    const agree = await prompt.$('#agree-privacy-btn')
+    if (!agree) return
+    const setting = await mini.callWxMethod('getPrivacySetting')
+    assert.equal(setting.needAuthorization, true)
+    assert.equal(await (await prompt.$('.contract')).text(), setting.privacyContractName || '《安芽记小程序隐私保护指引》')
+    assert.equal(await agree.attribute('open-type'), 'agreePrivacyAuthorization')
+    assert.equal(await agree.text(), '同意并继续')
+    const originalSize = await page.data('large')
+    try {
+      for (const large of [false, true]) {
+        await page.setData({ large })
+        await visible(page, '#privacy-prompt', async (host) => await host.data('large') === large)
+        await layout(mini, page, true)
+      }
+    } finally {
+      await page.setData({ large: originalSize })
+    }
+    // Element.tap() alone can omit the open-type event in DevTools.
+    await agree.touchstart()
+    await agree.touchend()
+    await visible(page, '#privacy-prompt', async (host) => !await host.data('visible'))
+  })
+}
+
+async function clipboardFlow(mini, page) {
+  const text = '【京东】https://3.cn/2-abcXYZ 「德国爱他美卓傲1段 800g」'
+  // Only the draft and the simulator clipboard receive this fixture.
+  await evalPage(mini, 'showSheet', 'buy', '购买链接', { selectedItem: { url: text }, clipboardToast: '' })
+  await mini.mockWxMethod('showToast', (options) => {
+    const pages = getCurrentPages()
+    pages[pages.length - 1].setData({ clipboardToast: options.title })
+  })
+  try {
+    await tapPrivate(mini, page, '.footer .primary', 'clipboardToast', '已复制')
+  } finally {
+    await mini.restoreWxMethod('showToast')
+    await dismissSheet(mini, page)
+  }
+  await (await visible(page, '.add-item')).tap()
+  await waitForData(page, 'sheet', 'item')
+  try {
+    await tapPrivate(mini, page, '.clipboard-paste', 'itemDraft.platform', '京东')
+    assert.equal(await page.data('importText'), text)
+    const draft = await page.data('itemDraft')
+    assert.equal(draft.brand, '爱他美')
+    assert.equal(draft.size, 800)
+    assert.equal(draft.name, '德国爱他美卓傲1段 800g')
+    await layout(mini, page)
+  } finally {
+    await dismissSheet(mini, page)
+  }
 }
 
 async function nursingFlow(mini, home) {
@@ -271,6 +332,16 @@ async function agentFlow(mini, home, large) {
     assert.equal(prompts.length, 4)
     assert.deepEqual(await Promise.all(chips.map(async (chip) => (await chip.$('text')).text())), prompts)
     await layout(mini, page)
+
+    const photo = '/assets/meal-1.webp'
+    await mini.mockWxMethod('chooseMedia', { tempFiles: [{ tempFilePath: photo }] })
+    try {
+      await tapPrivate(mini, page, '.composer .tool', 'photos[0]', photo)
+      await (await visible(page, '.attachment .remove')).tap()
+      await waitForData(page, 'photos.length', 0)
+    } finally {
+      await mini.restoreWxMethod('chooseMedia')
+    }
 
     await (await header.$('.connection')).tap()
     await waitForData(page, 'settings', true)
@@ -592,6 +663,7 @@ async function e2e() {
     const inv = await mini.switchTab('/pages/inventory/index')
     await visible(inv, '.page-title')
     await inv.waitFor(250)
+    await clipboardFlow(mini, inv)
     const catBtns = await inv.$$('.categories .pill')
     assert.ok(catBtns.length >= 4)
     await catBtns[1].tap()
@@ -605,30 +677,6 @@ async function e2e() {
       assert.equal(await inv.data('sheet'), 'buy')
       await dismissSheet(mini, inv)
     }
-    await (await inv.$('.add-item')).tap()
-    await inv.waitFor(220)
-    assert.equal(await inv.data('sheet'), 'item')
-    const jdText = '【京东】https://3.cn/2-abcXYZ 「德国爱他美卓傲1段 800g」'
-    await mini.mockWxMethod('getClipboardData', { data: jdText })
-    try {
-      // A fresh simulator asks for privacy consent even when the clipboard is entirely synthetic.
-      await mini.mockWxMethod('requirePrivacyAuthorize', {})
-      try {
-        await (await visible(inv, '.clipboard-paste')).trigger('tap')
-        await waitForData(inv, 'itemDraft.platform', '京东')
-      } finally {
-        await mini.restoreWxMethod('requirePrivacyAuthorize')
-      }
-    } finally {
-      await mini.restoreWxMethod('getClipboardData')
-    }
-    assert.equal(await inv.data('importText'), jdText)
-    const draft = await inv.data('itemDraft')
-    assert.equal(draft.brand, '爱他美')
-    assert.equal(draft.size, 800)
-    assert.equal(draft.name, '德国爱他美卓傲1段 800g')
-    await layout(mini, inv)
-    await dismissSheet(mini, inv)
 
     for (const large of [false, true]) {
       await evalPage(mini, 'setMode', { detail: { large } })

@@ -135,6 +135,7 @@ export function runtime(t, options = {}) {
   }
   globalThis.getApp = () => app
   globalThis.getCurrentPages = () => stack.slice()
+  options.setupWx?.(wx)
   function definition(base) {
     if (!defs.has(base)) {
       last = null
@@ -196,6 +197,8 @@ export function runtime(t, options = {}) {
     x.properties = x.data
     x.observe(Object.keys(d.properties || {}))
     d.lifetimes?.attached?.call(x)
+    x.ready = () => d.lifetimes?.ready?.call(x)
+    x.pageLifetime = (event) => d.pageLifetimes?.[event]?.call(x)
     x.detach = () => {
       if (components.delete(x)) d.lifetimes?.detached?.call(x)
     }

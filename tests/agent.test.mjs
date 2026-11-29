@@ -159,6 +159,8 @@ test('meal photo chat sends one baby and the selected day, renders trace and com
   assert.deepEqual(p.data.messages[1].badges, ['vision.routed · kimi/k3.1-pro', 'baby_context_analyze',
     'skill_view', 'memory_search', 'mcp__care__read', 'propose_journal_entry', 'Skill · postpartum-diet-lactation'])
   assert.ok(ui.all().some((n) => n.text === 'Skill · postpartum-diet-lactation'))
+  const reply = ui.by((n) => n.props.class === 'message-text' && n.text === p.data.messages[1].text)
+  assert.equal(reply.props['user-select'], true)
   assert.equal(store.baby().records.length, 2)
   for (let i = 0; i < 3; i++) {
     const button = ui.by((n) => n.dataset.card === i && n.text === '一键记入手记')

@@ -35,7 +35,7 @@
         <view wx:for="{{msg.actions}}" wx:key="id" wx:for-item="action" wx:for-index="ai" class="journal-card">
           <text class="h3">{{action.title}}</text>
           <text class="muted">{{action.day}}{{action.type === 'meal' || action.type === 'inventory' ? '' : ' · ' + action.time}}</text>
-          <text>{{action.detail}}</text>
+          <text user-select>{{action.detail}}</text>
           <button class="pill soft on" disabled="{{action.committed}}" bindtap="commitCard" data-message="{{mi}}" data-card="{{ai}}">{{action.committed ? '已记入 ✓' : '一键记入手记'}}</button>
         </view>
       </view>
@@ -129,3 +129,4 @@
     </view>
   </bottom-sheet>
 </view>
+<privacy-prompt id="privacy-prompt" large="{{large}}" />

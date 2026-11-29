@@ -258,3 +258,4 @@
     </bottom-sheet>
   </block>
 </view>
+<privacy-prompt id="privacy-prompt" large="{{large}}" />

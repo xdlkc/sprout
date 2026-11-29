@@ -1,3 +1,5 @@
+const privacy = require('./privacy')
+privacy.init()
 const family = require('./family')
 const { uid } = require('./seed')
 function toast(title) {
@@ -11,12 +13,14 @@ function tactile() {
 function call(api, opts = {}) {
   return new Promise((resolve, reject) => api({ ...opts, success: resolve, fail: reject }))
 }
-async function permission() {
-  if (wx.requirePrivacyAuthorize) await call((opts) => wx.requirePrivacyAuthorize(opts))
+async function permission(api, options) {
+  // Start gated APIs in the tap. WeChat resumes the original call after consent.
+  if ((!api || !wx.onNeedPrivacyAuthorization) && wx.requirePrivacyAuthorize)
+    await call((opts) => wx.requirePrivacyAuthorize(opts))
+  if (api) return call(api, options)
 }
 async function choosePhoto() {
-  await permission()
-  const result = await call((opts) => wx.chooseMedia(opts), {
+  const result = await permission((opts) => wx.chooseMedia(opts), {
     count: 1,
     mediaType: ['image'],
     sourceType: ['album', 'camera'],
@@ -85,10 +89,16 @@ function stop(owner) {
   }
 }
 function copy(data, message) {
+  const text = String(data ?? '')
   wx.setClipboardData({
-    data,
+    data: text,
     success: () => toast(message || '已复制'),
-    fail: () => toast('复制失败，请长按文字复制')
+    fail(err) {
+      if (/disagree|cancel|104|privacy permission is not authorized/i.test((err?.errMsg || '') + ' ' + (err?.errno || '')))
+        return toast('请先同意隐私保护指引后再复制')
+      wx.showModal?.({ title: '请长按下方内容复制', content: text, showCancel: false, confirmText: '知道了' })
+      toast('复制失败，请长按文字复制')
+    }
   })
 }
 function photoError(e) {

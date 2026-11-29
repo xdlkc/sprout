@@ -206,8 +206,7 @@ Page(
     async clipboardPaste() {
       const session = this._itemSession, text = this.data.importText
       try {
-        await media.permission()
-        const result = await media.call((opts) => wx.getClipboardData(opts))
+        const result = await media.permission((opts) => wx.getClipboardData(opts))
         if (this.data.sheet === 'item' && session === this._itemSession && text === this.data.importText)
           return this.parseText(result.data)
       } catch (_) { media.toast('请将商品链接或口令粘贴到输入框') }

@@ -1,0 +1,9 @@
+<view wx:if="{{visible}}" class="privacy-overlay {{large ? 'elder' : ''}}" catchtouchmove="noop">
+  <view class="privacy-card" aria-role="dialog" aria-label="隐私保护指引">
+    <text class="privacy-title">隐私保护指引</text>
+    <text>使用这项功能前，请阅读并同意小程序的隐私保护指引。</text>
+    <button class="contract" bindtap="openContract">{{contractName}}</button>
+    <button id="agree-privacy-btn" class="primary" open-type="agreePrivacyAuthorization" bindagreeprivacyauthorization="agreePrivacy">同意并继续</button>
+    <button class="secondary" bindtap="disagreePrivacy">暂不同意</button>
+  </view>
+</view>

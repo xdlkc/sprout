@@ -1,0 +1,50 @@
+.privacy-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32rpx;
+  background: rgba(32, 49, 39, 0.45);
+  font-size: 30rpx;
+}
+.privacy-overlay.elder {
+  font-size: 36rpx;
+}
+.privacy-card {
+  width: 100%;
+  max-width: 620rpx;
+  max-height: 100%;
+  overflow-y: auto;
+  padding: 36rpx;
+  border-radius: 28rpx;
+  background: #fbfaf5;
+  color: #263e34;
+}
+.privacy-title {
+  display: block;
+  margin-bottom: 16rpx;
+  font-size: 1.2em;
+  font-weight: 700;
+}
+.privacy-card .contract,
+.privacy-card .primary,
+.privacy-card .secondary {
+  width: 100%;
+  min-height: 88rpx;
+  margin-top: 12rpx;
+  white-space: normal;
+  word-break: break-all;
+  transition: opacity 0.12s ease;
+}
+.privacy-card .contract {
+  color: #306650;
+  text-align: left;
+  text-decoration: underline;
+}
+.privacy-card .contract:active,
+.privacy-card .primary:active,
+.privacy-card .secondary:active {
+  transform: none;
+}

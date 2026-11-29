@@ -37,6 +37,7 @@
   "usingComponents": {
     "baby-header": "/components/baby-header/index",
     "bottom-sheet": "/components/bottom-sheet/index",
+    "privacy-prompt": "/components/privacy-prompt/index",
     "choice-group": "/components/choice-group/index",
     "number-control": "/components/number-control/index",
     "record-list": "/components/record-list/index",

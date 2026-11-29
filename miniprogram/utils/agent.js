@@ -57,14 +57,13 @@ function providerView(config) {
 }
 async function choosePhotos(count) {
   if (!count) return []
-  await media.permission()
   const options = { count, sourceType: ['album', 'camera'], sizeType: ['compressed'] }
   let files
   if (wx.chooseMedia) {
-    const result = await media.call((o) => wx.chooseMedia(o), { ...options, mediaType: ['image'] })
+    const result = await media.permission((o) => wx.chooseMedia(o), { ...options, mediaType: ['image'] })
     files = result.tempFiles.map((f) => ({ path: f.tempFilePath, size: f.size }))
   } else {
-    const result = await media.call((o) => wx.chooseImage(o), options)
+    const result = await media.permission((o) => wx.chooseImage(o), options)
     files = result.tempFilePaths.map((path, i) => ({ path, size: result.tempFiles?.[i]?.size }))
   }
   return Promise.all(files.slice(0, count).map((f) => f.size > imageLimit ? compressPhoto(f.path) : f.path))

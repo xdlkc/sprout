@@ -16,6 +16,8 @@ A native WeChat Mini-Program MVP for 0-12 month infant daily care logging, WHO g
    - The drawer shows your 8-character Family Code and lets you share an invite card (`?familyCode=XXXXXXXX`) with another caregiver.
    - Optional WeChat `wx.cloud` mode: if you prefer a native WeChat DevTools `wx.cloud` environment (`cloud1-...`), run `npm run cloud:deploy -- <your-env-id>` to deploy `cloudfunctions/anxinya-sync` and enter that environment ID in the **Family Space** drawer.
 
+When WeChat asks for privacy consent to use the clipboard, choose a photo or record audio, the privacy guide opens above the current drawer. Tap its title to read it. Agreeing continues the action you started. If you decline, tap the same action whenever you want to try again. If the device blocks a copy, a dialog displays the full text. You can also long-press the family code, purchase link, visit-summary lines or assistant replies to select text.
+
 ### 2. Run Automated Verification
 
 Requires Node.js `>=20`:
@@ -129,6 +131,7 @@ Before the first successful WeChat sign-in, a device can sync under a provisiona
    - Open WeChat DevTools (`/Applications/wechatwebdevtools.app`) and sign in via WeChat QR code.
    - Open **Settings -> Security Settings** and turn **Service Port** **On**.
    - For E2E, choose a 390 px simulator and start the local Harness with `npm run harness:serve`. The runner reads the provider catalog, converts an in-memory demo profile to a newborn, and saves and deletes a 120 ml pump entry there. On the connected journal it dismisses the meal picker and checks that the saved foods still match the original selection.
+   - The clipboard test copies a sample shopping link to the simulator clipboard and pastes it into an inventory draft. The runner taps the native agreement button if the privacy prompt appears. The assistant photo check uses a bundled image in a draft.
 2. **Production request domains**:
    - Before submitting the Mini-Program for production release on `mp.weixin.qq.com`, add `https://<your-env-id>.api.tcloudbasegateway.com` to **Development Management -> Development Settings -> Server Domain -> `request` Legal Domains**. JD lookup in PostgreSQL mode also uses `https://item.m.jd.com`. Allow the JD short-link and redirect hosts used by your imports from the [JD resolver allowlist](./miniprogram/utils/jd-html.js).
 3. **WeChat Console Privacy Declarations**:

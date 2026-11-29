@@ -137,6 +137,8 @@ test('vaccine checklist dates, linked doses, reversing completion, editing and c
   tr.openLog('growth')
   h.logger(tr).save()
   tr.visit()
+  const lines = renderer(h).render(tr).filter((n) => n.props.class === 'visit-line')
+  assert.deepEqual(lines.filter((n) => n.tag === 'text' && n.props['user-select']).map((n) => n.text), tr.data.visitLines)
   tr.copyCard()
   assert.match(h.calls.clipboard.at(-1), /宝宝/)
   assert.match(h.calls.clipboard.at(-1), /头围 36 cm/)

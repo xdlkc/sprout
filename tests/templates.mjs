@@ -33,8 +33,9 @@ function value(raw, scope) {
 export function renderer(h) {
   const children = new Map()
   function render(page) {
-    const live = new Set(),
-      nodes = []
+    const live = new Set(), nodes = [], mounted = []
+    page.selectComponent = (selector) =>
+      nodes.find((n) => n.owner === page && n.props.id && '#' + n.props.id === selector)?.component || null
     function each(list, owner, scope, base, id, slot) {
       let branch = false
       list.forEach((el, i) => {
@@ -100,6 +101,7 @@ export function renderer(h) {
               child?.detach()
               child = h.component(el.name, props, events)
               children.set(local, child)
+              mounted.push(child)
             } else {
               child.events = events
               const changes = Object.fromEntries(
@@ -118,6 +120,7 @@ export function renderer(h) {
       })
     }
     each(template(page.base), page, page.data, page.base, page.base)
+    for (const child of mounted) child.ready()
     for (const [id, child] of children)
       if (!live.has(id)) {
         child.detach()

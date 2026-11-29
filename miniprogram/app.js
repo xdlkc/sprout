@@ -1,3 +1,5 @@
+const privacy = require('./utils/privacy')
+privacy.init()
 const family = require('./utils/family')
 const { dateKey } = require('./utils/date')
 App({
