@@ -2,9 +2,9 @@
 
 English | [简体中文](./README.zh-CN.md)
 
-A native WeChat Mini-Program MVP for 0-12 month infant daily care logging, WHO growth & immunization tracking, postpartum meal nutrition, and baby supply inventory management, with Tencent CloudBase PostgreSQL & WeChat CloudBase dual-mode family-code isolation and JD.com product import. An optional assistant connects the journal to a dedicated Rust Agent Harness.
+Anxinya is a native WeChat journal for a baby’s first year. Caregivers share daily records, WHO growth charts, postpartum meals and supplies, and can ask a photo-aware assistant about the selected baby’s journal.
 
-**Scope & Boundaries**: Runs natively in WeChat Mini-Program (`miniprogramRoot: "miniprogram/"`, `cloudfunctionRoot: "cloudfunctions/"`) with a local-first + CloudBase optimistic-merge store. Out of the box, the client connects to the Tencent CloudBase PostgreSQL environment (`<your-env-id>`) through a `SECURITY DEFINER` RPC boundary (`public.anxinya_rpc`) and PG Storage (`anxinya` bucket) while retaining full compatibility with native WeChat CloudBase (`wx.cloud` + `cloudfunctions/anxinya-sync`). Every family workspace is isolated by a random 8-character uppercase alphanumeric Family Code (`[A-Z0-9]{8}` containing both letters and digits) and server-side caller identity verification, while the journal remains readable and editable offline. Zero community feed clutter, ads, or mall distractions.
+The Mini-Program keeps an editable offline journal and syncs through CloudBase PostgreSQL 17 and private Storage. The stateless Rust assistant runs in CloudBase Run in the same Shanghai environment, `<your-env-id>`. PostgreSQL verifies the caller and family membership. Each family has an eight-character invitation code containing both uppercase letters and digits.
 
 ## Quick Start
 
@@ -15,7 +15,7 @@ A native WeChat Mini-Program MVP for 0-12 month infant daily care logging, WHO g
 3. Open **Family Space** at the top left. The badge confirms when WeChat has signed in silently and cloud sync is connected. Open the Mini-Program with the same WeChat account on another device to find your synced families.
    - The drawer shows your 8-character Family Code and lets you share an invite card (`?familyCode=XXXXXXXX`) with another caregiver.
    - To join, open an invite or enter the code, check the family preview and choose your role. Add a display name if you like, then tap **确认加入家庭** (Join family). After joining, open **Family Space → Edit my identity and preferences** to change your settings.
-   - Optional WeChat `wx.cloud` mode: if you prefer a native WeChat DevTools `wx.cloud` environment (`cloud1-...`), run `npm run cloud:deploy -- <your-env-id>` to deploy `cloudfunctions/anxinya-sync` and enter that environment ID in the **Family Space** drawer.
+   - Family Space keeps journals from earlier custom environments in local archives. Open the family cloud space to use the shared service. Previously linked journals retain their original local scope.
 
 When WeChat asks for privacy consent to use the clipboard, choose a photo or record audio, the privacy guide opens above the current drawer. Tap its title to read it. Agreeing continues the action you started. If you decline, tap the same action whenever you want to try again. If the device blocks a copy, a dialog displays the full text. You can also long-press the family code, purchase link, visit-summary lines or assistant replies to select text.
 
@@ -28,11 +28,11 @@ npm install
 npm run verify
 ```
 
-### 3. Connect the optional AI assistant
+### 3. Ask the assistant
 
-1. Start local Loom on the same computer at `http://127.0.0.1:4319` with a configured model. With Rust and Cargo installed, run `npm run harness:serve` from the repository root. The dedicated `anxinya-harness` service listens at `http://127.0.0.1:4399`. Its `GET /health` response is `{"ok":true,"service":"anxinya-harness","runtime":"rust"}`.
-2. In DevTools, open **芽芽AI** beside Voice Quick Entry, **AI 识餐/营养** in Meals, or **AI 解读曲线** under the WHO chart. Tap the model pill in **芽芽智能助手** to select a provider and model, sync Loom’s catalog, or test the selected model. The project’s DevTools settings permit local HTTP requests.
-3. For LAN debugging, set `ANXINYA_LAN_TOKEN` on the computer before starting `npm run harness:serve -- --bind 0.0.0.0:4399`. Enter the computer’s LAN IP and port in the assistant settings and paste the token into the LAN token field. The client stores these settings on the device and sends the token in the Bearer authorization header. Full desktop management is available on loopback. [Harness admin console](http://127.0.0.1:4399/admin)
+1. After signing in to your family, open the assistant from Daily Care, Meals or a WHO growth chart.
+2. Choose a starter or write a question. To ask about a photo, attach up to three images from the camera or album.
+3. Review each proposed journal entry and tap its save button once. Start a new conversation from the header whenever you like.
 
 ## Core Capabilities & Scripts
 
@@ -42,12 +42,12 @@ The app has six native pages. Daily Care, Trends, Meals and Inventory are tabs. 
 
 | Module | Entry | Core Interactive Controls |
 | --- | --- | --- |
-| Family Space & Isolation | [miniprogram/utils/family.js](./miniprogram/utils/family.js), [miniprogram/utils/cloud.js](./miniprogram/utils/cloud.js), [cloudbase/migrations/](./cloudbase/migrations), [cloudfunctions/anxinya-sync/index.js](./cloudfunctions/anxinya-sync/index.js) | Families share random 8-character alphanumeric codes or WeChat invite cards. Grandparents start with large text. Other roles, including parents and nannies, start with standard text. Haptics are on, quick bottle feeds use 120 ml and the timeline shows all entries. All four settings are also editable when adding a caregiver on this device. Timeline entries name the recorder, and family data syncs through optimistic merges over CloudBase PostgreSQL RPC or `wx.cloud`. |
+| Family Space & Isolation | [miniprogram/utils/family.js](./miniprogram/utils/family.js), [miniprogram/utils/cloud.js](./miniprogram/utils/cloud.js), [cloudbase/migrations/](./cloudbase/migrations) | Families share random 8-character alphanumeric codes or WeChat invite cards. Grandparents start with large text. Other roles, including parents and nannies, start with standard text. Haptics are on, quick bottle feeds use 120 ml and the timeline shows all entries. All four settings are also editable when adding a caregiver on this device. Timeline entries name the recorder, and family data syncs through optimistic merges over CloudBase PostgreSQL RPC. |
 | Daily Care | [miniprogram/pages/home/index.js](./miniprogram/pages/home/index.js) | Nursing entry and active timer controls, formula/expressed milk logger with automatic stock gram deduction, 7-color stool swatches (biliary atresia & blood-stool alerts) with private blurred photos, wet-diaper counter, bath/care chips, sleep timer and manual duration preview with 30-minute to 3-hour presets, vaccine/fever (`<3m` urgent alert)/supplement logger, length/weight/head circumference steppers, and natural-language quick entry. Daily Care, Trends and Meals share date arrows and a return-to-today action |
 | Nursing | [miniprogram/pages/nursing/index.js](./miniprogram/pages/nursing/index.js) | Switching sides saves the completed side and starts the other at `00:00`. Ten seconds on the left and fifteen on the right produce two records. The daily list shows the count and time on each side. Start on the suggested side opposite the last drained side, pause, reset the current side, or discard it. Manual entry supports 1–45 minutes, including past dates. Use the daily list to edit a record or confirm its deletion. |
 | Trends & Clinic | [miniprogram/pages/trends/index.js](./miniprogram/pages/trends/index.js) | 24-hour daily distribution lanes, 7-day bar charts, sex-specific WHO `P3`/`P50`/`P97` growth curves (`Canvas 2D` + SVG fallback) with premature corrected-age switch, 0-12 month immunization checklist, and one-tap clipboard export of a pediatric clinic summary card |
 | Postpartum Meals | [miniprogram/pages/meals/index.js](./miniprogram/pages/meals/index.js) | Vaginal vs. C-section delivery toggle, 4 postpartum stages initially selected from the baby’s age, `-200ml` / `+200ml` hydration tracker, 6 meal slots with preset/custom food chips & photos, live protein/iron/calcium/fiber recalculation, and 48-hour maternal diet to infant symptom correlation |
-| Supply Inventory (JD Supported) | [miniprogram/pages/inventory/index.js](./miniprogram/pages/inventory/index.js) | Import JD links, short links, SKUs or share text from the clipboard, keyboard or Save action. Both cloud modes fill the brand, name and category-specific pack size and retain a canonical link when the SKU is known. If a title is unavailable, the form shows what it found. Optional purchase fields expand on demand. JD items open in the official WeChat Mini-Program (`wx91d27dbf599dff74`) with a copy-link fallback. Inventory also supports Taobao and PDD share text, opened-formula countdowns and weight-linked diaper warnings |
+| Supply Inventory (JD Supported) | [miniprogram/pages/inventory/index.js](./miniprogram/pages/inventory/index.js) | Import JD links, short links, SKUs or share text from the clipboard, keyboard or Save action. Imports fill the brand, name and category-specific pack size and retain a canonical link when the SKU is known. If a title is unavailable, the form shows what it found. Optional purchase fields expand on demand. JD items open in the official WeChat Mini-Program (`wx91d27dbf599dff74`) with a copy-link fallback. Inventory also supports Taobao and PDD share text, opened-formula countdowns and weight-linked diaper warnings |
 
 ### Meals and expressed milk
 
@@ -57,11 +57,11 @@ Choose **吸奶器** in Nursing to record 5–500 ml expressed from both, left o
 
 ### Using the AI assistant
 
-Choose a feeding, meal-photo or growth prompt, or write a question. Each JSON request to `POST /api/v1/chat` includes the active baby, selected day, recent care and meals, growth measurements through that day, and inventory. Attach up to three camera or album photos to ask about a meal, a package or a care observation. Large selections are compressed on the device to fit the gateway request. For a text-only model the Harness routes images to its configured vision model and passes visual observations to the selected model. [Assistant page](./miniprogram/pages/agent/index.js)
+Chat and streaming use `POST /api/v1/chat` and `POST /api/v1/chat/stream`. The client sends `familyCode`, `sessionId`, `activeBabyId`, `day`, `message`, `images` and an optional single-baby draft. It uses `wx.cloud.callContainer` with `X-WX-SERVICE: anxinya-harness` and a WeChat Bearer JWT. An unavailable native interface falls back to the environment’s HTTPS domain. A 401 refreshes authentication once. [CloudBase Mini-Program access](https://docs.cloudbase.net/en/run/develop/access/mini)
 
-Replies show tool calls, the skills read and any `vision.routed` event. Review a card and tap **一键记入手记** to save it to that baby’s journal. Cards support catalog and custom foods, individual growth measurements, direct nursing, pumping, bottles, sleep, dirty and wet diapers, care, health and inventory. The settings drawer also opens installed `SKILL.md` files, displays `USER.md` and `MEMORY.md`, searches past conversations and rolls back eligible revisions.
+The family RPC checks the signed WeChat provider, caller identity and family membership before any model call. A missing or invalid identity receives 401 `WECHAT_AUTH_REQUIRED`. A nonmember receives 403 `FAMILY_FORBIDDEN`. The active baby’s recent care, meals, growth and inventory go to the configured chat model. The vision model reads attachments when the chat model accepts text only. Replies can propose meals, growth, nursing or pumping, bottle feeds, sleep, stool, urine, care, health and inventory. Each card requires a caregiver’s confirmation. [Assistant page](./miniprogram/pages/agent/index.js)
 
-Local Loom supplies `kimi`, `glm`, `minimax` and `deepseek` through `http://127.0.0.1:4319/v1`. The Rust Harness uses Codex-style tool calling, loads skill instructions on demand, composes prompts and connects MCP servers over stdio or HTTP. Each Harness data directory (default `.anxinya-harness/`) holds its own Hermes-style persistent memory and SQLite FTS5 conversation index. Guarded self-evolution checks proposed edits, records revisions in an append-only ledger and verifies SHA-256 hashes before rollback. The desktop console manages providers, skills, MCP, prompts, memory and evolution. [Rust Harness](./harness)
+Family histories, `USER.md`, `MEMORY.md`, recall and reflection revisions share the verified family scope across devices and CloudRun replicas. The backend chooses the chat and vision routes. Operators manage global prompts and `SKILL.md` in the password-protected console. [Rust Harness](./harness)
 
 ### Recording growth measurements
 
@@ -75,25 +75,40 @@ Voice quick entry accepts phrases such as `体重10.4斤` (5.2 kg) and `体重5.
 | --- | --- |
 | `npm run verify` | Runs `npm run check:mp` followed by `npm test` |
 | `npm run harness:test` | Runs the Rust unit and integration tests |
-| `npm run harness:serve` | Builds the release binary and starts the local API and admin console |
+| `npm run harness:serve` | Builds and starts the release binary using the CloudBase runtime variables. Use `-- --bind 127.0.0.1:9000 --data-dir <dir>` for isolated local development |
 | `npm run check:mp` | Validates Mini-Program & Cloud Function structure, page/component registration, WXML/WXSS syntax, handler bindings, `< 2 MiB` client bundle budget, and WeChat `wcc`/`wcsc` compilation via [scripts/check-mp.mjs](./scripts/check-mp.mjs) |
-| `npm test` | Executes the assistant chat and journal-card tests, behavioral tests, CloudBase PostgreSQL & `wx.cloud` isolation, concurrent merge, JD parser, and compiler-fixture tests via `node --test` |
+| `npm test` | Executes the assistant chat and journal-card tests, behavioral tests, CloudBase PostgreSQL and family isolation, concurrent merge, JD parser, and compiler-fixture tests via `node --test` |
 | `npm run devtools:open` | Opens this project in WeChat DevTools via CLI ([scripts/devtools.mjs](./scripts/devtools.mjs)) |
-| `npm run devtools:e2e` | Checks sign-in, live CloudBase PG sync, family invites and preferences, all four tabs, seven logger drawers, Voice Quick Entry, JD clipboard import and sheet footers. At 390 px it checks Nursing and the AI assistant in both text sizes, all four Loom provider options, and the 100-food illustrated picker including pinyin search. |
-| `npm run cloud:deploy -- <env-id>` | Deploys `cloudfunctions/anxinya-sync` with remote dependency installation to a native WeChat `wx.cloud` environment |
+| `npm run devtools:e2e` | Checks family sync, invites, care entry, JD imports, four tabs and the 100-food picker. At 390 px it exercises both text sizes, the authenticated container request and one-tap save on an in-memory journal |
+| `npm run cloud:deploy -- <env-id>` | Maintenance command for the archived native journal function |
 
 | Environment Variable | Default | Description |
 | --- | --- | --- |
 | `WECHAT_DEVTOOLS_CLI` | `/Applications/wechatwebdevtools.app/Contents/MacOS/cli` | Custom path to the WeChat DevTools `cli` binary |
 | `WECHAT_DEVTOOLS_AUTO_PORT` | `9421` | WebSocket automation port used by `npm run devtools:e2e` |
-| `ANXINYA_LAN_TOKEN` | *(unset)* | Bearer token required for assistant API calls from a LAN peer |
+| `PORT` | `9000` | HTTP listener on all interfaces. Override with `serve --bind <address:port>` |
+| `CLOUDBASE_GATEWAY_URL` | required | PostgreSQL gateway origin, `https://<your-env-id>.api.tcloudbasegateway.com` |
+| `CLOUDBASE_PUBLISHABLE_KEY` | required | Public gateway key for caller-scoped RPCs |
+| `CLOUDBASE_APIKEY` | server secret | Service-role key for platform settings and selected-family admin operations |
+| `ANXINYA_MASTER_KEY` | server secret | Stable, high-entropy secret used to derive the AES-256-GCM key for vendor credentials |
+| `ANXINYA_ADMIN_PASSWORD` | server secret | Console password, admin API Bearer credential and session signing secret |
 | `WECHAT_CLOUD_ENV` | *(empty)* | Default `wx.cloud` environment ID used by `npm run cloud:deploy` when not passed as a CLI argument |
+
+### Deploy and administer CloudBase Run
+
+1. Use the shared PostgreSQL 17 instance in `<your-env-id>` (`ap-shanghai`). Keep the applied family/platform RPC migration. Apply the subsequent serialization migration before serving traffic. It validates the signed login provider and protects concurrent writes to sessions, reflection queues, memory, skills and platform credentials. [Base migration](./cloudbase/migrations/20261129191200_create_anxinya_cloud_harness.sql) · [Concurrency migration](./cloudbase/migrations/20261129194500_serialize_cloud_harness_writes.sql)
+2. Build with `docker build -t anxinya-harness harness`. Deploy as CloudBase Run service `anxinya-harness` with the variables above. Set the container port to `9000`, enable Mini-Program access and route the environment HTTPS domain to this service for `/api/v1/*`, `/health` and `/admin`. The health response is exactly `{"ok":true,"service":"anxinya-harness","runtime":"rust"}`. [Dockerfile](./harness/Dockerfile)
+3. Open `/admin`, sign in and enter the API key issued by each vendor you use. Select the default chat and vision models. Presets connect to Kimi Code, Zhipu GLM, MiniMax and DeepSeek over official HTTPS endpoints using bare upstream model IDs. Custom HTTPS OpenAI/Anthropic endpoints and HTTP(S) outbound proxies are supported. The connectivity button sends an eight-token probe. Vendor keys are encrypted in PostgreSQL. Preserve the master key with backups.
+4. Edit prompts and global skills, roll back skill revisions, configure stdio/HTTP MCP, or select a family for memory inspection, recall and revision rollback. The multimodal playground uses temporary conversation state. External MCP servers run in the operator playground and offline CLI. Consumer tools receive the verified family’s data.
+5. `POST /api/v1/admin/login` takes `{"password":"…"}` and returns a signed 12-hour `HttpOnly; SameSite=Strict` cookie with `Secure` over HTTPS. `GET /api/v1/admin/session` reports authentication and `POST /api/v1/admin/logout` clears the cookie. Automation can use `Authorization: Bearer <admin-password>` on management endpoints. Password rotation invalidates existing sessions.
+
+Consumer calls go to `anxinya_family_agent_rpc` with the publishable key and the caller’s WeChat JWT. Platform settings and skills go to `anxinya_platform_admin_rpc` with the service role. Selecting a family in the console enables its authorized `adminOverride` RPC. The explicit `--data-dir <dir>` development backend stores JSON on disk. Keep a separate backup of legacy local SQLite data, which lacks a verified family association.
 
 ## Architecture & Directory Layout
 
 ### Family identity and offline sync
 
-The default PostgreSQL environment uses the official WeChat Mini-Program provider (`WX_MICRO_APP`, app ID `<your-wechat-appid>`). The client exchanges a one-time `wx.login()` code through CloudBase Auth (`/auth/v1`) for an access JWT and a refresh token. Family RPC calls, media uploads and signed URL requests use the JWT. The client caches the session per environment and refreshes it silently within two minutes of expiry.
+The default PostgreSQL environment uses the official WeChat Mini-Program provider (`WX_MICRO_APP`, app ID `<your-wechat-appid>`). The client exchanges a one-time `wx.login()` code through CloudBase Auth (`/auth/v1`) for an access JWT and a refresh token. Family RPC calls, media uploads and signed URL requests use the JWT. The client caches the session per environment and refreshes it silently within two minutes of expiry. The family agent RPC reads the provider from signed system metadata. [CloudBase PostgreSQL authentication](https://docs.cloudbase.net/en/authentication-v2/auth/auth-pg)
 
 Before the first successful WeChat sign-in, a device can sync under a provisional `tcb_` identity when the gateway is reachable. On verified sign-in, the RPC uses the existing `clientToken` to migrate family memberships and creation receipts to the WeChat `OPENID`. The app keeps the selected family, unsynced records and pending member preferences. If authentication later becomes unavailable, the journal stays editable locally and retries sync under the bound account.
 
@@ -105,8 +120,8 @@ Before the first successful WeChat sign-in, a device can sync under a provisiona
 ├── cloudbase/
 │   └── migrations/                # Versioned CloudBase PostgreSQL schema & SECURITY DEFINER RPC migrations
 ├── cloudfunctions/
-│   └── anxinya-sync/              # Native wx.cloud function: OPENID auth, family isolation, merge & JD resolver
-├── harness/                       # Dedicated Rust binary, domain data, built-in skills and API tests
+│   └── anxinya-sync/              # Archived journal function for older deployments and regression fixtures
+├── harness/                       # CloudRun Dockerfile, Rust service, domain data, built-in skills and API tests
 ├── miniprogram/                   # Shippable Mini-Program client package (under 2 MiB)
 │   ├── app.js                     # App lifecycle, invite query capture & family/cloud bootstrap
 │   ├── app.json                   # WebView renderer, routes, global components & custom tabBar
@@ -131,10 +146,10 @@ Before the first successful WeChat sign-in, a device can sync under a provisiona
 1. **Enable IDE Service Port (for `npm run devtools:open`, `npm run devtools:e2e`, and `npm run cloud:deploy`)**:
    - Open WeChat DevTools (`/Applications/wechatwebdevtools.app`) and sign in via WeChat QR code.
    - Open **Settings -> Security Settings** and turn **Service Port** **On**.
-   - For E2E, choose a 390 px simulator and start the local Harness with `npm run harness:serve`. The runner reads the provider catalog, converts an in-memory demo profile to a newborn, and saves and deletes a 120 ml pump entry there. On the connected journal it dismisses the meal picker and checks that the saved foods still match the original selection.
+   - Use a 390 px simulator. The runner checks the CloudRun request at the SDK boundary, confirms a journal card, and saves and deletes a 120 ml pump record in a disposable fixture. It also checks that dismissing the live meal picker preserves the selected foods.
    - The clipboard test copies a sample shopping link to the simulator clipboard and pastes it into an inventory draft. The runner taps the native agreement button if the privacy prompt appears. The assistant photo check uses a bundled image in a draft.
 2. **Production request domains**:
-   - Before submitting the Mini-Program for production release on `mp.weixin.qq.com`, add `https://<your-env-id>.api.tcloudbasegateway.com` to **Development Management -> Development Settings -> Server Domain -> `request` Legal Domains**. JD lookup in PostgreSQL mode also uses `https://item.m.jd.com`. Allow the JD short-link and redirect hosts used by your imports from the [JD resolver allowlist](./miniprogram/utils/jd-html.js).
+   - Before submitting the Mini-Program for production release on `mp.weixin.qq.com`, add `https://<your-env-id>.api.tcloudbasegateway.com` and `https://<your-cloudrun-domain>` to **Development Management -> Development Settings -> Server Domain -> `request` Legal Domains**. JD lookup in PostgreSQL mode also uses `https://item.m.jd.com`. Allow the JD short-link and redirect hosts used by your imports from the [JD resolver allowlist](./miniprogram/utils/jd-html.js).
 3. **WeChat Console Privacy Declarations**:
    - Declare album/camera (`wx.chooseMedia`), microphone (`wx.getRecorderManager`), and clipboard (`wx.getClipboardData` / `wx.setClipboardData`) usage in the WeChat Mini-Program console privacy settings.
 

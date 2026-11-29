@@ -33,12 +33,12 @@
     <button class="tool" bindtap="newFamily">新建独立家庭空间</button>
   </view>
   <view class="group sheet-end">
-    <text class="badge">{{space.connected ? (space.wechatAuth ? '☁️ 微信已登录 · 云同步已连接' : '☁️ 云同步已连接 · CloudBase') : '📱 本地模式 · 联网后自动多端同步'}}</text>
+    <text class="badge">{{space.env ? '📱 旧版手记 · 仅保存在本机' : space.connected ? (space.wechatAuth ? '☁️ 微信已登录 · 云同步已连接' : '☁️ 云同步已连接 · CloudBase') : '📱 本地模式 · 联网后自动多端同步'}}</text>
     <view class="actions member-edit">
-      <button class="tool" bindtap="syncNow" disabled="{{familyBusy}}">{{familyBusy ? '同步中…' : '立即同步'}}</button>
-      <button class="tool" bindtap="toggleEnv">云环境 ID</button>
+      <button wx:if="{{!space.env}}" class="tool" bindtap="syncNow" disabled="{{familyBusy}}">{{familyBusy ? '同步中…' : '立即同步'}}</button>
+      <button wx:if="{{space.env}}" class="tool" bindtap="openSavedSpace">打开家庭云空间</button>
+      <button wx:for="{{space.archives}}" wx:key="*this" wx:if="{{item !== space.env}}" class="tool" data-archive="{{item}}" bindtap="openSavedSpace">查看本机旧手记{{space.archives.length > 1 ? ' · ' + item : ''}}</button>
     </view>
-    <input wx:if="{{envOpen}}" class="field member-edit" value="{{envDraft}}" placeholder="默认已绑定 CloudBase（可切换其他环境 ID）" maxlength="80" bindinput="envInput" adjust-position="{{false}}" />
   </view>
 </block>
 <block wx:elif="{{sheet === 'joinFamily'}}">

@@ -1,59 +1,13 @@
 const media = require('./media')
 const journal = require('./agent-journal')
-const DEFAULT_ENDPOINT = 'http://127.0.0.1:4399'
-const connectionKey = 'anxinya.agent.connection.v1'
-const providerIds = ['kimi', 'glm', 'minimax', 'deepseek']
+const cloud = require('./cloud')
 const imageLimit = 5 * 1024 * 1024
-// Loom accepts 20 MiB per request. Leave room for its prompts, tools and journal context.
 const encodedImageBudget = 18 * 1024 * 1024
-const api = '/api/v1/'
 
-function connection(endpoint, token) {
-  const base = (endpoint || DEFAULT_ENDPOINT).trim().replace(/\/+$/, '')
-  const match = /^https?:\/\/(?:[a-z\d.-]+|\[[\da-f:]+\])(?::(\d{1,5}))?$/i.exec(base)
-  if (!match || (match[1] && (+match[1] < 1 || +match[1] > 65535)))
-    throw Error('请输入完整的 Harness 地址，例如 ' + DEFAULT_ENDPOINT)
-  return { endpoint: base, token: (token || '').trim() }
-}
-function loadConnection() {
-  const saved = wx.getStorageSync(connectionKey) || {}
-  return connection(saved.endpoint, saved.token)
-}
-function saveConnection(endpoint, token) {
-  const config = connection(endpoint, token)
-  wx.setStorageSync(connectionKey, config)
-  return config
-}
-function request(config, path, method = 'GET', data) {
-  const header = { Accept: 'application/json' }
-  if (config.token) header.Authorization = 'Bearer ' + config.token
-  if (data != null) header['Content-Type'] = 'application/json'
-  return new Promise((resolve, reject) => wx.request({
-    url: config.endpoint + path, method, data, header, dataType: 'json',
-    timeout: path === api + 'chat' ? 300000 : path === api + 'providers/ping' ? 105000 : 15000,
-    success(res) {
-      const body = res.data
-      if (res.statusCode >= 200 && res.statusCode < 300 && body && typeof body === 'object') return resolve(body)
-      const message = res.statusCode === 403 ? '访问被拒绝，请核对 Harness 地址与 LAN 令牌' :
-        body?.error || 'Harness 返回异常（HTTP ' + res.statusCode + '）'
-      reject(Object.assign(Error(message), { disconnected: res.statusCode === 401 || res.statusCode === 403 }))
-    },
-    fail() { reject(Object.assign(Error('无法连接 Harness，请检查服务、地址和网络后重试'), { disconnected: true })) }
-  }))
-}
-function providerView(config) {
-  const active = config.providers.find((p) => p.id === config.defaultProvider)
-  if (!active || !config.defaultModel) throw Error('Harness 模型配置不完整')
-  return {
-    provider: active.id, model: config.defaultModel,
-    providerLabel: active.name + ' (' + config.defaultModel.replace(active.id + '/', '') + ')',
-    providers: config.providers.filter((p) => providerIds.includes(p.id)).map((p) => ({
-      id: p.id, name: p.name.replace(/^Loom · /, ''), enabled: p.enabled,
-      model: p.models.find((m) => m.id === p.defaultModel && m.available !== false)?.id ||
-        p.models.find((m) => m.available !== false)?.id || ''
-    })),
-    models: active.models.map((m) => ({ id: m.id, name: m.id.replace(active.id + '/', ''), available: m.available !== false }))
-  }
+async function chat(data) {
+  const reply = await cloud.callHarness('/api/v1/chat', { data })
+  if (typeof reply?.message !== 'string') throw Error('芽芽暂时没能回复，请稍后再试')
+  return reply
 }
 async function choosePhotos(count) {
   if (!count) return []
@@ -99,27 +53,4 @@ async function imagePayload(paths) {
   if (total > encodedImageBudget) throw Error('照片总量过大，请更换较小的照片后发送')
   return images
 }
-function traceBadges(trace = []) {
-  const badges = new Set()
-  for (const e of trace) {
-    if (e.type === 'tool.call' && e.name) badges.add(e.name)
-    if (e.type === 'tool.result' && e.skill && !e.isError) badges.add('Skill · ' + e.skill)
-    if (e.type === 'vision.routed') badges.add('vision.routed · ' + e.model)
-  }
-  return [...badges]
-}
-function revisions(rows) {
-  const undone = new Set(rows.map((r) => r.rollback_of))
-  const active = new Set()
-  return rows.map((r) => {
-    const canRollback = r.status === 'applied' && !undone.has(r.id) && !active.has(r.target)
-    if (canRollback) active.add(r.target)
-    const status = undone.has(r.id) ? '已回滚' :
-      ({ applied: '已应用', rejected: '已拒绝', rolled_back: '回滚记录' }[r.status] || r.status)
-    return { id: r.id, target: r.target, reason: r.reason, status, date: r.created_at, canRollback }
-  })
-}
-module.exports = {
-  api, DEFAULT_ENDPOINT, loadConnection, saveConnection, request, providerView, choosePhotos,
-  imagePayload, traceBadges, revisions, ...journal
-}
+module.exports = { chat, choosePhotos, imagePayload, ...journal }

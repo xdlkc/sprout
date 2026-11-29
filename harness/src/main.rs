@@ -1,4 +1,10 @@
-use anxinya_harness::{App, Result, agent, evolution, mcp, memory, providers, server, skills};
+use anxinya_harness::{
+    App, Error, Result,
+    agent::{self, Chat, Playground},
+    mcp, memory,
+    platform::Platform,
+    providers, server,
+};
 use clap::{Parser, Subcommand};
 use serde_json::{Value, json};
 use std::{net::SocketAddr, path::PathBuf, process::ExitCode};
@@ -7,27 +13,23 @@ use std::{net::SocketAddr, path::PathBuf, process::ExitCode};
 #[command(
     name = "anxinya-harness",
     version,
-    about = "安心芽 · local care journal agent"
+    about = "安心芽 · CloudBase care journal agent"
 )]
 struct Cli {
-    #[arg(
-        long,
-        global = true,
-        default_value = ".anxinya-harness",
-        help = "Private state directory"
-    )]
-    data_dir: PathBuf,
+    /// Explicit offline JSON store for local development.
+    #[arg(long, global = true)]
+    data_dir: Option<PathBuf>,
     #[command(subcommand)]
     command: Cmd,
 }
 #[derive(Subcommand)]
 enum Cmd {
-    /// Run the HTTP API and operator console.
+    /// Run the CloudRun HTTP service and operator console.
     Serve {
-        #[arg(long, default_value = "127.0.0.1:4399")]
-        bind: SocketAddr,
+        #[arg(long)]
+        bind: Option<SocketAddr>,
     },
-    /// Ask the agent, optionally attaching local images or HTTP URLs.
+    /// Ask the offline agent with optional photos.
     Ask {
         prompt: String,
         #[arg(long)]
@@ -55,13 +57,12 @@ enum Cmd {
         #[command(subcommand)]
         action: Option<EvolveCmd>,
     },
-    /// Serve the read-only journal tools and prompt over newline-delimited JSON-RPC.
+    /// Serve read-only journal tools over newline-delimited JSON-RPC in offline mode.
     McpServe,
 }
 #[derive(Subcommand)]
 enum ProviderCmd {
     List,
-    Sync,
     Ping {
         #[arg(long)]
         provider: Option<String>,
@@ -84,17 +85,83 @@ enum EvolveCmd {
     List,
     Reflect {
         #[arg(long)]
-        session_id: Option<String>,
+        session_id: String,
     },
     Rollback {
         id: i64,
     },
 }
 async fn run(cli: Cli) -> Result<()> {
-    let app = App::open(cli.data_dir)?;
+    let app = App::from_env(cli.data_dir)?;
     let mut output: Value = match cli.command {
-        Cmd::Serve { bind } => return server::serve(app, bind).await,
-        Cmd::McpServe => return mcp::serve(&app).await,
+        Cmd::Serve { bind } => {
+            let bind = match bind {
+                Some(b) => b,
+                None => {
+                    let port = std::env::var("PORT")
+                        .unwrap_or_else(|_| "9000".into())
+                        .parse::<u16>()
+                        .map_err(|_| Error::bad("Invalid PORT"))?;
+                    SocketAddr::from(([0, 0, 0, 0], port))
+                }
+            };
+            return server::serve(app, bind).await;
+        }
+        Cmd::McpServe => {
+            app.offline_family()?;
+            return mcp::serve(&app).await;
+        }
+        Cmd::Providers { action } => match action.unwrap_or(ProviderCmd::List) {
+            ProviderCmd::List => Platform::load(&app).await?.config.public(),
+            ProviderCmd::Ping { provider, model } => {
+                providers::ping(&app, provider.as_deref(), model.as_deref()).await?
+            }
+        },
+        Cmd::Skills { action } => {
+            let platform = Platform::load(&app).await?;
+            match action.unwrap_or(SkillCmd::List) {
+                SkillCmd::List => json!(platform.index()?),
+                SkillCmd::View { name } => {
+                    print!(
+                        "{}",
+                        anxinya_harness::secrets::redact(
+                            platform.view(&name)?,
+                            &platform.secrets(&app)
+                        )
+                    );
+                    return Ok(());
+                }
+            }
+        }
+        Cmd::Memory { action } => {
+            let f = app.offline_family()?;
+            match action.unwrap_or(MemoryCmd::Show) {
+                MemoryCmd::Show => memory::show(&f).await?,
+                MemoryCmd::Search { query } => memory::search(&f, &query, 10).await?,
+            }
+        }
+        Cmd::Evolve { action } => {
+            let f = app.offline_family()?;
+            match action.unwrap_or(EvolveCmd::List) {
+                EvolveCmd::List => f.rpc("listEvolution", json!({})).await?,
+                EvolveCmd::Rollback { id } => f.rpc("rollbackEvolution", json!({"id":id})).await?,
+                EvolveCmd::Reflect { session_id } => {
+                    let p = Platform::load(&app).await?;
+                    let ctx = f.context(&session_id).await?;
+                    anxinya_harness::evolution::reflect(
+                        &f,
+                        &session_id,
+                        ctx["turns"]
+                            .as_array()
+                            .ok_or_else(|| Error::bad("Invalid stored turns"))?,
+                        &p.config.route(None, None)?,
+                        &p.secrets(&app),
+                        None,
+                    )
+                    .await?
+                }
+            }
+        }
         Cmd::Ask {
             prompt,
             provider,
@@ -106,53 +173,21 @@ async fn run(cli: Cli) -> Result<()> {
                 .iter()
                 .map(|s| agent::Image::from_arg(s))
                 .collect::<Result<_>>()?;
-            agent::chat(
-                &app,
-                agent::Chat {
+            let q = Playground {
+                chat: Chat {
                     message: prompt,
-                    provider,
-                    model,
                     session_id,
                     images,
                     ..Default::default()
                 },
-                None,
-            )
-            .await?
+                provider,
+                model,
+                ..Default::default()
+            };
+            agent::chat(agent::prepare(app.offline_family()?, q).await?, None).await?
         }
-        Cmd::Providers { action } => match action.unwrap_or(ProviderCmd::List) {
-            ProviderCmd::List => providers::list(&app).await?,
-            ProviderCmd::Sync => providers::sync(&app).await?,
-            ProviderCmd::Ping { provider, model } => {
-                providers::ping(&app, provider.as_deref(), model.as_deref()).await?
-            }
-        },
-        Cmd::Skills { action } => match action.unwrap_or(SkillCmd::List) {
-            SkillCmd::List => json!(skills::list(&app)?),
-            SkillCmd::View { name } => {
-                print!(
-                    "{}",
-                    anxinya_harness::secrets::redact(
-                        &skills::view(&app, &name)?,
-                        &providers::load(&app)?.secrets()
-                    )
-                );
-                return Ok(());
-            }
-        },
-        Cmd::Memory { action } => match action.unwrap_or(MemoryCmd::Show) {
-            MemoryCmd::Show => memory::show(&app)?,
-            MemoryCmd::Search { query } => memory::search(&app, &query, 10)?,
-        },
-        Cmd::Evolve { action } => match action.unwrap_or(EvolveCmd::List) {
-            EvolveCmd::List => evolution::list(&app)?,
-            EvolveCmd::Reflect { session_id } => {
-                evolution::reflect(&app, session_id.as_deref(), true, None).await?
-            }
-            EvolveCmd::Rollback { id } => evolution::rollback(&app, id)?,
-        },
     };
-    anxinya_harness::secrets::scrub(&mut output, &providers::load(&app)?.secrets());
+    anxinya_harness::secrets::scrub(&mut output, &Platform::load(&app).await?.secrets(&app));
     println!("{}", serde_json::to_string_pretty(&output)?);
     Ok(())
 }

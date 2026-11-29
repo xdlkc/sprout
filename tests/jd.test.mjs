@@ -242,36 +242,25 @@ test('clipboard import replaces previous text, infers editable fields and shows 
 test('bare JD links resolve through the cloud when available and remain usable locally or after closing the sheet', async (t) => {
   const h = runtime(t),
     p = h.show('inventory')
-  wx.cloud = {
-    init() {},
-    async callFunction(o) {
-      assert.equal(o.data.action, 'resolveJdProduct')
-      return {
-        result: { sku: '10008888', title: '好奇 M码拉拉裤 68片', url: 'https://item.jd.com/10008888.html' }
-      }
-    }
-  }
+  wx.request = ({ url, success }) => url.includes('u.jd.com')
+    ? success({ statusCode: 302, header: { Location: 'https://item.jd.com/10008888.html' } })
+    : success({ statusCode: 200, data: '<title>好奇 M码拉拉裤 68片</title>' })
   h.util('cloud').init()
   p.itemEdit(tap({}))
   await p.parseText('https://u.jd.com/xx')
   assert.equal(p.data.itemDraft.jdSku, '10008888')
   assert.equal(p.data.itemDraft.brand, '好奇')
   assert.equal(p.data.itemDraft.remaining, 68)
-  wx.cloud.callFunction = async () => {
-    throw Error('offline')
-  }
+  wx.request = ({ fail }) => fail(Error('offline'))
   p.itemEdit(tap({}))
   await p.parseText('https://3.cn/xx')
   assert.equal(p.data.itemDraft.url, 'https://3.cn/xx')
   let resolve
-  wx.cloud.callFunction = () =>
-    new Promise((r) => {
-      resolve = r
-    })
+  wx.request = ({ success }) => { resolve = success }
   const late = p.parseText('https://3.cn/yy')
   p.closeSheet()
   p.itemEdit(tap({}))
-  resolve({ result: { sku: '10008888', title: '旧结果' } })
+  resolve({ statusCode: 200, data: '<title>旧结果</title>' })
   await late
   assert.equal(p.data.itemDraft.name, '')
 })

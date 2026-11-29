@@ -31,8 +31,6 @@ module.exports = {
       const space = family.info()
       this.showSheet('family', '家庭空间与成员', {
         space,
-        envDraft: space.env,
-        envOpen: false,
         familyBusy: false
       })
     },
@@ -144,17 +142,14 @@ module.exports = {
     switchSpace(e) {
       return this.familyAction(() => family.switchFamily(e.currentTarget.dataset.code))
     },
-    toggleEnv() {
-      this.setData({ envOpen: !this.data.envOpen })
-    },
-    envInput(e) {
-      this.setData({ envDraft: e.detail.value })
+    openSavedSpace(e) {
+      return this.familyAction(() => family.setEnv(e.currentTarget.dataset.archive || ''))
     },
     async syncNow() {
       if (this.data.familyBusy) return
       this.setData({ familyBusy: true })
       try {
-        const ok = await family.setEnv(this.data.envDraft)
+        const ok = await family.sync()
         this.refresh()
         media.toast(ok ? '家庭已同步' : '已保存在本机，稍后自动重试')
       } catch (e) {

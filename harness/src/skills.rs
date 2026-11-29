@@ -1,13 +1,7 @@
-use crate::{
-    App, Error, Result,
-    store::{slug, stage},
-};
-use rusqlite::Transaction;
+use crate::{Error, Result, store::slug};
 use serde::Serialize;
-use std::fs;
-
 macro_rules! embedded { ($($name:literal),*) => { &[$(($name,include_str!(concat!("../skills/",$name,"/SKILL.md")))),*] }; }
-const BUILTINS: &[(&str, &str)] = embedded!(
+pub(crate) const BUILTINS: &[(&str, &str)] = embedded!(
     "infant-care-routines",
     "postpartum-diet-lactation",
     "who-growth-and-redflags",
@@ -98,41 +92,6 @@ pub fn metadata(name: &str, content: &str) -> Result<Skill> {
             .into(),
     })
 }
-pub fn seed(app: &App, tx: &Transaction<'_>) -> Result<()> {
-    for &(name, body) in BUILTINS {
-        let p = path(name)?;
-        let file = app.dir.join(&p);
-        // Upgrade the original packaged care guide on existing installations. A family
-        // may have edited (or rolled back) its local copy through the evolution ledger.
-        let original_care = name == "infant-care-routines" && file.exists()
-            && crate::evolution::hash(Some(&fs::read_to_string(&file)?))
-                == "1e87f6c3d9db3d22e9e75c751ff96915c42071d6b7c066203596a9e6b63f1696"
-            && !tx.query_row("SELECT EXISTS(SELECT 1 FROM evolution_ledger WHERE target=? AND status != 'rejected')", [&p], |r| r.get::<_,bool>(0))?;
-        if !file.exists() || original_care {
-            metadata(name, body)?;
-            stage(tx, &p, Some(body))?;
-        }
-    }
-    Ok(())
-}
-pub fn view(app: &App, name: &str) -> Result<String> {
-    crate::store::optional_text(&app.dir.join(path(name)?))?
-        .ok_or_else(|| Error::missing("Skill not found"))
-}
-pub fn list(app: &App) -> Result<Vec<Skill>> {
-    let mut items = Vec::new();
-    for entry in fs::read_dir(app.dir.join("skills"))? {
-        let entry = entry?;
-        let name = entry.file_name();
-        let name = name.to_string_lossy();
-        if entry.file_type()?.is_dir() && slug(&name) && entry.path().join("SKILL.md").is_file() {
-            items.push(metadata(&name, &view(app, &name)?)?);
-        }
-    }
-    items.sort_by(|a, b| a.name.cmp(&b.name));
-    Ok(items)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

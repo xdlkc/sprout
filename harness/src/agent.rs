@@ -1,8 +1,10 @@
 use crate::{
-    App, Error, Result, evolution, mcp, memory, prompts,
-    providers::{self, Protocol},
+    Error, Result, evolution, mcp, memory,
+    platform::Platform,
+    prompts,
+    providers::Protocol,
     secrets,
-    store::{clipped, unique},
+    store::{Family, Lock, clipped},
     tools,
     wire::{self, Completion, Sink},
 };
@@ -118,17 +120,18 @@ fn user_message(
 #[derive(Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Chat {
+    pub family_code: String,
+    pub day: Option<String>,
+    pub active_baby_id: Option<String>,
     pub message: String,
     pub session_id: Option<String>,
-    pub provider: Option<String>,
-    pub model: Option<String>,
     pub images: Vec<Image>,
     pub baby_context: Value,
-    #[serde(alias = "max_steps")]
-    pub max_steps: Option<usize>,
 }
 pub fn session_id(id: Option<&str>) -> Result<String> {
-    let Some(id) = id else { return Ok(unique()) };
+    let Some(id) = id else {
+        return crate::security::random_id();
+    };
     if id.is_empty()
         || id.len() > 128
         || !id
@@ -152,28 +155,102 @@ async fn trace(
     events.push(event);
     Ok(())
 }
-pub async fn chat(app: &App, req: Chat, sink: Option<&Sink>) -> Result<Value> {
-    if req.images.len() > 8
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Playground {
+    #[serde(flatten)]
+    pub chat: Chat,
+    #[serde(default)]
+    pub history: Vec<Value>,
+    pub provider: Option<String>,
+    pub model: Option<String>,
+    #[serde(alias = "max_steps")]
+    pub max_steps: Option<usize>,
+}
+impl From<Chat> for Playground {
+    fn from(chat: Chat) -> Self {
+        Self {
+            chat,
+            ..Self::default()
+        }
+    }
+}
+
+pub struct Prepared {
+    family: Family,
+    platform: Platform,
+    state: Value,
+    request: Playground,
+    sid: String,
+    pub(crate) keys: Vec<String>,
+    _lock: Lock,
+}
+pub async fn prepare(family: Family, mut request: Playground) -> Result<Prepared> {
+    let req = &mut request.chat;
+    if req.images.len() > 3
         || req.message.len() > 32 * 1024
         || (req.message.trim().is_empty() && req.images.is_empty())
         || req.baby_context.to_string().len() > 512 * 1024
         || (!req.baby_context.is_null() && !req.baby_context.is_object())
     {
-        return Err(Error::bad(
-            "Invalid message, image count, or babyContext size/type",
-        ));
+        return Err(Error::bad("Invalid message, image count or journal"));
     }
     let sid = session_id(req.session_id.as_deref())?;
-    let _session = app.session("chat", &sid).await?;
-    let cfg = providers::load(app)?;
-    let route = cfg.route(req.provider.as_deref(), req.model.as_deref())?;
-    let steps = req.max_steps.unwrap_or(cfg.max_steps);
-    if steps == 0 || steps > cfg.max_steps {
-        return Err(Error::bad(
-            "maxSteps must be within the configured step limit",
-        ));
+    let guard = family.app.lock(&format!("family:{}", family.code)).await?;
+    let mut state = family.context(&sid).await?;
+    if !request.history.is_empty() {
+        if request.history.len() > 24
+            || request.history.iter().any(|m| {
+                !matches!(m["role"].as_str(), Some("user" | "assistant"))
+                    || !m["content"].as_str().is_some_and(|s| s.len() <= 32768)
+            })
+        {
+            return Err(Error::bad("Invalid playground history"));
+        }
+        state["messages"] = json!(
+            request
+                .history
+                .iter()
+                .map(|m| json!({"role":m["role"],"content":m["content"]}))
+                .collect::<Vec<_>>()
+        );
     }
-    let keys = cfg.secrets();
+    req.baby_context = scoped_context(req, &family.code, &state["snapshot"])?;
+    for img in &req.images {
+        img.source()?;
+    }
+    let platform = Platform::load(&family.app).await?;
+    let mut keys = platform.secrets(&family.app);
+    family.protect(&mut keys);
+    Ok(Prepared {
+        family,
+        platform,
+        state,
+        request,
+        sid,
+        keys,
+        _lock: guard,
+    })
+}
+
+pub async fn chat(turn: Prepared, sink: Option<&Sink>) -> Result<Value> {
+    let Prepared {
+        family,
+        platform,
+        state,
+        request,
+        sid,
+        keys,
+        _lock,
+    } = turn;
+    let app = &family.app;
+    let cfg = &platform.config;
+    let req = request.chat;
+    let route = cfg.route(request.provider.as_deref(), request.model.as_deref())?;
+    let steps = request.max_steps.unwrap_or(cfg.max_steps);
+    if steps == 0 || steps > cfg.max_steps {
+        return Err(Error::bad("Invalid step limit"));
+    }
     let text = secrets::redact(
         if req.message.trim().is_empty() {
             "请描述图片中可确认的内容。"
@@ -184,7 +261,23 @@ pub async fn chat(app: &App, req: Chat, sink: Option<&Sink>) -> Result<Value> {
     );
     let mut events = Vec::new();
     let mut actions = Vec::new();
-    let mut messages = memory::history(app, &sid)?;
+    // Family members can write their own journal through the RPC. Replay only plain dialogue.
+    let stored = state["messages"]
+        .as_array()
+        .ok_or_else(|| Error::bad("Invalid stored history"))?;
+    let mut history: Vec<_> = stored
+        .iter()
+        .rev()
+        .take(24)
+        .rev()
+        .filter_map(|m| {
+            let role = m["role"].as_str()?;
+            let text = m["content"].as_str()?;
+            matches!(role, "user" | "assistant")
+                .then(|| json!({"role":role,"content":secrets::redact(&clipped(text,4000),&keys)}))
+        })
+        .collect();
+    let mut messages = history.clone();
     let mut remembered = text.clone();
     let user = if !req.images.is_empty() && !route.model.vision {
         let vision = cfg.vision()?;
@@ -196,7 +289,7 @@ pub async fn chat(app: &App, req: Chat, sink: Option<&Sink>) -> Result<Value> {
             tools: &[],
             max_tokens: 1200,
         };
-        let result = wire::complete(app, &vision, &sid, &c, None).await?;
+        let result = wire::complete(app, &vision, &c, None).await?;
         let safe = secrets::redact(&result.text, &keys);
         let observations = serde_json::from_str::<Value>(&safe)
             .unwrap_or_else(|_| json!({"observations":clipped(&safe,5000)}));
@@ -218,11 +311,18 @@ pub async fn chat(app: &App, req: Chat, sink: Option<&Sink>) -> Result<Value> {
         user_message(route.protocol, &text, &req.images, &keys)?
     };
     messages.push(user);
-    let mut pool = mcp::Pool::open(app).await?;
+    // Arbitrary operator-installed peers have no PostgreSQL membership boundary.
+    let builtins_only = mcp::Config::default();
+    let peers = if family.is_consumer() {
+        &builtins_only
+    } else {
+        &cfg.mcp
+    };
+    let mut pool = mcp::Pool::open(app, peers).await?;
     for error in &pool.errors {
         trace(&mut events, sink, "mcp.unavailable", error.clone()).await?;
     }
-    let system = prompts::compose(app, &req.baby_context, &pool.prompts)?;
+    let system = prompts::compose(&platform, &state, &req.baby_context, &pool.prompts, &keys)?;
     let mut defs = tools::specs();
     defs.append(&mut pool.tools);
     let mut answer = String::new();
@@ -241,7 +341,7 @@ pub async fn chat(app: &App, req: Chat, sink: Option<&Sink>) -> Result<Value> {
             tools: &defs,
             max_tokens: 4096,
         };
-        let reply = wire::complete(app, &route, &sid, &c, sink).await?;
+        let reply = wire::complete(app, &route, &c, sink).await?;
         if reply.calls.is_empty() {
             answer = secrets::redact(&reply.text, &keys);
             status = "completed";
@@ -262,20 +362,20 @@ pub async fn chat(app: &App, req: Chat, sink: Option<&Sink>) -> Result<Value> {
             let result = match call.args {
                 Err(e) => Err(e),
                 Ok(mut args) => {
-                    if call.name != "evolve_skill" {
-                        secrets::scrub(&mut args, &keys);
-                    }
+                    secrets::scrub(&mut args, &keys);
                     if call.name.starts_with("mcp__") {
                         pool.call(&call.name, &args).await
                     } else {
                         tools::execute(
-                            app,
+                            &family,
+                            &platform,
                             &call.name,
                             &args,
                             &req.baby_context,
                             &sid,
                             &mut actions,
                         )
+                        .await
                     }
                 }
             };
@@ -283,6 +383,12 @@ pub async fn chat(app: &App, req: Chat, sink: Option<&Sink>) -> Result<Value> {
                 Ok(v) => {
                     let err = v["isError"] == true || v["status"] == "rejected";
                     (v, err)
+                }
+                Err(e)
+                    if e.0 == axum::http::StatusCode::FORBIDDEN
+                        || e.0 == axum::http::StatusCode::UNAUTHORIZED =>
+                {
+                    return Err(e);
                 }
                 Err(e) => (json!({"error":e.1}), true),
             };
@@ -293,24 +399,134 @@ pub async fn chat(app: &App, req: Chat, sink: Option<&Sink>) -> Result<Value> {
                 event["skill"] = v["name"].clone();
             }
             trace(&mut events, sink, "tool.result", event).await?;
-            match route.protocol{Protocol::Openai=>messages.push(json!({"role":"tool","tool_call_id":call.id,"content":content})),Protocol::Anthropic=>results.push(json!({"type":"tool_result","tool_use_id":call.id,"content":content,"is_error":failed}))}
+            match route.protocol {
+                Protocol::Openai => messages.push(json!({
+                    "role": "tool", "tool_call_id": call.id, "content": content
+                })),
+                Protocol::Anthropic => results.push(json!({
+                    "type": "tool_result", "tool_use_id": call.id, "content": content, "is_error": failed
+                })),
+            }
         }
         if !results.is_empty() {
             messages.push(json!({"role":"user","content":results}));
         }
     }
     if status == "max_steps" {
-        answer = format!(
-            "已达到本轮 {steps} 步工具调用上限。请查看已返回的记录卡，或缩小问题范围后继续。"
-        );
+        answer = "这次先整理到这里。你可以查看已有的记录卡，或挑一件想了解的事继续聊。".into();
     }
     pool.close().await;
-    memory::persist(app, &sid, &remembered, &answer, &events, &req.baby_context)?;
-    let reflection = match evolution::reflect(app, Some(&sid), false, Some(&route)).await {
-        Ok(v) => json!({"status":v["status"],"source":v["source"]}),
-        Err(e) => json!({"status":"deferred","error":e.1}),
+    let user = secrets::redact(&remembered, &keys);
+    let mut profile = crate::domain::profile_digest(crate::domain::profile(&req.baby_context)?);
+    secrets::scrub(&mut profile, &keys);
+    let tools = events
+        .iter()
+        .filter(|e| e["type"] == "tool.result")
+        .filter_map(|e| e["name"].as_str())
+        .collect::<Vec<_>>()
+        .join(" ");
+    let mut turns: Vec<Value> = serde_json::from_value(state["turns"].clone())?;
+    turns
+        .push(json!({"turnId":crate::security::random_id()?,"user":clipped(&user,4000),"answer":clipped(&answer,4000),"profile":profile}));
+    turns.drain(..turns.len().saturating_sub(cfg.reflect_every.max(12)));
+    history.extend([
+        json!({"role":"user","content":clipped(&user,4000)}),
+        json!({"role":"assistant","content":clipped(&answer,4000)}),
+    ]);
+    history.drain(..history.len().saturating_sub(24));
+    let saved = family
+        .rpc(
+            "saveTurn",
+            json!({
+                "sessionId": sid,
+                "messages": history,
+                "turns": turns,
+                "recallRows": [
+                    {"role": "user", "summary": clipped(&user, 2000), "tags": tools},
+                    {"role": "assistant", "summary": clipped(&answer, 2000), "tags": tools}
+                ]
+            }),
+        )
+        .await?;
+    let pending = saved["pendingTurns"]
+        .as_u64()
+        .unwrap_or_else(|| state["pendingTurns"].as_u64().unwrap_or(0) + 1);
+    let reflection = if memory::correction(&user) || pending >= cfg.reflect_every as u64 {
+        let rows = saved["reflectionTurns"]
+            .as_array()
+            .map(Vec::as_slice)
+            .unwrap_or(&turns[turns.len().saturating_sub(cfg.reflect_every)..]);
+        match evolution::reflect(
+            &family,
+            &sid,
+            rows,
+            &route,
+            &keys,
+            saved["throughId"].as_i64(),
+        )
+        .await
+        {
+            Ok(v) => v,
+            Err(_) => json!({"status":"deferred"}),
+        }
+    } else {
+        json!({"status":"pending"})
     };
     let mut response = json!({"sessionId":sid,"provider":route.id,"model":route.model.id,"status":status,"message":answer,"proposedActions":actions,"trace":events,"reflection":reflection});
     secrets::scrub(&mut response, &keys);
     Ok(response)
+}
+
+/// Select the database-owned baby before considering the device's single-baby draft.
+fn scoped_context(req: &Chat, code: &str, snapshot: &Value) -> Result<Value> {
+    let draft = &req.baby_context;
+    if draft.get("familyCode").is_some_and(|v| v != code) || draft.get("babies").is_some() {
+        return Err(Error::forbidden());
+    }
+    let draft_id = draft["baby"]["id"].as_str();
+    let active = req
+        .active_baby_id
+        .as_deref()
+        .or(draft_id)
+        .or(snapshot["active"].as_str());
+    if draft_id.is_some() && draft_id != active {
+        return Err(Error::bad("Active baby changed"));
+    }
+    let mut ctx = if let Some(babies) = snapshot
+        .get("babies")
+        .and_then(Value::as_array)
+        .filter(|b| !b.is_empty())
+    {
+        let baby = match active {
+            Some(id) => babies.iter().find(|b| b["id"] == id),
+            None => babies.first(),
+        }
+        .ok_or_else(|| Error::bad("Active baby not found in this family"))?;
+        let matching =
+            draft["familyCode"] == code && draft_id.is_some() && draft["baby"]["id"] == baby["id"];
+        crate::journal::project(
+            baby,
+            &snapshot["revisions"],
+            if matching { draft } else { &Value::Null },
+            req.day.as_deref(),
+            draft["utcOffsetMinutes"].as_i64(),
+        )?
+    } else if draft.is_object() {
+        if !snapshot.is_null() && draft["familyCode"] != code {
+            return Err(Error::forbidden());
+        }
+        draft.clone()
+    } else {
+        Value::Null
+    };
+    if ctx.is_object() {
+        if let Some(day) = req.day.as_ref() {
+            ctx["day"] = json!(day);
+        }
+        if let Some(offset) = draft.get("utcOffsetMinutes") {
+            ctx["utcOffsetMinutes"] = offset.clone();
+        }
+        crate::domain::analyze(&ctx)?;
+    }
+    Ok(ctx)
 }

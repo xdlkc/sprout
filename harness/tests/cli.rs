@@ -18,11 +18,17 @@ fn offline_skills_are_installed_and_listed() {
     assert_eq!(list.as_array().unwrap().len(), 4);
     for skill in list.as_array().unwrap() {
         assert!(!skill["description"].as_str().unwrap().is_empty());
-        let path = dir
-            .path()
-            .join("skills")
-            .join(skill["name"].as_str().unwrap())
-            .join("SKILL.md");
-        assert!(path.is_file());
+        let name = skill["name"].as_str().unwrap();
+        let view = Command::new(env!("CARGO_BIN_EXE_anxinya-harness"))
+            .args(["skills", "view", name, "--data-dir"])
+            .arg(dir.path())
+            .output()
+            .unwrap();
+        assert!(view.status.success());
+        assert!(
+            String::from_utf8(view.stdout)
+                .unwrap()
+                .contains(&format!("name: {name}"))
+        );
     }
 }

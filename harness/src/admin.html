@@ -482,12 +482,12 @@
           <div><b>安心芽</b><small>Agent 控制台</small></div>
         </header>
         <nav aria-label="控制台页面" id="nav"></nav>
-        <footer>anxinya-harness</footer>
+        <footer><button id="logout" type="button" class="btn">退出登录</button></footer>
       </aside>
       <main>
         <div class="topline">
           <span>工作空间 / Agent 控制台</span
-          ><span id="health"><i class="dot off"></i>Loom 检查中</span>
+          ><span>云管理台</span>
         </div>
         <h1 id="title"></h1>
         <div id="status" class="report" role="status"></div>
@@ -503,13 +503,15 @@
           ["prompts", "提示词", "¶"],
           ["skills", "技能库", "▤"],
           ["mcp", "MCP 服务", "⇄"],
-          ["memory", "长期记忆", "▧"],
-          ["evolution", "自进化记录", "↺"],
-          ["play", "多模态对话", "◌"],
+          ["families", "家庭隔离概览", "▧"],
+          ["evolution", "技能变更记录", "↺"],
+          ["play", "对话测试台", "◌"],
         ];
       let cfg,
         current = "",
         generation = 0,
+        selectedFamily = "",
+        history = [],
         conversation = "",
         chatProvider = "",
         chatModel = "";
@@ -589,6 +591,7 @@
           opt.body = JSON.stringify(data);
         }
         const r = await fetch("/api/v1/" + path, opt);
+        if (r.status === 401) location.replace("/admin");
         const body = await r.text();
         let v;
         try {
@@ -604,13 +607,6 @@
       function done(v) {
         if (v?.status === "rejected") throw Error(v.reason);
         status("已保存");
-      }
-      function health(h) {
-        if (!h) return;
-        $("health").replaceChildren(
-          el("i", { class: "dot" + (h.ok ? "" : " off") }),
-          h.ok ? "Loom 在线 · " + h.latencyMs + " ms" : "Loom 离线",
-        );
       }
       async function route() {
         const key = location.hash.slice(1) || "providers",
@@ -640,7 +636,7 @@
       }
       function selector(vision, provider, model) {
         const ps = cfg.providers.filter(
-          (p) => p.enabled && (!vision || p.models.some((m) => m.vision)),
+          (p) => p.enabled && (!vision || p.models.some((m) => m.enabled && m.vision)),
         );
         const choice = select(
           ps.map((p) => [p.id, p.name]),
@@ -649,7 +645,7 @@
         const models = select([]);
         function update(m) {
           const p = ps.find((p) => p.id === choice.value);
-          const rows = p?.models.filter((v) => !vision || v.vision) || [];
+          const rows = p?.models.filter((v) => v.enabled && (!vision || v.vision)) || [];
           const other = select(
             rows.map((v) => [v.id, v.id + (v.vision ? " · 图像" : "")]),
             m || p?.defaultModel,
@@ -663,208 +659,86 @@
         update(model);
         return { choice, models };
       }
+      function proxyField(configured, inherit) {
+        const url = input("", "password"), clear = input("", "checkbox");
+        url.autocomplete = "off";
+        url.placeholder = configured ? "已配置，留空保留" : (inherit ? "使用全局设置" : "直接连接");
+        return {
+          fields: [field("出站 HTTP / HTTPS 代理", url), field(inherit ? "恢复全局代理设置" : "清除全局代理", clear)],
+          patch: () => clear.checked ? { proxy: "" } : url.value.trim() ? { proxy: url.value.trim() } : {},
+        };
+      }
       function modelEditor(p) {
-        const id = input(p?.id),
-          name = input(p?.name),
-          url = input(p?.baseUrl || "https://"),
-          proto = select(["openai", "anthropic"], p?.protocol),
-          key = input("", "password"),
-          models = area(
-            (p?.models || [])
-              .map((m) => m.id + (m.vision ? " | vision" : ""))
-              .join("\n"),
-            4,
-          );
+        const id = input(p?.id), name = input(p?.name), base = input(p?.baseURL, "url"),
+          anthropic = input(p?.anthropicBaseURL, "url"), agent = input(p?.userAgent),
+          proto = select([["openai", "OpenAI"], ["anthropic", "Anthropic"]], p?.protocol),
+          key = input("", "password"), proxy = proxyField(p?.proxyConfigured, true),
+          models = area((p?.models || []).map((m) => m.id + (m.vision ? " | vision" : "") +
+            (m.enabled ? "" : " | off")).join("\n"), 6);
         id.disabled = Boolean(p);
         key.autocomplete = "new-password";
-        models.placeholder = "family/model-id | vision";
-        return details(
-          p ? "编辑自定义服务" : "添加自定义服务",
-          wrap(
-            "fields",
-            field("服务 ID", id),
-            field("显示名称", name),
-            field("API 地址（含 /v1）", url),
-            field("协议", proto),
-            field(p?.hasKey ? "替换密钥（留空保留）" : "API 密钥（可选）", key),
-            field("模型，每行一个。图像模型加 | vision", models),
-          ),
-          wrap(
-            "actions",
-            button(
-              "保存服务",
-              async () => {
-                const ms = models.value
-                  .split("\n")
-                  .map((s) => s.trim())
-                  .filter(Boolean)
-                  .map((s) => {
-                    const [model, mod] = s.split("|").map((t) => t.trim());
-                    return { id: model, vision: mod === "vision" };
-                  });
-                if (!ms.length) throw Error("请填写至少一个模型");
-                const def = ms.some((m) => m.id === p?.defaultModel)
-                  ? p.defaultModel
-                  : ms[0].id;
-                await put("providers/config", {
-                  providers: [
-                    {
-                      id: id.value.trim(),
-                      name: name.value.trim(),
-                      protocol: proto.value,
-                      baseUrl: url.value.trim(),
-                      models: ms,
-                      defaultModel: def,
-                      ...(key.value ? { apiKey: key.value } : {}),
-                    },
-                  ],
-                });
-                key.value = "";
-                await reload("服务已保存");
-              },
-              true,
-            ),
-          ),
-        );
+        models.placeholder = "model-id | vision";
+        return details(p ? "编辑厂商配置" : "添加 HTTPS 厂商",
+          wrap("fields", field("厂商 ID", id), field("显示名称", name), field("协议", proto),
+            field("厂商 HTTPS 基址", base), field("Anthropic 基址（可选）", anthropic),
+            field("User-Agent（可选）", agent), field(p?.hasKey ? "轮换 API 密钥（留空保留）" : "API 密钥", key),
+            ...proxy.fields,
+            field("上游模型 ID，每行一个。图像模型加 | vision，停用加 | off", models)),
+          button("保存厂商", async () => {
+            const ms = models.value.split("\n").map((s) => s.trim()).filter(Boolean).map((line) => {
+              const [id, ...flags] = line.split("|").map((s) => s.trim());
+              if (flags.some((f) => !["vision", "off"].includes(f))) throw Error("请检查模型标记");
+              return { id, vision: flags.includes("vision"), enabled: !flags.includes("off") };
+            });
+            await put("providers/config", { providers: [{ id: id.value.trim(), name: name.value.trim(),
+              baseURL: base.value.trim(), anthropicBaseURL: anthropic.value.trim(), userAgent: agent.value.trim(),
+              protocol: proto.value, models: ms, ...proxy.patch(), ...(key.value ? { apiKey: key.value } : {}) }] });
+            key.value = "";
+            await reload("厂商配置已保存");
+          }, true));
       }
       async function providers() {
         cfg = await api("providers");
-        health(cfg.loomHealth);
         const d = selector(false, cfg.defaultProvider, cfg.defaultModel),
-          v = selector(true, cfg.visionProvider, cfg.visionModel),
-          base = input(cfg.loomBaseUrl, "url"),
-          gatewayKey = input("", "password"),
-          steps = input(cfg.maxSteps, "number"),
-          every = input(cfg.reflectEvery, "number");
-        const active = panel(
-          "默认路由",
-          wrap(
-            "fields",
-            field("对话服务", d.choice),
-            field("对话模型", d.models),
-            field("图像感知服务", v.choice),
-            field("图像感知模型", v.models),
-          ),
-          wrap(
-            "actions",
-            button(
-              "保存路由",
-              async () => {
-                await put("providers/config", {
-                  defaultProvider: d.choice.value,
-                  defaultModel: d.models.value,
-                  visionProvider: v.choice.value || cfg.visionProvider,
-                  visionModel: v.models.value || cfg.visionModel,
-                });
-                await reload("默认路由已保存");
-              },
-              true,
-            ),
-          ),
-        );
+          v = selector(true, cfg.visionProvider, cfg.visionModel), proxy = proxyField(cfg.proxyConfigured, false),
+          steps = input(cfg.maxSteps, "number"), every = input(cfg.reflectEvery, "number");
+        const active = panel("对话与图像",
+          wrap("fields", field("默认对话厂商", d.choice), field("默认对话模型", d.models),
+            field("视觉厂商", v.choice), field("多模态视觉模型", v.models)),
+          button("保存选择", async () => {
+            await put("providers/config", { defaultProvider: d.choice.value, defaultModel: d.models.value,
+              visionProvider: v.choice.value, visionModel: v.models.value });
+            await reload("对话与视觉模型已保存");
+          }, true));
         active.classList.add("route");
         const cards = wrap("cards");
         for (const p of cfg.providers) {
-          const check = input("", "checkbox");
+          const check = input("", "checkbox"), result = txt("small", ""),
+            m = select(p.models.filter((m) => m.enabled).map((m) => m.id), p.defaultModel);
           check.checked = p.enabled;
-          const m = select(
-            p.models.map((m) => m.id),
-            p.defaultModel,
-          );
-          const result = txt("small", "");
           check.onchange = async () => {
             check.disabled = true;
             try {
-              await put("providers/config", {
-                providers: [{ id: p.id, enabled: check.checked }],
-              });
-              await reload("服务状态已更新");
-            } catch (e) {
-              check.checked = !check.checked;
-              status(e.message, true);
-            } finally {
-              check.disabled = false;
-            }
+              await put("providers/config", { providers: [{ id: p.id, enabled: check.checked }] });
+              await reload("厂商状态已更新");
+            } catch (e) { check.checked = !check.checked; status(e.message, true); }
+            finally { check.disabled = false; }
           };
-          const card = wrap(
-            "card",
-            wrap("bar", txt("h3", p.name), field("启用", check)),
-            note(
-              p.protocol +
-                " · " +
-                p.models.length +
-                " 个模型 · " +
-                (p.hasKey ? "已配置密钥" : "未配置密钥"),
-            ),
-            field("探测模型", m),
-            wrap(
-              "actions",
-              button("测试连接", async () => {
-                result.textContent = "测试中…";
-                const v = await post("providers/ping", {
-                  provider: p.id,
-                  model: m.value,
-                });
-                result.textContent = v.ok
-                  ? "成功 · " + v.latencyMs + " ms"
-                  : v.error;
-              }),
-              result,
-            ),
-          );
-          if (p.loom) {
-            const protocol = select(["openai", "anthropic"], p.protocol);
-            protocol.onchange = async () => {
-              try {
-                await put("providers/config", {
-                  providers: [{ id: p.id, protocol: protocol.value }],
-                });
-                await reload("协议已更新");
-              } catch (e) {
-                protocol.value = p.protocol;
-                status(e.message, true);
-              }
-            };
-            card.append(details("协议设置", field("Loom API 协议", protocol)));
-          } else card.append(el("div", { class: "divider" }), modelEditor(p));
-          cards.append(card);
+          cards.append(wrap("card", wrap("bar", txt("h3", p.name), field("启用", check)),
+            txt("span", p.hasKey ? "已配置密钥" : "待配置密钥", "badge"), note(p.baseURL),
+            field("测试模型", m),
+            wrap("actions", button("连通测试", async () => {
+              result.textContent = "测试中…";
+              const r = await post("providers/ping", { provider: p.id, model: m.value });
+              result.textContent = r.ok ? "成功 · " + r.latencyMs + " ms" : r.error;
+            }), result), modelEditor(p)));
         }
-        const settings = panel(
-          "Loom 网关与运行参数",
-          wrap(
-            "fields",
-            field("网关地址", base),
-            field("远程网关密钥（本机自动发现）", gatewayKey),
-            field("每轮工具步数上限", steps),
-            field("每隔多少轮反思", every),
-          ),
-          wrap(
-            "actions",
+        return [active, txt("h2", "厂商目录"), cards, panel("自定义厂商", modelEditor()),
+          panel("运行参数", wrap("fields", ...proxy.fields, field("每轮工具步数上限", steps), field("每隔多少轮反思", every)),
             button("保存参数", async () => {
-              await put("providers/config", {
-                loomBaseUrl: base.value.trim(),
-                ...(gatewayKey.value ? { loomApiKey: gatewayKey.value } : {}),
-                maxSteps: Number(steps.value),
-                reflectEvery: Number(every.value),
-              });
-              await reload("参数已保存");
-            }),
-          ),
-        );
-        return [
-          active,
-          wrap(
-            "bar",
-            txt("h2", "服务目录"),
-            button("同步 Loom 模型", async () => {
-              await post("providers/sync-loom");
-              await reload("模型目录已同步");
-            }),
-          ),
-          cards,
-          panel("自定义模型", modelEditor()),
-          settings,
-        ];
+              await put("providers/config", { ...proxy.patch(), maxSteps: Number(steps.value), reflectEvery: Number(every.value) });
+              await reload("运行参数已保存");
+            }))];
       }
       async function prompts() {
         const v = await api("prompts"),
@@ -887,7 +761,6 @@
             "儿科安全规则",
             details("查看固定规则", txt("pre", v.guardrails)),
           ),
-          panel("进化生成的指引", txt("p", v.guidance || "尚无指引")),
         ];
       }
       async function skills() {
@@ -945,7 +818,7 @@
                   enabled: true,
                   transport: "stdio",
                   command: "anxinya-harness",
-                  args: ["mcp-serve"],
+                  args: ["mcp-serve", "--data-dir", "/tmp/anxinya-mcp-demo"],
                 });
                 a.value = JSON.stringify(v, null, 2);
               }),
@@ -987,114 +860,49 @@
           ),
         ];
       }
-      async function memory() {
-        const data = await api("memory"),
-          file = select(["USER.md", "MEMORY.md"]),
-          a = area(data[file.value], 10),
-          q = input(),
-          out = wrap("list");
-        file.onchange = () => {
-          a.value = data[file.value];
-        };
-        const find = async () => {
-          const rs = await api(
-            "memory/search?q=" + encodeURIComponent(q.value),
-          );
-          out.replaceChildren(
-            ...rs.map((v) =>
-              el(
-                "article",
-                {},
-                txt("small", v.sessionId + " · " + v.role, "muted"),
-                txt("div", v.summary),
-              ),
-            ),
-          );
-          if (!rs.length) out.append(note("没有匹配的对话。"));
-        };
-        return [
-          panel(
-            "记忆文档",
-            field("文件", file),
-            field("正文", a),
-            wrap(
-              "actions",
-              button(
-                "保存记忆",
-                async () => {
-                  done(
-                    await put("memory", { file: file.value, content: a.value }),
-                  );
-                  Object.assign(data, await api("memory"));
-                  a.value = data[file.value];
-                },
-                true,
-              ),
-            ),
-          ),
-          panel(
-            "检索过去的对话",
-            field("关键词", q),
-            wrap("actions", button("搜索记录", find)),
-            out,
-          ),
-        ];
+      function ledger(rows, base) {
+        const list = wrap("list");
+        for (const row of rows) {
+          const entry = details("#" + row.id + " · " + row.target + " · " + row.status,
+            note(row.reason + " · " + row.createdAt + " UTC"),
+            txt("small", "变更前 SHA-256 " + row.beforeSha256, "mono"),
+            txt("small", "变更后 SHA-256 " + row.afterSha256, "mono"));
+          if (row.status === "applied") entry.append(button("回滚", async () => {
+            await post(base + "/" + row.id + "/rollback");
+            await reload("已回滚");
+          }));
+          list.append(entry);
+        }
+        if (!rows.length) list.append(note("尚无变更记录"));
+        return list;
       }
       async function evolution() {
-        const rows = await api("evolution"),
-          sid = input(),
-          rolled = new Set(rows.map((r) => r.rollback_of));
-        sid.placeholder = "留空使用最近会话";
-        const entries = wrap("list");
-        for (const r of rows) {
-          const entry = details(
-            "#" + r.id + " · " + r.target + " · " + r.status,
-            note(r.reason + " · " + r.created_at + " UTC"),
-            txt("small", "变更前 · SHA-256 " + r.before_sha256, "mono"),
-            txt("pre", r.before_content ?? "（文件不存在）"),
-            txt("small", "变更后 · SHA-256 " + r.after_sha256, "mono"),
-            txt("pre", r.after_content ?? "（文件不存在）"),
-          );
-          entry.className = "entry";
-          if (r.status === "applied" && !rolled.has(r.id))
-            entry.append(
-              button("回滚到变更前", async () => {
-                await post("evolution/" + r.id + "/rollback");
-                await reload("已验证 SHA-256 并回滚");
-              }),
-            );
-          entries.append(entry);
-        }
-        return [
-          panel(
-            "运行反思",
-            field("会话 ID", sid),
-            wrap(
-              "actions",
-              button(
-                "立即反思",
-                async () => {
-                  const r = await post(
-                    "evolution/reflect",
-                    sid.value ? { sessionId: sid.value } : {},
-                  );
-                  await reload(
-                    r.status === "idle"
-                      ? "没有待反思的对话"
-                      : "反思完成 · " + r.source,
-                  );
-                },
-                true,
-              ),
-            ),
-          ),
-          txt("h2", "变更记录"),
-          rows.length ? entries : note("尚无变更。"),
-        ];
+        return [ledger(await api("admin/evolution"), "admin/evolution")];
+      }
+      async function families() {
+        const { families } = await api("admin/families");
+        const choices = [["", "选择家庭"], ...families.map(f => [f.familyCode,
+          (f.familyName || f.familyCode) + " · " + f.familyCode + " · " + f.memberCount + " 位成员 · " + f.sessionCount + " 个会话"])];
+        const picker = select(choices, selectedFamily);
+        picker.onchange = () => { selectedFamily = picker.value; route(); };
+        const overview = panel("家庭空间", field("查看家庭", picker));
+        if (!picker.value) return [overview];
+        const base = "admin/families/" + encodeURIComponent(picker.value);
+        const [docs, revisions] = await Promise.all([api(base + "/memory"), api(base + "/evolution")]);
+        const query = input(), hits = wrap("list");
+        const search = button("搜索", async () => {
+          const rows = await api(base + "/recall?q=" + encodeURIComponent(query.value));
+          hits.replaceChildren(...rows.map(row => el("article", {},
+            txt("small", row.sessionId + " · " + row.role, "muted"), txt("p", row.summary))));
+          if (!rows.length) hits.append(note("没有匹配的对话"));
+        });
+        return [overview, panel("USER.md", txt("pre", docs["USER.md"])),
+          panel("MEMORY.md", txt("pre", docs["MEMORY.md"])),
+          panel("家庭对话检索", field("关键词", query), search, hits),
+          panel("家庭记忆变更", ledger(revisions.entries, base + "/evolution"))];
       }
       async function play() {
         cfg = await api("providers");
-        health(cfg.loomHealth);
         const d = selector(
             false,
             chatProvider || cfg.defaultProvider,
@@ -1123,7 +931,7 @@
           });
         uploads.onchange = async () => {
           images.replaceChildren();
-          for (const f of [...uploads.files].slice(0, 8)) {
+          for (const f of [...uploads.files].slice(0, 3)) {
             if (f.size > 5242880) continue;
             images.append(el("img", { src: await filedata(f), alt: f.name }));
           }
@@ -1143,10 +951,11 @@
             .map((s) => s.trim())
             .filter(Boolean))
             pics.push({ url: u });
+          if (pics.length > 3) throw Error("每次最多添加三张图片");
           if (!msg.value.trim() && !pics.length)
             throw Error("请输入问题或添加图片");
           const body = {
-            message: msg.value,
+            message: msg.value, history,
             provider: d.choice.value,
             model: d.models.value,
             images: pics,
@@ -1158,7 +967,7 @@
           answer.textContent = "";
           trace.replaceChildren();
           actions.replaceChildren();
-          const r = await fetch("/api/v1/chat/stream", {
+          const r = await fetch("/api/v1/admin/playground/stream", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(body),
@@ -1190,6 +999,7 @@
                 if (type === "delta") answer.textContent += v.text;
                 else if (type === "done") {
                   complete = true;
+                  history = [...history, { role: "user", content: body.message }, { role: "assistant", content: v.message }].slice(-24);
                   conversation = v.sessionId;
                   session.textContent = conversation;
                   answer.textContent = v.message;
@@ -1234,6 +1044,7 @@
               button("发送", send, true),
               button("新会话", () => {
                 conversation = "";
+                history = [];
                 session.textContent = "新会话";
                 answer.textContent = "";
                 trace.replaceChildren();
@@ -1255,7 +1066,7 @@
         prompts,
         skills,
         mcp,
-        memory,
+        families,
         evolution,
         play,
       };
@@ -1272,6 +1083,10 @@
         };
         $("nav").append(b);
       }
+      $("logout").onclick = async () => {
+        try { await post("admin/logout"); location.replace("/admin"); }
+        catch { status("退出失败，请重试", true); }
+      };
       addEventListener("hashchange", route);
       route();
     </script>

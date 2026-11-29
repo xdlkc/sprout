@@ -131,7 +131,8 @@ function info() {
     })),
     connected: connected && space.linked,
     wechatAuth: !local && isWechatOpenid(dir.identity),
-    env: settings.env
+    env: settings.env === cloud.defaultEnv() ? '' : settings.env,
+    archives: Object.keys(settings.scopes).filter((key) => key !== 'env:' && key.slice(4) !== cloud.defaultEnv()).map((key) => key.slice(4))
   }
 }
 function commit(before, after) {
@@ -476,7 +477,7 @@ function sync() {
   return running
 }
 function schedule(ms = 250) {
-  if ((!wx.cloud && typeof wx.request !== 'function') || !foreground) return
+  if (typeof wx.request !== 'function' || !foreground || settings?.env && settings.env !== cloud.defaultEnv()) return
   clearTimeout(retry)
   retry = setTimeout(() => {
     retry = null
@@ -500,7 +501,8 @@ function start() {
 async function setEnv(value) {
   const raw = String(value || '').trim()
   if (raw && !/^[A-Za-z0-9_-]{1,80}$/.test(raw)) throw Error('请检查云环境 ID')
-  const env = cloud.isPg() && raw === cloud.defaultEnv() ? '' : raw
+  const env = raw === cloud.defaultEnv() ? '' : raw
+  if (env && !settings.scopes['env:' + env]) throw Error('仅可打开已有的本机旧手记')
   if (env === settings.env) return sync()
   if (running) await running
   const next = clone(settings)
@@ -534,6 +536,10 @@ module.exports = {
   start,
   load,
   info,
+  wechatSubject() {
+    init()
+    return isWechatOpenid(dir.identity) ? dir.identity : ''
+  },
   commit,
   addLocalMember,
   selectLocalMember,

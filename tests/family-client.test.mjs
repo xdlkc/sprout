@@ -1,12 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { runtime, personal, tap, change, choice } from './runtime.mjs'
-import { service } from './cloud-runtime.mjs'
+import { service, connectPg as setCloud } from './cloud-runtime.mjs'
 import { renderer } from './templates.mjs'
-const setCloud = (h, api) => {
-  wx.cloud = api
-  h.util('cloud').init('')
-}
 const grandma = {
   role: '奶奶',
   nickname: '阿婆',
@@ -323,16 +319,9 @@ test('reauthentication as another caregiver never replays the first caregiver’
   assert.equal(f.info().wechatAuth, true)
 })
 
-for (const transport of ['wx.cloud', 'PostgreSQL']) {
-  test(transport + ' sync preserves partial growth records and metric removals from a second device', async (t) => {
+test('PostgreSQL sync preserves partial growth and metric removals from a second device', async (t) => {
     const api = service(), first = runtime(t), s = personal(first), babyId = s.baby().id
-    function connect(device) {
-      if (transport === 'wx.cloud') setCloud(device, api.client(wechatOpenid))
-      else {
-        mockPg({ [rpcPath]: ({ data: { payload } }) => familyRpc(api, wechatOpenid, payload) })
-        device.util('cloud').init()
-      }
-    }
+    const connect = (device) => setCloud(device, api.client(wechatOpenid))
     const id = s.saveRecord({ type: 'growth', day: first.util('date').dateKey(), time: '08:00', weight: 5.2 })
     connect(first)
     assert.equal(await first.util('family').sync(), true)
@@ -353,8 +342,7 @@ for (const transport of ['wx.cloud', 'PostgreSQL']) {
     assert.equal(saved.length, 58)
     assert.equal(saved.head, 38.5)
     assert.ok(!Object.hasOwn(saved, 'weight') && !Object.hasOwn(saved, 'growthKeys'))
-  })
-}
+})
 
 test('a sync during entry preserves the form and refreshes the daily timeline when the sheet closes', async (t) => {
   const h = runtime(t), s = personal(h), family = h.util('family'), home = h.show('home')
@@ -556,10 +544,7 @@ for (const failure of [
       f = h.util('family'),
       api = service()
     setCloud(h, {
-      init() {},
-      callFunction(o) {
-        o.fail(failure)
-      }
+      rpc() { throw failure }
     })
     assert.equal(await f.sync(), false)
     const code = f.info().familyCode,
@@ -593,7 +578,7 @@ test('fresh devices discover cloud families, invitees have independent preferenc
   assert.equal(await f.sync(), true)
   const code = f.info().familyCode
   const cloudPhoto = s.baby().records[0].photo
-  assert.ok(cloudPhoto.startsWith('cloud://environment/anxinya/' + code + '/'))
+  assert.ok(cloudPhoto.startsWith('cloud://' + a.util('cloud').defaultEnv() + '/anxinya/' + code + '/'))
   const b = runtime(t, { reboot: true }),
     f2 = b.util('family')
   setCloud(b, api.client('grandma'))
@@ -628,10 +613,10 @@ test('local invite can register a second member on one device while the cloud fu
   f.updateMember({ role: '妈妈', nickname: '小禾' })
   const grandmaClient = api.client('grandma')
   setCloud(h, {
-    init() {},
-    callFunction(o) {
-      return o.data.action === 'bootstrap'
-        ? grandmaClient.callFunction(o)
+    ...grandmaClient,
+    rpc(action, payload) {
+      return action === 'bootstrap'
+        ? grandmaClient.rpc(action, payload)
         : Promise.reject(Error('offline'))
     }
   })
@@ -661,9 +646,9 @@ test('late sync response cannot overwrite a newer local record or switch the act
   })
   setCloud(h, {
     ...client,
-    async callFunction(o) {
-      const res = await client.callFunction(o)
-      if (o.data.action === 'syncFamily' && o.data.snapshot) {
+    async rpc(action, payload) {
+      const res = await client.rpc(action, payload)
+      if (action === 'syncFamily' && payload.snapshot) {
         signal()
         await new Promise((resolve) => {
           release = resolve
@@ -752,7 +737,7 @@ test('upload failure syncs the record immediately, then retries its private medi
   const original = s.baby().records[0].photo
   setCloud(h, {
     ...client,
-    uploadFile: async () => {
+    upload: async () => {
       throw Error('offline')
     }
   })
@@ -779,29 +764,27 @@ test('upload failure syncs the record immediately, then retries its private medi
   assert.equal(denied.error.code, 'INVALID_MEDIA')
 })
 
-test('explicit environments preserve unpublished local work and isolate already-linked environments', async (t) => {
-  const h = runtime(t),
-    s = personal(h, '第一环境'),
-    f = h.util('family')
-  const spaces = { first: service(), second: service() },
-    calls = []
-  const code = f.info().familyCode
-  wx.cloud = {
-    init: (opts) => calls.push(opts),
-    callFunction: (o) => spaces[o.config.env].client('wx').callFunction(o)
-  }
-  assert.equal(await f.setEnv('first'), true)
-  assert.equal(f.info().familyCode, code)
-  assert.equal(s.baby().name, '第一环境')
-  assert.deepEqual(calls.at(-1), { env: 'first', traceUser: true })
-  assert.equal(await f.setEnv('second'), true)
-  assert.notEqual(f.info().familyCode, code)
-  assert.equal(f.info().families.length, 1)
-  assert.ok(s.load().babies.every((b) => b.name !== '第一环境'))
-  assert.equal(await f.setEnv('first'), true)
-  assert.equal(f.info().familyCode, code)
-  assert.equal(s.baby().name, '第一环境')
-  await assert.rejects(() => f.setEnv('not a valid/env'), /云环境/)
+test('legacy journal scopes remain available on-device and cannot contact a different backend', async (t) => {
+  const h = runtime(t), store = personal(h, '旧版手记'), family = h.util('family')
+  const code = family.info().familyCode
+  const settingsKey = [...h.disk.keys()].find((key) => h.disk.get(key)?.scopes)
+  const settings = wx.getStorageSync(settingsKey)
+  settings.scopes['env:legacy'] = settings.scopes['env:']
+  delete settings.scopes['env:']
+  settings.env = 'legacy'
+  wx.setStorageSync(settingsKey, settings)
+  assert.equal(store.baby().name, '旧版手记')
+  const next = h.reboot(), archive = next.util('family')
+  let calls = 0
+  wx.request = () => { calls++ }
+  assert.equal(await archive.sync(), false)
+  assert.equal(calls, 0)
+  assert.equal(archive.info().familyCode, code)
+  assert.deepEqual(archive.info().archives, ['legacy'])
+  await assert.rejects(() => archive.setEnv('new-environment'), /旧手记/)
+  setCloud(next, service().client('parent'))
+  assert.equal(await archive.setEnv(''), true)
+  assert.equal(next.util('store').baby().name, '旧版手记')
 })
 
 test('offline code collision on promotion never imports the other family or leaves a stale invite behind', async (t) => {

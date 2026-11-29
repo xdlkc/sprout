@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { change, personal, runtime, tap } from './runtime.mjs'
 import { renderer } from './templates.mjs'
-import { service } from './cloud-runtime.mjs'
+import { service, connectPg } from './cloud-runtime.mjs'
 
 function controls(h) {
   const view = renderer(h)
@@ -235,16 +235,14 @@ test('family sync preserves a pump record and paused timer across caregivers and
   s.timer('breast', 'start', { way: '吸奶器', side: '左侧', pumpedMl: 75 })
   first.tick(3456)
   s.timer('breast', 'pause')
-  wx.cloud = api.client('mother')
-  first.util('cloud').init('')
+  connectPg(first, api.client('mother'))
   const family = first.util('family')
   assert.equal(await family.sync(), true)
   const familyCode = family.info().familyCode
   first.stop()
 
   const second = runtime(t, { reboot: true }), peer = second.util('store'), shared = second.util('family')
-  wx.cloud = api.client('father')
-  second.util('cloud').init('')
+  connectPg(second, api.client('father'))
   assert.equal(await shared.sync(), true)
   await shared.joinFamily(familyCode, { role: '爸爸' })
   peer.switchBaby(babyId)

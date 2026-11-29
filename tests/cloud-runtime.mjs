@@ -124,10 +124,38 @@ export function service() {
     call: (id, action, data = {}) => identity.run(id, () => main({ ...data, action })),
     client(id) {
       return {
-        init() {},
-        callFunction: async ({ data }) => ({ result: await identity.run(id, () => main(data)) }),
-        uploadFile: async ({ cloudPath }) => ({ fileID: 'cloud://environment/' + cloudPath })
+        id,
+        rpc: (action, payload) => identity.run(id, () => main({ ...payload, action })),
+        upload: async () => ({})
       }
     }
   }
+}
+
+// Run the production PostgreSQL client against a journal service fixture. Dedicated auth tests
+// exercise the token exchange, expiry, refresh and credential changes over the same HTTP API.
+export function connectPg(device, client) {
+  const cloud = device.util('cloud'), env = cloud.defaultEnv()
+  const id = client.id || 'offline-fixture'
+  wx.setStorageSync('anxinya.cloud.pg_session.v1.' + env, {
+    accessToken: 'fixture-access', refreshToken: 'fixture-refresh', sub: id, expiresAt: Date.now() + 3600000
+  })
+  wx.login = ({ success }) => success({ code: 'fixture-code' })
+  const fs = wx.getFileSystemManager()
+  wx.getFileSystemManager = () => ({ ...fs, readFileSync: () => new Uint8Array([1]).buffer })
+  wx.request = (request) => {
+    const path = new URL(request.url).pathname
+    async function dispatch() {
+      if (path.includes('/object/sign/')) return request.data.paths.map((p) => ({ signedURL: '/signed/' + p }))
+      if (path.includes('/storages/object/')) return client.upload()
+      if (!path.endsWith('/rpc/anxinya_rpc') || request.header.Authorization !== 'Bearer fixture-access')
+        throw Error('Unexpected fixture route or authorization')
+      const payload = request.data.payload
+      const action = ['getFamilyState', 'saveFamilySnapshot'].includes(payload.action) ? 'syncFamily' : payload.action
+      const reply = await client.rpc(action, payload)
+      return { ...reply, mediaFiles: Object.keys(reply.mediaUrls || {}) }
+    }
+    dispatch().then((data) => request.success({ statusCode: 200, data }), request.fail)
+  }
+  cloud.init()
 }

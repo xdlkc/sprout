@@ -1,47 +1,27 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { runtime, personal, tap, change } from './runtime.mjs'
+import { runtime, personal, change } from './runtime.mjs'
 import { renderer } from './templates.mjs'
+import { service, connectPg } from './cloud-runtime.mjs'
 
-const health = { ok: true, service: 'anxinya-harness', runtime: 'rust' }
-function harness(chat = () => ({ message: '已收到', sessionId: 'thread' })) {
+function harness(h, chat = () => ({ message: '已收到', sessionId: 'thread' })) {
   const calls = []
-  const profiles = [
-    ['kimi', 'Kimi', 'kimi/k3.1-pro'], ['glm', 'GLM', 'glm/glm-5.3'],
-    ['minimax', 'MiniMax', 'minimax/MiniMax-M3.1-Flash'], ['deepseek', 'DeepSeek', 'deepseek/deepseek-v4-pro']
-  ]
-  const config = { defaultProvider: 'kimi', defaultModel: profiles[0][2], providers: profiles.map(([id, name, model]) => ({
-    id, name: 'Loom · ' + name, defaultModel: model, enabled: true, models: [{ id: model }]
-  })) }
-  const ledger = [{ id: 8, target: 'prompts/guidance.md', status: 'applied', reason: '家长更正', created_at: '2026-06-14' }]
-  async function respond(path, o) {
-    switch (o.method + ' ' + path) {
-      case 'GET /health': return health
-      case 'GET /api/v1/providers': return config
-      case 'PUT /api/v1/providers/config': return Object.assign(config, o.data)
-      case 'POST /api/v1/providers/sync-loom':
-        config.providers[1].models.push({ id: 'glm/glm-5.3-flash' })
-        return config
-      case 'POST /api/v1/providers/ping': return { ok: true, latencyMs: 17 }
-      case 'GET /api/v1/skills': return [{ name: 'infant-care-routines', version: '1.1', description: '照护记录' }]
-      case 'GET /api/v1/skills/infant-care-routines': return { name: 'infant-care-routines', content: '# 乳儿日常照护' }
-      case 'GET /api/v1/memory': return { 'USER.md': '照护偏好', 'MEMORY.md': '家庭记录' }
-      case 'GET /api/v1/memory/search': return [{ role: 'user', summary: '昨晚吸奶' }]
-      case 'GET /api/v1/evolution': return ledger
-      case 'POST /api/v1/evolution/8/rollback':
-        ledger.unshift({ id: 9, target: ledger[0].target, status: 'rolled_back', rollback_of: 8 })
-        return ledger[0]
-      case 'POST /api/v1/chat': return chat(o.data)
-      default: throw Error('unexpected request ' + path)
-    }
-  }
+  const cloud = h.util('cloud'), env = cloud.defaultEnv()
+  wx.login = () => { throw Error('unexpected sign-in') }
+  wx.setStorageSync('anxinya.cloud.pg_session.v1.' + env, {
+    accessToken: 'wechat-user-a', refreshToken: 'refresh-a', sub: 'openid-a', expiresAt: Date.now() + 3600000
+  })
   wx.request = (o) => {
     const url = new URL(o.url)
     calls.push({ url, method: o.method, header: { ...o.header }, data: structuredClone(o.data) })
-    respond(url.pathname, o).then((data) => o.success({ statusCode: 200, data: structuredClone(data) }),
-      (e) => o.success({ statusCode: 502, data: { error: e.message } }))
+    if (o.method !== 'POST' || url.pathname !== '/api/v1/chat') {
+      o.fail({ errMsg: 'unexpected request' })
+      return
+    }
+    Promise.resolve(chat(o.data)).then((data) => o.success({ statusCode: 200, data }))
   }
-  return { calls, config, profiles }
+  cloud.init(env)
+  return { calls }
 }
 function controls(h, p) {
   const view = renderer(h)
@@ -57,56 +37,39 @@ async function enter(h, tab, text) {
   controls(h, source).button(text).fire()
   const p = h.current()
   assert.equal(p.route, 'pages/agent/index')
-  await p.connect()
-  assert.equal(p.data.connected, true)
   return p
 }
 
-test('native settings switch all Loom profiles and models, ping, read skills and memory, and roll back a revision', async (t) => {
-  const h = runtime(t)
-  personal(h)
-  const mock = harness()
+test('the family assistant opens without network access and offers only journal conversation controls', async (t) => {
+  const h = runtime(t), store = personal(h), mock = harness(h)
   const p = await enter(h, 'home', '芽芽AI'), ui = controls(h, p)
-  assert.equal(p.data.providerLabel, 'Loom · Kimi (k3.1-pro)')
-  ui.by((n) => n.props['aria-label'] === '模型与 Harness 配置').fire()
-  ui.by((n) => n.dataset.field === 'endpointDraft').fire('input', { value: 'http://192.168.1.12:4399/' })
-  ui.by((n) => n.dataset.field === 'tokenDraft').fire('input', { value: 'local-test-token' })
-  await ui.button('保存并连接').fire()
-  for (const [id, name, model] of mock.profiles) {
-    await ui.button(name).fire()
-    assert.deepEqual([p.data.provider, p.data.model], [id, model])
-    assert.equal(mock.calls.at(-1).method, 'PUT')
-  }
-  await ui.button('同步 Loom 模型').fire()
-  await ui.button('GLM').fire()
-  await ui.button('glm-5.3-flash').fire()
-  await ui.button('连通测试').fire()
-  assert.deepEqual(mock.calls.at(-1).data, { provider: 'glm', model: 'glm/glm-5.3-flash' })
-  assert.match(p.data.feedback, /17 ms/)
-  await ui.button('Skills').fire()
-  await ui.by((n) => n.dataset.name === 'infant-care-routines').fire()
-  assert.match(p.data.skillDoc.content, /乳儿日常照护/)
-  await ui.button('记忆').fire()
-  assert.deepEqual(p.data.memoryDocs.map((d) => d.content), ['照护偏好', '家庭记录'])
-  ui.by((n) => n.props.placeholder === '搜索 Hermes 记忆').fire('input', { value: '吸奶 & 饮食' })
-  await ui.button('搜索').fire()
-  assert.equal(mock.calls.at(-1).url.searchParams.get('q'), '吸奶 & 饮食')
-  assert.equal(p.data.hits[0].summary, '昨晚吸奶')
-  await ui.button('自进化').fire()
-  await ui.button('回滚').fire()
-  assert.equal(ui.all().some((n) => n.text === '回滚'), false)
-  assert.equal(p.data.revisions.find((r) => r.id === 8).status, '已回滚')
-  const LAN = mock.calls.filter((c) => c.url.hostname === '192.168.1.12')
-  assert.ok(LAN.length > 12 && LAN.every((c) => c.header.Authorization === 'Bearer local-test-token'))
-  assert.ok(LAN.every((c) => !c.url.href.includes('local-test-token')))
-  wx.navigateBack()
+  assert.deepEqual(mock.calls, [])
+  assert.equal(p.data.babyName, store.baby().name)
+  assert.ok(ui.all().some((n) => n.text === '芽芽智能助手'))
+  assert.equal(ui.all().filter((n) => n.tag === 'button' && n.text === '新对话').length, 1)
+  const forbidden = /provider|model|settings|endpoint|token|skills|mcp|harness|kimi|glm|minimax|deepseek|loom|模型|自进化|回滚|连通测试/i
+  assert.doesNotMatch(JSON.stringify(p.data), forbidden)
+  assert.doesNotMatch(ui.all().map((n) => [n.text, n.props.placeholder, n.props['aria-label']].join(' ')).join(' '), forbidden)
+  assert.deepEqual([...p.data.prompts].sort(), ['分析今日喂养与睡眠', '拍照识别这顿月子餐并入账', '解读宝宝生长曲线', '吸奶器与亲喂怎么安排'].sort())
+  await ui.by((n) => n.dataset.prompt === '分析今日喂养与睡眠').fire()
+  assert.equal(mock.calls.length, 1)
+  const sent = mock.calls[0]
+  assert.equal(sent.url.href, 'https://<your-cloudrun-domain>/api/v1/chat')
+  assert.deepEqual(Object.keys(sent.data).sort(), ['activeBabyId', 'babyContext', 'day', 'familyCode', 'images', 'message', 'sessionId'])
+  assert.equal(sent.header.Authorization, 'Bearer wechat-user-a')
+  assert.equal(sent.data.familyCode, h.util('family').info().familyCode)
+  assert.equal(sent.data.activeBabyId, store.baby().id)
+  assert.ok(sent.data.sessionId)
+  ui.button('新对话').fire()
+  assert.deepEqual(p.data.messages, [])
+  await ui.by((n) => n.dataset.prompt === '分析今日喂养与睡眠').fire()
+  assert.notEqual(mock.calls[1].data.sessionId, sent.data.sessionId)
+  ui.button('‹ 返回').fire()
   const returned = await enter(h, 'trends', 'AI 解读曲线')
   assert.equal(returned.data.draft, '解读宝宝生长曲线')
-  assert.equal(returned.data.providerLabel, 'Loom · GLM (glm-5.3-flash)')
-  assert.equal(mock.calls.at(-1).header.Authorization, 'Bearer local-test-token')
 })
 
-test('meal photo chat sends one baby and the selected day, renders trace and commits each proposed card exactly once', async (t) => {
+test('meal photo chat sends one baby and the selected day, renders context badges and commits each proposed card exactly once', async (t) => {
   const h = runtime(t), store = personal(h), date = h.util('date'), catalog = h.util('food-catalog')
   const day = date.shift(date.dateKey(), -1), babyId = store.baby().id
   store.updateDay(day, (d) => {
@@ -115,14 +78,8 @@ test('meal photo chat sends one baby and the selected day, renders trace and com
   store.saveRecord({ type: 'growth', day: date.shift(day, -20), time: '08:00', length: 55 })
   store.saveRecord({ type: 'growth', day: date.dateKey(), time: '08:00', head: 37 })
   store.saveItem({ brand: '家庭', name: '纸尿裤', cat: '纸尿裤', size: 70, unit: '片', remaining: 10, maxWeight: 7 })
-  const trace = [
-    { type: 'vision.routed', model: 'kimi/k3.1-pro' },
-    ...['baby_context_analyze', 'skill_view', 'memory_search', 'mcp__care__read', 'propose_journal_entry']
-      .map((name) => ({ type: 'tool.call', name })),
-    { type: 'tool.result', name: 'skill_view', skill: 'postpartum-diet-lactation', isError: false },
-    { type: 'tool.call', name: 'baby_context_analyze' }
-  ]
-  const mock = harness(() => ({ message: '请核对三张记录卡。', sessionId: 'meal-thread', trace,
+  const mock = harness(h, () => ({ message: '请核对三张记录卡。', sessionId: 'meal-thread',
+    trace: [{ type: 'tool.call', name: 'internal_journal_tool' }],
     proposedActions: [
       { type: 'meal', fields: { slot: '午餐', foods: ['无糖酸奶', '胡萝卜', '私房小菜'] } },
       { type: 'growth', fields: { weight: 5.2, growthKeys: ['weight'] } },
@@ -154,11 +111,11 @@ test('meal photo chat sends one baby and the selected day, renders trace and com
   assert.deepEqual([ctx.baby.id, ctx.day, ctx.records.length, ctx.records[0].length], [babyId, day, 1, 55])
   assert.deepEqual(ctx.days[day].meals[2].foods, ['小米粥'])
   assert.equal(ctx.inventory[0].remaining, 10)
-  assert.doesNotMatch(JSON.stringify(ctx), /cloud:\/\/|familyCode|babies|wxfile:|Bearer/)
+  assert.equal(ctx.familyCode, sent.data.familyCode)
+  assert.doesNotMatch(JSON.stringify(ctx), /cloud:\/\/|babies|wxfile:|Bearer/)
   assert.ok(!JSON.stringify(p.data).includes(';base64,'))
-  assert.deepEqual(p.data.messages[1].badges, ['vision.routed · kimi/k3.1-pro', 'baby_context_analyze',
-    'skill_view', 'memory_search', 'mcp__care__read', 'propose_journal_entry', 'Skill · postpartum-diet-lactation'])
-  assert.ok(ui.all().some((n) => n.text === 'Skill · postpartum-diet-lactation'))
+  assert.deepEqual(p.data.messages[1].badges, ['已结合宝宝手记', '已识别附图'])
+  assert.ok(!JSON.stringify(p.data).includes('internal_journal_tool'))
   const reply = ui.by((n) => n.props.class === 'message-text' && n.text === p.data.messages[1].text)
   assert.equal(reply.props['user-select'], true)
   assert.equal(store.baby().records.length, 2)
@@ -219,11 +176,12 @@ test('journal adapter handles the other card types, exact sleep times, timed pum
 test('failed sends keep the draft, and a late reply or card cannot write to a different baby', async (t) => {
   const h = runtime(t), s = personal(h), a = h.util('agent')
   let finish
-  const mock = harness(() => new Promise((resolve) => { finish = resolve }))
+  const mock = harness(h, () => new Promise((resolve) => { finish = resolve }))
   const p = await enter(h, 'home', '芽芽AI')
   const target = a.journalTarget(), action = a.journalCard({ type: 'growth', fields: { weight: 5.1 } }, target)
   p.editDraft(change('请记体重'))
   const send = p.send()
+  await new Promise(setImmediate)
   assert.ok(mock.calls.at(-1).url.pathname.endsWith('/chat'))
   personal(h, '另一位宝宝')
   finish({ message: '旧会话', sessionId: 'old', proposedActions: [{ type: 'growth', fields: { weight: 5.1 } }] })
@@ -235,14 +193,12 @@ test('failed sends keep the draft, and a late reply or card cannot write to a di
   p.editDraft(change('重试这条消息'))
   await p.send()
   assert.equal(p.data.draft, '重试这条消息')
-  assert.match(p.data.chatError, /无法连接/)
-  assert.equal(p.data.connected, false)
+  assert.equal(p.data.chatError, '智能助手服务暂未连接，请稍后再试')
   assert.equal(p.data.sending, false)
   await assert.rejects(a.imagePayload(['1.jpg', '2.jpg', '3.jpg', '4.jpg']), /最多/)
-  assert.throws(() => a.saveConnection('ftp://localhost/path', ''), /Harness 地址/)
 })
 
-test('three near-limit photos retain their order and fit through the local gateway', async (t) => {
+test('three near-limit photos retain their order and fit within the attachment budget', async (t) => {
   const h = runtime(t), compressed = []
   const data = '/9j/' + 'A'.repeat(6500000)
   wx.getFileSystemManager = () => ({ readFileSync: (path) => path === 'small.jpg' ? '/9j/4A==' : data })
@@ -252,4 +208,74 @@ test('three near-limit photos retain their order and fit through the local gatew
   assert.equal(images[0].dataUrl, 'data:image/jpeg;base64,/9j/4A==')
   assert.equal(images[1].dataUrl, images[2].dataUrl)
   assert.ok(images.reduce((sum, im) => sum + im.dataUrl.length, 0) < 18 * 1024 * 1024)
+})
+
+test('CloudRun uses the WeChat subject across a single 401 refresh and pins the active family', async (t) => {
+  const h = runtime(t), store = personal(h), family = h.util('family'), cloud = h.util('cloud')
+  connectPg(h, service().client('openid-a'))
+  assert.equal(await family.sync(), true)
+  const env = cloud.defaultEnv(), code = family.info().familyCode, calls = [], init = [], refresh = []
+  assert.equal(family.wechatSubject(), 'openid-a')
+  assert.notEqual(family.info().member.id, family.wechatSubject())
+  wx.cloud = { init: (options) => init.push(options), async callContainer(options) {
+    calls.push(options)
+    return calls.length === 1 ? { statusCode: 401 } : { statusCode: 200, data: { message: '你好' } }
+  } }
+  wx.login = () => { throw Error('Unexpected login') }
+  wx.setStorageSync('anxinya.cloud.pg_session.v1.' + env, { sub: 'openid-a', accessToken: 'old-jwt',
+    refreshToken: 'refresh-a', expiresAt: Date.now() + 3600000 })
+  wx.request = (o) => {
+    assert.equal(new URL(o.url).pathname, '/auth/v1/token')
+    refresh.push(o.data.grant_type)
+    o.success({ statusCode: 200, data: { sub: 'openid-a', access_token: 'new-jwt', refresh_token: 'refresh-b', expires_in: 7200 } })
+  }
+  cloud.init(env)
+  const reply = await cloud.callHarness('/api/v1/chat', { data: { message: '你好', activeBabyId: store.baby().id, familyCode: 'OTHER001' } })
+  assert.equal(reply.message, '你好')
+  assert.deepEqual(init, [{ env, traceUser: true }])
+  assert.deepEqual(refresh, ['refresh_token'])
+  assert.deepEqual(calls.map(o => o.header.Authorization), ['Bearer old-jwt', 'Bearer new-jwt'])
+  for (const o of calls) {
+    assert.deepEqual(o.config, { env })
+    assert.equal(o.header['X-WX-SERVICE'], 'anxinya-harness')
+    assert.equal(o.header['Content-Type'], 'application/json')
+    assert.equal(o.path, '/api/v1/chat')
+    assert.equal(o.data.familyCode, code)
+  }
+  wx.cloud.callContainer = async () => ({ statusCode: 403 })
+  await assert.rejects(cloud.callHarness('/api/v1/chat'), /当前家庭/)
+  assert.equal(refresh.length, 1)
+})
+
+test('the assistant rejects anonymous auth and discards an account change during refresh', async (t) => {
+  const h = runtime(t); personal(h)
+  const cloud = h.util('cloud'), env = cloud.defaultEnv()
+  let sent = 0
+  wx.cloud = { init() {}, async callContainer() { sent++; return { statusCode: 401 } } }
+  wx.request = () => { throw Error('unexpected request') }
+  cloud.init(env)
+  await assert.rejects(cloud.callHarness('/api/v1/chat'), /微信登录/)
+  assert.equal(sent, 0)
+  wx.login = () => {}
+  wx.setStorageSync('anxinya.cloud.pg_session.v1.' + env, { sub: 'first', accessToken: 'user-jwt', refreshToken: 'refresh', expiresAt: Date.now() + 3600000 })
+  wx.request = (o) => o.success({ statusCode: 200, data: { sub: 'second', access_token: 'other-jwt', refresh_token: 'other-refresh' } })
+  cloud.init(env)
+  await assert.rejects(cloud.callHarness('/api/v1/chat'), /身份已切换/)
+  assert.equal(sent, 1)
+})
+
+test('an unavailable native interface uses authenticated HTTPS once, while an ambiguous delivery failure is not replayed', async (t) => {
+  const h = runtime(t), journal = personal(h), mock = harness(h)
+  const cloud = h.util('cloud'), familyCode = h.util('family').info().familyCode
+  const request = { data: { message: '今天的记录', activeBabyId: journal.baby().id } }
+  wx.cloud = { callContainer: async () => { throw Error('callContainer not supported') } }
+  assert.equal((await cloud.callHarness('/api/v1/chat', request)).message, '已收到')
+  assert.equal(mock.calls.length, 1)
+  const [call] = mock.calls
+  assert.equal(call.header.Authorization, 'Bearer wechat-user-a')
+  assert.equal(call.data.familyCode, familyCode)
+  assert.equal(call.url.host, '<your-cloudrun-domain>')
+  wx.cloud.callContainer = async () => { throw Error('request timeout') }
+  await assert.rejects(cloud.callHarness('/api/v1/chat', request), /稍后再试/)
+  assert.equal(mock.calls.length, 1)
 })

@@ -42,18 +42,25 @@ function babyContext(b, day) {
   const records = b.records.filter((r) => Object.prototype.hasOwnProperty.call(fields, r.type) && r.at < end &&
     (r.type === 'growth' || r.at >= start || (r.type === 'sleep' && r.end > start)))
     .sort((a, b) => a.at - b.at)
-    .map((r) => pick(r, ['id', 'type', 'at', 'duration', 'segments', ...fields[r.type]]))
+    .map((r) => pick(r, ['id', 'updatedAt', 'type', 'at', 'duration', 'segments', ...fields[r.type]]))
   const days = {}
   for (const key of new Set([...Object.keys(b.days), day])) {
     if (key < first || key > day) continue
     const d = store.dayData(b, key)
     days[key] = { water: d.water, meals: d.meals.map((m) => pick(m, ['time', 'foods', 'status'])) }
   }
+  const revisions = {}
+  for (const [key, revision] of Object.entries(store.load().revisions || {})) {
+    const [babyId, kind, id] = key.split('/')
+    if (babyId !== b.id) continue
+    if (['water', 'meal'].includes(kind) && id.slice(0, 10) >= first && id.slice(0, 10) <= day ||
+        ['record', 'item'].includes(kind) && revision.deleted) revisions[key] = pick(revision, ['updatedAt', 'deleted'])
+  }
   return {
-    baby: pick(b, ['id', 'name', 'birth', 'sex', 'gest', 'delivery', 'stage']),
+    revisions, baby: pick(b, ['id', 'name', 'birth', 'sex', 'gest', 'delivery', 'stage']),
     day, utcOffsetMinutes: -new Date(epoch(day, '12:00')).getTimezoneOffset(), records, days,
     inventory: b.items.filter((i) => !i.deleted).map((i) =>
-      pick(i, ['id', ...fields.inventory, 'opened', 'openDate']))
+      pick(i, ['id', 'updatedAt', ...fields.inventory, 'opened', 'openDate']))
   }
 }
 function timestamp(value) {

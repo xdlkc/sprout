@@ -7,6 +7,7 @@ const DEFAULT_PG_ENV = '<your-env-id>'
 const PG_ENVIRONMENTS = {
   [DEFAULT_PG_ENV]: {
     envId: DEFAULT_PG_ENV,
+    harnessUrl: 'https://<your-cloudrun-domain>',
     wxProviderId: '<your-wechat-appid>',
     baseUrl: 'https://<your-env-id>.api.tcloudbasegateway.com',
     bucket: 'anxinya',
@@ -29,36 +30,18 @@ const MIME_BY_EXT = {
   wav: 'audio/wav'
 }
 
-let ready = false,
-  mode = '',
-  environment = '',
-  pgConfig = null
+let pgConfig = null
 
 function init(env) {
   const requested = String(env || '').trim()
-  environment = requested
-  ready = false
-  mode = ''
   pgConfig = null
-
-  const targetPg = PG_ENVIRONMENTS[requested || DEFAULT_PG_ENV]
-  if (typeof wx !== 'undefined' && typeof wx.request === 'function' && (!requested || PG_ENVIRONMENTS[requested])) {
-    const sessionKey = PG_SESSION_PREFIX + targetPg.envId
-    pgConfig = { ...targetPg, sessionKey, session: wx.getStorageSync(sessionKey) || null, authPending: null }
-    environment = targetPg.envId
-    mode = 'pg'
-    ready = true
-    return
-  }
-
-  if (!wx.cloud || !wx.cloud.init) return
+  if ((requested && requested !== DEFAULT_PG_ENV) || typeof wx === 'undefined' || typeof wx.request !== 'function') return
+  const targetPg = PG_ENVIRONMENTS[DEFAULT_PG_ENV]
+  const sessionKey = PG_SESSION_PREFIX + targetPg.envId
+  pgConfig = { ...targetPg, sessionKey, session: wx.getStorageSync(sessionKey) || null, authPending: null }
   try {
-    wx.cloud.init({ env: requested || undefined, traceUser: true })
-    mode = 'wx'
-    ready = true
-  } catch (_) {
-    /* Local journals are always available. */
-  }
+    wx.cloud?.init?.({ env: targetPg.envId, traceUser: true })
+  } catch (_) { /* Older runtimes use the HTTPS gateway. */ }
 }
 
 function clientToken() {
@@ -187,12 +170,14 @@ async function ensurePgBearer(force = false) {
   return config.authPending
 }
 
-async function pgRequest(options, expectedOpenid, timeoutMs) {
+async function pgRequest(options, expectedOpenid, timeoutMs, transport = httpRequest, requireWechat = false) {
   const config = pgConfig
   let force = false
   for (let attempt = 0; ; attempt++) {
     const bearer = await ensurePgBearer(force)
     checkPgEnvironment(config)
+    if (requireWechat && bearer === config.publishableKey) throw Error('请先完成微信登录验证')
+    if (requireWechat && !expectedOpenid) expectedOpenid = config.session.sub
     // A fresh wx.login can select a different caregiver mid-sync, even within a shared family.
     const sameAccount = !expectedOpenid || (bearer === config.publishableKey
       ? expectedOpenid.startsWith('tcb_')
@@ -202,7 +187,7 @@ async function pgRequest(options, expectedOpenid, timeoutMs) {
       error.reason = 'IDENTITY_CHANGED'
       throw error
     }
-    const res = await httpRequest({
+    const res = await transport({
       ...options,
       header: { 'Content-Type': 'application/json', ...options.header, Authorization: 'Bearer ' + bearer }
     }, timeoutMs)
@@ -213,6 +198,47 @@ async function pgRequest(options, expectedOpenid, timeoutMs) {
     if (force) savePgSession(config, { ...config.session, accessToken: '', expiresAt: 0 })
     if (attempt === 1) return res
   }
+}
+
+async function callHarness(path, { method = 'POST', data = {} } = {}) {
+  if (!pgConfig || !['/api/v1/chat', '/api/v1/chat/stream'].includes(path)) throw Error('智能助手服务暂未连接，请稍后再试')
+  // family.js also uses the journal gateway; resolve it after module initialization.
+  const family = require('./family'), selected = family.info(), config = pgConfig
+  const subject = family.wechatSubject()
+  const checkFamily = () => {
+    checkPgEnvironment(config)
+    if (family.wechatSubject() !== subject || family.info().familyCode !== selected.familyCode) throw Error('家庭已切换，请重新发送')
+  }
+  async function send(options, timeout) {
+    checkFamily()
+    if (typeof wx.cloud?.callContainer === 'function') {
+      try {
+        return await new Promise((resolve, reject) => {
+          const task = wx.cloud.callContainer({
+            config: { env: config.envId }, path, method, data: options.data, timeout,
+            header: { ...options.header, 'X-WX-SERVICE': 'anxinya-harness' },
+            success: resolve, fail: reject
+          })
+          task?.then?.(resolve, reject)
+        })
+      } catch (e) {
+        // A dispatched POST can already have saved the turn. Only retry setup failures.
+        if (!/not supported|unsupported|not implemented|not available|未初始化|不支持|未开通/i.test(e?.errMsg || e?.message || ''))
+          throw Error('智能助手服务暂未连接，请稍后再试')
+      }
+    }
+    checkFamily()
+    try { return await httpRequest(options, timeout) }
+    catch (_) { throw Error('智能助手服务暂未连接，请稍后再试') }
+  }
+  const reply = await pgRequest({
+    url: config.harnessUrl + path, method, data: { ...data, familyCode: selected.familyCode }
+  }, subject || undefined, 120000, send, true)
+  checkFamily()
+  if (reply.statusCode === 401) throw Error('请先完成微信登录验证')
+  if (reply.statusCode === 403) throw Error('请确认已加入当前家庭')
+  if (reply.statusCode !== 200) throw Error('芽芽暂时没能回复，请稍后再试')
+  return reply.data
 }
 
 async function pgSignMedia(mediaFiles, openid) {
@@ -331,44 +357,9 @@ async function callPg(action, data = {}, openid) {
   return reply.snapshot ? withMediaUrls(reply) : reply
 }
 
-function invokeWx(method, options) {
-  return new Promise((resolve, reject) => {
-    if (!ready || mode !== 'wx' || typeof wx.cloud?.[method] !== 'function') return reject(Error('云服务暂未连接'))
-    const timer = setTimeout(() => reject(Error('云服务连接超时')), method === 'uploadFile' ? 30000 : 10000)
-    const success = (value) => {
-      clearTimeout(timer)
-      resolve(value)
-    }
-    const fail = (e) => {
-      clearTimeout(timer)
-      reject(e)
-    }
-    try {
-      const request = wx.cloud[method]({
-        ...options,
-        ...(environment ? { config: { env: environment } } : {}),
-        success,
-        fail
-      })
-      if (request && request.then) request.then(success, fail)
-    } catch (e) {
-      fail(e)
-    }
-  })
-}
-
 async function call(action, data = {}, openid) {
-  if (!ready) throw Error('云服务暂未连接')
-  if (mode === 'pg') return callPg(action, data, openid)
-  const reply = await invokeWx('callFunction', { name: 'anxinya-sync', data: { ...data, action } })
-  const result = reply && reply.result
-  if (!result) throw Error('云服务暂未连接')
-  if (result.error) {
-    const e = Error(result.error.message)
-    e.reason = result.error.code
-    throw e
-  }
-  return result
+  if (!pgConfig) throw Error('云服务暂未连接')
+  return callPg(action, data, openid)
 }
 
 async function resolveJdProduct(url) {
@@ -380,30 +371,24 @@ async function resolveJdProduct(url) {
 }
 
 async function uploadSingleFile(code, name, path, openid) {
-  if (mode === 'pg') {
-    const fs = wx.getFileSystemManager && wx.getFileSystemManager()
-    if (!fs || typeof fs.readFileSync !== 'function') throw Error('文件系统不可用')
-    const bytes = fs.readFileSync(path)
-    const ext = name.split('.').pop().toLowerCase()
-    const res = await pgRequest(
-      {
-        url: `${pgConfig.baseUrl}/v1/storages/object/${pgConfig.bucket}/${code}/${name}`,
-        method: 'POST',
-        header: {
-          'Content-Type': MIME_BY_EXT[ext] || 'application/octet-stream',
-          'x-upsert': 'true'
-        },
-        data: bytes
+  const fs = wx.getFileSystemManager && wx.getFileSystemManager()
+  if (!fs || typeof fs.readFileSync !== 'function') throw Error('文件系统不可用')
+  const bytes = fs.readFileSync(path)
+  const ext = name.split('.').pop().toLowerCase()
+  const res = await pgRequest(
+    {
+      url: `${pgConfig.baseUrl}/v1/storages/object/${pgConfig.bucket}/${code}/${name}`,
+      method: 'POST',
+      header: {
+        'Content-Type': MIME_BY_EXT[ext] || 'application/octet-stream',
+        'x-upsert': 'true'
       },
-      openid, 30000
-    )
-    if (res.statusCode < 200 || res.statusCode >= 300) throw Error('待上传')
-    return { fileID: `cloud://${pgConfig.envId}/anxinya/${code}/${name}` }
-  }
-  return invokeWx('uploadFile', {
-    cloudPath: 'anxinya/' + code + '/' + name,
-    filePath: path
-  })
+      data: bytes
+    },
+    openid, 30000
+  )
+  if (res.statusCode < 200 || res.statusCode >= 300) throw Error('待上传')
+  return { fileID: `cloud://${pgConfig.envId}/anxinya/${code}/${name}` }
 }
 
 async function uploadMedia(code, snapshot, openid) {
@@ -442,11 +427,12 @@ async function uploadMedia(code, snapshot, openid) {
 
 module.exports = {
   init,
-  available: () => ready,
-  isPg: () => mode === 'pg',
+  available: () => Boolean(pgConfig),
+  isPg: () => Boolean(pgConfig),
   defaultEnv: () => DEFAULT_PG_ENV,
-  activeEnv: () => environment,
+  activeEnv: () => pgConfig?.envId || '',
   call,
+  callHarness,
   resolveJdProduct,
   uploadMedia
 }

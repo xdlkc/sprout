@@ -1,7 +1,8 @@
 use crate::{
     App, Error, Result,
-    providers::endpoint,
-    store::{atomic_write, clipped, optional_text, slug},
+    network::endpoint,
+    platform::Platform,
+    store::{clipped, slug},
     tools,
 };
 use futures_util::{StreamExt, future::join_all};
@@ -45,7 +46,7 @@ pub enum Transport {
         url: String,
     },
 }
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 pub struct Config {
     pub servers: Vec<Server>,
 }
@@ -81,20 +82,13 @@ impl Config {
         Ok(())
     }
 }
-pub fn config(app: &App) -> Result<Config> {
-    let c = match optional_text(&app.dir.join("mcp.json"))? {
-        Some(s) => serde_json::from_str(&s)?,
-        None => Config::default(),
-    };
-    c.validate()?;
-    Ok(c)
-}
-pub fn put(app: &App, c: Config) -> Result<Value> {
-    c.validate()?;
-    app.change(|_| {
-        atomic_write(&app.dir.join("mcp.json"), &serde_json::to_vec_pretty(&c)?)?;
-        Ok(json!(c))
+pub async fn put(app: &App, cfg: Config) -> Result<Value> {
+    cfg.validate()?;
+    crate::platform::change_config(app, |c| {
+        c.mcp = cfg;
+        Ok(json!(c.mcp))
     })
+    .await
 }
 async fn line(reader: &mut (impl AsyncBufRead + Unpin)) -> Result<Option<Vec<u8>>> {
     let mut out = Vec::new();
@@ -419,8 +413,7 @@ pub struct Pool {
     pub errors: Vec<Value>,
 }
 impl Pool {
-    pub async fn open(app: &App) -> Result<Self> {
-        let cfg = config(app)?;
+    pub async fn open(app: &App, cfg: &Config) -> Result<Self> {
         let mut pool = Self {
             servers: HashMap::new(),
             names: HashMap::new(),
@@ -492,7 +485,7 @@ impl Pool {
     }
 }
 pub async fn test(app: &App, v: &Value) -> Result<Value> {
-    let c = config(app)?;
+    let c = Platform::load(app).await?.config.mcp;
     let name = crate::store::field(v, "name")?;
     let server = c
         .servers
@@ -533,7 +526,7 @@ enum Phase {
     Negotiated,
     Ready,
 }
-fn dispatch(app: &App, v: &Value, phase: &mut Phase) -> Option<Value> {
+async fn dispatch(app: &App, v: &Value, phase: &mut Phase) -> Option<Value> {
     let id = &v["id"];
     let method = v["method"].as_str();
     let p = &v["params"];
@@ -563,7 +556,18 @@ fn dispatch(app: &App, v: &Value, phase: &mut Phase) -> Option<Value> {
             return Some(rpc_error(id, -32002, "Server not initialized"));
         }
         "tools/list" => {
-            json!({"tools":tools::specs().into_iter().filter(|v|tools::MCP_READ.contains(&v["name"].as_str().unwrap())).collect::<Vec<_>>()})
+            let mut specs: Vec<_> = tools::specs()
+                .into_iter()
+                .filter(|v| tools::MCP_READ.contains(&v["name"].as_str().unwrap()))
+                .collect();
+            if let Some(spec) = specs
+                .iter_mut()
+                .find(|s| s["name"] == "baby_context_analyze")
+            {
+                spec["inputSchema"]["properties"] = json!({"babyContext":{"type":"object"}});
+                spec["inputSchema"]["required"] = json!(["babyContext"]);
+            }
+            json!({"tools":specs})
         }
         "tools/call" => {
             let name = p["name"].as_str().unwrap_or("");
@@ -571,7 +575,14 @@ fn dispatch(app: &App, v: &Value, phase: &mut Phase) -> Option<Value> {
                 return Some(rpc_error(id, -32602, "Unknown tool"));
             }
             let args = p.get("arguments").cloned().unwrap_or(json!({}));
-            match tools::execute(app, name, &args, &Value::Null, "mcp", &mut vec![]) {
+            let result = async {
+                let family = app.offline_family()?;
+                let platform = Platform::load(app).await?;
+                let ctx = args.get("babyContext").cloned().unwrap_or_default();
+                tools::execute(&family, &platform, name, &args, &ctx, "mcp", &mut vec![]).await
+            }
+            .await;
+            match result {
                 Ok(result) => {
                     json!({"content":[{"type":"text","text":result.to_string()}],"isError":false})
                 }
@@ -595,11 +606,11 @@ pub async fn serve(app: &App) -> Result<()> {
     let mut phase = Phase::New;
     while let Some(bytes) = line(&mut stdin).await? {
         let response = match serde_json::from_slice::<Value>(&bytes) {
-            Ok(v) => dispatch(app, &v, &mut phase),
+            Ok(v) => dispatch(app, &v, &mut phase).await,
             Err(_) => Some(rpc_error(&Value::Null, -32700, "Parse error")),
         };
         if let Some(mut v) = response {
-            crate::secrets::scrub(&mut v, &crate::providers::load(app)?.secrets());
+            crate::secrets::scrub(&mut v, &Platform::load(app).await?.secrets(app));
             let mut bytes = serde_json::to_vec(&v)?;
             bytes.push(b'\n');
             stdout.write_all(&bytes).await?;

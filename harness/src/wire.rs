@@ -65,9 +65,13 @@ pub struct Completion<'a> {
 pub struct Sink {
     pub tx: mpsc::Sender<(String, Value)>,
     pub secrets: Vec<String>,
+    pub include_trace: bool,
 }
 impl Sink {
     pub async fn event(&self, kind: &str, mut data: Value) -> Result<()> {
+        if !self.include_trace && kind != "delta" {
+            return Ok(());
+        }
         crate::secrets::scrub(&mut data, &self.secrets);
         self.tx
             .send((kind.into(), data))
@@ -148,28 +152,24 @@ fn req_str<'a>(v: &'a Value, k: &str) -> Result<&'a str> {
 pub(crate) async fn send(
     app: &App,
     r: &Route,
-    sid: &str,
     c: &Completion<'_>,
     stream: bool,
 ) -> Result<reqwest::Response> {
-    let (path, mut body) = match r.protocol {
+    let mut body = match r.protocol {
         Protocol::Openai => {
             let mut ms = Vec::new();
             if !c.system.is_empty() {
                 ms.push(json!({"role":"system","content":c.system}));
             }
             ms.extend_from_slice(c.messages);
-            (
-                "chat/completions",
-                json!({"model":r.model.id,"messages":ms,"max_tokens":c.max_tokens}),
-            )
+            json!({"model":r.model.id,"messages":ms,"max_tokens":c.max_tokens})
         }
         Protocol::Anthropic => {
             let mut b = json!({"model":r.model.id,"messages":c.messages,"max_tokens":c.max_tokens});
             if !c.system.is_empty() {
                 b["system"] = json!(c.system);
             }
-            ("messages", b)
+            b
         }
     };
     if !c.tools.is_empty() {
@@ -179,11 +179,7 @@ pub(crate) async fn send(
     }).collect::<Vec<_>>());
     }
     body["stream"] = json!(stream);
-    let response = r
-        .request(app, reqwest::Method::POST, path, sid)
-        .json(&body)
-        .send()
-        .await?;
+    let response = r.request(app)?.json(&body).send().await?;
     if !response.status().is_success() {
         return Err(Error::upstream(format!(
             "Provider returned HTTP {}",
@@ -195,11 +191,10 @@ pub(crate) async fn send(
 pub async fn complete(
     app: &App,
     r: &Route,
-    sid: &str,
     c: &Completion<'_>,
     sink: Option<&Sink>,
 ) -> Result<Reply> {
-    let response = send(app, r, sid, c, sink.is_some()).await?;
+    let response = send(app, r, c, sink.is_some()).await?;
     if response
         .headers()
         .get("content-type")

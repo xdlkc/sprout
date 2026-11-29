@@ -21,7 +21,6 @@ pub fn scrub(v: &mut Value, keys: &[String]) {
                 if matches!(
                     name.as_str(),
                     "apikey"
-                        | "loomapikey"
                         | "accesstoken"
                         | "refreshtoken"
                         | "authorization"

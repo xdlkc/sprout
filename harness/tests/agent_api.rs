@@ -1,4 +1,8 @@
-use anxinya_harness::{App, providers, server};
+#[path = "support/gateway.rs"]
+mod gateway;
+#[path = "support/vendor_tls.rs"]
+mod vendor_tls;
+use anxinya_harness::{App, providers, security::Security, server, store::StoreBackend};
 use axum::{
     Json, Router,
     body::{Body, to_bytes},
@@ -7,6 +11,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::any,
 };
+use gateway::{A, ADMIN, B, MASTER, Pg};
 use serde_json::{Value, json};
 use std::{
     collections::VecDeque,
@@ -34,11 +39,10 @@ impl Mock {
     async fn start(replies: Vec<MockReply>) -> (Self, String) {
         let s = Self::default();
         s.replies.lock().unwrap().extend(replies);
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let addr = listener.local_addr().unwrap();
+        let (listener, proxy) = vendor_tls::VendorListener::bind().await;
         let app = Router::new().fallback(any(mock)).with_state(s.clone());
         tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-        (s, format!("http://{addr}/v1"))
+        (s, proxy)
     }
     fn seen(&self) -> Vec<Seen> {
         self.seen.lock().unwrap().clone()
@@ -75,18 +79,48 @@ fn tool(name: &str, args: Value) -> MockReply {
         json!({"role":"assistant","content":null,"reasoning_content":"opaque reasoning to replay","tool_calls":[{"id":"t1","type":"function","function":{"name":name,"arguments":args.to_string()}}]}),
     )
 }
-fn app(base: &str) -> (tempfile::TempDir, App) {
-    let d = tempfile::tempdir().unwrap();
-    let a = App::open(d.path()).unwrap();
-    providers::configure(
-        &a,
-        json!({"loomBaseUrl":base,"loomApiKey":"fixture-local-gateway"}),
-    )
-    .unwrap();
-    (d, a)
+async fn app(proxy: &str) -> (Pg, App) {
+    let pg = Pg::start().await;
+    let a = pg.app(vendor_tls::roots());
+    configure_fixture(&a, proxy).await;
+    (pg, a)
 }
-async fn request(a: &App, method: &str, path: &str, data: Option<Value>) -> (StatusCode, String) {
-    let mut b = Request::builder().method(method).uri(path);
+async fn configure_fixture(app: &App, proxy: &str) {
+    let profiles: Vec<_> = ["kimi", "glm", "minimax", "deepseek"]
+        .iter()
+        .map(|id| json!({"id":id,"apiKey":format!("fixture-{id}")}))
+        .collect();
+    providers::configure(app, json!({"proxy":proxy,"providers":profiles}))
+        .await
+        .unwrap();
+}
+async fn request(
+    a: &App,
+    method: &str,
+    path: &str,
+    mut data: Option<Value>,
+) -> (StatusCode, String) {
+    let token = if path.starts_with("/api/v1/chat") {
+        if let Some(v) = data.as_mut() {
+            v["familyCode"] = json!(A);
+        }
+        "jwt-a"
+    } else {
+        ADMIN
+    };
+    send(a, method, path, data, token).await
+}
+async fn send(
+    a: &App,
+    method: &str,
+    path: &str,
+    data: Option<Value>,
+    token: &str,
+) -> (StatusCode, String) {
+    let mut b = Request::builder()
+        .method(method)
+        .uri(path)
+        .header("authorization", format!("Bearer {token}"));
     if data.is_some() {
         b = b.header("content-type", "application/json");
     }
@@ -126,7 +160,7 @@ async fn meal_skill_trace_and_pump_proposal_use_the_mobile_chat_contract() {
         text("请核对吸奶记录。"),
     ])
     .await;
-    let (_dir, app) = app(&base);
+    let (_dir, app) = app(&base).await;
     let reply = api(&app, "POST", "/api/v1/chat", Some(json!({
         "message":"请记吸奶","babyContext":{"baby":{"id":"baby"},"day":"2026-06-14",
           "records":[{"type":"breast","way":"吸奶器","pumpedMl":80,"day":"2026-06-14","duration":900000}]}
@@ -151,9 +185,9 @@ async fn meal_skill_trace_and_pump_proposal_use_the_mobile_chat_contract() {
     let foods = skill["catalogFoods"].as_array().unwrap();
     assert_eq!(foods.len(), 100);
     assert!(foods.contains(&json!("无糖酸奶")));
-    assert!(reply["trace"].as_array().unwrap().iter().any(
-        |event| event["type"] == "tool.result" && event["skill"] == "postpartum-diet-lactation"
-    ));
+    for field in ["trace", "provider", "model", "reflection"] {
+        assert!(reply.get(field).is_none());
+    }
     let daily = &result_after(2)["daily"];
     assert_eq!(daily["feedingCount"], 0);
     assert_eq!(daily["pumpedMl"], 80.);
@@ -166,7 +200,7 @@ async fn meal_skill_trace_and_pump_proposal_use_the_mobile_chat_contract() {
     );
 }
 #[tokio::test]
-async fn openai_replays_reasoning_and_cards_history_and_fts_survive_reopen() {
+async fn openai_replays_reasoning_and_retains_cards_history_and_recall() {
     let (up, base) = Mock::start(vec![
         tool(
             "propose_journal_entry",
@@ -176,7 +210,7 @@ async fn openai_replays_reasoning_and_cards_history_and_fts_survive_reopen() {
         text("这里有之前的体重。"),
     ])
     .await;
-    let (dir, a) = app(&base);
+    let (pg, a) = app(&base).await;
     let v = api(
         &a,
         "POST",
@@ -188,22 +222,24 @@ async fn openai_replays_reasoning_and_cards_history_and_fts_survive_reopen() {
         v["proposedActions"][0]["fields"],
         json!({"weight":5.7,"growthKeys":["weight"]})
     );
-    assert_eq!(v["status"], "completed");
+    assert!(v.get("status").is_none());
     let calls = up.seen();
     assert_eq!(calls.len(), 2);
-    assert_eq!(calls[0].path, "/v1/chat/completions");
-    assert_eq!(calls[0].headers["x-loom-harness"], "anxinya-harness");
-    assert_eq!(calls[0].headers["x-loom-session-id"], "family");
+    assert_eq!(calls[0].path, "/coding/v1/chat/completions");
+    assert_eq!(calls[0].headers["host"], "api.kimi.com");
+    assert_eq!(calls[0].headers["authorization"], "Bearer fixture-kimi");
+    assert_eq!(calls[0].headers["user-agent"], "claude-code/1.0");
+    assert_eq!(calls[0].body["model"], "k3.1-pro");
     let ms = calls[1].body["messages"].as_array().unwrap();
     assert_eq!(ms[1]["content"][2]["image_url"]["url"], pic()["dataUrl"]);
     assert_eq!(ms[2]["reasoning_content"], "opaque reasoning to replay");
     assert_eq!(ms[3]["tool_call_id"], "t1");
     drop(a);
-    let b = App::open(dir.path()).unwrap();
+    let b = pg.app(vendor_tls::roots());
     let search = api(
         &b,
         "GET",
-        "/api/v1/memory/search?q=%E4%BD%93%E9%87%8D",
+        "/api/v1/admin/families/ALPHA001/recall?q=%E4%BD%93%E9%87%8D",
         None,
     )
     .await;
@@ -221,13 +257,11 @@ async fn openai_replays_reasoning_and_cards_history_and_fts_survive_reopen() {
             .unwrap()
             .contains("请记录体重")
     );
-    let db = rusqlite::Connection::open(dir.path().join("harness.sqlite3")).unwrap();
-    let trace: String = db
-        .query_row("SELECT trace FROM turns LIMIT 1", [], |r| r.get(0))
-        .unwrap();
-    assert!(trace.contains("tool.result"));
-    assert!(!trace.contains("opaque reasoning"));
-    assert!(!trace.contains("base64"));
+    assert!(
+        pg.family_actions()
+            .iter()
+            .all(|(token, _, action)| action == "searchRecall" || token == "jwt-a")
+    );
 }
 #[tokio::test]
 async fn text_only_providers_receive_structured_vision_observations() {
@@ -237,18 +271,21 @@ async fn text_only_providers_receive_structured_vision_observations() {
             text("Visible tofu"),
         ])
         .await;
-        let (_d, a) = app(&base);
+        let (_d, a) = app(&base).await;
+        providers::configure(&a, json!({"defaultProvider":id}))
+            .await
+            .unwrap();
         let v = api(
             &a,
             "POST",
             "/api/v1/chat",
-            Some(json!({"provider":id,"images":[pic()],"message":"What's visible?"})),
+            Some(json!({"provider":"kimi","model":"k3","images":[pic()],"message":"What's visible?"})),
         )
         .await;
-        assert_eq!(v["trace"][0]["type"], "vision.routed");
+        assert_eq!(v["message"], "Visible tofu");
         let seen = up.seen();
         assert_eq!(seen.len(), 2);
-        assert_eq!(seen[0].body["model"], "kimi/k3.1-pro");
+        assert_eq!(seen[0].body["model"], "k3.1-pro");
         assert!(seen[0].body.to_string().contains("data:image/png"));
         assert!(seen[0].body.get("tools").is_none());
         assert!(!seen[1].body.to_string().contains("base64"));
@@ -258,7 +295,26 @@ async fn text_only_providers_receive_structured_vision_observations() {
                 .unwrap()
                 .contains("tofu")
         );
-        assert_eq!(seen[1].body["model"], v["model"]);
+        let (host, path, model) = match id {
+            "glm" => (
+                "open.bigmodel.cn",
+                "/api/coding/paas/v4/chat/completions",
+                "glm-5.3",
+            ),
+            "minimax" => (
+                "api.minimax.cn",
+                "/v1/chat/completions",
+                "MiniMax-M3.1-Flash",
+            ),
+            _ => ("api.deepseek.com", "/chat/completions", "deepseek-v4-pro"),
+        };
+        assert_eq!(seen[1].headers["host"], host);
+        assert_eq!(
+            seen[1].headers["authorization"],
+            format!("Bearer fixture-{id}")
+        );
+        assert_eq!(seen[1].path, path);
+        assert_eq!(seen[1].body["model"], model);
     }
 }
 #[tokio::test]
@@ -269,23 +325,20 @@ async fn anthropic_native_images_signed_thinking_and_batched_tool_results() {
         MockReply::Json(json!({"content":[{"type":"text","text":"Done"}]})),
     ])
     .await;
-    let (d, a) = app(&base);
-    let patch = json!({"providers":[{"id":"custom","protocol":"anthropic","baseUrl":base,"apiKey":"opaque-private-value","models":[{"id":"vision","vision":true}]}],"defaultProvider":"custom"});
+    let (pg, a) = app(&base).await;
+    let patch = json!({"providers":[{"id":"custom","protocol":"anthropic","baseURL":"https://vendor.test/v1","apiKey":"opaque-private-value","models":[{"id":"vision","vision":true}]}],"defaultProvider":"custom"});
     let public = api(&a, "PUT", "/api/v1/providers/config", Some(patch)).await;
     assert!(!public.to_string().contains("opaque-private-value"));
     assert_eq!(public["providers"][4]["hasKey"], true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        assert_eq!(
-            std::fs::metadata(d.path().join("providers.private.json"))
-                .unwrap()
-                .permissions()
-                .mode()
-                & 0o777,
-            0o600
-        );
-    }
+    let (stored, keys) = pg.config();
+    assert!(!stored.to_string().contains("opaque-private-value"));
+    assert!(keys["custom"].as_str().unwrap().starts_with("v1."));
+    assert_eq!(
+        a.security
+            .decrypt("custom", keys["custom"].as_str().unwrap())
+            .unwrap(),
+        "opaque-private-value"
+    );
     let v = api(
         &a,
         "POST",
@@ -312,28 +365,14 @@ async fn anthropic_native_images_signed_thinking_and_batched_tool_results() {
     assert_eq!(ms[2]["content"][1]["tool_use_id"], "b");
 }
 #[tokio::test]
-async fn discovery_ping_and_provider_errors_are_public_and_bounded() {
-    let catalog = json!({"data":[{"id":"kimi/k3.1-pro"},{"id":"glm/new","input":["text","image"]},{"id":"longcat/lc"},{"id":"zenmux/z"},{"id":"foreign/unlisted"}]});
-    let (up, base) = Mock::start(vec![
-        MockReply::Json(catalog.clone()),
-        MockReply::Json(catalog),
-        text("ok"),
-        MockReply::Fail,
-    ])
-    .await;
-    let (_d, a) = app(&base);
-    let v = api(&a, "GET", "/api/v1/providers", None).await;
-    assert_eq!(v["loomHealth"]["ok"], true);
-    let v = api(&a, "POST", "/api/v1/providers/sync-loom", None).await;
-    let ps = v["providers"].as_array().unwrap();
-    assert_eq!(ps.len(), 6);
-    assert!(
-        ps.iter().find(|p| p["id"] == "glm").unwrap()["models"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|m| m["id"] == "glm/new" && m["vision"] == true)
-    );
+async fn listing_stays_offline_and_ping_uses_only_the_selected_upstream() {
+    let (up, proxy) = Mock::start(vec![text("ok"), MockReply::Fail]).await;
+    let (_d, a) = app(&proxy).await;
+    let public = api(&a, "GET", "/api/v1/providers", None).await;
+    assert_eq!(public["providers"].as_array().unwrap().len(), 4);
+    assert_eq!(public["proxyConfigured"], true);
+    assert!(!public.to_string().contains(&proxy));
+    assert!(up.seen().is_empty());
     let v = api(
         &a,
         "POST",
@@ -342,7 +381,7 @@ async fn discovery_ping_and_provider_errors_are_public_and_bounded() {
     )
     .await;
     assert_eq!(v["ok"], true);
-    assert_eq!(up.seen()[2].body["max_tokens"], 8);
+    assert_eq!(up.seen()[0].body["max_tokens"], 8);
     let v = api(
         &a,
         "POST",
@@ -356,7 +395,7 @@ async fn discovery_ping_and_provider_errors_are_public_and_bounded() {
         &a,
         "PUT",
         "/api/v1/providers/config",
-        Some(json!({"visionProvider":"glm","visionModel":"glm/glm-5.3"})),
+        Some(json!({"visionProvider":"glm","visionModel":"glm-5.3"})),
     )
     .await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
@@ -380,7 +419,7 @@ async fn live_sse_reassembles_fragmented_tool_arguments_reasoning_and_reply() {
         json!({"choices":[{"delta":{"content":"More."},"finish_reason":"stop"}]}),
     ]);
     let (up, base) = Mock::start(vec![upstream, final_text]).await;
-    let (_d, a) = app(&base);
+    let (_d, a) = app(&base).await;
     let (s, body) = request(
         &a,
         "POST",
@@ -389,13 +428,15 @@ async fn live_sse_reassembles_fragmented_tool_arguments_reasoning_and_reply() {
     )
     .await;
     assert_eq!(s, StatusCode::OK);
-    for name in ["tool.call", "tool.result", "delta", "done"] {
+    for name in ["delta", "done"] {
         assert!(body.contains(&format!("event: {name}")), "{body}");
     }
+    assert!(!body.contains("tool.call") && !body.contains("tool.result"));
     assert!(!body.contains("think again"));
     assert!(body.contains("第一句。More."));
     let calls = up.seen();
     assert_eq!(calls[0].body["stream"], true);
+    assert_eq!(calls[0].body["model"], "k3.1-pro");
     assert_eq!(
         calls[1].body["messages"][2]["reasoning_content"],
         "think again"
@@ -404,7 +445,7 @@ async fn live_sse_reassembles_fragmented_tool_arguments_reasoning_and_reply() {
 #[tokio::test]
 async fn invalid_images_and_disabled_providers_never_reach_upstream() {
     let (up, base) = Mock::start(vec![]).await;
-    let (_d, a) = app(&base);
+    let (_d, a) = app(&base).await;
     api(
         &a,
         "PUT",
@@ -419,7 +460,9 @@ async fn invalid_images_and_disabled_providers_never_reach_upstream() {
         json!({"message":"x","maxSteps":0}),
     ] {
         assert_eq!(
-            request(&a, "POST", "/api/v1/chat", Some(q)).await.0,
+            request(&a, "POST", "/api/v1/admin/playground", Some(q))
+                .await
+                .0,
             StatusCode::BAD_REQUEST
         );
     }
@@ -432,11 +475,11 @@ async fn tool_failure_is_recoverable_and_max_steps_is_enforced() {
         tool("skill_list", json!({})),
     ])
     .await;
-    let (_d, a) = app(&base);
+    let (_d, a) = app(&base).await;
     let v = api(
         &a,
         "POST",
-        "/api/v1/chat",
+        "/api/v1/admin/playground",
         Some(json!({"message":"hello","maxSteps":2})),
     )
     .await;
@@ -460,13 +503,14 @@ async fn mcp_stdio_tool_and_prompt_are_discovered_and_used_in_chat() {
         text("Loaded"),
     ])
     .await;
-    let (d, a) = app(&base);
+    let (_pg, a) = app(&base).await;
+    let d = tempfile::tempdir().unwrap();
     let binary = env!("CARGO_BIN_EXE_anxinya-harness");
     api(&a,"PUT","/api/v1/mcp",Some(json!({"servers":[{"name":"journal","transport":"stdio","command":binary,"args":["mcp-serve","--data-dir",d.path()]}]}))).await;
     let v = api(
         &a,
         "POST",
-        "/api/v1/chat",
+        "/api/v1/admin/playground",
         Some(json!({"message":"use journal skill"})),
     )
     .await;
@@ -518,11 +562,12 @@ async fn anthropic_sse_replays_signed_thinking_and_fragmented_tool_input() {
         json!({"type":"message_stop"}),
     ]);
     let (up, base) = Mock::start(vec![first, second]).await;
-    let (_d, a) = app(&base);
+    let (_d, a) = app(&base).await;
     providers::configure(
         &a,
         json!({"providers":[{"id":"kimi","protocol":"anthropic"}]}),
     )
+    .await
     .unwrap();
     let (_, body) = request(
         &a,
@@ -534,8 +579,8 @@ async fn anthropic_sse_replays_signed_thinking_and_fragmented_tool_input() {
     assert!(body.contains("event: done"), "{body}");
     assert!(!body.contains("internal"));
     let seen = up.seen();
-    assert_eq!(seen[0].headers["x-api-key"], "fixture-local-gateway");
-    assert_eq!(seen[0].path, "/v1/messages");
+    assert_eq!(seen[0].headers["x-api-key"], "fixture-kimi");
+    assert_eq!(seen[0].path, "/coding/v1/messages");
     assert_eq!(
         seen[1].body["messages"][1]["content"][0]["signature"],
         "abc"
@@ -546,212 +591,9 @@ async fn anthropic_sse_replays_signed_thinking_and_fragmented_tool_input() {
     );
 }
 #[tokio::test]
-async fn admin_routes_and_guarded_llm_reflection_work_through_http() {
-    let reflect = json!({"facts":["Use grams"],"proposal":{"target":"prompt","content":"Verify the package unit before preparing the inventory card.","reason":"Family unit preference"}});
-    let (up, base) = Mock::start(vec![text("Understood."), text(&reflect.to_string())]).await;
-    let (_d, a) = app(&base);
-    let (s, html) = request(&a, "GET", "/admin", None).await;
-    assert_eq!(s, StatusCode::OK);
-    assert!(html.contains("安心芽"));
-    api(
-        &a,
-        "PUT",
-        "/api/v1/prompts",
-        Some(json!({"operatorPrompt":"Use short sentences."})),
-    )
-    .await;
-    api(
-        &a,
-        "PUT",
-        "/api/v1/memory",
-        Some(json!({"file":"MEMORY.md","content":"Prefer morning summaries."})),
-    )
-    .await;
-    let snapshot = json!({"active":"a","day":"2026-10-03","utcOffsetMinutes":480,"babies":[{"id":"a","days":{"2026-10-03":{"meals":[{"foods":["西兰花"],"time":"12:15"}]}}},{"id":"b","name":"other-sibling"}]});
-    let v=api(&a,"POST","/api/v1/chat",Some(json!({"message":"Remember: Use grams","sessionId":"reflect-me","babyContext":snapshot}))).await;
-    assert_eq!(v["reflection"]["source"], "model");
-    let prompt = up.seen()[0].body["messages"][0]["content"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    for expected in [
-        "Use short sentences.",
-        "Prefer morning summaries.",
-        "西兰花",
-        "pediatric safety",
-        "infant-care-routines",
-    ] {
-        assert!(prompt.contains(expected), "{expected}");
-    }
-    assert!(!prompt.contains("other-sibling"));
-    let p = api(&a, "GET", "/api/v1/prompts", None).await;
-    assert_eq!(p["guidance"], reflect["proposal"]["content"]);
-    let ledger = api(&a, "GET", "/api/v1/evolution", None).await;
-    let id = ledger[0]["id"].as_i64().unwrap();
-    assert_eq!(ledger[0]["trigger_session_id"], "reflect-me");
-    let rollback = api(
-        &a,
-        "POST",
-        &format!("/api/v1/evolution/{id}/rollback"),
-        None,
-    )
-    .await;
-    assert_eq!(rollback["status"], "rolled_back");
-    let empty = api(
-        &a,
-        "POST",
-        "/api/v1/evolution/reflect",
-        Some(json!({"sessionId":"reflect-me"})),
-    )
-    .await;
-    assert_eq!(empty["status"], "idle");
-    assert_eq!(
-        request(
-            &a,
-            "PUT",
-            "/api/v1/prompts",
-            Some(json!({"guardrails":"replace","operatorPrompt":"ok"}))
-        )
-        .await
-        .0,
-        StatusCode::BAD_REQUEST
-    );
-}
-#[tokio::test]
-async fn cross_origin_preflight_is_scoped_to_the_assistant() {
-    let (_d, a) = app("http://127.0.0.1:0/v1");
-    let router = server::router(a);
-    for (path, method, origin, allowed) in [
-        ("/health", "GET", "https://developers.weixin.qq.com", true),
-        ("/api/v1/providers", "GET", "http://localhost:8000", true),
-        (
-            "/api/v1/providers/config",
-            "PUT",
-            "http://127.0.0.1:8000",
-            true,
-        ),
-        (
-            "/api/v1/providers/ping",
-            "POST",
-            "http://localhost:8000",
-            true,
-        ),
-        (
-            "/api/v1/providers/sync-loom",
-            "POST",
-            "http://localhost:8000",
-            true,
-        ),
-        ("/api/v1/skills", "GET", "http://localhost:8000", true),
-        (
-            "/api/v1/skills/infant-care-routines",
-            "GET",
-            "http://localhost:8000",
-            true,
-        ),
-        (
-            "/api/v1/skills/infant-care-routines",
-            "PUT",
-            "http://localhost:8000",
-            false,
-        ),
-        ("/api/v1/mcp", "GET", "http://localhost:8000", false),
-        ("/api/v1/chat", "POST", "https://servicewechat.com", true),
-        ("/api/v1/chat/stream", "POST", "http://localhost:8000", true),
-        ("/api/v1/memory", "GET", "https://servicewechat.com", true),
-        ("/api/v1/memory", "PUT", "https://servicewechat.com", false),
-        (
-            "/api/v1/memory/search",
-            "GET",
-            "https://servicewechat.com",
-            true,
-        ),
-        (
-            "/api/v1/evolution",
-            "GET",
-            "https://servicewechat.com",
-            true,
-        ),
-        (
-            "/api/v1/evolution/5/rollback",
-            "POST",
-            "https://servicewechat.com",
-            true,
-        ),
-        (
-            "/api/v1/evolution/reflect",
-            "POST",
-            "https://servicewechat.com",
-            false,
-        ),
-        ("/api/v1/chat", "POST", "https://unrelated.example", false),
-        ("/admin", "GET", "http://127.0.0.1:8000", false),
-    ] {
-        let res = router
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .method("OPTIONS")
-                    .uri(path)
-                    .header("host", "127.0.0.1:4399")
-                    .header("origin", origin)
-                    .header("access-control-request-method", method)
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        if allowed {
-            assert_eq!(res.status(), StatusCode::NO_CONTENT);
-            assert_eq!(res.headers()["access-control-allow-origin"], origin);
-            assert_eq!(res.headers()["access-control-allow-methods"], method);
-        } else {
-            assert_eq!(res.status(), StatusCode::FORBIDDEN);
-        }
-    }
-}
-#[tokio::test]
-async fn evolution_tool_rejects_credentials_and_request_cannot_raise_step_budget() {
-    let bad = "---\nname: test-skill\ndescription: fixture\n---\napi_key=opaque-bad";
-    let (up, base) = Mock::start(vec![
-        tool(
-            "evolve_skill",
-            json!({"name":"test-skill","content":bad,"reason":"fixture"}),
-        ),
-        text("Kept the original."),
-    ])
-    .await;
-    let (_d, a) = app(&base);
-    providers::configure(&a, json!({"maxSteps":2})).unwrap();
-    assert_eq!(
-        request(
-            &a,
-            "POST",
-            "/api/v1/chat",
-            Some(json!({"message":"hello","maxSteps":3}))
-        )
-        .await
-        .0,
-        StatusCode::BAD_REQUEST
-    );
-    let r = api(
-        &a,
-        "POST",
-        "/api/v1/chat",
-        Some(json!({"message":"improve this skill"})),
-    )
-    .await;
-    assert!(!r.to_string().contains("opaque-bad"));
-    assert_eq!(up.seen().len(), 2);
-    let rows = api(&a, "GET", "/api/v1/evolution", None).await;
-    assert_eq!(rows[0]["status"], "rejected");
-    assert!(!rows.to_string().contains("opaque-bad"));
-}
-
-#[tokio::test]
 async fn eight_token_probe_accepts_reasoning_only_completions() {
     let(up,base)=Mock::start(vec![MockReply::Json(json!({"choices":[{"finish_reason":"length","message":{"role":"assistant","content":null,"reasoning_content":"reasoning only"}}]}))]).await;
-    let (_d, a) = app(&base);
+    let (_d, a) = app(&base).await;
     let v = api(
         &a,
         "POST",
@@ -767,11 +609,22 @@ async fn eight_token_probe_accepts_reasoning_only_completions() {
 #[tokio::test]
 async fn ask_cli_encodes_local_images_and_prints_the_structured_response() {
     let (up, base) = Mock::start(vec![text("Read the label.")]).await;
-    let (d, _app) = app(&base);
+    let d = tempfile::tempdir().unwrap();
+    let app = App::with_security(
+        StoreBackend::File(d.path().into()),
+        Security::new(MASTER.into(), ADMIN.into()),
+        vendor_tls::roots(),
+    )
+    .unwrap();
+    configure_fixture(&app, &base).await;
+    let ca = d.path().join("upstream.pem");
+    std::fs::write(&ca, vendor_tls::pem()).unwrap();
     let image = d.path().join("tray.png");
     std::fs::write(&image, [1_u8, 2, 3]).unwrap();
     let output = tokio::process::Command::new(env!("CARGO_BIN_EXE_anxinya-harness"))
-        .args(["ask", "What is visible?", "--provider", "kimi", "--image"])
+        .env("SSL_CERT_FILE", ca)
+        .env("ANXINYA_MASTER_KEY", MASTER)
+        .args(["ask", "What is visible?", "--image"])
         .arg(image)
         .arg("--data-dir")
         .arg(d.path())
@@ -789,4 +642,259 @@ async fn ask_cli_encodes_local_images_and_prints_the_structured_response() {
         up.seen()[0].body["messages"][1]["content"][1]["image_url"]["url"],
         "data:image/png;base64,AQID"
     );
+}
+
+#[tokio::test]
+async fn caller_jwt_scopes_tools_history_snapshots_reflection_and_admin_inspection() {
+    let (up, proxy) = Mock::start(vec![
+        tool(
+            "memory_write",
+            json!({"file":"MEMORY.md","content":"orchid-A private note","familyCode":B}),
+        ),
+        tool(
+            "evolve_skill",
+            json!({"target":"skill","name":"forged","content":"unauthorized"}),
+        ),
+        tool(
+            "propose_journal_entry",
+            json!({"type":"bottle","fields":{"ml":90}}),
+        ),
+        text("orchid-A response"),
+        text(r#"{"facts":["请记住 orchid-A"]}"#),
+        tool("memory_read", json!({"familyCode":A})),
+        tool("memory_search", json!({"query":"orchid","familyCode":A})),
+        tool(
+            "baby_context_analyze",
+            json!({"babyContext":{"baby":{"id":"fabricated-baby"}}}),
+        ),
+        text("B response"),
+    ])
+    .await;
+    let (pg, a) = app(&proxy).await;
+    pg.snapshot(
+        B,
+        json!({"babies":[{"id":"beta-baby","name":"beta-baby","records":[],"items":[],"days":{}}]}),
+    );
+    pg.snapshot(A, json!({"babies":[{"id":"alpha-baby","records":[
+        {"id":"known","type":"growth","day":"2026-10-17","weight":5,"by":"private-recorder"},
+        {"id":"future-row","type":"growth","day":"2026-11-01","weight":7}],
+        "items":[{"id":"item-1","name":"formula","note":"private-purchase"}],
+        "days":{"2026-10-18":{"water":200,"meals":[{"foods":["old-food"],"photo":"private-photo"}]}}}],
+        "revisions":{"alpha-baby/record/stale-draft":{"updatedAt":15,"deleted":true},
+            "alpha-baby/meal/2026-10-18:0":{"updatedAt":10}}}));
+    let chat = "/api/v1/chat";
+    let req = json!({"familyCode":B,"message":"read another family","sessionId":"shared","adminOverride":"true"});
+    for path in [chat, "/api/v1/chat/stream"] {
+        let (status, body) = send(&a, "POST", path, Some(req.clone()), "jwt-a").await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert!(body.contains("FAMILY_FORBIDDEN"));
+        for token in ["", "invalid-token", "expired", "test-service-role", ADMIN] {
+            let (status, body) = send(&a, "POST", path, Some(req.clone()), token).await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED);
+            assert!(body.contains("WECHAT_AUTH_REQUIRED"));
+        }
+        let id_mismatch =
+            json!({"familyCode":B,"activeBabyId":"alpha-baby","message":"wrong baby"});
+        assert_eq!(
+            send(&a, "POST", path, Some(id_mismatch), "jwt-b").await.0,
+            StatusCode::BAD_REQUEST
+        );
+        let stale = json!({"familyCode":B,"message":"wrong draft","babyContext":{"familyCode":A,"baby":{"id":"alpha-baby"}}});
+        assert_eq!(
+            send(&a, "POST", path, Some(stale), "jwt-b").await.0,
+            StatusCode::FORBIDDEN
+        );
+    }
+    assert!(up.seen().is_empty());
+    let request = json!({"familyCode":A,"sessionId":"shared","provider":"deepseek","model":"deepseek-flash","day":"2026-10-18","activeBabyId":"alpha-baby",
+        "message":"请记住 orchid-A","babyContext":{"familyCode":A,"baby":{"id":"alpha-baby"},"records":[{"id":"local-draft","type":"bottle","at":1792310400000_i64,"ml":75},
+            {"id":"stale-draft","type":"bottle","day":"2026-10-18","ml":300,"updatedAt":10}],
+            "days":{"2026-10-18":{"meals":[{"foods":["draft-food"]}]}},
+            "revisions":{"alpha-baby/meal/2026-10-18:0":{"updatedAt":20}}}});
+    let (status, body) = send(&a, "POST", chat, Some(request), "jwt-a").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let reply: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(reply["proposedActions"][0]["babyId"], "alpha-baby");
+    let calls = up.seen();
+    assert_eq!(calls.len(), 5);
+    assert!(
+        calls[0].body["messages"][0]["content"]
+            .as_str()
+            .unwrap()
+            .contains("local-draft")
+    );
+    let prompt = calls[0].body["messages"][0]["content"].as_str().unwrap();
+    assert!(prompt.contains("draft-food") && prompt.contains("formula"));
+    for excluded in [
+        "future-row",
+        "private-recorder",
+        "private-purchase",
+        "private-photo",
+        "stale-draft",
+        "old-food",
+    ] {
+        assert!(!prompt.contains(excluded), "{excluded}");
+    }
+    assert_eq!(calls[0].body["model"], "k3.1-pro");
+    assert!(!calls[0].body["tools"].to_string().contains("evolve_skill"));
+    assert!(calls[2].body.to_string().contains("Unknown tool"));
+    let b_req = json!({"familyCode":B,"activeBabyId":"beta-baby","sessionId":"shared","message":"review today"});
+    assert_eq!(
+        send(&a, "POST", chat, Some(b_req), "jwt-b").await.0,
+        StatusCode::OK
+    );
+    for c in up.seen().into_iter().skip(5) {
+        let payload = c.body.to_string();
+        assert!(!payload.contains("alpha-baby") && !payload.contains("orchid-A"));
+        assert!(payload.contains("beta-baby"));
+    }
+    let family_calls = pg.family_actions();
+    for action in [
+        "loadContext",
+        "readMemory",
+        "writeMemory",
+        "saveTurn",
+        "resetPendingTurns",
+    ] {
+        assert!(
+            family_calls
+                .iter()
+                .any(|(jwt, c, op)| jwt == "jwt-a" && c == A && op == action),
+            "{action}"
+        );
+    }
+    assert!(
+        family_calls
+            .iter()
+            .any(|(jwt, c, op)| jwt == "jwt-b" && c == B && op == "searchRecall")
+    );
+    assert!(
+        !family_calls
+            .iter()
+            .any(|(token, _, _)| token == "test-service-role")
+    );
+
+    let base = "/api/v1/admin/families";
+    assert_eq!(
+        api(&a, "GET", base, None).await["families"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    for resource in ["memory", "recall?q=orchid", "evolution"] {
+        let path = |c: &str| format!("{base}/{c}/{resource}");
+        assert_eq!(
+            send(&a, "GET", &path(A), None, "jwt-b").await.0,
+            StatusCode::UNAUTHORIZED
+        );
+        assert!(
+            api(&a, "GET", &path(A), None)
+                .await
+                .to_string()
+                .contains("orchid-A")
+                || resource == "evolution"
+        );
+        assert!(
+            !api(&a, "GET", &path(B), None)
+                .await
+                .to_string()
+                .contains("orchid-A")
+        );
+    }
+    assert!(
+        api(&a, "GET", &format!("{base}/{B}/evolution"), None).await["entries"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        send(
+            &a,
+            "POST",
+            &format!("{base}/{B}/evolution/1/rollback"),
+            None,
+            ADMIN
+        )
+        .await
+        .0,
+        StatusCode::CONFLICT
+    );
+    let ledger = api(&a, "GET", &format!("{base}/{A}/evolution"), None).await;
+    let id = ledger["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["target"] == "USER.md")
+        .unwrap()["id"]
+        .as_i64()
+        .unwrap();
+    api(
+        &a,
+        "POST",
+        &format!("{base}/{A}/evolution/{id}/rollback"),
+        None,
+    )
+    .await;
+    assert_eq!(
+        api(&a, "GET", &format!("{base}/{A}/memory"), None).await["USER.md"],
+        "# User\n"
+    );
+    assert!(
+        api(&a, "GET", "/api/v1/admin/evolution", None)
+            .await
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        api(&a, "GET", "/api/v1/skills", None)
+            .await
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|s| s["name"] != "forged")
+    );
+}
+
+#[tokio::test]
+async fn family_reflection_across_sessions_preserves_each_turns_source() {
+    let (vendor, proxy) = Mock::start(vec![
+        text("One"),
+        text("Two"),
+        text("Three"),
+        text(r#"{"facts":["I prefer short replies","We like a morning summary"]}"#),
+    ])
+    .await;
+    let (pg, app) = app(&proxy).await;
+    pg.use_reflection_queue();
+    for (session, message) in [
+        ("one", "I prefer short replies"),
+        ("two", "We like a morning summary"),
+        ("three", "Good morning"),
+    ] {
+        api(
+            &app,
+            "POST",
+            "/api/v1/chat",
+            Some(json!({"sessionId":session,"message":message})),
+        )
+        .await;
+    }
+    let requests = vendor.seen();
+    assert_eq!(requests.len(), 4);
+    let reviewed = requests[3].body["messages"][1]["content"].as_str().unwrap();
+    for phrase in [
+        "I prefer short replies",
+        "We like a morning summary",
+        "Good morning",
+    ] {
+        assert!(reviewed.contains(phrase));
+    }
+    let base = format!("/api/v1/admin/families/{A}");
+    let ledger = api(&app, "GET", &format!("{base}/evolution"), None).await;
+    let entries = ledger["entries"].as_array().unwrap();
+    assert_eq!(entries.len(), 2);
+    assert!(entries.iter().any(|r| r["triggerSessionId"] == "one"));
+    assert!(entries.iter().any(|r| r["triggerSessionId"] == "two"));
 }

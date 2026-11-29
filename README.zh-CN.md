@@ -2,9 +2,9 @@
 
 [English](./README.md) | 简体中文
 
-面向 0–12 月龄新手家庭的原生微信小程序 MVP，涵盖宝宝日常照护记录、WHO 生长曲线与儿保疫苗追踪、妈妈分阶段月子餐营养管理、支持京东（JD）的母婴物资登记，以及基于**腾讯云开发 CloudBase PostgreSQL / 微信云开发双模兼容 + 8 位数字字母家庭码**的多成员协同与数据隔离。可选的芽芽智能助手通过独立 Rust Agent Harness 连接手记与模型。
+安心芽是面向宝宝第一年的原生微信手记。照护人可以共享日常记录、WHO 生长曲线、月子餐与物资记录，也可以带着照片，就当前宝宝的手记向芽芽提问。
 
-**定位与架构边界**：采用原生微信小程序架构（`miniprogramRoot: "miniprogram/"`，`cloudfunctionRoot: "cloudfunctions/"`），内置「本地优先 + 云开发乐观合并」双引擎存储。客户端默认直连已绑定的腾讯云 CloudBase PostgreSQL 环境（`<your-env-id>`，通过 `SECURITY DEFINER` 存储过程 `public.anxinya_rpc` 与 PG 私有存储桶 `anxinya` 完成原子同步与行级安全隔离），同时完整保留微信原生 `wx.cloud`（`cloudfunctions/anxinya-sync`）兼容模式；每个家庭由随机生成的 **8 位大写字母+数字家庭码**（严格同时包含字母与数字）与服务端身份摘要隔离，离线时仍可查看和编辑手记，联网后自动补传同步。无社区信息流、无广告与商城干扰。
+小程序保留可离线编辑的手记，通过 CloudBase PostgreSQL 17 和私有云存储同步。无状态 Rust 助手部署在同一上海环境 `<your-env-id>` 的云托管服务中。数据库验证调用者身份与家庭成员关系，每个家庭均有一个同时包含大写字母和数字的八位邀请码。
 
 ## 快速开始
 
@@ -15,7 +15,7 @@
 3. 点开左上角的「家庭空间」。微信会自动静默登录，同步成功后显示「☁️ 微信已登录 · 云同步已连接」。在另一台设备上用同一微信账号打开小程序，就能看到已同步的家庭。
    - 在这里可以查看并复制 **8 位家庭码**，也可以转发微信邀请卡片（`?familyCode=XXXXXXXX`）让其他照护人加入。
    - 打开邀请卡片或输入家庭码，核对家庭预览，再选择自己的家庭身份。显示称呼可以留空，点「确认加入家庭」即可。加入后可在「家庭空间」的「修改我的身份与偏好」中调整个人设置。
-   - 可选微信原生 `wx.cloud` 模式：若需切换到微信开发者工具内置的 `cloud1-...` 环境，执行 `npm run cloud:deploy -- <你的云环境ID>` 部署 `cloudfunctions/anxinya-sync`，再在「家庭空间 -> 云环境 ID」填入对应 ID 即可。
+   - 家庭空间可打开旧版自定义环境的本机手记。点「打开家庭云空间」即可使用统一云服务。已绑定过旧环境的手记仍保存在原本的本机空间。
 
 使用剪贴板、选照片或录音时，如果微信需要隐私授权，当前抽屉上方会弹出隐私保护指引。点指引名称可阅读全文，点「同意并继续」会接着完成刚才的操作。选择「暂不同意」后，随时可以再点原来的按钮。如果设备阻止复制，弹窗会显示完整内容。也可以直接长按家庭码、购买链接、问诊摘要中的各行文字或助手回复来选取文字。
 
@@ -28,11 +28,11 @@ npm install
 npm run verify
 ```
 
-### 3. 连接可选的芽芽智能助手
+### 3. 向芽芽提问
 
-1. 在同一台电脑上运行本地 Loom（`http://127.0.0.1:4319`），并配置至少一个可用模型。安装 Rust 和 Cargo 后，在仓库根目录执行 `npm run harness:serve`。独立服务 `anxinya-harness` 默认监听 `http://127.0.0.1:4399`，`GET /health` 返回 `{"ok":true,"service":"anxinya-harness","runtime":"rust"}`。
-2. 在开发者工具里，点「语音速记」旁的「芽芽AI」、六餐手记里的「AI 识餐/营养」或 WHO 曲线下的「AI 解读曲线」。进入「芽芽智能助手」后，点顶部模型按钮可切换服务和模型、同步 Loom 模型或测试连通性。项目的开发者工具配置已允许本地 HTTP 请求。
-3. 局域网调试时，先在电脑上设置 `ANXINYA_LAN_TOKEN`，再执行 `npm run harness:serve -- --bind 0.0.0.0:4399`。在助手配置里填入电脑的局域网 IP 和端口，将令牌粘贴到 LAN 令牌栏。小程序把连接设置保存在本机，并在请求的 Bearer 授权头中携带令牌。完整管理功能可在电脑上打开。[Harness 管理台](http://127.0.0.1:4399/admin)
+1. 微信登录家庭后，从日常记录、六餐手记或 WHO 曲线打开芽芽智能助手。
+2. 点选建议问题或自行输入。需要识图时，可以拍摄或从相册选择最多三张图片，与问题一起发送。
+3. 核对建议卡片，点「一键记入手记」保存。可随时使用顶部的「新对话」重新开始。
 
 ## 核心功能与命令
 
@@ -42,12 +42,12 @@ npm run verify
 
 | 模块 | 代码入口 | 核心交互控件与联动能力 |
 | --- | --- | --- |
-| 家庭空间与云隔离 | [miniprogram/utils/family.js](./miniprogram/utils/family.js)、[miniprogram/utils/cloud.js](./miniprogram/utils/cloud.js)、[cloudbase/migrations/](./cloudbase/migrations)、[cloudfunctions/anxinya-sync/index.js](./cloudfunctions/anxinya-sync/index.js) | 家人可分享随机生成的 8 位字母数字家庭码或转发微信邀请卡片。祖辈默认使用大字版，父母、月嫂等其他身份默认使用标准字号。触感震动默认开启，瓶喂快捷奶量为 120 ml，时间线默认显示「全部」。添加本机照护人时也能调整这四项设置。时间线标注记录人，家庭数据通过 CloudBase PostgreSQL RPC 或 `wx.cloud` 乐观合并同步。 |
+| 家庭空间与云隔离 | [miniprogram/utils/family.js](./miniprogram/utils/family.js)、[miniprogram/utils/cloud.js](./miniprogram/utils/cloud.js)、[cloudbase/migrations/](./cloudbase/migrations) | 家人可分享随机生成的 8 位字母数字家庭码或转发微信邀请卡片。祖辈默认使用大字版，父母、月嫂等其他身份默认使用标准字号。触感震动默认开启，瓶喂快捷奶量为 120 ml，时间线默认显示「全部」。添加本机照护人时也能调整这四项设置。时间线标注记录人，家庭数据通过 CloudBase PostgreSQL RPC 乐观合并同步。 |
 | 日常记录 | [miniprogram/pages/home/index.js](./miniprogram/pages/home/index.js) | 亲喂入口与首页计时快捷操作、瓶喂毫升滑块/步进器及配方奶库存自动扣减回退、排便 7 色圆点（含胆道闭锁与果冻血便预警）及照片毛玻璃隐私开关、湿尿片计数、洗澡水温与日常护理标签、睡眠计时与补记时长预览（含半小时至三小时的快捷选项）、打针疫苗/体温（含 `<3月龄 ≥38℃` 急诊强提示）/补剂打卡、身长/体重/头围步进录入，以及自然语言速记。日常、趋势和月子餐共享日期，支持前后切换及一键回今天 |
 | 亲喂母乳 | [miniprogram/pages/nursing/index.js](./miniprogram/pages/nursing/index.js) | 换侧会保存刚喂完的一侧，另一侧从 `00:00` 开始。左侧喂 10 秒、右侧喂 15 秒，会生成两条记录。当天明细显示次数和左右侧累计时长。新计时建议从上次吸空侧的另一侧开始，支持暂停、重计本侧和放弃本次。可手动补记 1–45 分钟、选择过去的日期，也可在当天明细里编辑记录或确认删除。 |
 | 趋势儿保 | [miniprogram/pages/trends/index.js](./miniprogram/pages/trends/index.js) | 今日 24 小时分布条、7 日柱状图、按性别区分的 WHO `P3`/`P50`/`P97` 生长发育曲线（`Canvas 2D` 与矢量双渲染，支持早产纠正月龄切换）、0–12 月龄疫苗接种核对本，以及儿科问诊一页纸摘要卡一键复制 |
 | 月子餐 | [miniprogram/pages/meals/index.js](./miniprogram/pages/meals/index.js) | 顺产/剖宫产切换、按宝宝日龄初始化的产后 4 阶段饮食宜忌标签、`-200ml` / `+200ml` 温水打卡杯、一日六餐拍照与食材标签点选（支持自定义食材与妈妈状态标记）、蛋白质/铁/钙/膳食纤维动态重算，以及 48 小时内母乳饮食与宝宝粘液血丝便/湿疹交叉关联提示 |
-| 物品登记（支持京东） | [miniprogram/pages/inventory/index.js](./miniprogram/pages/inventory/index.js) | 粘贴京东商品链接、短链、SKU 或分享文案后，可点识别、键盘确认或直接保存，也可一键读取剪贴板。两种云模式均可填入品牌、名称和品类规格，已知 SKU 时保留去除跟踪参数的商品链接。标题暂不可用时提示已识别的 SKU 或链接。购买信息等选填项可展开。带京东角标的物品可跳转「京东购物」小程序（`wx91d27dbf599dff74`），未能打开时可复制链接。也支持淘宝和拼多多分享文案、奶粉开罐倒计时及体重联动纸尿裤升码提示 |
+| 物品登记（支持京东） | [miniprogram/pages/inventory/index.js](./miniprogram/pages/inventory/index.js) | 粘贴京东商品链接、短链、SKU 或分享文案后，可点识别、键盘确认或直接保存，也可一键读取剪贴板。可自动填入品牌、名称和品类规格，已知 SKU 时保留去除跟踪参数的商品链接。标题暂不可用时提示已识别的 SKU 或链接。购买信息等选填项可展开。带京东角标的物品可跳转「京东购物」小程序（`wx91d27dbf599dff74`），未能打开时可复制链接。也支持淘宝和拼多多分享文案、奶粉开罐倒计时及体重联动纸尿裤升码提示 |
 
 ### 六餐手记与吸出奶量
 
@@ -57,11 +57,11 @@ QBB 风格的食物目录分为八类，共 100 项，每项都有独立 SVG 矢
 
 ### 使用芽芽智能助手
 
-选择喂养、拍照识餐或生长曲线的提问建议，也可以自行输入问题。每次发送到 `POST /api/v1/chat` 的 JSON 请求包含当前宝宝、所选日期、近期照护与六餐、截至当天的生长测量及库存。可从相机或相册附上最多三张照片，询问餐盘食物、商品包装或照护观察。多图体积过大时，小程序会在本机压缩以适配网关的请求大小。选择纯文本模型时，Harness 会将照片交给配置的视觉模型，再将观察结果交给当前模型。[助手页面](./miniprogram/pages/agent/index.js)
+对话和流式对话分别使用 `POST /api/v1/chat` 与 `POST /api/v1/chat/stream`。客户端发送 `familyCode`、`sessionId`、`activeBabyId`、`day`、`message`、`images` 和可选的单宝宝本机草稿。优先通过 `wx.cloud.callContainer` 携带 `X-WX-SERVICE: anxinya-harness` 与微信 Bearer JWT。原生接口不可用时走本环境的 HTTPS 域名，遇到 401 刷新身份并重试一次。[云托管小程序访问文档](https://docs.cloudbase.net/run/develop/access/mini)
 
-回复会显示调用过的工具、读取的技能和视觉路由事件 `vision.routed`。核对卡片后点「一键记入手记」，即可保存到该宝宝的手记。支持目录或自定义食物、单项生长测量、亲喂、吸奶器、瓶喂、睡眠、排便、排尿、护理、健康和库存。在设置抽屉中还可打开已安装的 `SKILL.md`，查看 `USER.md` 和 `MEMORY.md`、搜索历史对话或回滚符合条件的修订。
+模型调用前，家庭 RPC 会核验 JWT 签名保护的微信身份源、调用者身份和成员关系。缺失或无效身份返回 401 `WECHAT_AUTH_REQUIRED`，非成员返回 403 `FAMILY_FORBIDDEN`。默认对话模型读取当前宝宝的近期照护、六餐、生长测量和库存。对话模型仅支持文本时，由视觉模型读取附图。建议卡片支持餐食、生长、亲喂与吸奶、瓶喂、睡眠、排便、排尿、护理、健康和库存，逐张由照护人确认入账。[助手页面](./miniprogram/pages/agent/index.js)
 
-本地 Loom 通过 `http://127.0.0.1:4319/v1` 提供 `kimi`、`glm`、`minimax` 和 `deepseek`。独立 Rust Harness 支持 Codex 风格的工具调用、按需加载技能正文、组合提示词，以及通过 stdio 或 HTTP 连接 MCP 服务。每个 Harness 数据目录（默认 `.anxinya-harness/`）保存独立的 Hermes 风格持久记忆和 SQLite FTS5 对话索引。自进化会检查拟议修改，以只追加的日志保存修订，并在回滚前核验 SHA-256。桌面管理台可配置模型、技能、MCP、提示词、记忆和自进化。[Rust Harness](./harness)
+家庭对话历史、`USER.md`、`MEMORY.md`、历史检索和反思修订均按已验证的家庭隔离，可跨设备与云托管副本使用。后端选择对话和视觉模型，运营者在密码保护的控制台管理全局提示词与 `SKILL.md`。[Rust 服务](./harness)
 
 ### 记录生长测量
 
@@ -75,25 +75,40 @@ QBB 风格的食物目录分为八类，共 100 项，每项都有独立 SVG 矢
 | --- | --- |
 | `npm run verify` | 依次执行 `npm run check:mp` 与 `npm test` 全量校验 |
 | `npm run harness:test` | 运行 Rust 单元测试与集成测试 |
-| `npm run harness:serve` | 构建发布版可执行文件并启动本地 API 和管理台 |
+| `npm run harness:serve` | 构建并按 CloudBase 环境变量启动发布版。使用 `-- --bind 127.0.0.1:9000 --data-dir <dir>` 可在本机独立调试 |
 | `npm run check:mp` | 通过 [scripts/check-mp.mjs](./scripts/check-mp.mjs) 校验小程序与云函数结构、页面与组件注册、WXML/WXSS 语法、事件绑定、`< 2 MiB` 主包体积红线，并调用官方 `wcc`/`wcsc` 编译器实测编译 |
-| `npm test` | 使用 `node --test` 运行助手对话与手记卡片、页面交互、CloudBase PostgreSQL 与 `wx.cloud` 权限隔离、双人并发合并、京东解析与异常恢复测试 |
+| `npm test` | 使用 `node --test` 运行助手对话与手记卡片、页面交互、CloudBase PostgreSQL 与家庭权限隔离、双人并发合并、京东解析与异常恢复测试 |
 | `npm run devtools:open` | 通过 CLI 自动在微信开发者工具中打开本项目（[scripts/devtools.mjs](./scripts/devtools.mjs)） |
-| `npm run devtools:e2e` | 验证微信静默登录、CloudBase PG 实时同步、家庭邀请与偏好、四个主页签、七个记录抽屉、语音速记、京东剪贴板导入及抽屉底栏。在 390 px 宽度下检查亲喂与芽芽AI 子页的两种字号布局、四个 Loom 服务选项，以及 100 项餐食插画与拼音首字母搜索。 |
-| `npm run cloud:deploy -- <环境ID>` | 将云函数 `cloudfunctions/anxinya-sync` 一键上传部署（云端安装依赖）至指定微信 `wx.cloud` 云开发环境 |
+| `npm run devtools:e2e` | 验证家庭同步、邀请、照护记录、京东导入、四个页签和百项餐食图鉴。在 390 px 模拟器下检查两种字号、助手云托管身份请求，以及在内存手记中一键入账 |
+| `npm run cloud:deploy -- <环境ID>` | 维护旧版原生手记云函数的命令 |
 
 | 环境变量 | 默认值 | 说明 |
 | --- | --- | --- |
 | `WECHAT_DEVTOOLS_CLI` | `/Applications/wechatwebdevtools.app/Contents/MacOS/cli` | 自定义微信开发者工具 `cli` 可执行文件路径 |
 | `WECHAT_DEVTOOLS_AUTO_PORT` | `9421` | `npm run devtools:e2e` 连接模拟器所使用的自动化 WebSocket 端口 |
-| `ANXINYA_LAN_TOKEN` | *（未设置）* | 局域网设备访问助手 API 时使用的 Bearer 令牌 |
+| `PORT` | `9000` | 在所有网卡监听 HTTP，通过 `serve --bind <address:port>` 可覆盖 |
+| `CLOUDBASE_GATEWAY_URL` | 必填 | PostgreSQL 网关地址 `https://<your-env-id>.api.tcloudbasegateway.com` |
+| `CLOUDBASE_PUBLISHABLE_KEY` | 必填 | 家庭 RPC 使用的公开网关密钥 |
+| `CLOUDBASE_APIKEY` | 服务端密钥 | 管理平台配置及查看指定家庭时使用的 service-role 密钥 |
+| `ANXINYA_MASTER_KEY` | 服务端密钥 | 用于派生 AES-256-GCM 加密密钥，须高熵且稳定 |
+| `ANXINYA_ADMIN_PASSWORD` | 服务端密钥 | 控制台密码、管理 API 的 Bearer 凭据及会话签名密钥 |
 | `WECHAT_CLOUD_ENV` | *（空）* | 运行 `npm run cloud:deploy` 时默认使用的微信 `wx.cloud` 环境 ID（未通过命令行参数传入时生效） |
+
+### 部署与管理云托管服务
+
+1. 使用上海环境 `<your-env-id>`（`ap-shanghai`）中的共享 PostgreSQL 17 实例。保留已应用的家庭与平台 RPC 迁移，在接入请求前执行后续迁移。该迁移核验签名令牌的登录身份源，并保护会话、待反思队列、记忆、技能和平台凭据的并发写入。[基础迁移](./cloudbase/migrations/20261129191200_create_anxinya_cloud_harness.sql) · [并发迁移](./cloudbase/migrations/20261129194500_serialize_cloud_harness_writes.sql)
+2. 执行 `docker build -t anxinya-harness harness` 构建镜像。按上表设置云托管环境变量，部署服务 `anxinya-harness`，容器端口设为 `9000`。开通小程序访问，并将环境 HTTPS 域名的 `/api/v1/*`、`/health`、`/admin` 路由至该服务。健康检查固定返回 `{"ok":true,"service":"anxinya-harness","runtime":"rust"}`。[Dockerfile](./harness/Dockerfile)
+3. 打开 `/admin`，登录并填写所用供应商签发的 API 密钥，选择默认对话模型与多模态视觉模型。内置 Kimi Code、智谱 GLM、MiniMax 和 DeepSeek 的官方 HTTPS 端点，使用上游原始模型 ID。可配置自定义 HTTPS OpenAI／Anthropic 端点以及 HTTP(S) 出站代理。「连通测试」发起输出上限为八个 token 的请求。供应商密钥加密保存在 PostgreSQL 中，应妥善备份主密钥。
+4. 在控制台编辑提示词、全局技能，回滚技能修订，配置 stdio／HTTP MCP，或选择家庭查看记忆、搜索历史与回滚修订。多模态试验区使用临时会话。外部 MCP 供运营试验区或离线 CLI 使用，消费者工具使用已验证的家庭数据。
+5. `POST /api/v1/admin/login` 接收 `{"password":"…"}`，返回有效期 12 小时的签名 Cookie，带有 `HttpOnly; SameSite=Strict`，HTTPS 下另有 `Secure`。`GET /api/v1/admin/session` 查询登录状态，`POST /api/v1/admin/logout` 清除 Cookie。自动化管理可携带 `Authorization: Bearer <admin-password>`。更换管理密码会使已有会话失效。
+
+消费者使用公开密钥和调用者的微信 JWT 调用 `anxinya_family_agent_rpc`。平台配置与技能使用 service role 调用 `anxinya_platform_admin_rpc`。运营者选择具体家庭后，使用授权的 `adminOverride` 访问家庭 RPC。开发时显式指定 `--data-dir <dir>` 可使用本机 JSON 存储。旧版本机 SQLite 数据缺少可验证的家庭归属，应单独备份。
 
 ## 目录结构
 
 ### 家庭身份与离线同步
 
-默认 PostgreSQL 环境使用官方微信小程序登录方式（`WX_MICRO_APP`，小程序 AppID 为 `<your-wechat-appid>`）。客户端通过 CloudBase Auth（`/auth/v1`），用 `wx.login()` 的一次性登录凭证换取访问令牌（JWT）和刷新令牌。家庭 RPC、媒体上传和获取签名链接都使用该 JWT。客户端按云环境缓存会话，并在令牌到期前两分钟内自动刷新。
+默认 PostgreSQL 环境使用官方微信小程序登录方式（`WX_MICRO_APP`，小程序 AppID 为 `<your-wechat-appid>`）。客户端通过 CloudBase Auth（`/auth/v1`），用 `wx.login()` 的一次性登录凭证换取访问令牌（JWT）和刷新令牌。家庭 RPC、媒体上传和获取签名链接都使用该 JWT。客户端按云环境缓存会话，并在令牌到期前两分钟内自动刷新。家庭助手 RPC 从签名保护的系统元数据中读取登录身份源。[CloudBase PostgreSQL 身份认证](https://docs.cloudbase.net/authentication-v2/auth/auth-pg)
 
 首次微信登录成功前，只要能连上网关，设备就能以 `tcb_` 临时身份同步。微信身份验证成功后，RPC 使用原有的 `clientToken` 将家庭成员关系和创建凭据迁移到微信 `OPENID`。当前选中的家庭、尚未同步的记录和待保存的成员偏好都会保留。此后如果登录服务暂时不可用，仍可在本机编辑手记，恢复后会以已绑定的微信账号重试同步。
 
@@ -105,8 +120,8 @@ QBB 风格的食物目录分为八类，共 100 项，每项都有独立 SVG 矢
 ├── cloudbase/
 │   └── migrations/                # CloudBase PostgreSQL 版本化建表与 SECURITY DEFINER RPC 迁移脚本
 ├── cloudfunctions/
-│   └── anxinya-sync/              # 微信原生云函数：OPENID 鉴权、8位家庭码隔离、并发合并与京东短链解析
-├── harness/                       # 独立 Rust 程序、领域数据、内置技能与 API 测试
+│   └── anxinya-sync/              # 旧版手记云函数，保留供历史部署维护与回归测试
+├── harness/                       # 云托管 Dockerfile、Rust 服务、领域数据、内置技能与 API 测试
 ├── miniprogram/                   # 小程序客户端发布源码目录（小于 2 MiB）
 │   ├── app.js                     # 应用生命周期、分享家庭码捕获与云存储启动引导
 │   ├── app.json                   # WebView 渲染器、页面路由、全局组件与自定义 tabBar 配置
@@ -131,10 +146,10 @@ QBB 风格的食物目录分为八类，共 100 项，每项都有独立 SVG 矢
 1. **开启服务端口（用于运行 `npm run devtools:open`、`npm run devtools:e2e` 与 `npm run cloud:deploy`）**：
    - 打开 `微信开发者工具`（`/Applications/wechatwebdevtools.app`）并扫码登录。
    - 进入 **设置 -> 安全设置**，将 **服务端口** 设为 **开启**。
-   - 运行 E2E 时，选择宽度为 390 px 的模拟器，并用 `npm run harness:serve` 启动本地 Harness。脚本读取服务列表，将内存中的示例档案转为新生儿档案，在其中保存并删除一条 120 ml 吸奶记录。在已连接的手记中，脚本关闭餐食选择器，再核对已存食物与打开时一致。
+   - 选择宽度为 390 px 的模拟器。脚本在 SDK 边界核对云托管请求，在临时手记中确认建议卡片、保存并删除 120 ml 吸奶记录，也会检查关闭真实手记的餐食选择器后原选择仍然保留。
    - 剪贴板测试会把示例购物链接复制到模拟器剪贴板，再粘贴到物品草稿中。若出现隐私弹窗，脚本会点微信原生的「同意并继续」按钮。助手照片测试使用小程序自带的图片作为草稿附件。
 2. **正式版 `request` 合法域名配置**：
-   - 开发与体验阶段可直接联调；正式提交审核发布前，请在微信公众平台后台「开发管理 -> 开发设置 -> 服务器域名 -> `request` 合法域名」中添加：`https://<your-env-id>.api.tcloudbasegateway.com`。PostgreSQL 模式下，京东识别还需添加 `https://item.m.jd.com`，并按实际使用的短链及跳转地址配置[京东解析器允许的域名](./miniprogram/utils/jd-html.js)。
+   - 开发与体验阶段可直接联调；正式提交审核发布前，请在微信公众平台后台「开发管理 -> 开发设置 -> 服务器域名 -> `request` 合法域名」中添加：`https://<your-env-id>.api.tcloudbasegateway.com` 和 `https://<your-cloudrun-domain>`。PostgreSQL 模式下，京东识别还需添加 `https://item.m.jd.com`，并按实际使用的短链及跳转地址配置[京东解析器允许的域名](./miniprogram/utils/jd-html.js)。
 3. **微信公众平台用户隐私保护指引**：
    - 正式提审前，请在公众平台后台「设置 -> 服务内容声明 -> 用户隐私保护指引」中声明相册/相机（`wx.chooseMedia`）、麦克风（`wx.getRecorderManager`）及剪贴板（`wx.getClipboardData` / `wx.setClipboardData`）用途。
 

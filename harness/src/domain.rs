@@ -52,7 +52,7 @@ fn millis(v: &Value) -> Option<i64> {
         })
         .filter(|t| Utc.timestamp_millis_opt(*t).single().is_some())
 }
-fn at(v: &Value, zone: FixedOffset) -> Option<i64> {
+pub(crate) fn at(v: &Value, zone: FixedOffset) -> Option<i64> {
     millis(&v["at"])
         .or_else(|| millis(&v["timestamp"]))
         .or_else(|| {
@@ -257,11 +257,7 @@ fn symptom(kind: &str, r: &Value) -> Option<&'static str> {
 fn overlap(start: i64, end: i64, lo: i64, hi: i64) -> i64 {
     end.min(hi).saturating_sub(start.max(lo)).max(0)
 }
-pub fn analyze(ctx: &Value) -> Result<Value> {
-    if !ctx.is_object() {
-        return Err(Error::bad("babyContext must be a JSON object"));
-    }
-    let p = profile(ctx)?;
+pub(crate) fn journal_date(ctx: &Value) -> Result<(FixedOffset, NaiveDate)> {
     let offset = ctx["utcOffsetMinutes"]
         .as_i64()
         .unwrap_or(i64::from(Local::now().offset().local_minus_utc()) / 60);
@@ -279,6 +275,15 @@ pub fn analyze(ctx: &Value) -> Result<Value> {
             .ok_or_else(|| Error::bad("Invalid snapshot date"))?,
         None => Utc::now().with_timezone(&zone).date_naive(),
     };
+    Ok((zone, day))
+}
+pub fn analyze(ctx: &Value) -> Result<Value> {
+    if !ctx.is_object() {
+        return Err(Error::bad("babyContext must be a JSON object"));
+    }
+    let p = profile(ctx)?;
+    let (zone, day) = journal_date(ctx)?;
+    let offset = zone.local_minus_utc() / 60;
     let lo = zone
         .from_local_datetime(&day.and_hms_opt(0, 0, 0).unwrap())
         .single()

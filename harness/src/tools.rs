@@ -1,4 +1,8 @@
-use crate::{App, Error, Result, domain, evolution, memory, skills, store::field};
+use crate::{
+    Error, Result, domain, memory,
+    platform::Platform,
+    store::{Family, field},
+};
 use serde_json::{Value, json};
 
 fn spec(name: &str, desc: &str, properties: Value, required: &[&str]) -> Value {
@@ -34,14 +38,14 @@ pub fn specs() -> Vec<Value> {
         ),
         spec(
             "memory_search",
-            "BM25 search across previous conversations.",
+            "Search this family’s previous conversations.",
             json!({"query":s,"limit":{"type":"integer","minimum":1,"maximum":50}}),
             &["query"],
         ),
         spec(
             "baby_context_analyze",
-            "Analyze active baby journal: growth bands, daily totals, nutrition, exposure timing, urgent signs. Omit babyContext to use current snapshot.",
-            json!({"babyContext":obj}),
+            "Analyze active baby journal: growth bands, daily totals, nutrition, exposure timing, urgent signs. Uses the active baby in the verified journal.",
+            json!({}),
             &[],
         ),
         spec(
@@ -49,12 +53,6 @@ pub fn specs() -> Vec<Value> {
             "Propose a card for caregiver confirmation. meal: foods[] (catalog or custom names), optional slot (0–5 or 早餐/早点/午餐/午点/晚餐/夜宵). growth: any measured subset of weight (kg), length/head (cm). bottle: ml, milk, itemId for formula. breast: 亲喂 with 左侧/右侧 and minutes (1–45), or way=吸奶器 with side 双侧/左侧/右侧, pumpedMl (5–500), optional minutes (0–60). poop: color. pee: urine/weight. sleep: minutes or at/end timestamps. care: care[]. health: sub+temp/vaccine/med. inventory: cat+brand+name+size+unit.",
             json!({"type":{"type":"string","enum":domain::KINDS},"title":s,"fields":obj}),
             &["type", "fields"],
-        ),
-        spec(
-            "evolve_skill",
-            "Propose a guarded skill document (name and description frontmatter) or reusable prompt guidance.",
-            json!({"target":{"type":"string","enum":["skill","prompt"]},"name":s,"content":s,"reason":s}),
-            &["content", "reason"],
         ),
     ]
 }
@@ -64,8 +62,9 @@ pub const MCP_READ: &[&str] = &[
     "skill_view",
     "memory_search",
 ];
-pub fn execute(
-    app: &App,
+pub async fn execute(
+    family: &Family,
+    platform: &Platform,
     name: &str,
     args: &Value,
     ctx: &Value,
@@ -76,39 +75,42 @@ pub fn execute(
         return Err(Error::bad("Tool arguments must be an object"));
     }
     match name {
-        "skill_list" => Ok(json!(skills::list(app)?)),
+        "skill_list" => Ok(json!(platform.index()?)),
         "skill_view" => {
             let name = field(args, "name")?;
-            let mut document = json!({"name":name,"content":skills::view(app,name)?});
+            let mut document = json!({"name":name,"content":platform.view(name)?});
             if name == "postpartum-diet-lactation" {
                 document["catalogFoods"] = json!(domain::catalog_food_names());
             }
             Ok(document)
         }
-        "memory_read" => memory::show(app),
-        "memory_search" => memory::search(
-            app,
-            field(args, "query")?,
-            args["limit"].as_u64().unwrap_or(8) as usize,
-        ),
+        "memory_read" => memory::show(family).await,
+        "memory_search" => {
+            memory::search(
+                family,
+                field(args, "query")?,
+                args["limit"].as_u64().unwrap_or(8) as usize,
+            )
+            .await
+        }
         "memory_write" => {
             let mode = args["mode"].as_str().unwrap_or("append");
             if !matches!(mode, "append" | "replace") {
                 return Err(Error::bad("Expected append or replace"));
             }
+            let mut keys = platform.secrets(&family.app);
+            family.protect(&mut keys);
             memory::write(
-                app,
+                family,
                 field(args, "file")?,
                 field(args, "content")?,
                 mode == "append",
                 sid,
+                &keys,
             )
+            .await
         }
-        "baby_context_analyze" => domain::analyze(if ctx.is_object() {
-            ctx
-        } else {
-            args.get("babyContext").unwrap_or(ctx)
-        }),
+        "baby_context_analyze" => domain::analyze(ctx),
         "propose_journal_entry" => {
             let mut card = domain::action(args)?;
             if let Some(id) = domain::profile(ctx)?["id"].as_str() {
@@ -120,7 +122,6 @@ pub fn execute(
             }
             Ok(card)
         }
-        "evolve_skill" => evolution::propose(app, args, sid),
         _ => Err(Error::bad("Unknown tool")),
     }
 }

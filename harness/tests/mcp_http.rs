@@ -78,8 +78,17 @@ async fn http_session_negotiation_pagination_tool_sse_and_prompts() {
         .route("/mcp", any(peer))
         .with_state(state.clone());
     tokio::spawn(async move { axum::serve(listener, mock).await.unwrap() });
-    mcp::put(&a,serde_json::from_value(json!({"servers":[{"name":"demo","transport":"http","url":format!("http://{addr}/mcp")}]})).unwrap()).unwrap();
-    let mut pool = mcp::Pool::open(&a).await.unwrap();
+    mcp::put(&a,serde_json::from_value(json!({"servers":[{"name":"demo","transport":"http","url":format!("http://{addr}/mcp")}]})).unwrap()).await.unwrap();
+    let mut pool = mcp::Pool::open(
+        &a,
+        &anxinya_harness::platform::Platform::load(&a)
+            .await
+            .unwrap()
+            .config
+            .mcp,
+    )
+    .await
+    .unwrap();
     assert!(pool.errors.is_empty(), "{:?}", pool.errors);
     assert_eq!(pool.tools.len(), 2);
     assert_eq!(pool.prompts[0]["template"], "Review {topic}");

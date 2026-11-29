@@ -7,21 +7,13 @@
   margin: auto;
 }
 .assistant-head, .composer { flex: none; padding: 18rpx 30rpx; background: #fffef9; }
-.assistant-head { border-bottom: 1px solid var(--line); }
-.connection {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  max-width: 100%;
-  padding: 10rpx 19rpx;
-  border-radius: 20rpx;
-  background: #edf3e8;
-  text-align: left;
+.assistant-head {
+  display: flex; align-items: center; gap: 14rpx; border-bottom: 1px solid var(--line);
 }
-.model-name { font-size: var(--small); overflow-wrap: anywhere; }
-.connection-line { display: flex; align-items: center; gap: 8rpx; font-size: var(--tiny); color: var(--muted); }
-.light { width: 12rpx; height: 12rpx; border-radius: 50%; background: #9b9c87; }
-.light.online { background: #44815c; }
+.back, .new-chat { flex: none; color: var(--green); font-size: var(--small); padding: 8rpx 0; }
+.assistant-title { flex: none; font-size: var(--title); font-weight: 650; }
+.head-actions { flex: 1; min-width: 0; display: flex; justify-content: flex-end; align-items: center; gap: 10rpx; }
+.baby-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--small); }
 .conversation { flex: 1; height: 0; min-height: 0; }
 .thread { padding: 24rpx 30rpx; }
 .sprout { width: 85rpx; height: 85rpx; display: block; margin-bottom: 16rpx; }
@@ -31,11 +23,10 @@
 .arrow { color: var(--green); }
 .message { padding: 19rpx 0; overflow-wrap: anywhere; }
 .message.user { background: #eaf1e5; border-radius: 22rpx; padding: 16rpx 22rpx; margin: 10rpx 0 8rpx 48rpx; }
-.speaker, .message-text, .document, .resource > text { display: block; }
+.speaker, .message-text { display: block; }
 .speaker { font-size: var(--tiny); color: var(--muted); margin-bottom: 7rpx; }
-.message-text, .document { white-space: pre-wrap; overflow-wrap: anywhere; }
-.traces, .photos { margin-top: 12rpx; }
-.traces .badge { max-width: 100%; font-family: monospace; }
+.message-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.context-badges, .photos { margin-top: 12rpx; }
 .journal-card { display: grid; gap: 8rpx; padding: 18rpx; margin-top: 14rpx; background: var(--card); border: 1px solid var(--line); border-left: 5rpx solid #88a388; border-radius: 16rpx; }
 .journal-card button { justify-self: start; }
 .composer { border-top: 1px solid var(--line); padding-bottom: calc(16rpx + env(safe-area-inset-bottom)); }
@@ -44,8 +35,3 @@
 .attachment { position: relative; }
 .thumb { display: block; width: 92rpx; height: 92rpx; border-radius: 14rpx; }
 .remove { position: absolute; top: -7rpx; right: -7rpx; width: 39rpx; height: 39rpx; border-radius: 50%; background: #355842; color: white; }
-.settings .field-label { display: block; margin: 20rpx 0 8rpx; }
-.resource { width: 100%; text-align: left; padding: 16rpx 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
-.resource .field-label { margin: 0 0 7rpx; }
-.settings .group { margin-top: 16rpx; }
-.document { font-size: var(--small); }
