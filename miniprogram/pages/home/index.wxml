@@ -87,7 +87,7 @@
           <text class="h2">快速记录</text>
           <view class="actions">
             <button class="tool agent-entry" bindtap="openAgent">芽芽AI</button>
-            <button class="tool" bindtap="openVoice">
+            <button class="tool voice-entry" bindtap="openVoice">
               <image class="icon sm" src="{{ui.wave}}" />
               语音速记
             </button>

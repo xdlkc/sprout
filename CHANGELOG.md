@@ -41,6 +41,9 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- DevTools E2E opens the AI assistant and Voice Quick Entry independently and waits for Home after navigation. It checks Nursing and assistant layouts at 390 px in both text sizes, four Loom providers, a 120 ml pump record on the newborn fixture, and draft-only selection in the 100-food picker.
+  开发者工具 E2E 分别打开芽芽AI 和语音速记，并在返回首页后继续操作。新增 390 px 下亲喂与助手的两种字号布局检查，覆盖四个 Loom 服务、新生儿测试档案中的 120 ml 吸奶记录，以及百项餐食图鉴的草稿选择。
+
 - Kimi accepts the Harness tool schemas during multi-step chat, including skill reads and journal proposals.
   Kimi 已可在多步对话中接受 Harness 的工具参数定义，支持读取技能和生成手记确认卡。
 

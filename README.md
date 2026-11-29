@@ -76,7 +76,7 @@ Voice quick entry accepts phrases such as `体重10.4斤` (5.2 kg) and `体重5.
 | `npm run check:mp` | Validates Mini-Program & Cloud Function structure, page/component registration, WXML/WXSS syntax, handler bindings, `< 2 MiB` client bundle budget, and WeChat `wcc`/`wcsc` compilation via [scripts/check-mp.mjs](./scripts/check-mp.mjs) |
 | `npm test` | Executes the assistant chat and journal-card tests, behavioral tests, CloudBase PostgreSQL & `wx.cloud` isolation, concurrent merge, JD parser, and compiler-fixture tests via `node --test` |
 | `npm run devtools:open` | Opens this project in WeChat DevTools via CLI ([scripts/devtools.mjs](./scripts/devtools.mjs)) |
-| `npm run devtools:e2e` | Verifies silent WeChat sign-in and live CloudBase PG sync, then drives all four tabs, seven logger drawers, the Nursing page in both text sizes, family invites and preferences, demo-to-newborn conversion, JD clipboard import, header position and scrolled sheet footer bounds inside WeChat DevTools |
+| `npm run devtools:e2e` | Checks sign-in, live CloudBase PG sync, family invites and preferences, all four tabs, seven logger drawers, Voice Quick Entry, JD clipboard import and sheet footers. At 390 px it checks Nursing and the AI assistant in both text sizes, all four Loom provider options, and the 100-food illustrated picker including pinyin search. |
 | `npm run cloud:deploy -- <env-id>` | Deploys `cloudfunctions/anxinya-sync` with remote dependency installation to a native WeChat `wx.cloud` environment |
 
 | Environment Variable | Default | Description |
@@ -128,6 +128,7 @@ Before the first successful WeChat sign-in, a device can sync under a provisiona
 1. **Enable IDE Service Port (for `npm run devtools:open`, `npm run devtools:e2e`, and `npm run cloud:deploy`)**:
    - Open WeChat DevTools (`/Applications/wechatwebdevtools.app`) and sign in via WeChat QR code.
    - Open **Settings -> Security Settings** and turn **Service Port** **On**.
+   - For E2E, choose a 390 px simulator and start the local Harness with `npm run harness:serve`. The runner reads the provider catalog, converts an in-memory demo profile to a newborn, and saves and deletes a 120 ml pump entry there. On the connected journal it dismisses the meal picker and checks that the saved foods still match the original selection.
 2. **Production request domains**:
    - Before submitting the Mini-Program for production release on `mp.weixin.qq.com`, add `https://<your-env-id>.api.tcloudbasegateway.com` to **Development Management -> Development Settings -> Server Domain -> `request` Legal Domains**. JD lookup in PostgreSQL mode also uses `https://item.m.jd.com`. Allow the JD short-link and redirect hosts used by your imports from the [JD resolver allowlist](./miniprogram/utils/jd-html.js).
 3. **WeChat Console Privacy Declarations**:

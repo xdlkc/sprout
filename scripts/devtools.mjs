@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 import automator from 'miniprogram-automator'
+import foodCatalog from '../miniprogram/utils/food-catalog.js'
 
 const projectPath = fileURLToPath(new URL('../', import.meta.url))
 const candidates = [
@@ -53,17 +54,17 @@ async function evalPage(mini, method, ...args) {
   )
 }
 
-async function visible(page, selector) {
+async function visible(page, selector, ready = () => true) {
   const end = Date.now() + 8000
   do {
     const node = await page.$(selector)
-    if (node) return node
+    if (node && await ready(node)) return node
     await page.waitFor(80)
   } while (Date.now() < end)
   throw Error(page.path + ' 未显示 ' + selector)
 }
-async function choose(page, groupId, label) {
-  const group = await visible(page, groupId)
+async function choose(page, selector, label) {
+  const group = await visible(page, selector)
   for (const button of await group.$$('button')) {
     if ((await button.text()).trim() === label) {
       // Dispatch the native tap even for chips below the scrollable drawer's fold.
@@ -81,34 +82,34 @@ async function dismissSheet(mini, page) {
 }
 
 async function layout(mini, page) {
-  const nursing = page.path === 'pages/nursing/index'
+  // The first selector on each route is its required, visible header.
+  const subpages = {
+    'pages/nursing/index': [
+      '.nursing-header', '.nursing-header text', '.nursing-clock', '.nursing-stats text', '.nursing button',
+      '.nursing >>> .segment', '.nursing >>> .reading', '.nursing >>> .square',
+      '.nursing >>> .icon-btn', '.nursing-form .field', '.volume-presets', '.pump-total'
+    ],
+    'pages/agent/index': [
+      '.assistant-head', '.connection', '.conversation', '.starter', '.composer', '.question',
+      '.composer button', '.settings', '.settings .segment', '.settings .field', '.settings .pill'
+    ]
+  }
+  const selectors = [
+    ...(subpages[page.path] || ['#baby-header >>> .family-pill', '#baby-header >>> .head',
+      '#baby-header >>> .modes', '#baby-header >>> button']),
+    '.screen', '.page-body', '.page-title', '.panel', '.screen >>> .drawer', '.family-code',
+    '.family-actions', '.screen >>> .sheet-body >>> .field', '.screen >>> .sheet-body >>> .footer',
+    '.screen >>> .sheet-body >>> .chip-group', '.screen >>> .rec-card'
+  ]
+  if (page.path === 'pages/meals/index' && await page.data('sheet') === 'meal') {
+    // Tabs and selected foods scroll horizontally. Measure their viewports and the food grid.
+    selectors.push('.meal-tools', '.food-search', '.food-tab-scroll', '.tray-scroll', '.food-results',
+      '.food-grid', '.food-tile', '.quick-add', '.footer button')
+  } else selectors.push('.screen >>> .sheet-body >>> button')
   const result = await mini.evaluate(
-    (nursing) =>
+    (selectors) =>
       new Promise((resolve) => {
         const width = wx.getWindowInfo().windowWidth
-        const selectors = [
-          '.screen',
-          '.screen >>> .head',
-          nursing ? '.nursing-header' : '.screen >>> .family-pill',
-          '.screen >>> .modes',
-          '.page-body',
-          '.page-title',
-          '.panel',
-          '.screen >>> .drawer',
-          '.family-code',
-          '.family-actions',
-          '.screen >>> .sheet-body >>> .field',
-          '.screen >>> .sheet-body >>> .footer',
-          '.screen >>> .sheet-body >>> .chip-group',
-          '.screen >>> .sheet-body >>> button',
-          '.screen >>> .head >>> button',
-          '.screen >>> .rec-card'
-        ]
-        if (nursing) selectors.push(
-          '.nursing-header text', '.nursing-clock', '.nursing-stats text', '.nursing button',
-          '.nursing >>> .segment', '.nursing >>> .reading', '.nursing >>> .square',
-          '.nursing >>> .rec-card', '.nursing >>> .icon-btn', '.nursing-form .field'
-        )
         const q = wx.createSelectorQuery()
         selectors.forEach((sel) => q.selectAll(sel).boundingClientRect())
         q.exec((groups) => {
@@ -119,12 +120,15 @@ async function layout(mini, page) {
                 overflow.push([selectors[i], r.left, r.right])
             })
           )
-          resolve({ width, overflow, header: groups[2]?.length })
+          const [headers] = groups
+          resolve({ width, overflow, header: headers?.some((r) => r.width > 0 && r.height > 0) })
         })
       }),
-    nursing
+    selectors
   )
-  assert.ok(result.header, page.path + ' 页头缺失')
+  assert.ok(result.header, page.path + ' 页头缺失 ' + selectors[0])
+  assert.equal(result.width, 390, '请将开发者工具模拟器宽度设为 390px')
+  assert.equal(Boolean(await page.$('.screen.elder')), await page.data('large'), page.path + ' 字号模式')
   assert.ok(Number((await page.size()).width) <= result.width, page.path + ' 页面横向溢出')
   assert.deepEqual(result.overflow, [], page.path + ' ' + result.width + 'px 横向溢出')
   return result.width
@@ -166,10 +170,20 @@ async function waitForData(page, field, value) {
 async function nursingFlow(mini, home) {
   const tileIndex = (await home.data('tiles')).findIndex((t) => t.type === 'breast')
   const today = await home.data('today')
+  async function openNursing() {
+    await (await home.$$('.tile-main'))[tileIndex].tap()
+    return currentRoute(mini, 'pages/nursing/index')
+  }
+  async function deleteRow(page, id) {
+    await evalPage(mini, 'recordAction', { detail: { id, action: 'delete' } })
+    await waitForData(page, 'deleteId', id)
+    await (await visible(page, '.danger')).trigger('tap')
+    await waitForData(page, 'deleteId', '')
+    await page.waitFor(200)
+  }
   for (const large of [false, true]) {
     await modeLeft(home, large)
-    await (await home.$$('.tile-main'))[tileIndex].tap()
-    const page = await currentRoute(mini, 'pages/nursing/index')
+    let page = await openNursing()
     await visible(page, '.nursing-clock')
     assert.equal(await page.data('large'), large)
     assert.equal(await page.data('day'), today)
@@ -200,20 +214,132 @@ async function nursingFlow(mini, home) {
     assert.ok(!(await page.data('timer')))
     const rows = await page.data('todayRows')
     assert.deepEqual(rows.map((r) => r.side), ['右侧', '左侧'])
-    for (const r of rows) {
-      await evalPage(mini, 'recordAction', { detail: { id: r.id, action: 'delete' } })
-      await (await visible(page, '.danger')).trigger('tap')
-      await waitForData(page, 'deleteId', '')
-      await page.waitFor(200)
-    }
+    for (const r of rows) await deleteRow(page, r.id)
     assert.deepEqual(await page.data('todayRows'), [])
     await (await page.$$('.nursing-modes button'))[1].tap()
     await visible(page, '.save-feed')
+    assert.equal(await page.data('mode'), 'manual')
     await layout(mini, page)
+
+    await choose(page, '#feeding-way', '吸奶器')
+    await waitForData(page, 'pumping', true)
+    const form = await visible(page, '.nursing-form')
+    assert.match(await form.text(), /吸奶侧别\s*双侧/)
+    assert.equal(await page.data('draft.side'), '双侧')
+    await choose(page, '.volume-presets', '90 ml')
+    await waitForData(page, 'draft.pumpedMl', 90)
+    await choose(page, '.volume-presets', '120 ml')
+    await waitForData(page, 'draft.pumpedMl', 120)
+    assert.match(await form.text(), /吸出奶量\s*120\s*ml/)
+    await choose(page, '.minute-presets', '不计时(0分)')
+    assert.equal(await page.data('draft.minutes'), 0)
+    await layout(mini, page)
+    await (await visible(page, '.save-feed')).trigger('tap')
+
+    // Saving a manual record pops Nursing. Read Home, then reopen the saved day's summary.
+    home = await currentRoute(mini, 'pages/home/index')
+    await waitForData(home, 'pumpedMl', 120)
+    const bottle = (await home.data('stats')).find((stat) => stat.label === '奶量')
+    assert.equal(bottle?.value, 0, '吸出奶量计入了瓶喂')
+    page = await openNursing()
+    await waitForData(page, 'todaySummary.pumpedMl', 120)
+    const pumps = await page.data('todayRows')
+    assert.equal(pumps.length, 1)
+    assert.equal(pumps[0].way, '吸奶器')
+    assert.equal(pumps[0].side, '双侧')
+    assert.match(await (await visible(page, '.pump-total')).text(), /120 ml/)
+    await deleteRow(page, pumps[0].id)
+    assert.deepEqual(await page.data('todayRows'), [])
     await (await page.$('.nursing-back')).tap()
-    await currentRoute(mini, 'pages/home/index')
-    assert.equal(await home.data('count'), 0)
+    home = await currentRoute(mini, 'pages/home/index')
+    await waitForData(home, 'count', 0)
+    assert.equal(await home.data('pumpedMl'), 0)
   }
+  return home
+}
+
+async function agentFlow(mini, home, large) {
+  await (await visible(home, '.agent-entry')).tap()
+  const page = await currentRoute(mini, 'pages/agent/index')
+  try {
+    await waitForData(page, 'large', large)
+    const header = await visible(page, '.assistant-head')
+    assert.equal(await (await header.$('.field-label')).text(), (await page.data('babyName')) + '的手记')
+    await visible(page, '.starter')
+    const chips = await page.$$('.starter')
+    const prompts = await page.data('prompts')
+    assert.equal(prompts.length, 4)
+    assert.deepEqual(await Promise.all(chips.map(async (chip) => (await chip.$('text')).text())), prompts)
+    await layout(mini, page)
+
+    await (await header.$('.connection')).tap()
+    await waitForData(page, 'settings', true)
+    assert.equal(await page.data('pane'), 'models')
+    await waitForData(page, 'connecting', false)
+    assert.equal(await page.data('connected'), true, await page.data('connectionError'))
+    const providers = await page.data('providers')
+    assert.deepEqual(providers.map((p) => p.id).sort(), ['deepseek', 'glm', 'kimi', 'minimax'])
+    const options = await (await visible(page, '.settings .actions')).$$('.pill')
+    assert.deepEqual(await Promise.all(options.map((button) => button.text())), providers.map((p) => p.name))
+    await layout(mini, page)
+    await evalPage(mini, 'closeSettings')
+    await waitForData(page, 'settings', false)
+  } finally {
+    await mini.navigateBack()
+    home = await currentRoute(mini, 'pages/home/index')
+  }
+  return home
+}
+
+async function mealPickerFlow(mini, page) {
+  await (await visible(page, '.meal-add')).tap()
+  await waitForData(page, 'sheet', 'meal')
+  const slot = await page.data('slot')
+  const original = await page.data('mealDraft.foods')
+  try {
+    const all = await visible(page, '#tab-all')
+    const tabs = await page.$$('.food-tab')
+    const ids = await Promise.all(tabs.map((tab) => tab.attribute('id')))
+    assert.deepEqual(ids.filter((id) => id !== 'tab-recent'),
+      ['tab-all', ...foodCatalog.categories.map(({ id }) => 'tab-' + id)])
+    await all.trigger('tap')
+    await visible(page, '#tab-all.active')
+    const art = await page.$$('.food-tile .food-art')
+    const icons = new Set(await Promise.all(art.map((image) => image.attribute('src'))))
+    assert.ok([...icons].every((src) => src.startsWith('data:image/svg+xml')), '餐食插画缺失')
+    // A family's custom foods can appear alongside the 100 illustrated presets.
+    assert.equal(foodCatalog.foods.filter((food) => icons.has(food.icon)).length, 100)
+    await layout(mini, page)
+
+    await (await visible(page, '#tab-grains')).trigger('tap')
+    await visible(page, '#tab-grains.active')
+    assert.deepEqual((await page.data('foodTiles')).map((tile) => tile.name),
+      foodCatalog.foods.filter((food) => food.category === 'grains').map((food) => food.name))
+    await (await visible(page, '.food-input')).input('xlh')
+    await waitForData(page, 'foodQuery', 'xlh')
+    const names = (await page.data('foodTiles')).map((tile) => tile.name)
+    assert.deepEqual(names.filter((name) => foodCatalog.getFood(name)), ['西兰花'])
+    // The scroll-view replaces its children after the input handler has updated foodTiles.
+    const grid = await visible(page, '.food-grid', async (view) => {
+      const labels = await view.$$('.food-name')
+      if (labels.length !== names.length) return false
+      const rendered = await Promise.all(labels.map((label) => label.text()))
+      return rendered.every((label, i) => label.trim() === names[i])
+    })
+    const tiles = await grid.$$('.food-tile')
+    await tiles[names.indexOf('西兰花')].trigger('tap')
+    const expected = original.includes('西兰花') ? original.filter((name) => name !== '西兰花') : [...original, '西兰花']
+    await waitForData(page, 'mealDraft.foods.length', expected.length)
+    assert.deepEqual(await page.data('mealDraft.foods'), expected)
+    await layout(mini, page)
+  } finally {
+    await dismissSheet(mini, page)
+  }
+  const saved = await mini.evaluate((day, slot) => {
+    const store = require('utils/store.js')
+    return store.dayData(store.baby(), day).meals[slot].foods
+  }, await page.data('day'), slot)
+  assert.deepEqual(saved, original, '关闭餐食草稿后已存食物发生变化')
 }
 
 async function inventoryFooter(mini, page) {
@@ -256,8 +382,41 @@ async function inventoryFooter(mini, page) {
     assert.ok(after.more.top < before.more.top, '登记物品未实际滚动')
 }
 
+async function fixtureQuickLogs(mini, home) {
+  await evalPage(mini, 'filterTap', { currentTarget: { dataset: { index: 0 } } })
+  const d3 = await home.data('d3')
+  await (await visible(home, '.d3')).tap()
+  await waitForData(home, 'd3', !d3)
+  await (await visible(home, '.d3')).tap()
+  await waitForData(home, 'd3', d3)
+
+  const beforeMl = (await home.data('stats'))[0].value
+  const beforeIds = (await home.data('rows')).map((row) => row.id)
+  const bottle = (await home.data('tiles')).findIndex((tile) => tile.type === 'bottle')
+  await (await home.$$('.micro'))[bottle].tap()
+  await waitForData(home, 'count', beforeIds.length + 1)
+  assert.ok((await home.data('stats'))[0].value > beforeMl)
+  const added = (await home.data('rows')).find((row) => !beforeIds.includes(row.id))
+  await evalPage(mini, 'recordAction', { detail: { action: 'delete', id: added.id } })
+  await waitForData(home, 'sheet', 'deleteRecord')
+  await (await visible(home, '.danger')).tap()
+  await waitForData(home, 'count', beforeIds.length)
+  assert.equal((await home.data('stats'))[0].value, beforeMl)
+
+  const meals = await mini.switchTab('/pages/meals/index')
+  await visible(meals, '.water-card')
+  const water = await meals.data('water')
+  const buttons = await meals.$$('.water-card .actions button')
+  assert.equal(buttons.length, 2)
+  await buttons[1].tap()
+  await waitForData(meals, 'water', water + 200)
+  await buttons[0].tap()
+  await waitForData(meals, 'water', water)
+}
+
 async function demoProfileFlow(mini, home) {
   const originalId = await home.data('babyId'), originalDay = await home.data('day')
+  const originalFilter = await home.data('filter')
   // Run the real profile forms, store transactions and merge stamps on an in-memory family.
   // A connected family's journals and deletion revisions must never be part of the fixture.
   await mini.evaluate(() => {
@@ -278,6 +437,8 @@ async function demoProfileFlow(mini, home) {
   try {
     await evalPage(mini, 'refresh')
     await home.waitFor(180)
+    await fixtureQuickLogs(mini, home)
+    home = await mini.switchTab('/pages/home/index')
     await (await visible(home, '.demo-start')).trigger('tap')
     const nickname = await visible(home, '#profile-nickname')
     const today = await home.data('today')
@@ -298,7 +459,7 @@ async function demoProfileFlow(mini, home) {
         Object.keys(b.timers).length, Object.keys(b.days).length, Object.keys(b.checked).length]
     })
     assert.deepEqual(state, [1, today, 'boys', 40, '剖宫产', 0, 0, 0, 0, 0, 0])
-    await nursingFlow(mini, home)
+    home = await nursingFlow(mini, home)
     await evalPage(mini, 'openProfiles')
     assert.equal((await home.data('profiles')).length, 1)
   } catch (e) {
@@ -306,14 +467,16 @@ async function demoProfileFlow(mini, home) {
     throw e
   } finally {
     await mini.evaluate(() => getApp().restoreProfileFixture())
-    if ((await mini.currentPage())?.path === 'pages/nursing/index') await mini.navigateBack()
-    await currentRoute(mini, 'pages/home/index')
+    if ((await mini.currentPage())?.path !== 'pages/home/index') await mini.switchTab('/pages/home/index')
+    home = await currentRoute(mini, 'pages/home/index')
     await dismissSheet(mini, home)
     await evalPage(mini, 'refresh')
     await evalPage(mini, 'dateChange', { detail: { value: originalDay } })
+    await evalPage(mini, 'filterTap', { currentTarget: { dataset: { index: originalFilter } } })
     assert.equal(await home.data('babyId'), originalId)
     assert.equal(await home.data('day'), originalDay)
   }
+  return home
 }
 
 async function familyFlow(mini, originalHome) {
@@ -374,6 +537,7 @@ async function e2e() {
   const mini = await connectMini()
   const errors = []
   const consoleErrors = []
+  let originalMode, measured
   mini.on('exception', (e) => errors.push(e.message || String(e)))
   mini.on('console', (msg) => {
     if (msg.type === 'error') consoleErrors.push(JSON.stringify(msg.args))
@@ -383,33 +547,20 @@ async function e2e() {
     await visible(home, '.tile-main')
     await home.waitFor(300)
 
-    const originalMode = await home.data('large')
     home = await familyFlow(mini, home)
-    await demoProfileFlow(mini, home)
-    await evalPage(mini, 'filterTap', { currentTarget: { dataset: { index: 0 } } })
-    // 1. Verify Standard / Elder large-text mode toggle & D3 tap
+    originalMode = await home.data('large')
+    home = await demoProfileFlow(mini, home)
+
     const stdLeft = await modeLeft(home, false)
+    home = await agentFlow(mini, home, false)
     const elderLeft = await modeLeft(home, true)
+    home = await agentFlow(mini, home, true)
     assert.ok(Math.abs(stdLeft - elderLeft) < 8, '字号切换横向偏移 ' + (elderLeft - stdLeft) + 'px')
     assert.ok(Math.abs(await modeLeft(home, false) - stdLeft) < 8)
 
-    // Exercise a vacant day so a caregiver's existing D3 entry keeps its ID and attribution.
-    const originalDay = await home.data('day')
-    let day = originalDay
-    const birth = await home.data('birth')
-    for (let n = 0; n < 8 && day > birth && (await home.data('d3')); n++) {
-      day = new Date(Date.parse(day + 'T00:00:00Z') - 86400000).toISOString().slice(0, 10)
-      await evalPage(mini, 'dateChange', { detail: { value: day } })
-    }
-    if (!(await home.data('d3'))) {
-      await (await home.$('.d3')).tap()
-      await home.waitFor(180)
-      assert.equal(await home.data('d3'), true)
-      await (await home.$('.d3')).tap()
-      await home.waitFor(180)
-      assert.equal(await home.data('d3'), false)
-    }
-    await evalPage(mini, 'dateChange', { detail: { value: originalDay } })
+    await (await visible(home, '.voice-entry')).tap()
+    await waitForData(home, 'sheet', 'quick')
+    await dismissSheet(mini, home)
 
     // The nursing tile is exercised on the isolated newborn above.
     assert.equal((await home.$$('.tile-main')).length, 8)
@@ -422,29 +573,7 @@ async function e2e() {
       await dismissSheet(mini, home)
     }
 
-    // 3. Verify 1-tap bottle quick-log updates daily ml & delete refunds stock cleanly
-    const beforeMl = Number((await home.data('stats'))[0].value)
-    const beforeIds = (await home.data('rows')).map((row) => row.id)
-    const beforeCount = beforeIds.length
-    const microBtns = await home.$$('.micro')
-    await microBtns[1].tap()
-    await home.waitFor(250)
-    assert.ok(Number((await home.data('stats'))[0].value) > beforeMl)
-    const addedId = (await home.data('rows')).find((r) => !beforeIds.includes(r.id)).id
-    await evalPage(mini, 'recordAction', { detail: { action: 'delete', id: addedId } })
-    await home.waitFor(180)
-    assert.equal(await home.data('sheet'), 'deleteRecord')
-    await (await home.$('.danger')).tap()
-    await home.waitFor(220)
-    assert.equal((await home.data('rows')).length, beforeCount)
-
-    // 4. Verify Voice / Quick-Entry drawer
-    await (await home.$('.section-head .tool')).tap()
-    await home.waitFor(200)
-    assert.equal(await home.data('sheet'), 'quick')
-    await dismissSheet(mini, home)
-
-    // 5. Verify Trends (all 4 sub-views + Pediatric Clinic Summary sheet)
+    // Trends subviews and pediatric visit summary
     const trends = await mini.switchTab('/pages/trends/index')
     await visible(trends, '.page-title')
     await trends.waitFor(250)
@@ -459,25 +588,7 @@ async function e2e() {
     assert.equal(await trends.data('sheet'), 'visit')
     await dismissSheet(mini, trends)
 
-    // 6. Verify Postpartum Meals (hydration stepper & 6-meal picker drawer)
-    const meals = await mini.switchTab('/pages/meals/index')
-    await visible(meals, '.page-title')
-    await meals.waitFor(250)
-    const waterBefore = await meals.data('water')
-    const waterBtns = await meals.$$('.water-card .actions button')
-    assert.equal(waterBtns.length, 2)
-    await waterBtns[1].tap()
-    await meals.waitFor(180)
-    assert.equal(await meals.data('water'), waterBefore + 200)
-    await waterBtns[0].tap()
-    await meals.waitFor(180)
-    assert.equal(await meals.data('water'), waterBefore)
-    await (await meals.$('.meal-add')).tap()
-    await meals.waitFor(220)
-    assert.equal(await meals.data('sheet'), 'meal')
-    await dismissSheet(mini, meals)
-
-    // 7. Verify Supply Inventory (category filters, Purchase Link sheet & Add Item drawer)
+    // Inventory filters, purchase link and item drawer
     const inv = await mini.switchTab('/pages/inventory/index')
     await visible(inv, '.page-title')
     await inv.waitFor(250)
@@ -500,69 +611,69 @@ async function e2e() {
     const jdText = '【京东】https://3.cn/2-abcXYZ 「德国爱他美卓傲1段 800g」'
     await mini.mockWxMethod('getClipboardData', { data: jdText })
     try {
-      const paste = await inv.$('.clipboard-paste')
-      for (let n = 0; n < 24 && (await inv.data('importText')) !== jdText; n++) {
-        if (n % 8 === 0) await paste.tap()
-        await inv.waitFor(100)
+      // A fresh simulator asks for privacy consent even when the clipboard is entirely synthetic.
+      await mini.mockWxMethod('requirePrivacyAuthorize', {})
+      try {
+        await (await visible(inv, '.clipboard-paste')).trigger('tap')
+        await waitForData(inv, 'itemDraft.platform', '京东')
+      } finally {
+        await mini.restoreWxMethod('requirePrivacyAuthorize')
       }
-      const draft = await inv.data('itemDraft')
-      assert.equal(draft.platform, '京东')
-      assert.equal(draft.brand, '爱他美')
-      assert.equal(draft.size, 800)
-      assert.equal(draft.name, '德国爱他美卓傲1段 800g')
     } finally {
       await mini.restoreWxMethod('getClipboardData')
     }
+    assert.equal(await inv.data('importText'), jdText)
+    const draft = await inv.data('itemDraft')
+    assert.equal(draft.brand, '爱他美')
+    assert.equal(draft.size, 800)
+    assert.equal(draft.name, '德国爱他美卓傲1段 800g')
     await layout(mini, inv)
     await dismissSheet(mini, inv)
 
-    let measured
-    try {
-      for (const large of [false, true]) {
-        await evalPage(mini, 'setMode', { detail: { large } })
-        for (const name of ['home', 'trends', 'meals', 'inventory']) {
-          const page = await mini.switchTab('/pages/' + name + '/index')
-          await visible(page, '.screen')
-          await page.waitFor(100)
-          assert.equal(await page.data('large'), large)
-          measured = await layout(mini, page)
-          await evalPage(mini, 'openFamily')
-          await visible(page, '.family-code')
+    for (const large of [false, true]) {
+      await evalPage(mini, 'setMode', { detail: { large } })
+      for (const name of ['home', 'trends', 'meals', 'inventory']) {
+        const page = await mini.switchTab('/pages/' + name + '/index')
+        await visible(page, '.screen')
+        await page.waitFor(100)
+        assert.equal(await page.data('large'), large)
+        measured = await layout(mini, page)
+        await evalPage(mini, 'openFamily')
+        await visible(page, '.family-code')
+        await layout(mini, page)
+        if (name === 'home') {
+          await evalPage(mini, 'openMemberPrefs')
+          await visible(page, '.save-member')
           await layout(mini, page)
-          if (name === 'home') {
-            await evalPage(mini, 'openMemberPrefs')
-            await visible(page, '.save-member')
-            await layout(mini, page)
-          }
+        }
+        await dismissSheet(mini, page)
+        if (name === 'meals') await mealPickerFlow(mini, page)
+        if (name === 'inventory') {
+          await (await visible(page, '.add-item')).tap()
+          await visible(page, '.smart-paste')
+          await evalPage(mini, 'jdExample')
+          await layout(mini, page)
+          await inventoryFooter(mini, page)
           await dismissSheet(mini, page)
-          if (name === 'inventory') {
-            await (await visible(page, '.add-item')).tap()
-            await visible(page, '.smart-paste')
-            await evalPage(mini, 'jdExample')
-            await layout(mini, page)
-            await inventoryFooter(mini, page)
-            await dismissSheet(mini, page)
-          }
         }
       }
-    } finally {
-      await evalPage(mini, 'setMode', { detail: { large: originalMode } })
     }
-
-    // Return simulator to Home tab cleanly
-    await mini.switchTab('/pages/home/index')
-    await home.waitFor(200)
-
-    assert.deepEqual(errors, [], '开发者工具报告了运行异常: ' + errors.join('; '))
-    assert.deepEqual(consoleErrors, [], '控制台报错: ' + consoleErrors.join('; '))
-    console.log(
-      '微信开发者工具 E2E 通过 · ' +
-        measured +
-        'px · 字号切换定位 · 4 页签及亲喂子页面 · 分侧计时与明细 · 新生儿档案 · 家庭邀请与偏好 · 京东剪贴板 · 底栏与横向布局'
-    )
   } finally {
-    mini.disconnect()
+    try {
+      if (originalMode !== undefined) {
+        await mini.switchTab('/pages/home/index')
+        const home = await currentRoute(mini, 'pages/home/index')
+        await evalPage(mini, 'setMode', { detail: { large: originalMode } })
+        await waitForData(home, 'large', originalMode)
+      }
+    } finally {
+      mini.disconnect()
+    }
   }
+  assert.deepEqual(errors, [], '开发者工具报告了运行异常: ' + errors.join('; '))
+  assert.deepEqual(consoleErrors, [], '控制台报错: ' + consoleErrors.join('; '))
+  console.log('微信开发者工具 E2E 通过 · ' + measured +
+    'px · 两种字号 · 4 页签 · 亲喂与吸奶 · 芽芽AI 与四个 Loom 服务 · 语音速记 · 百项餐食图鉴 · 新生儿档案 · 家庭邀请与偏好 · 京东剪贴板 · 底栏与横向布局')
 }
 try {
   if (!cliPath) throw Error('未找到微信开发者工具 CLI。')

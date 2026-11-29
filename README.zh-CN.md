@@ -76,7 +76,7 @@ QBB 风格的食物目录分为八类，共 100 项，每项都有独立 SVG 矢
 | `npm run check:mp` | 通过 [scripts/check-mp.mjs](./scripts/check-mp.mjs) 校验小程序与云函数结构、页面与组件注册、WXML/WXSS 语法、事件绑定、`< 2 MiB` 主包体积红线，并调用官方 `wcc`/`wcsc` 编译器实测编译 |
 | `npm test` | 使用 `node --test` 运行助手对话与手记卡片、页面交互、CloudBase PostgreSQL 与 `wx.cloud` 权限隔离、双人并发合并、京东解析与异常恢复测试 |
 | `npm run devtools:open` | 通过 CLI 自动在微信开发者工具中打开本项目（[scripts/devtools.mjs](./scripts/devtools.mjs)） |
-| `npm run devtools:e2e` | 通过 `miniprogram-automator` 连接模拟器，验证微信静默登录和 CloudBase PG 实时同步，再实测四个主页签、七个记录抽屉、亲喂子页的分侧计时与两种字号布局、家庭邀请与偏好配置、示例转新生儿档案、京东剪贴板导入、字号切换定位及滚动后底栏边界 |
+| `npm run devtools:e2e` | 验证微信静默登录、CloudBase PG 实时同步、家庭邀请与偏好、四个主页签、七个记录抽屉、语音速记、京东剪贴板导入及抽屉底栏。在 390 px 宽度下检查亲喂与芽芽AI 子页的两种字号布局、四个 Loom 服务选项，以及 100 项餐食插画与拼音首字母搜索。 |
 | `npm run cloud:deploy -- <环境ID>` | 将云函数 `cloudfunctions/anxinya-sync` 一键上传部署（云端安装依赖）至指定微信 `wx.cloud` 云开发环境 |
 
 | 环境变量 | 默认值 | 说明 |
@@ -128,6 +128,7 @@ QBB 风格的食物目录分为八类，共 100 项，每项都有独立 SVG 矢
 1. **开启服务端口（用于运行 `npm run devtools:open`、`npm run devtools:e2e` 与 `npm run cloud:deploy`）**：
    - 打开 `微信开发者工具`（`/Applications/wechatwebdevtools.app`）并扫码登录。
    - 进入 **设置 -> 安全设置**，将 **服务端口** 设为 **开启**。
+   - 运行 E2E 时，选择宽度为 390 px 的模拟器，并用 `npm run harness:serve` 启动本地 Harness。脚本读取服务列表，将内存中的示例档案转为新生儿档案，在其中保存并删除一条 120 ml 吸奶记录。在已连接的手记中，脚本关闭餐食选择器，再核对已存食物与打开时一致。
 2. **正式版 `request` 合法域名配置**：
    - 开发与体验阶段可直接联调；正式提交审核发布前，请在微信公众平台后台「开发管理 -> 开发设置 -> 服务器域名 -> `request` 合法域名」中添加：`https://<your-env-id>.api.tcloudbasegateway.com`。PostgreSQL 模式下，京东识别还需添加 `https://item.m.jd.com`，并按实际使用的短链及跳转地址配置[京东解析器允许的域名](./miniprogram/utils/jd-html.js)。
 3. **微信公众平台用户隐私保护指引**：
