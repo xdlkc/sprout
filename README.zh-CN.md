@@ -58,7 +58,9 @@ QBB 风格的食物目录分为八类，共 100 项，每项都有独立 SVG 矢
 
 ### 使用芽芽智能助手
 
-对话和流式对话分别使用 `POST /api/v1/chat` 与 `POST /api/v1/chat/stream`。客户端发送 `familyCode`、`sessionId`、`activeBabyId`、`day`、`message`、`images` 和可选的单宝宝本机草稿。优先通过 `wx.cloud.callContainer` 携带 `X-WX-SERVICE: anxinya-harness` 与微信 Bearer JWT。原生接口不可用或微信在发送前拒绝服务主机时，客户端会访问同一环境的已认证 HTTPS 端点，遇到 401 刷新身份并重试一次。[云托管小程序访问文档](https://docs.cloudbase.net/run/develop/access/mini)
+小程序通过 `wx.request` 访问已列入微信合法域名的云托管 OpenAPI，服务地址为 `https://<your-env-id>.api.tcloudbasegateway.com/v1/cloudrun/anxinya-harness`。对话和流式对话分别向该地址下的 `/api/v1/chat` 和 `/api/v1/chat/stream` 发送 POST 请求。请求携带 `Authorization: Bearer <wechat_jwt>`、`familyCode`、`sessionId`、`activeBabyId`、`day`、`message`、`images` 和可选的单宝宝本机草稿。[云托管 HTTP API 访问文档](https://docs.cloudbase.net/run/develop/access/sdk-api)
+
+打开助手时，小程序会在后台向同一服务发送 `GET /health` 唤醒实例，45 秒内最多一次。首次启动后立即发送消息时，助手会等待家庭同步，以便先登记成员身份。网关返回 HTTP 503 或 `SERVICE_NOT_READY` 时，助手会等待 1.2 秒再试一次。遇到 401 时会刷新一次令牌。请求超时或服务端错误导致投递结果不明时，草稿会保留，可手动重试。
 
 模型调用前，家庭 RPC 会核验调用者身份和家庭成员关系。使用匿名令牌、身份缺失或身份无效时返回 401 `WECHAT_AUTH_REQUIRED`，非成员返回 403 `FAMILY_FORBIDDEN`。默认对话模型读取当前宝宝的近期照护、六餐、生长测量、成长记录的文字和标签，以及库存。对话模型仅支持文本时，由视觉模型读取附图。建议卡片支持带文字与标签的成长记录，以及餐食、生长测量、亲喂与吸奶、瓶喂、睡眠、排便、排尿、护理、健康和库存，逐张由照护人确认入账。[助手页面](./miniprogram/pages/agent/index.js)
 
@@ -102,8 +104,8 @@ QBB 风格的食物目录分为八类，共 100 项，每项都有独立 SVG 矢
 ### 部署与管理云托管服务
 
 1. 使用上海环境 `<your-env-id>`（`ap-shanghai`）中的共享 PostgreSQL 17 实例。保留已应用的家庭与平台 RPC 迁移，在接入请求前执行后续迁移。该迁移会拒绝匿名令牌，并保护会话、待反思队列、记忆、技能和平台凭据的并发写入。[基础迁移](./cloudbase/migrations/20261129191200_create_anxinya_cloud_harness.sql) · [并发迁移](./cloudbase/migrations/20261129194500_serialize_cloud_harness_writes.sql)
-2. 执行 `docker build -t anxinya-harness harness` 构建镜像。按上表设置云托管环境变量，部署服务 `anxinya-harness`，容器端口设为 `9000`。开通小程序访问，并将环境 HTTPS 域名的 `/api/v1/*`、`/health`、`/admin` 路由至该服务。健康检查固定返回 `{"ok":true,"service":"anxinya-harness","runtime":"rust"}`。[Dockerfile](./harness/Dockerfile)
-3. 打开 `/admin`，登录并填写所用供应商签发的 API 密钥。对话和视觉模型均默认使用 Kimi `k3.1-pro`。内置 Kimi Code、智谱 GLM、MiniMax 和 DeepSeek 的官方 HTTPS 端点，使用上游原始模型 ID。所有 Kimi 预设及 `MiniMax-M3.1-Flash`、`deepseek-flash`、`glm-5.3-flash` 和 `glm-5.3` 均可直接处理图片。可配置自定义 HTTPS OpenAI／Anthropic 端点以及 HTTP(S) 出站代理。「连通测试」发起输出上限为八个 token 的请求。供应商密钥加密保存在 PostgreSQL 中，应妥善备份主密钥。
+2. 执行 `docker build -t anxinya-harness harness` 构建镜像。按上表设置环境变量，部署云托管服务 `anxinya-harness`，容器端口设为 `9000`，为小程序启用云托管 OpenAPI 访问。将环境 HTTPS 域名的 `/admin`、`/api/v1/*` 和 `/health` 路由至同一服务，供浏览器访问。健康检查固定返回 `{"ok":true,"service":"anxinya-harness","runtime":"rust"}`。[Dockerfile](./harness/Dockerfile)
+3. 打开 `https://<your-cloudrun-domain>/admin`，登录并填写所用供应商签发的 API 密钥。对话和视觉模型均默认使用 Kimi `k3.1-pro`。内置 Kimi Code、智谱 GLM、MiniMax 和 DeepSeek 的官方 HTTPS 端点，使用上游原始模型 ID。所有 Kimi 预设及 `MiniMax-M3.1-Flash`、`deepseek-flash`、`glm-5.3-flash` 和 `glm-5.3` 均可直接处理图片。可配置自定义 HTTPS OpenAI／Anthropic 端点以及 HTTP(S) 出站代理。「连通测试」发起输出上限为八个 token 的请求。供应商密钥加密保存在 PostgreSQL 中，应妥善备份主密钥。
 4. 在控制台编辑提示词、全局技能，回滚技能修订，配置 stdio／HTTP MCP，或选择家庭查看记忆、搜索历史与回滚修订。多模态试验区使用临时会话。外部 MCP 供运营试验区或离线 CLI 使用，消费者工具使用已验证的家庭数据。
 5. `POST /api/v1/admin/login` 接收 `{"password":"…"}`，返回有效期 12 小时的签名 Cookie，带有 `HttpOnly; SameSite=Strict`，HTTPS 下另有 `Secure`。`GET /api/v1/admin/session` 查询登录状态，`POST /api/v1/admin/logout` 清除 Cookie。自动化管理可携带 `Authorization: Bearer <admin-password>`。更换管理密码会使已有会话失效。
 
@@ -154,7 +156,7 @@ QBB 风格的食物目录分为八类，共 100 项，每项都有独立 SVG 矢
    - 选择宽度为 390 px 的模拟器。脚本向已部署的云托管助手发送问候语，并在临时手记中核对请求内容、确认建议卡片、保存并删除 120 ml 吸奶记录，还会在两种字号下创建、编辑、删除多图成长记录，实测三种相册列数，并检查关闭真实手记的餐食选择器后原选择仍然保留。
    - 剪贴板测试会把示例购物链接复制到模拟器剪贴板，再粘贴到物品草稿中。若出现隐私弹窗，脚本会点微信原生的「同意并继续」按钮。助手照片测试使用小程序自带的图片作为草稿附件。
 2. **正式版 `request` 合法域名配置**：
-   - 开发与体验阶段可直接联调；正式提交审核发布前，请在微信公众平台后台「开发管理 -> 开发设置 -> 服务器域名 -> `request` 合法域名」中添加：`https://<your-env-id>.api.tcloudbasegateway.com` 和 `https://<your-cloudrun-domain>`。PostgreSQL 模式下，京东识别还需添加 `https://item.m.jd.com`，并按实际使用的短链及跳转地址配置[京东解析器允许的域名](./miniprogram/utils/jd-html.js)。
+   - 助手与手记共用网关域名 `https://<your-env-id>.api.tcloudbasegateway.com`。请在微信公众平台「开发管理 → 开发设置 → 服务器域名 → `request` 合法域名」中配置该域名。京东导入还需配置 `https://item.m.jd.com`，以及实际使用的短链和跳转域名。[京东解析器允许的域名](./miniprogram/utils/jd-html.js)
 3. **微信公众平台用户隐私保护指引**：
    - 正式提审前，请在公众平台后台「设置 -> 服务内容声明 -> 用户隐私保护指引」中声明相册/相机（`wx.chooseMedia`）、麦克风（`wx.getRecorderManager`）及剪贴板（`wx.getClipboardData` / `wx.setClipboardData`）用途。
 

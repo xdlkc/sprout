@@ -4,10 +4,10 @@ const { dateKey } = require('./date')
 const jd = require('./jd-html')
 
 const DEFAULT_PG_ENV = '<your-env-id>'
+const HARNESS_PATH = '/v1/cloudrun/anxinya-harness'
 const PG_ENVIRONMENTS = {
   [DEFAULT_PG_ENV]: {
     envId: DEFAULT_PG_ENV,
-    harnessUrl: 'https://<your-cloudrun-domain>',
     wxProviderId: '<your-wechat-appid>',
     baseUrl: 'https://<your-env-id>.api.tcloudbasegateway.com',
     bucket: 'anxinya',
@@ -31,6 +31,7 @@ const MIME_BY_EXT = {
 }
 
 let pgConfig = null
+let nextHarnessWarmAt = 0
 
 function init(env) {
   const requested = String(env || '').trim()
@@ -39,9 +40,6 @@ function init(env) {
   const targetPg = PG_ENVIRONMENTS[DEFAULT_PG_ENV]
   const sessionKey = PG_SESSION_PREFIX + targetPg.envId
   pgConfig = { ...targetPg, sessionKey, session: wx.getStorageSync(sessionKey) || null, authPending: null }
-  try {
-    wx.cloud?.init?.({ env: targetPg.envId, traceUser: true })
-  } catch (_) { /* Older runtimes use the HTTPS gateway. */ }
 }
 
 function clientToken() {
@@ -200,39 +198,48 @@ async function pgRequest(options, expectedOpenid, timeoutMs, transport = httpReq
   }
 }
 
+function warmHarness() {
+  const now = Date.now()
+  if (!pgConfig || now < nextHarnessWarmAt) return
+  nextHarnessWarmAt = now + 45000
+  pgRequest({ url: pgConfig.baseUrl + HARNESS_PATH + '/health', method: 'GET' },
+    undefined, 15000, httpRequest, false).catch(() => {})
+}
+
 async function callHarness(path, { method = 'POST', data = {} } = {}) {
   if (!pgConfig || !['/api/v1/chat', '/api/v1/chat/stream'].includes(path)) throw Error('智能助手服务暂未连接，请稍后再试')
   // family.js also uses the journal gateway; resolve it after module initialization.
-  const family = require('./family'), selected = family.info(), config = pgConfig
-  const subject = family.wechatSubject()
+  const family = require('./family'), config = pgConfig
+  const initial = family.info()
+  if (!initial.connected) {
+    const knownSubject = family.wechatSubject()
+    await family.sync()
+    checkPgEnvironment(config)
+    if (knownSubject && knownSubject !== family.wechatSubject()) throw Error('微信身份已切换')
+  }
+  const selected = family.info(), subject = family.wechatSubject()
+  if (selected.familyCode !== initial.familyCode) throw Error('家庭已切换，请重新发送')
   const checkFamily = () => {
     checkPgEnvironment(config)
     if (family.wechatSubject() !== subject || family.info().familyCode !== selected.familyCode) throw Error('家庭已切换，请重新发送')
   }
+  let retriedColdStart = false
   async function send(options, timeout) {
-    checkFamily()
-    if (typeof wx.cloud?.callContainer === 'function') {
-      try {
-        return await new Promise((resolve, reject) => {
-          const task = wx.cloud.callContainer({
-            config: { env: config.envId }, path, method, data: options.data, timeout,
-            header: { ...options.header, 'X-WX-SERVICE': 'anxinya-harness' },
-            success: resolve, fail: reject
-          })
-          task?.then?.(resolve, reject)
-        })
-      } catch (e) {
-        // A dispatched POST can already have saved the turn. Only retry setup failures.
-        if (!/not supported|unsupported|not implemented|not available|errCode:\s*-501000\b[^\n]*\bInvalid host\b|未初始化|不支持|未开通/i.test(e?.errMsg || e?.message || ''))
-          throw Error('智能助手服务暂未连接，请稍后再试')
-      }
+    for (;;) {
+      checkFamily()
+      const reply = await httpRequest(options, timeout).catch(() => {
+        throw Error('智能助手服务暂未连接，请稍后再试')
+      })
+      if (reply.statusCode !== 503 && reply.data?.code !== 'SERVICE_NOT_READY') return reply
+      // The gateway rejected the turn before dispatch. Share one retry across token refreshes.
+      if (retriedColdStart) throw Error('芽芽暂时没能回复，请稍后再试')
+      retriedColdStart = true
+      checkFamily()
+      await new Promise((resolve) => setTimeout(resolve, 1200))
     }
-    checkFamily()
-    try { return await httpRequest(options, timeout) }
-    catch (_) { throw Error('智能助手服务暂未连接，请稍后再试') }
   }
   const reply = await pgRequest({
-    url: config.harnessUrl + path, method, data: { ...data, familyCode: selected.familyCode }
+    url: config.baseUrl + HARNESS_PATH + path, method, data: { ...data, familyCode: selected.familyCode }
   }, subject || undefined, 120000, send, true)
   checkFamily()
   if (reply.statusCode === 401) throw Error('请先完成微信登录验证')
@@ -442,6 +449,7 @@ module.exports = {
   activeEnv: () => pgConfig?.envId || '',
   call,
   callHarness,
+  warmHarness,
   resolveJdProduct,
   uploadMedia
 }

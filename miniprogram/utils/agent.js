@@ -44,4 +44,4 @@ async function imagePayload(paths) {
   if (total > encodedImageBudget) throw Error('照片总量过大，请更换较小的照片后发送')
   return images
 }
-module.exports = { chat, choosePhotos, imagePayload, ...journal }
+module.exports = { chat, warm: cloud.warmHarness, choosePhotos, imagePayload, ...journal }

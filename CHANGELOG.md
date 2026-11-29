@@ -14,8 +14,8 @@ All notable changes to this project will be documented in this file.
   吸奶器可选双侧、左侧或右侧，记录 5–500 ml，支持计时、手动补记最长 60 分钟或单记奶量。手记与 Harness 分别汇总吸出奶量和次数、亲喂分钟数、喂养次数与瓶喂摄入。
 - The CloudBase Run Rust service uses shared PostgreSQL 17 for family conversations, memory, recall and guarded reflection. The password-protected `/admin` console manages direct HTTPS Kimi, GLM, MiniMax, DeepSeek and custom providers, chat/vision defaults, prompts, global skills, stdio/HTTP MCP, family inspection and rollback, and a multimodal playground.
   Rust 助手部署在云托管中，共享 PostgreSQL 17 按家庭存储对话、记忆、历史检索与反思。密码保护的 `/admin` 控制台管理 Kimi、GLM、MiniMax、DeepSeek 官方 HTTPS 直连及自定义供应商、对话与视觉模型、提示词、全局技能和 stdio／HTTP MCP，并支持按家庭查看与回滚及多模态试用。
-- The Mini-Program assistant uses the active family’s WeChat JWT over `wx.cloud.callContainer` or HTTPS. Caregivers can choose a scene-aware starter, attach three photos and confirm individual cards for all eleven journal types.
-  小程序助手携带当前家庭的微信 JWT，通过 `wx.cloud.callContainer` 或 HTTPS 访问服务。照护人可以点选场景问题、附上最多三张照片，并对十一种手记建议卡片逐张确认入账。
+- The Mini-Program assistant authenticates chat with the caregiver’s WeChat JWT. Caregivers can choose a scene-aware starter, attach three photos and confirm individual cards for all eleven journal types.
+  小程序助手携带照护人的微信 JWT 发送对话请求。照护人可以点选场景问题、附上最多三张照片，并对十一种手记建议卡片逐张确认入账。
 
 - Growth entries can include any combination of weight, length and head circumference. Caregivers can choose weight only, log directly from a WHO curve, or dictate several measurements together, including weights in jin. Curves and clinic summaries show the measurements taken, and diaper size reminders use the latest recorded weight.
   生长记录可任选体重、身长和头围，也可从 WHO 曲线直接登记，或语音一次输入多项测量（支持斤）。曲线与儿保摘要只显示实际测量值，纸尿裤升码提醒采用最近体重。
@@ -66,8 +66,8 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
-- Chat uses the authenticated HTTPS endpoint when WeChat rejects the native CloudRun host before dispatch.
-  微信在请求发出前拒绝云托管主机时，芽芽会通过同一环境的 HTTPS 端点完成已认证的对话请求。
+- Fixed real-device assistant connections by routing chat through the whitelisted `tcloudbasegateway.com` OpenAPI path `/v1/cloudrun/anxinya-harness`. The first send waits for family sync, and opening the assistant wakes the container. Chat retries a gateway cold-start rejection once. Operators access the console at `https://<your-cloudrun-domain>/admin`.
+  修复真机上「智能助手服务暂未连接」的问题。小程序通过合法域名 `tcloudbasegateway.com` 下的 OpenAPI 路径 `/v1/cloudrun/anxinya-harness` 发送对话。首次发送会等待家庭同步，打开助手会预热实例，网关提示实例冷启动时会重试一次。运营控制台地址为 `https://<your-cloudrun-domain>/admin`。
 
 - Family members can use the assistant when their signed WeChat JWT omits `app_metadata.provider`. Anonymous tokens receive `WECHAT_AUTH_REQUIRED`.
   微信登录的家庭成员在 JWT 缺少 `app_metadata.provider` 时也能使用助手。使用匿名令牌时会返回 `WECHAT_AUTH_REQUIRED`。
@@ -77,8 +77,8 @@ All notable changes to this project will be documented in this file.
 - Copying a family code, visit summary or purchase link now opens the privacy guide above the current drawer when WeChat requires consent. Agreeing resumes pending clipboard and media actions. After declining, caregivers can retry immediately. Other copy failures display the full text, and visit-summary lines support long-press selection.
   复制家庭码、问诊摘要或购买链接时，若微信需要授权，会在当前抽屉上方显示隐私保护指引。同意后继续执行等待中的剪贴板和媒体操作，暂不同意后可立即重试。遇到其他复制错误时会显示完整内容，问诊摘要也支持逐行长按选取。
 
-- DevTools E2E opens the AI assistant and Voice Quick Entry independently and waits for Home after navigation. It checks Nursing and assistant layouts at 390 px in both text sizes, a 120 ml pump record on the newborn fixture, and draft-only selection in the 100-food picker. The assistant check sends one live chat to `anxinya-harness` in standard text size. One-tap journal saves now work in both text sizes with the simulator’s read-only `wx.cloud.callContainer`.
-  开发者工具 E2E 分别打开芽芽AI 和语音速记，并在返回首页后继续操作。覆盖 390 px 下亲喂与助手的两种字号布局、新生儿测试档案中的 120 ml 吸奶记录，以及百项餐食图鉴的草稿选择。助手测试在标准字号下向 `anxinya-harness` 发送一次真实对话请求。在模拟器的 `wx.cloud.callContainer` 只读时，两种字号下均可验证手记卡片一键入账。
+- DevTools E2E opens the AI assistant and Voice Quick Entry independently and waits for Home after navigation. It checks Nursing and assistant layouts at 390 px in both text sizes, a 120 ml pump record on the newborn fixture, and draft-only selection in the 100-food picker. The assistant check sends one live chat to `anxinya-harness` in standard text size. One-tap journal saves are checked in both text sizes.
+  开发者工具 E2E 分别打开芽芽AI 和语音速记，并在返回首页后继续操作。覆盖 390 px 下亲喂与助手的两种字号布局、新生儿测试档案中的 120 ml 吸奶记录，以及百项餐食图鉴的草稿选择。助手测试在标准字号下向 `anxinya-harness` 发送一次真实对话请求。两种字号下均验证手记卡片一键入账。
 
 - Kimi accepts the Harness tool schemas during multi-step chat, including skill reads and journal proposals.
   Kimi 已可在多步对话中接受 Harness 的工具参数定义，支持读取技能和生成手记确认卡。

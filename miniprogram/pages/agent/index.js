@@ -31,7 +31,7 @@ Page({
     else wx.switchTab({ url: '/pages/home/index' })
   },
   onShow() {
-    this.refreshTarget()
+    if (this.refreshTarget()) agent.warm()
     if (!this._unsubscribe) this._unsubscribe = family.subscribe(() => this.refreshTarget())
   },
   onHide() {

@@ -4,24 +4,45 @@ import { runtime, personal, change } from './runtime.mjs'
 import { renderer } from './templates.mjs'
 import { service, connectPg } from './cloud-runtime.mjs'
 
+const gateway = 'https://<your-env-id>.api.tcloudbasegateway.com'
+const harnessBase = gateway + '/v1/cloudrun/anxinya-harness'
+
+async function connectedCloud(h) {
+  const family = h.util('family')
+  family.setForeground(false)
+  connectPg(h, service().client('openid-a'))
+  assert.equal(await family.sync(), true)
+  return h.util('cloud')
+}
+
 function harness(h, chat = () => ({ message: '已收到', sessionId: 'thread' })) {
   const calls = []
-  const cloud = h.util('cloud'), env = cloud.defaultEnv()
-  wx.login = () => { throw Error('unexpected sign-in') }
-  wx.setStorageSync('anxinya.cloud.pg_session.v1.' + env, {
-    accessToken: 'wechat-user-a', refreshToken: 'refresh-a', sub: 'openid-a', expiresAt: Date.now() + 3600000
-  })
+  connectPg(h, service().client('openid-a'))
+  const journalRequest = wx.request
   wx.request = (o) => {
+    if (o.url === gateway + '/v1/rdb/rest/rpc/anxinya_rpc') return journalRequest(o)
     const url = new URL(o.url)
     calls.push({ url, method: o.method, header: { ...o.header }, data: structuredClone(o.data) })
-    if (o.method !== 'POST' || url.pathname !== '/api/v1/chat') {
+    if (o.method === 'GET' && o.url === harnessBase + '/health') return o.success({ statusCode: 200, data: { ok: true } })
+    if (o.method !== 'POST' || o.url !== harnessBase + '/api/v1/chat') {
       o.fail({ errMsg: 'unexpected request' })
       return
     }
     Promise.resolve(chat(o.data)).then((data) => o.success({ statusCode: 200, data }))
   }
-  cloud.init(env)
   return { calls }
+}
+function holdFamilyRegistration() {
+  const request = wx.request
+  let registration
+  wx.request = (o) => {
+    if (o.data?.payload?.action === 'createFamily') registration = o
+    else request(o)
+  }
+  return () => {
+    assert.ok(registration, 'createFamily should be waiting')
+    request(registration)
+  }
 }
 function controls(h, p) {
   const view = renderer(h)
@@ -40,10 +61,10 @@ async function enter(h, tab, text) {
   return p
 }
 
-test('the family assistant opens without network access and offers only journal conversation controls', async (t) => {
+test('the family assistant opens with journal conversation controls and warms the gateway', async (t) => {
   const h = runtime(t), store = personal(h), mock = harness(h)
   const p = await enter(h, 'home', '芽芽AI'), ui = controls(h, p)
-  assert.deepEqual(mock.calls, [])
+  assert.deepEqual(mock.calls.map((o) => [o.method, o.url.href]), [['GET', harnessBase + '/health']])
   assert.equal(p.data.babyName, store.baby().name)
   assert.ok(ui.all().some((n) => n.text === '芽芽智能助手'))
   assert.equal(ui.all().filter((n) => n.tag === 'button' && n.text === '新对话').length, 1)
@@ -52,21 +73,58 @@ test('the family assistant opens without network access and offers only journal 
   assert.doesNotMatch(ui.all().map((n) => [n.text, n.props.placeholder, n.props['aria-label']].join(' ')).join(' '), forbidden)
   assert.deepEqual([...p.data.prompts].sort(), ['分析今日喂养与睡眠', '拍照识别这顿月子餐并入账', '解读宝宝生长曲线', '吸奶器与亲喂怎么安排'].sort())
   await ui.by((n) => n.dataset.prompt === '分析今日喂养与睡眠').fire()
-  assert.equal(mock.calls.length, 1)
-  const sent = mock.calls[0]
-  assert.equal(sent.url.href, 'https://<your-cloudrun-domain>/api/v1/chat')
+  assert.equal(mock.calls.length, 2)
+  const sent = mock.calls.at(-1)
+  assert.equal(sent.url.href, harnessBase + '/api/v1/chat')
   assert.deepEqual(Object.keys(sent.data).sort(), ['activeBabyId', 'babyContext', 'day', 'familyCode', 'images', 'message', 'sessionId'])
-  assert.equal(sent.header.Authorization, 'Bearer wechat-user-a')
+  assert.equal(sent.header.Authorization, 'Bearer fixture-access')
   assert.equal(sent.data.familyCode, h.util('family').info().familyCode)
   assert.equal(sent.data.activeBabyId, store.baby().id)
   assert.ok(sent.data.sessionId)
   ui.button('新对话').fire()
   assert.deepEqual(p.data.messages, [])
   await ui.by((n) => n.dataset.prompt === '分析今日喂养与睡眠').fire()
-  assert.notEqual(mock.calls[1].data.sessionId, sent.data.sessionId)
+  assert.notEqual(mock.calls.at(-1).data.sessionId, sent.data.sessionId)
   ui.button('‹ 返回').fire()
   const returned = await enter(h, 'trends', 'AI 解读曲线')
   assert.equal(returned.data.draft, '解读宝宝生长曲线')
+})
+
+test('a pending or failed health check leaves the page usable and is throttled across visits', async (t) => {
+  const h = runtime(t), calls = []
+  personal(h)
+  h.util('family').setForeground(false)
+  wx.request = (o) => calls.push(o)
+  h.util('cloud').init()
+  const page = await enter(h, 'home', '芽芽AI')
+  page.editDraft(change('今天的记录'))
+  assert.equal(page.data.sending, false)
+  assert.equal(calls.length, 1)
+  const [health] = calls
+  assert.equal(health.method, 'GET')
+  assert.equal(health.url, harnessBase + '/health')
+  assert.equal(health.timeout, 15000)
+  assert.equal(health.data, undefined)
+  health.fail({ errMsg: 'request:fail timeout' })
+  await new Promise(setImmediate)
+  assert.equal(page.data.chatError, '')
+  assert.equal(page.data.draft, '今天的记录')
+
+  h.tick(44999)
+  page.onShow()
+  await new Promise(setImmediate)
+  assert.equal(calls.length, 1)
+  h.tick(1)
+  page.onShow()
+  await new Promise(setImmediate)
+  assert.equal(calls.length, 2)
+  calls[1].success({ statusCode: 200 })
+  t.mock.method(h.util('agent'), 'journalTarget', () => { throw Error('no journal') })
+  h.tick(45000)
+  page.onShow()
+  await new Promise(setImmediate)
+  assert.ok(page.data.contextError)
+  assert.equal(calls.length, 2)
 })
 
 test('meal photo chat sends one baby and the selected day, renders context badges and commits each proposed card exactly once', async (t) => {
@@ -104,7 +162,7 @@ test('meal photo chat sends one baby and the selected day, renders context badge
   await ui.button('发送').fire()
   assert.equal(p.data.chatError, '')
   const sent = mock.calls.at(-1)
-  assert.equal(sent.url.pathname, '/api/v1/chat')
+  assert.equal(sent.url.href, harnessBase + '/api/v1/chat')
   assert.deepEqual(sent.data.images.map((i) => i.dataUrl),
     ['png', 'jpeg', 'gif'].map((mime, i) => 'data:image/' + mime + ';base64,' + encoded[i]))
   const ctx = sent.data.babyContext
@@ -214,17 +272,17 @@ test('CloudRun uses the WeChat subject across a single 401 refresh and pins the 
   const h = runtime(t), store = personal(h), family = h.util('family'), cloud = h.util('cloud')
   connectPg(h, service().client('openid-a'))
   assert.equal(await family.sync(), true)
-  const env = cloud.defaultEnv(), code = family.info().familyCode, calls = [], init = [], refresh = []
+  const env = cloud.defaultEnv(), code = family.info().familyCode, calls = [], refresh = []
   assert.equal(family.wechatSubject(), 'openid-a')
   assert.notEqual(family.info().member.id, family.wechatSubject())
-  wx.cloud = { init: (options) => init.push(options), async callContainer(options) {
-    calls.push(options)
-    return calls.length === 1 ? { statusCode: 401 } : { statusCode: 200, data: { message: '你好' } }
-  } }
   wx.login = () => { throw Error('Unexpected login') }
   wx.setStorageSync('anxinya.cloud.pg_session.v1.' + env, { sub: 'openid-a', accessToken: 'old-jwt',
     refreshToken: 'refresh-a', expiresAt: Date.now() + 3600000 })
   wx.request = (o) => {
+    if (o.url === harnessBase + '/api/v1/chat') {
+      calls.push(o)
+      return o.success(calls.length === 1 ? { statusCode: 401 } : { statusCode: 200, data: { message: '你好' } })
+    }
     assert.equal(new URL(o.url).pathname, '/auth/v1/token')
     refresh.push(o.data.grant_type)
     o.success({ statusCode: 200, data: { sub: 'openid-a', access_token: 'new-jwt', refresh_token: 'refresh-b', expires_in: 7200 } })
@@ -232,17 +290,15 @@ test('CloudRun uses the WeChat subject across a single 401 refresh and pins the 
   cloud.init(env)
   const reply = await cloud.callHarness('/api/v1/chat', { data: { message: '你好', activeBabyId: store.baby().id, familyCode: 'OTHER001' } })
   assert.equal(reply.message, '你好')
-  assert.deepEqual(init, [{ env, traceUser: true }])
   assert.deepEqual(refresh, ['refresh_token'])
   assert.deepEqual(calls.map(o => o.header.Authorization), ['Bearer old-jwt', 'Bearer new-jwt'])
   for (const o of calls) {
-    assert.deepEqual(o.config, { env })
-    assert.equal(o.header['X-WX-SERVICE'], 'anxinya-harness')
+    assert.equal(o.method, 'POST')
+    assert.equal(o.timeout, 120000)
     assert.equal(o.header['Content-Type'], 'application/json')
-    assert.equal(o.path, '/api/v1/chat')
     assert.equal(o.data.familyCode, code)
   }
-  wx.cloud.callContainer = async () => ({ statusCode: 403 })
+  wx.request = (o) => o.success({ statusCode: 403 })
   await assert.rejects(cloud.callHarness('/api/v1/chat'), /当前家庭/)
   assert.equal(refresh.length, 1)
 })
@@ -251,34 +307,147 @@ test('the assistant rejects anonymous auth and discards an account change during
   const h = runtime(t); personal(h)
   const cloud = h.util('cloud'), env = cloud.defaultEnv()
   let sent = 0
-  wx.cloud = { init() {}, async callContainer() { sent++; return { statusCode: 401 } } }
-  wx.request = () => { throw Error('unexpected request') }
+  wx.request = (o) => {
+    if (o.url === harnessBase + '/api/v1/chat') sent++
+    o.fail({ errMsg: 'request:fail' })
+  }
   cloud.init(env)
   await assert.rejects(cloud.callHarness('/api/v1/chat'), /微信登录/)
   assert.equal(sent, 0)
+  await connectedCloud(h)
   wx.login = () => {}
-  wx.setStorageSync('anxinya.cloud.pg_session.v1.' + env, { sub: 'first', accessToken: 'user-jwt', refreshToken: 'refresh', expiresAt: Date.now() + 3600000 })
-  wx.request = (o) => o.success({ statusCode: 200, data: { sub: 'second', access_token: 'other-jwt', refresh_token: 'other-refresh' } })
+  wx.setStorageSync('anxinya.cloud.pg_session.v1.' + env, { sub: 'openid-a', accessToken: 'user-jwt', refreshToken: 'refresh', expiresAt: Date.now() + 3600000 })
+  wx.request = (o) => {
+    if (o.url === harnessBase + '/api/v1/chat') {
+      sent++
+      return o.success({ statusCode: 401 })
+    }
+    assert.equal(o.url, gateway + '/auth/v1/token')
+    o.success({ statusCode: 200, data: { sub: 'second', access_token: 'other-jwt', refresh_token: 'other-refresh' } })
+  }
   cloud.init(env)
   await assert.rejects(cloud.callHarness('/api/v1/chat'), /身份已切换/)
   assert.equal(sent, 1)
 })
 
-test('an unavailable native interface uses authenticated HTTPS once, while an ambiguous delivery failure is not replayed', async (t) => {
-  const h = runtime(t), journal = personal(h), mock = harness(h)
+test('chat uses only the whitelisted HTTPS gateway even when wx.cloud is available', async (t) => {
+  const h = runtime(t), journal = personal(h)
+  wx.cloud = { init: t.mock.fn(), callContainer: t.mock.fn(async () => ({ statusCode: 200, data: {} })) }
+  const mock = harness(h)
   const cloud = h.util('cloud'), familyCode = h.util('family').info().familyCode
   const request = { data: { message: '今天的记录', activeBabyId: journal.baby().id } }
-  wx.cloud = { callContainer: async () => { throw Error('callContainer not supported') } }
   assert.equal((await cloud.callHarness('/api/v1/chat', request)).message, '已收到')
   assert.equal(mock.calls.length, 1)
   const [call] = mock.calls
-  assert.equal(call.header.Authorization, 'Bearer wechat-user-a')
+  assert.equal(call.header.Authorization, 'Bearer fixture-access')
   assert.equal(call.data.familyCode, familyCode)
-  assert.equal(call.url.host, '<your-cloudrun-domain>')
-  wx.cloud.callContainer = async () => { throw Error('cloud.callContainer:fail Error: errCode: -501000 | errMsg: Invalid host.') }
-  assert.equal((await cloud.callHarness('/api/v1/chat', request)).message, '已收到')
-  assert.equal(mock.calls.length, 2)
-  wx.cloud.callContainer = async () => { throw Error('request timeout') }
-  await assert.rejects(cloud.callHarness('/api/v1/chat', request), /稍后再试/)
-  assert.equal(mock.calls.length, 2)
+  assert.equal(call.url.href, harnessBase + '/api/v1/chat')
+  assert.equal(wx.cloud.init.mock.callCount(), 0)
+  assert.equal(wx.cloud.callContainer.mock.callCount(), 0)
+})
+
+test('the first chat waits for family registration on a cold launch', async (t) => {
+  const h = runtime(t), family = h.util('family')
+  personal(h)
+  const mock = harness(h), finishRegistration = holdFamilyRegistration()
+  const page = await enter(h, 'home', '芽芽AI')
+  page.editDraft(change('你好'))
+  const turn = page.send()
+  await new Promise(setImmediate)
+  assert.equal(family.info().connected, false)
+  assert.ok(!mock.calls.some((call) => call.method === 'POST'))
+  finishRegistration()
+  await turn
+  assert.equal(family.info().connected, true)
+  assert.equal(mock.calls.at(-1).data.familyCode, family.info().familyCode)
+  assert.equal(page.data.messages[1].text, '已收到')
+})
+
+test('a turn composed before family registration cannot follow a switch to a different family', async (t) => {
+  const h = runtime(t), family = h.util('family')
+  personal(h)
+  const mock = harness(h), finishRegistration = holdFamilyRegistration()
+  const switched = assert.rejects(h.util('cloud').callHarness('/api/v1/chat', {
+    data: { message: '今天的记录' }
+  }), /家庭已切换/)
+  await new Promise(setImmediate)
+  family.createFamily()
+  finishRegistration()
+  await switched
+  assert.deepEqual(mock.calls, [])
+})
+
+test('a cold launch under another WeChat account cannot send the old caregiver’s pending turn', async (t) => {
+  const h = runtime(t), backend = service(), family = h.util('family')
+  connectPg(h, backend.client('openid-a'))
+  assert.equal(await family.sync(), true)
+  const code = family.info().familyCode
+  await backend.call('openid-b', 'joinFamily', { familyCode: code, member: { role: '爸爸' } })
+  const rebooted = h.reboot(), restored = rebooted.util('family')
+  connectPg(rebooted, backend.client('openid-b'))
+  const request = wx.request, chats = []
+  wx.request = (o) => {
+    if (o.url !== harnessBase + '/api/v1/chat') return request(o)
+    chats.push(o)
+    o.success({ statusCode: 200 })
+  }
+  assert.equal(restored.wechatSubject(), 'openid-a')
+  await assert.rejects(rebooted.util('cloud').callHarness('/api/v1/chat'), /身份已切换/)
+  assert.equal(restored.wechatSubject(), 'openid-b')
+  assert.equal(restored.info().familyCode, code)
+  assert.deepEqual(chats, [])
+})
+
+for (const [signal, firstReply] of [
+  ['HTTP 503', { statusCode: 503 }],
+  ['SERVICE_NOT_READY', { statusCode: 429, data: { code: 'SERVICE_NOT_READY' } }]
+]) {
+  test('chat retries after 1200 ms when the gateway reports ' + signal, async (t) => {
+    const h = runtime(t), cloud = await connectedCloud(h), calls = []
+    wx.request = (o) => {
+      calls.push(o)
+      o.success(calls.length === 1 ? firstReply : { statusCode: 200, data: { message: '已收到' } })
+    }
+    const turn = cloud.callHarness('/api/v1/chat', { data: { message: '你好' } })
+    await new Promise(setImmediate)
+    h.tick(1199)
+    await new Promise(setImmediate)
+    assert.equal(calls.length, 1)
+    h.tick(1)
+    assert.deepEqual(await turn, { message: '已收到' })
+    assert.equal(calls.length, 2)
+    assert.equal(calls[1].url, harnessBase + '/api/v1/chat')
+    assert.deepEqual(calls[1].data, calls[0].data)
+    assert.equal(calls[1].header.Authorization, 'Bearer fixture-access')
+  })
+}
+
+test('a second cold-start response ends the turn and a family switch cancels a pending retry', async (t) => {
+  const h = runtime(t), cloud = await connectedCloud(h), family = h.util('family')
+  wx.request = t.mock.fn((o) => o.success({ statusCode: 503, data: { code: 'SERVICE_NOT_READY' } }))
+  const exhausted = assert.rejects(cloud.callHarness('/api/v1/chat'), /稍后再试/)
+  await new Promise(setImmediate)
+  h.tick(1200)
+  await exhausted
+  assert.equal(wx.request.mock.callCount(), 2)
+
+  const switched = assert.rejects(cloud.callHarness('/api/v1/chat'), /家庭已切换/)
+  await new Promise(setImmediate)
+  family.createFamily()
+  h.tick(1200)
+  await switched
+  assert.equal(wx.request.mock.callCount(), 3)
+})
+
+test('chat never replays a timeout or an ambiguous server failure', async (t) => {
+  const h = runtime(t), cloud = await connectedCloud(h)
+  for (const respond of [
+    (o) => o.fail({ errMsg: 'request:fail timeout' }),
+    (o) => o.success({ statusCode: 500 }),
+    (o) => o.success({ statusCode: 502 })
+  ]) {
+    wx.request = t.mock.fn(respond)
+    await assert.rejects(cloud.callHarness('/api/v1/chat'), /稍后再试/)
+    assert.equal(wx.request.mock.callCount(), 1)
+  }
 })
