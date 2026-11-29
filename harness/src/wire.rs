@@ -60,11 +60,13 @@ pub struct Completion<'a> {
     pub messages: &'a [Value],
     pub tools: &'a [Value],
     pub max_tokens: u32,
+    pub thinking: Option<bool>,
 }
 /// Consumer progress is a closed vocabulary, independent of operator trace payloads.
 pub enum Stage {
     Journal,
     Photo,
+    Thinking,
     Writing,
 }
 impl Stage {
@@ -73,6 +75,7 @@ impl Stage {
         let name = match self {
             Self::Journal => "journal",
             Self::Photo => "photo",
+            Self::Thinking => "thinking",
             Self::Writing => "writing",
         };
         sink.tx
@@ -89,7 +92,7 @@ pub struct Sink {
 }
 impl Sink {
     pub async fn event(&self, kind: &str, mut data: Value) -> Result<()> {
-        if !self.include_trace && kind != "delta" {
+        if !self.include_trace && !matches!(kind, "delta" | "reasoning") {
             return Ok(());
         }
         crate::secrets::scrub(&mut data, &self.secrets);
@@ -182,10 +185,11 @@ pub(crate) async fn send(
                 ms.push(json!({"role":"system","content":c.system}));
             }
             ms.extend_from_slice(c.messages);
-            json!({"model":r.model.id,"messages":ms,"max_tokens":c.max_tokens})
+            json!({"model":r.wire_model,"messages":ms,"max_tokens":c.max_tokens})
         }
         Protocol::Anthropic => {
-            let mut b = json!({"model":r.model.id,"messages":c.messages,"max_tokens":c.max_tokens});
+            let mut b =
+                json!({"model":r.wire_model,"messages":c.messages,"max_tokens":c.max_tokens});
             if !c.system.is_empty() {
                 b["system"] = json!(c.system);
             }
@@ -199,7 +203,18 @@ pub(crate) async fn send(
     }).collect::<Vec<_>>());
     }
     body["stream"] = json!(stream);
-    let response = r.request(app)?.json(&body).send().await?;
+    if r.protocol == Protocol::Openai
+        && matches!(r.id.as_str(), "glm" | "kimi")
+        && let Some(flag) = c.thinking
+    {
+        body["thinking"] = json!({"type": if flag { "enabled" } else { "disabled" }});
+    }
+    let mut response = r.request(app)?.json(&body).send().await?;
+    if response.status() == reqwest::StatusCode::BAD_REQUEST
+        && body.as_object_mut().unwrap().remove("thinking").is_some()
+    {
+        response = r.request(app)?.json(&body).send().await?;
+    }
     if !response.status().is_success() {
         return Err(Error::upstream(format!(
             "Provider returned HTTP {}",
@@ -214,6 +229,7 @@ pub async fn complete(
     c: &Completion<'_>,
     sink: Option<&Sink>,
 ) -> Result<Reply> {
+    Stage::Writing.emit(sink).await?;
     let response = send(app, r, c, sink.is_some()).await?;
     if response
         .headers()
@@ -221,7 +237,7 @@ pub async fn complete(
         .and_then(|h| h.to_str().ok())
         .is_some_and(|s| s.starts_with("text/event-stream"))
     {
-        assemble(r.protocol, response, sink).await
+        assemble(r.protocol, response, sink, c.thinking).await
     } else {
         let v = json_response(response).await?;
         let a = match r.protocol {
@@ -229,10 +245,32 @@ pub async fn complete(
             Protocol::Anthropic => json!({"role":"assistant","content":v["content"]}),
         };
         let reply = reply(r.protocol, a)?;
-        if let Some(s) = sink
-            && !reply.text.is_empty()
-        {
-            s.event("delta", json!({"text":reply.text})).await?;
+        if let Some(s) = sink {
+            // Some providers honor the chat request but return one JSON message.
+            if c.thinking != Some(false) {
+                let reasoning = match r.protocol {
+                    Protocol::Openai => reply.assistant["reasoning_content"]
+                        .as_str()
+                        .unwrap_or("")
+                        .to_owned(),
+                    Protocol::Anthropic => reply.assistant["content"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|block| block["thinking"].as_str())
+                        .collect(),
+                };
+                if !reasoning.is_empty() {
+                    Stage::Thinking.emit(sink).await?;
+                    s.event("reasoning", json!({"text":reasoning})).await?;
+                    if !reply.text.is_empty() {
+                        Stage::Writing.emit(sink).await?;
+                    }
+                }
+            }
+            if !reply.text.is_empty() {
+                s.event("delta", json!({"text":reply.text})).await?;
+            }
         }
         Ok(reply)
     }
@@ -251,6 +289,7 @@ async fn assemble(
     protocol: Protocol,
     response: reqwest::Response,
     sink: Option<&Sink>,
+    thinking: Option<bool>,
 ) -> Result<Reply> {
     let stream = events(response);
     futures_util::pin_mut!(stream);
@@ -258,6 +297,9 @@ async fn assemble(
     let mut parts = BTreeMap::<u64, Value>::new();
     let mut inputs = BTreeMap::<u64, String>::new();
     let mut pending = StreamText::default();
+    let mut pending_reasoning = StreamText::default();
+    let mut started_thinking = false;
+    let mut started_writing = false;
     let mut finished = false;
     while let Some(frame) = stream.next().await {
         let frame = frame?;
@@ -271,12 +313,14 @@ async fn assemble(
             return Err(Error::upstream("Provider interrupted the stream"));
         }
         let mut fragment = None;
+        let mut reasoning = None;
         match protocol {
             Protocol::Openai => {
                 let choice = &v["choices"][0];
                 let d = &choice["delta"];
                 finished |= !choice["finish_reason"].is_null();
                 fragment = d["content"].as_str();
+                reasoning = d["reasoning_content"].as_str();
                 add(&mut a, "content", &d["content"]);
                 add(&mut a, "reasoning_content", &d["reasoning_content"]);
                 if let Some(calls) = d["tool_calls"].as_array() {
@@ -296,6 +340,7 @@ async fn assemble(
                 match v["type"].as_str() {
                     Some("content_block_start") => {
                         fragment = v["content_block"]["text"].as_str();
+                        reasoning = v["content_block"]["thinking"].as_str();
                         parts.insert(i, v["content_block"].clone());
                     }
                     Some("content_block_delta") => {
@@ -304,6 +349,7 @@ async fn assemble(
                             .get_mut(&i)
                             .ok_or_else(|| Error::upstream("Unexpected content block"))?;
                         fragment = d["text"].as_str();
+                        reasoning = d["thinking"].as_str();
                         for k in ["text", "thinking", "signature"] {
                             add(p, k, &d[k]);
                         }
@@ -319,19 +365,41 @@ async fn assemble(
                 }
             }
         }
-        if let (Some(s), Some(f)) = (sink, fragment)
-            && let Some(text) = pending.push(f, &s.secrets)
-        {
-            s.event("delta", json!({"text":text})).await?;
+        if let Some(s) = sink {
+            if let Some(f) = reasoning.filter(|f| !f.is_empty() && thinking != Some(false)) {
+                if !started_thinking && !started_writing {
+                    Stage::Thinking.emit(sink).await?;
+                    started_thinking = true;
+                }
+                if let Some(text) = pending_reasoning.push(f, &s.secrets) {
+                    s.event("reasoning", json!({"text":text})).await?;
+                }
+            }
+            if let Some(f) = fragment.filter(|f| !f.is_empty()) {
+                if !started_writing {
+                    if let Some(text) = pending_reasoning.flush_boundary(&s.secrets) {
+                        s.event("reasoning", json!({"text":text})).await?;
+                    }
+                    if started_thinking {
+                        Stage::Writing.emit(sink).await?;
+                    }
+                    started_writing = true;
+                }
+                if let Some(text) = pending.push(f, &s.secrets) {
+                    s.event("delta", json!({"text":text})).await?;
+                }
+            }
         }
     }
     if !finished {
         return Err(Error::upstream("Provider stream ended before completion"));
     }
     if let Some(s) = sink {
-        let tail = pending.finish(&s.secrets);
-        if !tail.is_empty() {
-            s.event("delta", json!({"text":tail})).await?;
+        for (kind, buffer) in [("reasoning", pending_reasoning), ("delta", pending)] {
+            let tail = buffer.finish(&s.secrets);
+            if !tail.is_empty() {
+                s.event(kind, json!({"text":tail})).await?;
+            }
         }
     }
     match protocol {

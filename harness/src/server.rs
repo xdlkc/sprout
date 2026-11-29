@@ -231,7 +231,8 @@ async fn prepare_consumer(app: &App, h: &HeaderMap, v: Value) -> Result<Prepared
     agent::prepare(family, q.into()).await
 }
 fn consumer(v: Value) -> Value {
-    json!({"sessionId":v["sessionId"],"message":v["message"],"proposedActions":v["proposedActions"],"followUps":v["followUps"]})
+    json!({"sessionId":v["sessionId"],"message":v["message"],"provider":v["provider"],"model":v["model"],
+        "proposedActions":v["proposedActions"],"followUps":v["followUps"]})
 }
 async fn chat(State(a): State<App>, h: HeaderMap, Json(q): Json<Value>) -> Api {
     let turn = prepare_consumer(&a, &h, q).await?;
@@ -254,8 +255,10 @@ fn stream_response(turn: Prepared, admin: bool) -> Response {
         let (kind,data)=match result {Ok(v)=>("done",if admin{v}else{consumer(v)}),Err(e)=>("error",if admin {json!({"error":e.1})} else {json!({"error":"回复中断，请重试"})})};
         yield Ok(Event::default().event(kind).data(data.to_string()));
     };
-    Sse::new(stream)
-        .keep_alive(KeepAlive::default())
+    (
+        [("x-accel-buffering", "no")],
+        Sse::new(stream).keep_alive(KeepAlive::default()),
+    )
         .into_response()
 }
 async fn preview(app: &App, v: Value) -> Result<Prepared> {

@@ -1,6 +1,7 @@
 const stages = {
   journal: '正在结合宝宝手记…',
   photo: '正在识别照片…',
+  thinking: '正在深度思考…',
   writing: '正在生成建议…'
 }
 
@@ -28,11 +29,12 @@ function reader(handlers = {}) {
     const name = kind, value = lines.join('\n')
     kind = ''
     lines = []
-    if (!value || !['status', 'delta', 'done', 'error'].includes(name)) return
+    if (!value || !['status', 'reasoning', 'delta', 'done', 'error'].includes(name)) return
     const data = parse(value)
     if (name === 'error') throw Error('回复中断，请重试')
     if (name === 'done') result = data
     if (name === 'delta' && typeof data.text === 'string') handlers.delta?.(data.text)
+    if (name === 'reasoning' && typeof data.text === 'string') handlers.reasoning?.(data.text)
     if (name === 'status' && Object.prototype.hasOwnProperty.call(stages, data.stage)) handlers.status?.(stages[data.stage])
   }
   function line(raw) {

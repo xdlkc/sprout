@@ -98,7 +98,8 @@ async function layout(mini, page, privacyVisible = false) {
     'pages/agent/index': [
       '.assistant-head', '.assistant-title', '.context-capsule', '.identity', '.summary text', '.head-actions',
       '.conversation', '.scenario', '.starter', '.composer', '.question', '.composer button', '.rich-body',
-      '.message-text', '.journal-card', '.follow-scroll', '.history-row', '.save-card', '.batch'
+      '.message-text', '.journal-card', '.follow-scroll', '.history-row', '.save-card', '.batch',
+      '.composer-toolbar', '.model-option', '.model-label', '.model-tag', '.model-desc', '.reasoning-card', '.reasoning-text'
     ],
     'pages/moments/index': [
       '.moments-header', '.moments-header button', '.moments-header .h2', '.moment-summary', '.tag-filters',
@@ -439,7 +440,7 @@ async function agentFlow(mini, home, large) {
     await waitForData(page, 'large', large)
     await (await visible(page, '.new-chat')).tap()
     await waitForData(page, 'messages.length', 0)
-    assert.equal(await (await visible(page, '.assistant-title')).text(), '芽芽智能助手 2.0')
+    assert.equal(await (await visible(page, '.assistant-title')).text(), '芽芽智能助手')
     assert.equal(await (await visible(page, '.baby-name')).text(), await page.data('babyName'))
     assert.match(await (await visible(page, '.age')).text(), /天|个月/)
     assert.equal((await page.$$('.summary text')).length, 4)
@@ -812,7 +813,7 @@ function freePort() {
   })
 }
 
-function calendarBuild() {
+function simulatorBuild() {
   const hash = createHash('sha256').update(projectPath)
   function include(relative) {
     const file = path.join(projectPath, relative)
@@ -826,24 +827,24 @@ function calendarBuild() {
   return hash.digest('hex')
 }
 
-async function connectCalendar(build) {
+async function connectSimulator(build) {
   // The socket may outlive a test or a worktree. Only reuse a runtime that ran these exact inputs.
   const fixed = Boolean(process.env.WECHAT_DEVTOOLS_AUTO_PORT)
   let port = fixed ? autoPort : 20000 + parseInt(build.slice(0, 4), 16) % 20000
   const existing = await connectPort(port).catch(() => null)
   if (existing) {
-    const previous = await existing.evaluate(() => getApp()?.calendarBuild).catch(() => '')
+    const previous = await existing.evaluate(() => getApp()?.simulatorBuild).catch(() => '')
     if (previous === build) return existing
     if (fixed) {
       // DevTools can report success while another project still owns an explicitly pinned port.
       const token = randomUUID()
-      try { await existing.evaluate((token) => { if (getApp()) getApp().calendarReconnect = token }, token) }
+      try { await existing.evaluate((token) => { if (getApp()) getApp().simulatorReconnect = token }, token) }
       finally { await existing.disconnect() }
       const mini = await connectMini(port, 8000)
       const stale = await mini.evaluate((token) => {
         const app = getApp()
-        if (app?.calendarReconnect !== token) return false
-        delete app.calendarReconnect
+        if (app?.simulatorReconnect !== token) return false
+        delete app.simulatorReconnect
         return true
       }, token)
       if (!stale) return mini
@@ -862,7 +863,74 @@ async function connectCalendar(build) {
     if (mini) return mini
     await delay(50)
   }
-  throw launchError || Error('日历检查等待开发者工具自动化端口超时')
+  throw launchError || Error('定向检查等待开发者工具自动化端口超时')
+}
+
+async function waitForApp(mini, timeout = 4500) {
+  const readyBy = Date.now() + timeout
+  while (!await mini.evaluate(() => Boolean(getApp() && getCurrentPages().length))) {
+    if (Date.now() >= readyBy) throw Error('定向检查等待小程序启动超时')
+    await delay(60)
+  }
+}
+
+async function agentCheck() {
+  const started = Date.now(), build = simulatorBuild(), mini = await connectSimulator(build)
+  const labels = ['DeepSeek V4.1 Flash', 'GLM-5.3-Flash', 'GLM-5.4', 'Kimi K3', 'Kimi K3.1 Pro', 'MiniMax M3.1 Flash']
+  let page, original, opened = false
+  try {
+    await waitForApp(mini, 6500)
+    page = await mini.currentPage()
+    if (page.path !== 'pages/agent/index') {
+      await mini.callWxMethod('navigateTo', { url: '/pages/agent/index' })
+      opened = true
+      page = await currentRoute(mini, 'pages/agent/index')
+    }
+    original = await mini.evaluate(() => {
+      const { large, currentModel, thinking, sheet } = getCurrentPages().slice(-1)[0].data
+      const key = 'anxinya.agent.prefs.v1'
+      return { data: { large, currentModel, thinking, sheet }, saved: wx.getStorageSync(key), hasPrefs: wx.getStorageInfoSync().keys.includes(key) }
+    })
+    for (const large of [false, true]) {
+      await page.setData({ large, sheet: '' })
+      const [title, toggle, pill] = await Promise.all(['.assistant-title', '.thinking-pill', '.model-pill'].map((s) => visible(page, s)))
+      const [name, thinking, elder] = await Promise.all([title.text(), page.data('thinking'), page.$('.screen.elder')])
+      assert.equal(name, '芽芽智能助手')
+      assert.equal(Boolean(elder), large)
+      assert.equal(await toggle.text(), thinking ? '深度思考 开' : '深度思考 关')
+      await toggle.trigger('tap')
+      await waitForData(page, 'thinking', !thinking)
+      assert.equal(await toggle.text(), thinking ? '深度思考 关' : '深度思考 开')
+      await pill.trigger('tap')
+      const sheet = await visible(page, '#model-sheet')
+      assert.equal(await (await visible(sheet, '.h2')).text(), '选择模型')
+      await visible(page, '.model-option.selected')
+      const [rows, names, selected] = await Promise.all([
+        page.$$('.model-option'), page.$$('.model-label'), page.$('.model-option.selected .model-label')
+      ])
+      assert.deepEqual(await Promise.all(names.map((n) => n.text())), labels)
+      assert.equal(await selected.text(), await page.data('currentModel.label'))
+      await layout(mini, page)
+      const pick = large ? 0 : 5
+      await rows[pick].trigger('tap')
+      await waitForData(page, 'sheet', '')
+      assert.equal(await pill.text(), labels[pick] + ' ▾')
+    }
+    await mini.evaluate((build) => { getApp().simulatorBuild = build }, build)
+  } finally {
+    try {
+      if (original) {
+        await mini.evaluate(({ saved, hasPrefs }) => {
+          const key = 'anxinya.agent.prefs.v1'
+          if (hasPrefs) wx.setStorageSync(key, saved)
+          else wx.removeStorageSync(key)
+        }, original)
+        await page.setData(original.data)
+      }
+      if (opened) await mini.callWxMethod('navigateBack', { delta: 1 })
+    } finally { await mini.disconnect() }
+  }
+  console.log('助手定向验证通过 · 390px · 标准与长辈字号 · 六种模型与思考开关 · ' + ((Date.now() - started) / 1000).toFixed(2) + 's')
 }
 
 async function calendarLayout(mini, day) {
@@ -899,16 +967,12 @@ async function calendarLayout(mini, day) {
 }
 
 async function calendar() {
-  const started = Date.now(), build = calendarBuild(), mini = await connectCalendar(build)
+  const started = Date.now(), build = simulatorBuild(), mini = await connectSimulator(build)
   const connected = Date.now()
   const errors = []
   mini.on('exception', (e) => errors.push(e.message || String(e)))
   try {
-    const readyBy = Date.now() + 4500
-    while (!await mini.evaluate(() => Boolean(getApp() && getCurrentPages().length))) {
-      if (Date.now() >= readyBy) throw Error('日历检查等待小程序启动超时')
-      await delay(60)
-    }
+    await waitForApp(mini)
     let home = await mini.currentPage()
     if (home?.path !== 'pages/home/index') {
       await mini.callWxMethod('switchTab', { url: '/pages/home/index' })
@@ -985,7 +1049,7 @@ async function calendar() {
     }
     assert.equal(await home.data('day'), today)
     assert.deepEqual(errors, [])
-    await mini.evaluate((build) => { getApp().calendarBuild = build }, build)
+    await mini.evaluate((build) => { getApp().simulatorBuild = build }, build)
   } finally {
     try { await mini.evaluate(() => getApp()?.restoreCalendar?.()) }
     finally { await mini.disconnect() }
@@ -1143,6 +1207,7 @@ try {
   if (process.argv[2] === 'open')
     execFileSync(cliPath, ['open', '--project', projectPath], { stdio: 'inherit', timeout: 45000 })
   else if (process.argv[2] === 'calendar') await calendar()
+  else if (process.argv[2] === 'agent') await agentCheck()
   else if (process.argv[2] === 'e2e') await e2e()
   else if (process.argv[2] === 'deploy') {
     const envId = (process.argv[3] || process.env.WECHAT_CLOUD_ENV || '').trim()
@@ -1163,12 +1228,12 @@ try {
       ],
       { stdio: 'inherit', timeout: 120000 }
     )
-  } else throw Error('请选择 open、calendar、e2e 或 deploy')
+  } else throw Error('请选择 open、calendar、agent、e2e 或 deploy')
 } catch (e) {
   const setup = /CLI|cliPath|http port|service port|登录|扫码|not found|launch wechat|Command failed/i.test(
     e.message
   )
-  const failure = process.argv[2] === 'calendar' ? '日历定向验证未通过。' : '开发者工具 E2E 未通过。'
+  const failure = ['calendar', 'agent'].includes(process.argv[2]) ? '定向验证未通过。' : '开发者工具 E2E 未通过。'
   console.error((e.stack || e.message) + '\n' + (setup ? help : failure))
   process.exitCode = 1
 }

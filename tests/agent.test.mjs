@@ -25,7 +25,7 @@ function harness(h, chat = () => ({ message: '已收到', sessionId: 'thread' })
     const url = new URL(o.url)
     calls.push({ url, method: o.method, header: { ...o.header }, data: structuredClone(o.data) })
     if (o.method === 'GET' && o.url === harnessBase + '/health') return o.success({ statusCode: 200, data: { ok: true } })
-    if (o.method !== 'POST' || o.url !== harnessBase + '/api/v1/chat') {
+    if (o.method !== 'POST' || ![harnessBase + '/api/v1/chat', harnessBase + '/api/v1/chat/stream'].includes(o.url)) {
       o.fail({ errMsg: 'unexpected request' })
       return
     }
@@ -67,9 +67,9 @@ test('the family assistant opens with journal conversation controls and warms th
   const p = await enter(h, 'home', '芽芽AI'), ui = controls(h, p)
   assert.deepEqual(mock.calls.map((o) => [o.method, o.url.href]), [['GET', harnessBase + '/health']])
   assert.equal(p.data.babyName, store.baby().name)
-  assert.ok(ui.all().some((n) => n.text === '芽芽智能助手 2.0'))
+  assert.ok(ui.all().some((n) => n.text === '芽芽智能助手'))
   assert.equal(ui.all().filter((n) => n.tag === 'button' && n.text === '新对话').length, 1)
-  const forbidden = /provider|model|settings|endpoint|token|skills|mcp|harness|kimi|glm|minimax|deepseek|loom|模型|自进化|回滚|连通测试/i
+  const forbidden = /apiKey|baseURL|settings|endpoint|token|skills|mcp|harness|loom|自进化|回滚|连通测试/i
   assert.doesNotMatch(JSON.stringify(p.data), forbidden)
   assert.doesNotMatch(ui.all().map((n) => [n.text, n.props.placeholder, n.props['aria-label']].join(' ')).join(' '), forbidden)
   assert.deepEqual(p.data.scenarios.map((s) => s.title), ['拍照识便', '拍餐盘入账', '一句话记手记', '今日喂养睡眠复盘'])
@@ -77,8 +77,9 @@ test('the family assistant opens with journal conversation controls and warms th
   await ui.by((n) => n.dataset.prompt === p.data.prompts[0]).fire()
   assert.equal(mock.calls.length, 2)
   const sent = mock.calls.at(-1)
-  assert.equal(sent.url.href, harnessBase + '/api/v1/chat')
-  assert.deepEqual(Object.keys(sent.data).sort(), ['activeBabyId', 'babyContext', 'day', 'familyCode', 'images', 'message', 'sessionId'])
+  assert.equal(sent.url.href, harnessBase + '/api/v1/chat/stream')
+  assert.deepEqual(Object.keys(sent.data).sort(), ['activeBabyId', 'babyContext', 'day', 'familyCode', 'images', 'message', 'model', 'provider', 'sessionId', 'thinking'])
+  assert.deepEqual([sent.data.provider, sent.data.model, sent.data.thinking], ['deepseek', 'deepseek-v4.1-flash', true])
   assert.equal(sent.header.Authorization, 'Bearer fixture-access')
   assert.equal(sent.data.familyCode, h.util('family').info().familyCode)
   assert.equal(sent.data.activeBabyId, store.baby().id)
@@ -163,7 +164,7 @@ test('meal photo chat sends one baby and the selected day, renders context badge
   assert.deepEqual(p.data.messages[0].photos, photos)
   assert.equal(p.data.chatError, '')
   const sent = mock.calls.at(-1)
-  assert.equal(sent.url.href, harnessBase + '/api/v1/chat')
+  assert.equal(sent.url.href, harnessBase + '/api/v1/chat/stream')
   assert.deepEqual(sent.data.images.map((i) => i.dataUrl),
     ['png', 'jpeg', 'gif'].map((mime, i) => 'data:image/' + mime + ';base64,' + encoded[i]))
   const ctx = sent.data.babyContext
@@ -173,7 +174,7 @@ test('meal photo chat sends one baby and the selected day, renders context badge
   assert.equal(ctx.familyCode, sent.data.familyCode)
   assert.doesNotMatch(JSON.stringify(ctx), /cloud:\/\/|babies|wxfile:|Bearer/)
   assert.doesNotMatch(JSON.stringify(p.data), /data:image\/(?:png|jpeg|gif);base64,/)
-  assert.deepEqual(p.data.messages[1].badges, ['已结合宝宝手记', '已识别附图'])
+  assert.deepEqual(p.data.messages[1].badges, ['DeepSeek V4.1 Flash', '已结合宝宝手记', '已识别附图'])
   assert.ok(!JSON.stringify(p.data).includes('internal_journal_tool'))
   const reply = ui.by((n) => n.props.class === 'message-text')
   assert.equal(reply.props['user-select'], true)
@@ -241,7 +242,7 @@ test('failed sends keep their input on the turn, and a late reply or card cannot
   p.editDraft(change('请记体重'))
   const send = p.send()
   await new Promise(setImmediate)
-  assert.ok(mock.calls.at(-1).url.pathname.endsWith('/chat'))
+  assert.ok(mock.calls.at(-1).url.pathname.endsWith('/chat/stream'))
   personal(h, '另一位宝宝')
   finish({ message: '旧会话', sessionId: 'old', proposedActions: [{ type: 'growth', fields: { weight: 5.1 } }] })
   await send

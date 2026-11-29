@@ -84,6 +84,7 @@ pub async fn reflect(
         messages: &messages,
         tools: &[],
         max_tokens: 800,
+        thinking: None,
     };
     let reply = tokio::time::timeout(
         Duration::from_secs(8),

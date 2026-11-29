@@ -28,6 +28,7 @@ struct Seen {
 enum MockReply {
     Json(Value),
     Sse(String),
+    BadRequest,
     Fail,
 }
 #[derive(Clone, Default)]
@@ -62,6 +63,7 @@ async fn mock(
     });
     match s.replies.lock().unwrap().pop_front() {
         Some(MockReply::Json(v)) => Json(v).into_response(),
+        Some(MockReply::BadRequest) => StatusCode::BAD_REQUEST.into_response(),
         Some(MockReply::Sse(data)) => {
             ([("content-type", "text/event-stream")], data).into_response()
         }
@@ -185,7 +187,9 @@ async fn meal_skill_trace_and_pump_proposal_use_the_mobile_chat_contract() {
     let foods = skill["catalogFoods"].as_array().unwrap();
     assert_eq!(foods.len(), 100);
     assert!(foods.contains(&json!("无糖酸奶")));
-    for field in ["trace", "provider", "model", "reflection"] {
+    assert_eq!(reply["provider"], "kimi");
+    assert_eq!(reply["model"], "k3.1-pro");
+    for field in ["trace", "reflection"] {
         assert!(reply.get(field).is_none());
     }
     let daily = &result_after(2)["daily"];
@@ -363,14 +367,14 @@ async fn provider_defaults_use_native_images_or_vision_fallback() {
         replies.push(text("Visible tofu"));
         let (up, base) = Mock::start(replies).await;
         let (_d, a) = app(&base).await;
-        providers::configure(&a, json!({"defaultProvider":id}))
+        providers::configure(&a, json!({"defaultProvider":id, "defaultModel":model}))
             .await
             .unwrap();
         let v = api(
             &a,
             "POST",
             "/api/v1/chat",
-            Some(json!({"provider":"kimi","model":"k3","images":[pic()],"message":"What's visible?"})),
+            Some(json!({"images":[pic()],"message":"What's visible?"})),
         )
         .await;
         assert_eq!(v["message"], "Visible tofu");
@@ -403,6 +407,63 @@ async fn provider_defaults_use_native_images_or_vision_fallback() {
         assert_eq!(chat.path, path);
         assert_eq!(chat.body["model"], model);
     }
+}
+#[tokio::test]
+async fn consumer_model_selection_uses_enabled_profiles_and_their_wire_ids() {
+    let models = [
+        ("deepseek", "deepseek-v4.1-flash", "deepseek-v4-flash"),
+        ("glm", "glm-5.3-flash", "glm-5.3-flash"),
+        ("glm", "glm-5.4", "glm-5.4"),
+        ("kimi", "kimi-k3", "kimi-k3"),
+        ("kimi", "kimi-k3.1-pro", "kimi-k3.1-pro"),
+        ("minimax", "minimax-m3.1-flash", "MiniMax-M3.1-Flash"),
+    ];
+    let (up, base) = Mock::start((0..=models.len()).map(|_| text("已收到")).collect()).await;
+    let (_pg, app) = app(&base).await;
+    providers::configure(&app, json!({"reflectEvery":32}))
+        .await
+        .unwrap();
+    for (provider, model, wire) in models {
+        let reply = api(
+            &app,
+            "POST",
+            "/api/v1/chat",
+            Some(json!({"message":"看看照片",
+            "images":[pic()],"provider":provider,"model":model,"thinking":true})),
+        )
+        .await;
+        assert_eq!(reply["provider"], provider);
+        assert_eq!(
+            reply["model"],
+            if provider == "minimax" { wire } else { model }
+        );
+        let call = up.seen().pop().unwrap();
+        assert_eq!(call.body["model"], wire);
+        assert_eq!(
+            call.body["messages"][1]["content"][2]["image_url"]["url"],
+            pic()["dataUrl"]
+        );
+        assert_eq!(
+            call.headers["authorization"],
+            format!("Bearer fixture-{provider}")
+        );
+        assert_eq!(
+            call.body.get("thinking").is_some(),
+            matches!(provider, "kimi" | "glm")
+        );
+    }
+    providers::configure(&app, json!({"providers":[{"id":"deepseek","baseURL":"https://vendor.test/v1","apiKey":"custom-fixture"}]})).await.unwrap();
+    api(
+        &app,
+        "POST",
+        "/api/v1/chat",
+        Some(json!({"message":"test","provider":"deepseek","model":"deepseek-v4.1-flash"})),
+    )
+    .await;
+    assert_eq!(
+        up.seen().last().unwrap().body["model"],
+        "deepseek-v4.1-flash"
+    );
 }
 #[tokio::test]
 async fn anthropic_native_images_signed_thinking_and_batched_tool_results() {
@@ -523,11 +584,12 @@ async fn live_sse_reassembles_fragmented_tool_arguments_reasoning_and_reply() {
     )
     .await;
     assert_eq!(s, StatusCode::OK);
-    for name in ["status", "delta", "done"] {
+    for name in ["status", "reasoning", "delta", "done"] {
         assert!(body.contains(&format!("event: {name}")), "{body}");
     }
     assert!(!body.contains("tool.call") && !body.contains("tool.result"));
-    assert!(!body.contains("think again"));
+    assert!(body.contains("event: reasoning\ndata: {\"text\":\"think \"}"));
+    assert!(body.contains("event: reasoning\ndata: {\"text\":\"again\"}"));
     let statuses = body
         .split("\n\n")
         .filter_map(|frame| {
@@ -541,6 +603,7 @@ async fn live_sse_reassembles_fragmented_tool_arguments_reasoning_and_reply() {
         [
             json!({"stage":"journal"}),
             json!({"stage":"writing"}),
+            json!({"stage":"thinking"}),
             json!({"stage":"journal"}),
             json!({"stage":"writing"})
         ]
@@ -557,11 +620,49 @@ async fn live_sse_reassembles_fragmented_tool_arguments_reasoning_and_reply() {
     assert!(body.contains("第一句。More."));
     let calls = up.seen();
     assert_eq!(calls[0].body["stream"], true);
-    assert_eq!(calls[0].body["model"], "k3.1-pro");
+    assert_eq!(calls[0].body["model"], "deepseek-v4-flash");
+    assert_eq!(calls[0].headers["host"], "api.deepseek.com");
+    assert!(body.contains("\"model\":\"deepseek-v4.1-flash\""));
     assert_eq!(
         calls[1].body["messages"][2]["reasoning_content"],
         "think again"
     );
+}
+#[tokio::test]
+async fn rejected_thinking_parameter_retries_once_and_hidden_reasoning_still_replays() {
+    let private = "fixture-kimi";
+    let fragment = sse(&[
+        json!({"choices":[{"delta":{"reasoning_content":private,"tool_calls":[{"index":0,"id":"r","function":{"name":"skill_list","arguments":"{}"}}]},"finish_reason":"tool_calls"}]}),
+    ]);
+    let (up, base) = Mock::start(vec![MockReply::BadRequest, fragment, text("完成"),
+        sse(&[json!({"choices":[{"delta":{"reasoning_content":"先看看，fixture-"} }]}),
+              json!({"choices":[{"delta":{"reasoning_content":"kimi","content":"回答。"},"finish_reason":"stop"}]})]),
+        MockReply::BadRequest, MockReply::BadRequest]).await;
+    let (_pg, app) = app(&base).await;
+    let q = json!({"message":"test","provider":"kimi","model":"kimi-k3","thinking":false});
+    let (_, hidden) = request(&app, "POST", "/api/v1/chat/stream", Some(q)).await;
+    assert!(
+        hidden.contains("event: done")
+            && !hidden.contains("reasoning")
+            && !hidden.contains("thinking")
+    );
+    let seen = up.seen();
+    assert_eq!(seen.len(), 3);
+    let mut first = seen[0].body.clone();
+    assert_eq!(
+        first.as_object_mut().unwrap().remove("thinking"),
+        Some(json!({"type":"disabled"}))
+    );
+    assert_eq!(first, seen[1].body);
+    assert_eq!(seen[2].body["messages"][2]["reasoning_content"], private);
+    let q = json!({"message":"test","provider":"glm","model":"glm-5.4","thinking":true});
+    let (_, visible) = request(&app, "POST", "/api/v1/chat/stream", Some(q.clone())).await;
+    assert!(visible.contains("event: reasoning") && visible.contains("[REDACTED]"));
+    assert!(!visible.contains(private));
+    assert_eq!(up.seen()[3].body["thinking"]["type"], "enabled");
+    let (_, failed) = request(&app, "POST", "/api/v1/chat/stream", Some(q)).await;
+    assert!(failed.contains("event: error"));
+    assert_eq!(up.seen().len(), 6);
 }
 #[tokio::test]
 async fn photo_progress_and_follow_ups_are_consumer_only_fields_and_errors_are_safe() {
@@ -574,7 +675,7 @@ async fn photo_progress_and_follow_ups_are_consumer_only_fields_and_errors_are_s
     let (_db, app) = app(&base).await;
     let input = json!({"message":"帮我看看餐盘", "images":[pic()]});
     let plain = api(&app, "POST", "/api/v1/chat", Some(input.clone())).await;
-    assert_eq!(plain.as_object().unwrap().len(), 4);
+    assert_eq!(plain.as_object().unwrap().len(), 6);
     assert_eq!(
         plain["followUps"],
         json!(["下一餐怎样搭配？", "今天吃过哪些食材？"])
@@ -591,6 +692,8 @@ async fn photo_progress_and_follow_ups_are_consumer_only_fields_and_errors_are_s
     let done: Value = serde_json::from_str(done).unwrap();
     assert_eq!(done["followUps"], plain["followUps"]);
     assert_eq!(done["message"], plain["message"]);
+    assert_eq!(done["provider"], plain["provider"]);
+    assert_eq!(done["model"], plain["model"]);
     let (_, failed) = request(&app, "POST", "/api/v1/chat/stream", Some(input)).await;
     assert!(failed.contains("event: error"));
     for private in ["HTTP 503", "Provider", "fixture-", "apiKey", "event: done"] {
@@ -613,6 +716,7 @@ async fn dropping_a_stream_releases_its_family_lock_without_saving_the_unfinishe
         .unwrap();
     let res = server::router(app.clone()).oneshot(request).await.unwrap();
     assert_eq!(res.status(), StatusCode::OK);
+    assert_eq!(res.headers()["x-accel-buffering"], "no");
     let mut stream = res.into_body().into_data_stream();
     let frame = stream.next().await.unwrap().unwrap();
     assert!(String::from_utf8_lossy(&frame).contains("event: status"));
@@ -696,6 +800,16 @@ async fn invalid_images_and_disabled_providers_never_reach_upstream() {
             request(&a, "POST", "/api/v1/admin/playground", Some(q))
                 .await
                 .0,
+            StatusCode::BAD_REQUEST
+        );
+    }
+    for q in [
+        json!({"message":"x","provider":"glm","model":"glm-5.4"}),
+        json!({"message":"x","provider":"deepseek","model":"kimi-k3"}),
+        json!({"message":"x","provider":"unconfigured"}),
+    ] {
+        assert_eq!(
+            request(&a, "POST", "/api/v1/chat", Some(q)).await.0,
             StatusCode::BAD_REQUEST
         );
     }
@@ -810,7 +924,8 @@ async fn anthropic_sse_replays_signed_thinking_and_fragmented_tool_input() {
     )
     .await;
     assert!(body.contains("event: done"), "{body}");
-    assert!(!body.contains("internal"));
+    assert!(body.contains("event: reasoning\ndata: {\"text\":\"internal\"}"));
+    assert!(!body.contains("signature"));
     let seen = up.seen();
     assert_eq!(seen[0].headers["x-api-key"], "fixture-kimi");
     assert_eq!(seen[0].path, "/coding/v1/messages");
@@ -968,7 +1083,7 @@ async fn caller_jwt_scopes_tools_history_snapshots_reflection_and_admin_inspecti
     ] {
         assert!(!prompt.contains(excluded), "{excluded}");
     }
-    assert_eq!(calls[0].body["model"], "k3.1-pro");
+    assert_eq!(calls[0].body["model"], "deepseek-flash");
     assert!(!calls[0].body["tools"].to_string().contains("evolve_skill"));
     assert!(calls[2].body.to_string().contains("Unknown tool"));
     let b_req = json!({"familyCode":B,"activeBabyId":"beta-baby","sessionId":"shared","message":"review today"});

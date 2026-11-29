@@ -80,7 +80,6 @@ function httpRequest(options, timeoutMs = 12000, watch) {
     try {
       task = wx.request({ ...options, timeout: timeoutMs,
         success: (v) => finish(resolve, v), fail: (e) => finish(reject, e) })
-      if (options.url.endsWith(HARNESS_PATH + '/health')) observedChunking = typeof task?.onChunkReceived === 'function'
       if (!settled) watch?.(task, cancel)
     } catch (e) { finish(reject, e) }
   })
@@ -248,6 +247,7 @@ async function callHarness(path, { method = 'POST', data = {}, operation } = {})
         if (e?.message === '回复中断，请重试') throw e
         const reason = e?.errMsg || e?.message || ''
         if (chunked && /chunk/i.test(reason) && /not support|unsupported|不支持/i.test(reason)) {
+          observedChunking = false
           chunked = false
           continue
         }
@@ -285,15 +285,12 @@ async function callHarness(path, { method = 'POST', data = {}, operation } = {})
 
 function streamHarness(data, handlers = {}) {
   const operation = { stopped: false, cancel: null, handlers }
-  // Older SDKs can read JSON directly. Hosts lacking the probe may still expose a chunk task;
-  // when they buffer the stream, parse its response body once without replaying a paid turn.
-  const supported = wx.canIUse
-    ? wx.canIUse('request.object.enableChunked') || wx.canIUse('RequestTask.onChunkReceived')
-    : observedChunking !== false
+  // Real iOS devices can deliver chunks even when both canIUse probes return false.
+  const path = observedChunking === false ? '/api/v1/chat' : '/api/v1/chat/stream'
   let cancelWait
   const promise = new Promise((resolve, reject) => {
     cancelWait = reject
-    callHarness(supported ? '/api/v1/chat/stream' : '/api/v1/chat', { data, operation }).then(resolve, reject)
+    callHarness(path, { data, operation }).then(resolve, reject)
   })
   return { promise, abort() {
     if (operation.stopped) return

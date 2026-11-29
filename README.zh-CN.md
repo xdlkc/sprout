@@ -32,11 +32,12 @@ node scripts/devtools.mjs calendar
 
 开发其他功能时，运行受影响模块的单测和对应的开发者工具定向检查。发布或跨模块重构时再运行全量校验与端到端测试。[仓库开发约定](./AGENTS.md)
 
-### 3. 使用芽芽智能助手 2.0
+### 3. 使用芽芽智能助手
 
 1. 从日常记录的「芽芽AI」继续当前对话。「芽芽解读」和「AI识餐」分别打开生长和饮食主题的新对话。宝宝胶囊显示实足月龄、今日已记的瓶喂奶量、亲喂时长、睡眠和便尿次数，多宝宝家庭可点名字切换。
-2. 拍便便或餐盘即可带图提问，也可编辑一句话速记示例，或点选今日喂养睡眠复盘。输入栏支持文字和最多三张照片。发送后立即看到自己的气泡，回复逐步出现，中途可停止或就地重试。
-3. 复制排版好的回复，点追问继续，或核对建议卡片的日期、时间与详情后逐张或全部记入手记。「历史」可以恢复本机为这个宝宝保存的对话，「新对话」另开一段。[产品设计](./docs/ai-assistant-v2.md)
+2. 点输入框上方的模型名称，可选 DeepSeek V4.1 Flash、GLM-5.3-Flash、GLM-5.4、Kimi K3、Kimi K3.1 Pro 或 MiniMax M3.1 Flash。本机会记住模型和「深度思考」开关。首次使用默认选择 DeepSeek V4.1 Flash，并开启深度思考。
+3. 可以输入问题、附上最多三张照片，也可以拍便便或产后餐盘、编辑一句话速记示例，或点选今日作息复盘。模型发来思考内容时，卡片会在正文上方展开，正文出现后自动收起，点按可再次查看。回复中途可停止或就地重试。
+4. 回复下方的标签显示本次回答的模型。复制排版好的回复，点追问继续，或核对建议卡片的日期、时间与详情后逐张或全部记入手记。「历史」可以恢复本机为这个宝宝保存的对话，「新对话」另开一段。[产品设计](./docs/ai-assistant-v2.md)
 
 ## 核心功能与命令
 
@@ -72,13 +73,15 @@ QBB 风格的食物目录分为八类，共 100 项，每项都有独立 SVG 矢
 
 打开助手时，小程序会在后台向同一服务发送 `GET /health` 唤醒实例，45 秒内最多一次。首次启动后立即发送消息时，助手会等待家庭同步，以便先登记成员身份。网关返回 HTTP 503 或 `SERVICE_NOT_READY` 时，助手会等待 1.2 秒再试一次。遇到 401 时会刷新一次令牌。超时或连接中断时，原问题、附图和部分回复会保留在同一轮对话中，方便手动重试。
 
-流式接口通过 POST 分块接收 SSE。`status` 只携带阶段标识 `journal`、`photo` 或 `writing`，`delta.text` 携带正文增量，`done` 返回 `message`、`sessionId`、`proposedActions` 和可选的 `followUps`。客户端也可读取缓冲的 SSE 或 JSON，并在旧版运行环境使用普通 JSON 对话接口。连接只发增量和完成事件的旧服务时，设备会按主题补上追问。
+两个对话接口均接受可选字段 `provider`、`model` 和 `thinking`。服务端按平台已启用的供应商和模型路由。流式回复默认展示思考内容。通过 OpenAI 协议连接 GLM 或 Kimi 时，显式设置思考开关也会指定上游模式。如果供应商返回 HTTP 400，服务端会按供应商默认模式重试一次。关闭开关后，回复始终隐藏思考内容。
+
+小程序首次对话即请求分块 SSE，iOS 真机也走同一路径。遇到缓冲时，直接解析本次请求返回的 SSE 或 JSON。运行环境明确报错不支持分块时，后续对话会使用 JSON 接口。流式接口不可用时，当轮也可回退。`status.stage` 可取 `journal`、`photo`、`thinking` 或 `writing`。`reasoning.text` 传递已脱敏的思考内容，`delta.text` 传递正文增量。`done` 返回 `message`、`sessionId`、`provider`、`model`、`proposedActions` 和可选的 `followUps`。连接旧服务时仍可接收答复，由本机按主题补上追问。
 
 本机按家庭和宝宝分别保存最多 20 段对话，每段最多 32 条消息，每个宝宝预留 256 KiB 历史空间。照片只保存简短的本机引用，临时文件过期后重试时可重新选择。删除本机历史后，已入账手记和云端家庭记忆仍可使用。
 
-模型调用前，家庭 RPC 会核验调用者身份和家庭成员关系。使用匿名令牌、身份缺失或身份无效时返回 401 `WECHAT_AUTH_REQUIRED`，非成员返回 403 `FAMILY_FORBIDDEN`。默认对话模型读取当前宝宝的近期照护、六餐、生长测量、成长记录的文字和标签，以及库存。对话模型仅支持文本时，由视觉模型读取附图。建议卡片支持带文字与标签的成长记录，以及餐食、生长测量、亲喂与吸奶、瓶喂、睡眠、排便、排尿、护理、健康和库存，由照护人确认后入账。可以只记配方奶喂养量，选定关联奶粉后也会更新库存。[助手页面](./miniprogram/pages/agent/index.js)
+模型调用前，家庭 RPC 会核验调用者身份和家庭成员关系。使用匿名令牌、身份缺失或身份无效时返回 401 `WECHAT_AUTH_REQUIRED`，非成员返回 403 `FAMILY_FORBIDDEN`。本轮选定的对话模型读取当前宝宝的近期照护、六餐、生长测量、成长记录的文字和标签，以及库存。对话模型仅支持文本时，由视觉模型读取附图。建议卡片支持带文字与标签的成长记录，以及餐食、生长测量、亲喂与吸奶、瓶喂、睡眠、排便、排尿、护理、健康和库存，由照护人确认后入账。可以只记配方奶喂养量，选定关联奶粉后也会更新库存。[助手页面](./miniprogram/pages/agent/index.js)
 
-家庭对话历史、`USER.md`、`MEMORY.md`、历史检索和反思修订均按已验证的家庭隔离，可跨设备与云托管副本使用。后端选择对话和视觉模型，运营者在密码保护的控制台管理全局提示词与 `SKILL.md`。[Rust 服务](./harness)
+家庭对话历史、`USER.md`、`MEMORY.md`、历史检索和反思修订均按已验证的家庭隔离，可跨设备与云托管副本使用。后端校验本轮对话模型，需要时查找配置的视觉模型，运营者在密码保护的控制台管理全局提示词与 `SKILL.md`。[Rust 服务](./harness)
 
 ### 写成长记录
 
@@ -101,6 +104,7 @@ QBB 风格的食物目录分为八类，共 100 项，每项都有独立 SVG 矢
 | `npm test` | 使用 `node --test` 运行助手对话与手记卡片、页面交互、CloudBase PostgreSQL 与家庭权限隔离、双人并发合并、京东解析与异常恢复测试 |
 | `npm run devtools:open` | 通过 CLI 自动在微信开发者工具中打开本项目（[scripts/devtools.mjs](./scripts/devtools.mjs)） |
 | `node scripts/devtools.mjs calendar` | 使用内存手记，在 390 px 模拟器下用标准与长辈字号检查翻月、活动圆点、每日与每月摘要和布局，结束时回到今天。 |
+| `node scripts/devtools.mjs agent` | 在 390 px 模拟器下用标准与长辈字号检查助手标题、六种模型、思考开关和横向溢出，结束后恢复模拟器偏好。 |
 | `npm run devtools:e2e` | 验证家庭同步、邀请、照护记录、京东导入、四个页签和百项餐食图鉴。在 390 px 模拟器下用两种字号验证四个场景、真实网关回复、历史恢复、跨页入口与临时手记的批量入账。 |
 | `npm run cloud:deploy -- <环境ID>` | 维护旧版原生手记云函数的命令 |
 
@@ -120,7 +124,7 @@ QBB 风格的食物目录分为八类，共 100 项，每项都有独立 SVG 矢
 
 1. 使用上海环境 `<your-env-id>`（`ap-shanghai`）中的共享 PostgreSQL 17 实例。保留已应用的家庭与平台 RPC 迁移，在接入请求前执行后续迁移。该迁移会拒绝匿名令牌，并保护会话、待反思队列、记忆、技能和平台凭据的并发写入。[基础迁移](./cloudbase/migrations/20261129191200_create_anxinya_cloud_harness.sql) · [并发迁移](./cloudbase/migrations/20261129194500_serialize_cloud_harness_writes.sql)
 2. 执行 `docker build -t anxinya-harness harness` 构建镜像。按上表设置环境变量，部署云托管服务 `anxinya-harness`，容器端口设为 `9000`，为小程序启用云托管 OpenAPI 访问。将环境 HTTPS 域名的 `/admin`、`/api/v1/*` 和 `/health` 路由至同一服务，供浏览器访问。健康检查固定返回 `{"ok":true,"service":"anxinya-harness","runtime":"rust"}`。[Dockerfile](./harness/Dockerfile)
-3. 打开 `https://<your-cloudrun-domain>/admin`，登录并填写所用供应商签发的 API 密钥。对话和视觉模型均默认使用 Kimi `k3.1-pro`。内置 Kimi Code、智谱 GLM、MiniMax 和 DeepSeek 的官方 HTTPS 端点，使用上游原始模型 ID。所有 Kimi 预设及 `MiniMax-M3.1-Flash`、`deepseek-flash`、`glm-5.3-flash` 和 `glm-5.3` 均可直接处理图片。可配置自定义 HTTPS OpenAI／Anthropic 端点以及 HTTP(S) 出站代理。「连通测试」发起输出上限为八个 token 的请求。供应商密钥加密保存在 PostgreSQL 中，应妥善备份主密钥。
+3. 打开 `https://<your-cloudrun-domain>/admin`，登录并填写所用供应商签发的 API 密钥。平台对话和视觉模型均默认使用 Kimi `k3.1-pro`。出厂配置中，用户端可选的六种模型都可直接接收图片。服务端访问 `api.deepseek.com` 时，将对外标识 `deepseek-v4.1-flash` 映射为 `deepseek-v4-flash`。使用原始端点且保留出厂模型列表的旧配置会自动获得新预设。已自定义列表的运营者可按需添加并启用模型 ID。控制台也支持自定义 HTTPS OpenAI／Anthropic 端点、HTTP(S) 出站代理和八个 token 的连通测试。供应商密钥加密保存在 PostgreSQL 中，应妥善备份主密钥。
 4. 在控制台编辑提示词、全局技能，回滚技能修订，配置 stdio／HTTP MCP，或选择家庭查看记忆、搜索历史与回滚修订。多模态试验区使用临时会话。外部 MCP 供运营试验区或离线 CLI 使用，消费者工具使用已验证的家庭数据。
 5. `POST /api/v1/admin/login` 接收 `{"password":"…"}`，返回有效期 12 小时的签名 Cookie，带有 `HttpOnly; SameSite=Strict`，HTTPS 下另有 `Secure`。`GET /api/v1/admin/session` 查询登录状态，`POST /api/v1/admin/logout` 清除 Cookie。自动化管理可携带 `Authorization: Bearer <admin-password>`。更换管理密码会使已有会话失效。
 

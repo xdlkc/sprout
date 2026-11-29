@@ -14,7 +14,7 @@ async function live(h) {
   connectPg(h, service().client('openid-a'))
   assert.equal(await family.sync(), true)
   const requests = []
-  wx.canIUse = () => true
+  wx.canIUse = () => false // iOS still delivers native chunks.
   wx.request = (o) => {
     if (o.method === 'GET' && o.url === endpoint + '/health') return o.success({ statusCode: 200 })
     assert.ok([endpoint + '/api/v1/chat/stream', endpoint + '/api/v1/chat'].includes(o.url))
@@ -34,17 +34,20 @@ test('SSE assembles every UTF-8/CRLF boundary, ignores trace/unsafe statuses and
   t.after(() => { globalThis.TextDecoder = old })
   const source = ': keepalive\r\n\r\n' + frame('status', { stage: 'journal' }) +
     frame('status', { stage: 'secret provider' }) + frame('tool.call', { text: 'private' }) +
+    frame('status', { stage: 'thinking' }) + frame('reasoning', { text: '看看手记🌱' }) +
     'event: delta\r\ndata: {\r\ndata: "text":"芽🌱奶量"}\r\n\r\n' +
     frame('done', { message: '芽🌱奶量' }).trimEnd()
   const wire = bytes(source)
   for (const decoder of [old, undefined]) {
     globalThis.TextDecoder = decoder
     for (const width of [1, 2, 5, 17, wire.length]) {
-      const deltas = [], statuses = [], s = reader({ delta: (v) => deltas.push(v), status: (v) => statuses.push(v) })
+      const deltas = [], statuses = [], reasoning = []
+      const s = reader({ delta: (v) => deltas.push(v), status: (v) => statuses.push(v), reasoning: (v) => reasoning.push(v) })
       for (let i = 0; i < wire.length; i += width) s.push(wire.subarray(i, i + width))
       assert.deepEqual(s.finish(), { message: '芽🌱奶量' })
       assert.deepEqual(deltas, ['芽🌱奶量'])
-      assert.deepEqual(statuses, ['正在结合宝宝手记…'])
+      assert.deepEqual(reasoning, ['看看手记🌱'])
+      assert.deepEqual(statuses, ['正在结合宝宝手记…', '正在深度思考…'])
     }
   }
   assert.deepEqual(reader().finish(bytes('{"message":"缓冲结果"}')), { message: '缓冲结果' })
@@ -122,7 +125,7 @@ test('legacy and buffered runtimes finish once, and partial transport failures s
   wx.canIUse = () => false
   response = (o) => o.success({ statusCode: 200, data: { message: '旧版 JSON' } })
   assert.equal((await chat()).message, '旧版 JSON')
-  assert.equal(calls.at(-1).url, endpoint + '/api/v1/chat')
+  assert.equal(calls.at(-1).url, endpoint + '/api/v1/chat/stream')
   wx.canIUse = undefined
   response = (o) => o.success({ statusCode: 200, data: bytes(frame('delta', { text: '你好' }) + frame('done', { message: '你好' })).buffer })
   assert.equal((await chat()).message, '你好')
@@ -133,6 +136,100 @@ test('legacy and buffered runtimes finish once, and partial transport failures s
   response = (o) => o.success({ statusCode: 200, data: frame('delta', { text: '一半' }) })
   await assert.rejects(chat(), /中断/)
   assert.equal(calls.length, 5)
+  response = (o) => o.enableChunked ? o.fail({ errMsg: 'request:fail enableChunked is not supported' })
+    : o.success({ statusCode: 200, data: { message: '旧设备' } })
+  assert.equal((await chat()).message, '旧设备')
+  assert.equal((await chat()).message, '旧设备')
+  assert.deepEqual(calls.slice(5).map((o) => o.url.slice(endpoint.length)),
+    ['/api/v1/chat/stream', '/api/v1/chat', '/api/v1/chat'])
+})
+
+test('model choices and thinking persist, each turn uses its starting settings and badges identify the responding model', async (t) => {
+  const h = runtime(t), view = renderer(h), prefsKey = 'anxinya.agent.prefs.v1'
+  personal(h)
+  const requests = await live(h)
+  wx.setStorageSync(prefsKey, { modelId: 'unknown', thinking: 'invalid' })
+  h.show('home')
+  wx.navigateTo({ url: '/pages/agent/index' })
+  let p = h.current()
+  const models = h.util('agent-workbench').models
+  assert.equal(p.data.currentModel.id, 'deepseek-v4.1-flash')
+  assert.equal(p.data.thinking, true)
+  const tapClass = (name) => view.find(p, (n) => n.props.class?.split(' ').includes(name)).fire()
+  tapClass('model-pill')
+  assert.deepEqual(view.render(p).filter((n) => n.props.class === 'model-label').map((n) => n.text),
+    ['DeepSeek V4.1 Flash', 'GLM-5.3-Flash', 'GLM-5.4', 'Kimi K3', 'Kimi K3.1 Pro', 'MiniMax M3.1 Flash'])
+  for (const model of models) {
+    tapClass('model-pill')
+    view.find(p, (n) => n.tag === 'button' && n.dataset.id === model.id).fire()
+    assert.equal(p.data.sheet, '')
+    assert.equal(p.data.currentModel.model, model.model)
+  }
+  tapClass('thinking-pill')
+  assert.deepEqual(wx.getStorageSync(prefsKey), { modelId: 'minimax-m3.1-flash', thinking: false })
+  wx.navigateBack()
+  wx.navigateTo({ url: '/pages/agent/index' })
+  p = h.current()
+  assert.equal(p.data.currentModel.id, 'minimax-m3.1-flash')
+  assert.equal(p.data.thinking, false)
+  p.editDraft(change('你好'))
+  const send = p.send()
+  tapClass('thinking-pill')
+  tapClass('model-pill')
+  view.find(p, (n) => n.dataset.id === 'glm-5.4').fire()
+  await flush()
+  const { provider, model, thinking } = requests[0].o.data
+  assert.deepEqual([provider, model, thinking], ['minimax', 'MiniMax-M3.1-Flash', false])
+  requests[0].emit('reasoning', { text: '不展示' })
+  requests[0].finish({ message: '你好', provider: 'kimi', model: 'kimi-k3' })
+  await send
+  assert.equal(p.data.messages[1].reasoning, '')
+  assert.equal(p.data.messages[1].badges[0], 'Kimi K3')
+})
+
+test('reasoning expands live, respects taps across repaints and collapses for the answer, history, stop and error', async (t) => {
+  const h = runtime(t), view = renderer(h)
+  personal(h)
+  const requests = await live(h), p = h.show('agent')
+  const message = () => p.data.messages.at(-1)
+  const card = () => view.find(p, (n) => n.props.class === 'reasoning-header')
+  p.editDraft(change('请看看手记'))
+  const send = p.send()
+  await flush()
+  const task = requests[0]
+  task.emit('reasoning', { text: '第一行\n' })
+  h.tick(72)
+  assert.equal(message().stage, '正在深度思考…')
+  assert.equal(card().text, '深度思考中… ▴')
+  card().fire()
+  task.emit('reasoning', { text: '第二行' })
+  h.tick(72)
+  assert.equal(message().reasoningOpen, false)
+  card().fire()
+  assert.equal(view.find(p, (n) => n.props.class === 'reasoning-text').text, '第一行\n第二行')
+  task.emit('delta', { text: '建议' })
+  h.tick(72)
+  assert.equal(card().text, '已深度思考 ▾')
+  card().fire()
+  task.finish({ message: '建议。' })
+  await send
+  assert.equal(message().reasoningOpen, false)
+  card().fire()
+  assert.equal(message().reasoningOpen, true)
+  const session = h.util('agent-sessions').read(h.util('agent').journalTarget()).threads[0]
+  assert.equal(session.messages.at(-1).reasoning, '第一行\n第二行')
+  assert.equal(session.messages.at(-1).reasoningOpen, false)
+
+  for (const state of ['stopped', 'failed']) {
+    p.editDraft(change('下一条'))
+    const next = p.send()
+    await flush()
+    requests.at(-1).emit('reasoning', { text: '已收到的思考' })
+    if (state === 'stopped') p.stop()
+    else requests.at(-1).o.fail({ errMsg: 'request:fail timeout' })
+    await next
+    assert.deepEqual([message().state, message().reasoning, message().reasoningOpen], [state, '已收到的思考', false])
+  }
 })
 
 test('history restores messages, drafts and selected thread, isolates both scope keys and handles fresh scenes and deletion', async (t) => {
@@ -337,7 +434,7 @@ test('a valid completion wins over an empty transport body and an oversized sing
   personal(h)
   const target = h.util('agent').journalTarget(), s = h.util('agent-sessions'), thread = s.blank()
   thread.messages = [{ id: 'u', role: 'user', text: '我的问题', photos: [], photoCount: 0 },
-    { id: 'a', role: 'assistant', state: 'done', text: '答'.repeat(30000),
+    { id: 'a', role: 'assistant', state: 'done', text: '答'.repeat(30000), reasoning: '思'.repeat(30000),
       actions: Array.from({ length: 50 }, () => ({ fields: { text: '问'.repeat(4000) } })) }]
   s.save(target, thread)
   const book = s.read(target)

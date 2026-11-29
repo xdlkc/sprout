@@ -22,6 +22,7 @@ function compact(message) {
   const text = (message.text || '').slice(0, role === 'user' ? 8000 : 24000)
   if (role === 'user') return { id, role, text, day, sentAt, photos: localPhotos(photos), photoCount }
   return { id, role, text, state: state === 'pending' ? 'stopped' : state,
+    reasoning: (message.reasoning || '').slice(0, 24000), reasoningOpen: false,
     badges, actions: (actions || []).slice(), followUps, error, needsPhotos, notice: message.notice }
 }
 function size(v) {

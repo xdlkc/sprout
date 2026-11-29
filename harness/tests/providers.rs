@@ -28,13 +28,13 @@ fn offline_cli_lists_official_https_presets_and_bare_models() {
             "kimi",
             "https://api.kimi.com/coding/v1",
             "https://api.kimi.com/coding",
-            6,
+            8,
         ),
         (
             "glm",
             "https://open.bigmodel.cn/api/coding/paas/v4",
             "https://open.bigmodel.cn/api/anthropic",
-            11,
+            12,
         ),
         (
             "minimax",
@@ -46,19 +46,23 @@ fn offline_cli_lists_official_https_presets_and_bare_models() {
             "deepseek",
             "https://api.deepseek.com",
             "https://api.deepseek.com/anthropic",
-            2,
+            4,
         ),
     ]) {
         assert_eq!(p["id"], id);
         assert_eq!(p["baseURL"], base);
         assert_eq!(p["anthropicBaseURL"], anthropic);
         assert_eq!(p["enabled"], true);
+        if id == "deepseek" {
+            assert_eq!(p["defaultModel"], "deepseek-v4.1-flash");
+        }
         assert_eq!(p["hasKey"], false);
         assert!(p.get("apiKey").is_none());
         let models = p["models"].as_array().unwrap();
         assert_eq!(models.len(), count);
         for model in models {
             let model_id = model["id"].as_str().unwrap();
+            assert_eq!(model["enabled"], true);
             assert!(!model_id.contains('/'));
             let vision = model["vision"].as_bool().unwrap();
             if id == "kimi" {
@@ -73,7 +77,10 @@ fn offline_cli_lists_official_https_presets_and_bare_models() {
         BTreeSet::from([
             ("minimax", "MiniMax-M3.1-Flash"),
             ("deepseek", "deepseek-flash"),
+            ("deepseek", "deepseek-v4.1-flash"),
+            ("deepseek", "deepseek-v4-flash"),
             ("glm", "glm-5.3-flash"),
+            ("glm", "glm-5.4"),
             ("glm", "glm-5.3"),
         ])
     );

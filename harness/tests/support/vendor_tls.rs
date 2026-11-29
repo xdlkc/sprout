@@ -70,11 +70,14 @@ impl axum::serve::Listener for VendorListener {
         self.socket.local_addr()
     }
     async fn accept(&mut self) -> (Self::Io, SocketAddr) {
-        loop {
+        'connections: loop {
             let (tcp, addr) = self.socket.accept().await.unwrap();
             let mut input = BufReader::new(tcp);
             let mut line = String::new();
-            input.read_line(&mut line).await.unwrap();
+            // Stopping a stream can disconnect at any point in the CONNECT handshake.
+            if !matches!(input.read_line(&mut line).await, Ok(n) if n > 0) {
+                continue;
+            }
             let host = line
                 .strip_prefix("CONNECT ")
                 .unwrap()
@@ -88,14 +91,20 @@ impl axum::serve::Listener for VendorListener {
             );
             loop {
                 line.clear();
-                if input.read_line(&mut line).await.unwrap() == 0 || line == "\r\n" {
-                    break;
+                match input.read_line(&mut line).await {
+                    Ok(0) | Err(_) => continue 'connections,
+                    Ok(_) if line == "\r\n" => break,
+                    Ok(_) => {}
                 }
             }
             let mut tcp = input.into_inner();
-            tcp.write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+            if tcp
+                .write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n")
                 .await
-                .unwrap();
+                .is_err()
+            {
+                continue;
+            }
             if let Ok(tls) = self.acceptor.accept(tcp).await {
                 assert_eq!(tls.get_ref().1.server_name(), Some(host.as_str()));
                 return (tls, addr);

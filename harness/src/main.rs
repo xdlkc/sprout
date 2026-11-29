@@ -178,10 +178,10 @@ async fn run(cli: Cli) -> Result<()> {
                     message: prompt,
                     session_id,
                     images,
+                    provider,
+                    model,
                     ..Default::default()
                 },
-                provider,
-                model,
                 ..Default::default()
             };
             agent::chat(agent::prepare(app.offline_family()?, q).await?, None).await?

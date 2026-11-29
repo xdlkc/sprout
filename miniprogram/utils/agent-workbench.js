@@ -2,6 +2,24 @@ const { days, addMonths, dateKey } = require('./date')
 const { stats } = require('./records')
 const { art, icon } = require('./icons')
 
+const models = [
+  { id: 'deepseek-v4.1-flash', provider: 'deepseek', model: 'deepseek-v4.1-flash', label: 'DeepSeek V4.1 Flash', tag: '极速日常', desc: '响应轻快，适合日常喂养与手记问答' },
+  { id: 'glm-5.3-flash', provider: 'glm', model: 'glm-5.3-flash', label: 'GLM-5.3-Flash', tag: '轻快多模态', desc: '兼顾文字与拍图识别，均衡顺手' },
+  { id: 'glm-5.4', provider: 'glm', model: 'glm-5.4', label: 'GLM-5.4', tag: '旗舰推理', desc: '复杂作息复盘与综合推理更细致' },
+  { id: 'kimi-k3', provider: 'kimi', model: 'kimi-k3', label: 'Kimi K3', tag: '自然对话', desc: '表达温和清晰，适合育儿答疑' },
+  { id: 'kimi-k3.1-pro', provider: 'kimi', model: 'kimi-k3.1-pro', label: 'Kimi K3.1 Pro', tag: '深度视觉', desc: '擅长多图观察与长文深度分析' },
+  { id: 'minimax-m3.1-flash', provider: 'minimax', model: 'MiniMax-M3.1-Flash', label: 'MiniMax M3.1 Flash', tag: '敏捷快答', desc: '轻量快答与日常记录整理' }
+]
+const prefsKey = 'anxinya.agent.prefs.v1'
+function preferences() {
+  let saved
+  try { saved = wx.getStorageSync(prefsKey) } catch (_) { /* Use the defaults when storage is unavailable. */ }
+  return { currentModel: models.find((m) => m.id === saved?.modelId) || models[0], thinking: saved?.thinking !== false }
+}
+function savePreferences(modelId, thinking) {
+  wx.setStorageSync(prefsKey, { modelId, thinking })
+}
+
 const scenes = {
   home: ['今天的喂养和睡眠怎么样？', '吸奶器与亲喂怎么安排？'],
   meals: ['哺乳期今天还可以补哪类食物？', '帮我看看今天的六餐搭配'],
@@ -48,4 +66,4 @@ function followUps(supplied, question, actions, scene) {
   const items = Array.isArray(supplied) ? supplied.filter((s) => typeof s === 'string' && s.trim() && s.length <= 40).map((s) => s.trim()) : []
   return [...new Set([...items, ...suggestions, '下一次要补记什么？', '帮我列个观察清单'])].filter((s) => s !== question).slice(0, items.length >= 3 ? 3 : 2)
 }
-module.exports = { scenes, scenarios, age, context, followUps }
+module.exports = { models, preferences, savePreferences, scenes, scenarios, age, context, followUps }

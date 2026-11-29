@@ -121,6 +121,9 @@ fn user_message(
 #[serde(rename_all = "camelCase", default)]
 pub struct Chat {
     pub family_code: String,
+    pub provider: Option<String>,
+    pub model: Option<String>,
+    pub thinking: Option<bool>,
     pub day: Option<String>,
     pub active_baby_id: Option<String>,
     pub message: String,
@@ -162,8 +165,6 @@ pub struct Playground {
     pub chat: Chat,
     #[serde(default)]
     pub history: Vec<Value>,
-    pub provider: Option<String>,
-    pub model: Option<String>,
     #[serde(alias = "max_steps")]
     pub max_steps: Option<usize>,
 }
@@ -246,7 +247,7 @@ pub async fn chat(turn: Prepared, sink: Option<&Sink>) -> Result<Value> {
     let app = &family.app;
     let cfg = &platform.config;
     let req = request.chat;
-    let route = cfg.route(request.provider.as_deref(), request.model.as_deref())?;
+    let route = cfg.route(req.provider.as_deref(), req.model.as_deref())?;
     let steps = request.max_steps.unwrap_or(cfg.max_steps);
     if steps == 0 || steps > cfg.max_steps {
         return Err(Error::bad("Invalid step limit"));
@@ -294,6 +295,7 @@ pub async fn chat(turn: Prepared, sink: Option<&Sink>) -> Result<Value> {
             messages: &ms,
             tools: &[],
             max_tokens: 1200,
+            thinking: req.thinking,
         };
         let result = wire::complete(app, &vision, &c, None).await?;
         let safe = secrets::redact(&result.text, &keys);
@@ -346,8 +348,8 @@ pub async fn chat(turn: Prepared, sink: Option<&Sink>) -> Result<Value> {
             messages: &messages,
             tools: &defs,
             max_tokens: 4096,
+            thinking: req.thinking,
         };
-        Stage::Writing.emit(sink).await?;
         let reply = wire::complete(app, &route, &c, sink).await?;
         if reply.calls.is_empty() {
             answer = secrets::redact(&reply.text, &keys);

@@ -3,7 +3,7 @@
     <view class="brand-row" style="min-height:{{navHeight}}px;padding-right:{{inset}}px">
       <button class="back" aria-label="返回" bindtap="back"><image src="{{tools.back}}" /></button>
       <image class="brand-art" src="/assets/sprout.svg" mode="aspectFit" />
-      <text class="assistant-title">芽芽智能助手 2.0</text>
+      <text class="assistant-title">芽芽智能助手</text>
     </view>
     <view class="session-bar">
       <text class="context-label">今日手记</text>
@@ -48,6 +48,10 @@
           <view class="speaker"><image src="/assets/sprout.svg" mode="aspectFit" /><text>芽芽</text>
             <text wx:if="{{msg.state === 'pending'}}" class="stage">{{msg.stage}}</text>
           </view>
+          <view wx:if="{{msg.reasoning}}" class="reasoning-card">
+            <button class="reasoning-header" data-message="{{mi}}" bindtap="toggleReasoning" aria-expanded="{{msg.reasoningOpen}}">{{msg.state === 'pending' && !msg.text ? '深度思考中…' : '已深度思考'}} {{msg.reasoningOpen ? '▴' : '▾'}}</button>
+            <text wx:if="{{msg.reasoningOpen}}" class="reasoning-text" user-select>{{msg.reasoning}}</text>
+          </view>
           <view class="rich-body" wx:if="{{msg.blocks.length}}">
             <view wx:for="{{msg.blocks}}" wx:for-item="block" wx:key="key" class="md md-{{block.type}}">
               <text wx:if="{{block.mark}}" class="list-mark">{{block.mark}}</text>
@@ -91,6 +95,10 @@
         <button class="remove" aria-label="移除照片" data-path="{{item}}" bindtap="removePhoto">×</button>
       </view>
     </view>
+    <view class="composer-toolbar">
+      <button class="model-pill" bindtap="openModelSheet" aria-label="选择模型，当前为{{currentModel.label}}">{{currentModel.label}} ▾</button>
+      <button class="thinking-pill {{thinking ? 'active' : ''}}" bindtap="toggleThinking" aria-role="switch" aria-checked="{{thinking}}">深度思考 {{thinking ? '开' : '关'}}</button>
+    </view>
     <view class="input-row">
       <button class="attach" bindtap="addPhotos" aria-label="从相机或相册添加照片" disabled="{{sending || picking || photos.length >= 3}}"><image src="{{tools.camera}}" /></button>
       <textarea class="question" placeholder="问芽芽，或说说想记的事…" value="{{draft}}" focus="{{focusDraft}}"
@@ -99,6 +107,16 @@
       <button wx:else class="send" disabled="{{contextError || picking || (!draft && !photos.length)}}" bindtap="send">发送</button>
     </view>
   </view>
+  <bottom-sheet id="model-sheet" visible="{{sheet === 'model'}}" title="选择模型" large="{{large}}" bind:dismiss="closeSheet">
+    <view class="model-list">
+      <button wx:for="{{models}}" wx:key="id" class="model-option {{item.id === currentModel.id ? 'selected' : ''}}"
+        data-id="{{item.id}}" bindtap="chooseModel" aria-role="radio" aria-checked="{{item.id === currentModel.id}}">
+        <view class="model-option-head"><text class="model-label">{{item.label}}</text><text class="model-tag">{{item.tag}}</text>
+          <text wx:if="{{item.id === currentModel.id}}" class="model-check">✓</text></view>
+        <text class="model-desc">{{item.desc}}</text>
+      </button>
+    </view>
+  </bottom-sheet>
   <bottom-sheet visible="{{sheet === 'history'}}" title="对话历史" large="{{large}}" bind:dismiss="closeSheet">
     <view wx:if="{{history.length}}" class="history-list">
       <view wx:for="{{history}}" wx:key="id" class="history-row {{item.id === activeId ? 'current' : ''}}">

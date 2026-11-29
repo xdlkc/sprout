@@ -23,7 +23,7 @@ impl Platform {
                 .await?;
             raw = app.platform_rpc("loadPlatform", json!({})).await?;
         }
-        let mut config: Config = serde_json::from_value(raw["config"].take())?;
+        let mut config = Config::from_stored(raw["config"].take())?;
         let keys: BTreeMap<String, String> = serde_json::from_value(raw["encryptedKeys"].take())?;
         for p in &mut config.providers {
             if let Some(ciphertext) = keys.get(&p.id) {

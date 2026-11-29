@@ -8,8 +8,10 @@ All notable changes to this project will be documented in this file.
 
 - The Apple Calendar-style journal picker shows monthly totals, activity dots and a selected-day agenda. Caregivers can open a day from the date stepper or timeline and pick dates inline when filling out forms. Run `node scripts/devtools.mjs calendar` for the calendar’s 390 px simulator check in both text sizes.
   新增 Apple 日历风格的手记日期选择器，可查看月汇总、活动圆点和选中日期的明细。从日期栏或时间线可打开当天手记，填写表单时可就地选日。运行 `node scripts/devtools.mjs calendar` 可在 390 px 模拟器上定向检查两种字号。
-- Yaya Assistant 2.0 shows the baby’s exact age and today’s journal totals, offers four photo and routine scenarios, and streams formatted replies with Stop, Retry, Copy and follow-up questions. Caregivers can resume and delete local threads per family and baby, and confirm several journal cards together. Trends and Meals now open their AI scenes directly from the page title.
-  芽芽智能助手 2.0 展示宝宝实足月龄和今日手记，提供拍照识便、拍餐盘入账、一句话记手记和作息复盘。流式排版回复支持停止、重试、复制和追问。本机按家庭与宝宝恢复、删除对话，可批量确认手记卡。趋势与月子餐页标题旁新增对应场景入口。
+- Yaya Assistant shows the baby’s exact age and today’s journal totals, offers four photo and routine scenarios, and streams formatted replies with Stop, Retry, Copy and follow-up questions. Caregivers can resume and delete local threads per family and baby, and confirm several journal cards together. Trends and Meals now open their AI scenes directly from the page title.
+  芽芽智能助手展示宝宝实足月龄和今日手记，提供拍照识便、拍餐盘入账、一句话记手记和作息复盘。流式排版回复支持停止、重试、复制和追问。本机按家庭与宝宝恢复、删除对话，可批量确认手记卡。趋势与月子餐页标题旁新增对应场景入口。
+- The page title is now Yaya Assistant. Caregivers can choose from six models and toggle live thinking above the message input. The device remembers both choices. Reasoning appears in a collapsible card and completed replies identify the answering model. Run `node scripts/devtools.mjs agent` for the 390 px check in both text sizes.
+  页面标题统一为「芽芽智能助手」。输入框上方可选择六种模型、开关深度思考，本机会记住两项偏好。思考内容在可折叠的卡片中逐步显示，答复下方标明本轮模型。运行 `node scripts/devtools.mjs agent` 可在 390 px 模拟器上检查两种字号。
 - The consumer stream adds safe progress stages and optional follow-up questions to the final reply. Older streams and JSON clients remain compatible. JD product-page lookups use the same whitelisted gateway as chat.
   用户端流式接口新增安全进度阶段，最终回复可携带追问。兼容旧版流和 JSON 客户端。京东商品页查询也经过同一白名单网关。
 
@@ -75,6 +77,8 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- Chat now requests chunked delivery on real iPhones even when WeChat’s capability probes report otherwise. Chinese replies and reasoning arrive at common punctuation or in short runs of text. The official DeepSeek endpoint receives the supported `deepseek-v4-flash` wire ID for the DeepSeek V4.1 Flash selection.
+  修复微信能力检测在 iPhone 真机上误判、导致聊天等待整段回复的问题。中文正文和思考内容按常见标点或短文本片段推送。选择 DeepSeek V4.1 Flash 时，官方接口收到兼容的模型标识 `deepseek-v4-flash`。
 - Fixed real-device assistant connections by routing chat through the whitelisted `tcloudbasegateway.com` OpenAPI path `/v1/cloudrun/anxinya-harness`. The first send waits for family sync, and opening the assistant wakes the container. Chat retries a gateway cold-start rejection once. Operators access the console at `https://<your-cloudrun-domain>/admin`.
   修复真机上「智能助手服务暂未连接」的问题。小程序通过合法域名 `tcloudbasegateway.com` 下的 OpenAPI 路径 `/v1/cloudrun/anxinya-harness` 发送对话。首次发送会等待家庭同步，打开助手会预热实例，网关提示实例冷启动时会重试一次。运营控制台地址为 `https://<your-cloudrun-domain>/admin`。
 

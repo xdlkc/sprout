@@ -14,7 +14,7 @@ pub enum Protocol {
     Anthropic,
 }
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Model {
     pub id: String,
     #[serde(default)]
@@ -63,7 +63,13 @@ fn preset(id: &str, name: &str, base: &str, anthropic: &str, models: &[&str]) ->
                 vision: id == "kimi"
                     || matches!(
                         *m,
-                        "MiniMax-M3.1-Flash" | "deepseek-flash" | "glm-5.3-flash" | "glm-5.3"
+                        "MiniMax-M3.1-Flash"
+                            | "deepseek-v4.1-flash"
+                            | "deepseek-v4-flash"
+                            | "deepseek-flash"
+                            | "glm-5.3-flash"
+                            | "glm-5.4"
+                            | "glm-5.3"
                     ),
                 enabled: true,
             })
@@ -78,6 +84,8 @@ fn preset(id: &str, name: &str, base: &str, anthropic: &str, models: &[&str]) ->
 #[serde(default, rename_all = "camelCase")]
 pub struct Config {
     pub(crate) revision: u64,
+    #[serde(default)]
+    preset_version: u8,
     pub default_provider: String,
     pub default_model: String,
     pub vision_provider: String,
@@ -95,6 +103,7 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             revision: 0,
+            preset_version: 1,
             default_provider: "kimi".into(),
             default_model: "k3.1-pro".into(),
             vision_provider: "kimi".into(),
@@ -114,6 +123,8 @@ impl Default for Config {
                         "k3.1-pro",
                         "k3.1-pro-highspeed",
                         "k3",
+                        "kimi-k3",
+                        "kimi-k3.1-pro",
                         "k3-256k",
                         "kimi-for-coding",
                         "kimi-for-coding-highspeed",
@@ -127,6 +138,7 @@ impl Default for Config {
                     &[
                         "glm-5.3",
                         "glm-5.3-flash",
+                        "glm-5.4",
                         "glm-5.3-flashx",
                         "glm-5.2",
                         "glm-5.1",
@@ -150,7 +162,12 @@ impl Default for Config {
                     "DeepSeek · 官方直连",
                     "https://api.deepseek.com",
                     "https://api.deepseek.com/anthropic",
-                    &["deepseek-v4-pro", "deepseek-flash"],
+                    &[
+                        "deepseek-v4.1-flash",
+                        "deepseek-v4-flash",
+                        "deepseek-flash",
+                        "deepseek-v4-pro",
+                    ],
                 ),
             ],
         }
@@ -224,6 +241,7 @@ fn validate_key(key: &str) -> Result<()> {
 pub struct Route {
     pub id: String,
     pub model: Model,
+    pub(crate) wire_model: String,
     pub protocol: Protocol,
     url: String,
     key: String,
@@ -255,6 +273,42 @@ impl Route {
 }
 
 impl Config {
+    pub(crate) fn from_stored(value: Value) -> Result<Self> {
+        let mut config: Self = serde_json::from_value(value)?;
+        if config.preset_version == 0 {
+            // Saving a key on older installs also saved a copy of the factory catalog.
+            // Only extend a stock list on its original endpoints. Keep explicit allowlists.
+            for stock in Self::default().providers {
+                let Some(profile) = config.providers.iter_mut().find(|p| p.id == stock.id) else {
+                    continue;
+                };
+                if !profile.enabled
+                    || profile.base_url != stock.base_url
+                    || profile.anthropic_base_url != stock.anthropic_base_url
+                {
+                    continue;
+                }
+                let (added, previous): (Vec<_>, Vec<_>) = stock.models.into_iter().partition(|m| {
+                    matches!(
+                        m.id.as_str(),
+                        "deepseek-v4.1-flash"
+                            | "deepseek-v4-flash"
+                            | "glm-5.4"
+                            | "kimi-k3"
+                            | "kimi-k3.1-pro"
+                    )
+                });
+                if profile.models.len() == previous.len()
+                    && previous.iter().all(|m| profile.models.contains(m))
+                {
+                    profile.models.extend(added);
+                }
+            }
+            config.preset_version = 1;
+        }
+        Ok(config)
+    }
+
     pub fn secrets(&self) -> Vec<String> {
         self.providers
             .iter()
@@ -286,7 +340,13 @@ impl Config {
         let model = p
             .models
             .iter()
-            .find(|m| m.enabled && m.id == selected)
+            .find(|m| m.id == selected)
+            .or_else(|| {
+                p.models
+                    .iter()
+                    .find(|m| id == "minimax" && m.id.eq_ignore_ascii_case(selected))
+            })
+            .filter(|m| m.enabled)
             .ok_or_else(|| Error::bad("Select an enabled model belonging to this provider"))?;
         let base = p.base(p.protocol).trim_end_matches('/');
         let path = match p.protocol {
@@ -295,6 +355,13 @@ impl Config {
             Protocol::Anthropic => "v1/messages",
         };
         let base_url = upstream(base)?;
+        let wire_model = if base_url.host_str() == Some("api.deepseek.com")
+            && model.id == "deepseek-v4.1-flash"
+        {
+            "deepseek-v4-flash"
+        } else {
+            &model.id
+        };
         let agent = if base_url.host_str() == Some("api.kimi.com")
             && (base_url.path() == "/coding" || base_url.path().starts_with("/coding/"))
         {
@@ -305,6 +372,7 @@ impl Config {
         Ok(Route {
             id: id.into(),
             model: model.clone(),
+            wire_model: wire_model.into(),
             protocol: p.protocol,
             url: format!("{base}/{path}"),
             key: p.key.clone(),
@@ -488,6 +556,7 @@ pub async fn ping(app: &App, provider: Option<&str>, model: Option<&str>) -> Res
         messages: &[json!({"role":"user","content":"Reply OK."})],
         tools: &[],
         max_tokens: 8,
+        thinking: None,
     };
     // A thinking model can spend all eight probe tokens on private reasoning.
     // A valid response envelope establishes connectivity without exposing its content.
@@ -507,4 +576,65 @@ pub async fn ping(app: &App, provider: Option<&str>, model: Option<&str>) -> Res
     Ok(
         json!({"ok":res.is_ok(),"status":if res.is_ok(){"ok"}else{"error"},"error":res.err().map(|e|e.1),"provider":route.id,"model":route.model.id,"latencyMs":now.elapsed().as_millis()}),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn saved_factory_catalog_upgrades_once_and_operator_lists_stay_restricted() {
+        let mut saved = json!(Config::default());
+        saved.as_object_mut().unwrap().remove("presetVersion");
+        let profiles = saved["providers"].as_array_mut().unwrap();
+        let ds = profiles.iter_mut().find(|p| p["id"] == "deepseek").unwrap();
+        ds["defaultModel"] = json!("deepseek-v4-pro");
+        ds["models"] = json!([
+            {"id":"deepseek-v4-pro","vision":false}, {"id":"deepseek-flash","vision":true}
+        ]);
+        let glm = profiles.iter_mut().find(|p| p["id"] == "glm").unwrap();
+        glm["models"]
+            .as_array_mut()
+            .unwrap()
+            .retain(|m| m["id"] != "glm-5.4");
+        glm["models"][1]["enabled"] = json!(false);
+        let kimi = profiles.iter_mut().find(|p| p["id"] == "kimi").unwrap();
+        kimi["models"]
+            .as_array_mut()
+            .unwrap()
+            .retain(|m| !matches!(m["id"].as_str(), Some("kimi-k3" | "kimi-k3.1-pro")));
+        kimi["baseURL"] = json!("https://vendor.test/v1");
+
+        let config = Config::from_stored(saved).unwrap();
+        assert!(
+            config
+                .route(Some("deepseek"), Some("deepseek-v4.1-flash"))
+                .is_ok()
+        );
+        assert_eq!(
+            config.route(Some("deepseek"), None).unwrap().model.id,
+            "deepseek-v4-pro"
+        );
+        assert!(config.route(Some("glm"), Some("glm-5.4")).is_err());
+        assert!(config.route(Some("glm"), Some("glm-5.3-flash")).is_err());
+        assert!(config.route(Some("kimi"), Some("kimi-k3")).is_err());
+
+        let mut saved = json!(config);
+        let ds = saved["providers"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|p| p["id"] == "deepseek")
+            .unwrap();
+        ds["models"]
+            .as_array_mut()
+            .unwrap()
+            .retain(|m| matches!(m["id"].as_str(), Some("deepseek-v4-pro" | "deepseek-flash")));
+        assert!(
+            Config::from_stored(saved)
+                .unwrap()
+                .route(Some("deepseek"), Some("deepseek-v4.1-flash"))
+                .is_err()
+        );
+    }
 }

@@ -25,6 +25,7 @@ Page({
   data: {
     top: 0, navHeight: 32, inset: 100, large: false, scene: 'home', babyName: '', ageLabel: '', summary: [],
     babies: [], babyIndex: 0, tools, cardIcons, scenarios: availableScenarios, prompts: [],
+    models: workbench.models, currentModel: workbench.models[0], thinking: true,
     messages: [], draft: '', photos: [], sending: false, picking: false, focusDraft: false,
     sheet: '', history: [], latestDone: -1, activeId: '', contextError: '', chatError: '', scrollTo: '', away: false
   },
@@ -39,6 +40,7 @@ Page({
     else wx.switchTab({ url: '/pages/home/index' })
   },
   onShow() {
+    this.setData(workbench.preferences())
     if (this.refreshTarget()) agent.warm()
     if (!this._unsubscribe) this._unsubscribe = family.subscribe(() => this.refreshTarget())
   },
@@ -122,6 +124,24 @@ Page({
     this.setData({ sheet: 'history', history: sessions.history(this._target) })
   },
   closeSheet() { this.setData({ sheet: '' }) },
+  openModelSheet() { this.setData({ sheet: 'model' }) },
+  chooseModel(e) {
+    const model = workbench.models.find((m) => m.id === e.currentTarget.dataset.id)
+    if (model) this.updatePreferences(model, this.data.thinking)
+  },
+  toggleThinking() { this.updatePreferences(this.data.currentModel, !this.data.thinking) },
+  updatePreferences(currentModel, thinking) {
+    this.setData({ currentModel, thinking, sheet: '' })
+    try { workbench.savePreferences(currentModel.id, thinking) }
+    catch (_) { this.setData({ chatError: '本机空间不足，模型偏好暂未保存' }) }
+  },
+  toggleReasoning(e) {
+    const i = Number(e.currentTarget.dataset.message), message = this.data.messages[i]
+    if (!message?.reasoning) return
+    const prefix = 'messages[' + i + ']', open = !message.reasoningOpen
+    if (this._turn?.index === i) this._turn.reasoningOpen = open
+    this.setData({ [prefix + '.reasoningOpen']: open })
+  },
   chooseThread(e) {
     const id = e.currentTarget.dataset.id
     if (id === this.data.activeId) return this.closeSheet()
@@ -217,11 +237,14 @@ Page({
   },
   async answer(index, ask) {
     const target = { ...this._target, day: ask.day }
+    const { currentModel, thinking } = this.data
     const prefix = 'messages[' + index + ']'
-    const turn = { target, prefix, text: '', stage: ask.photoCount ? stages.photo : stages.journal, timer: null }
+    const turn = { target, index, text: '', reasoning: '', reasoningOpen: false,
+      stage: ask.photoCount ? stages.photo : stages.journal, timer: null }
     this._turn = turn
     const replyId = this.data.messages[index]?.id || 'reply-' + uid()
-    this.setData({ [prefix]: { id: replyId, role: 'assistant', state: 'pending', stage: turn.stage, text: '', blocks: [], actions: [] },
+    this.setData({ [prefix]: { id: replyId, role: 'assistant', state: 'pending', stage: turn.stage,
+      reasoning: '', reasoningOpen: false, text: '', blocks: [], actions: [] },
       sending: true, chatError: '', ...this.anchor() })
     this._session.updated = Date.now()
     this.persist()
@@ -234,10 +257,25 @@ Page({
       if (!current()) return
       const babyContext = { ...agent.babyContext(store.baby(), target.day), familyCode: target.family }
       const request = agent.startChat({ sessionId: this._session.remoteId || this._session.id,
-        activeBabyId: target.babyId, day: target.day, message: ask.text, images, babyContext }, {
-        status: (stage) => { if (this._turn === turn) { turn.stage = stage; this.schedulePaint(turn) } },
+        activeBabyId: target.babyId, day: target.day, message: ask.text, images, babyContext,
+        provider: currentModel.provider, model: currentModel.model, thinking }, {
+        status: (stage) => {
+          if (this._turn !== turn || (stage === stages.thinking && !thinking)) return
+          turn.stage = stage
+          this.schedulePaint(turn)
+        },
+        reasoning: (text) => {
+          if (this._turn !== turn || !thinking || !text) return
+          if (!turn.text) {
+            turn.stage = stages.thinking
+            if (!turn.reasoning) turn.reasoningOpen = true
+          }
+          turn.reasoning += text
+          this.schedulePaint(turn)
+        },
         delta: (text) => {
-          if (this._turn !== turn) return
+          if (this._turn !== turn || !text) return
+          if (!turn.text) turn.reasoningOpen = false
           turn.stage = stages.writing
           turn.text += text
           this.schedulePaint(turn)
@@ -249,13 +287,15 @@ Page({
       if (typeof reply?.message !== 'string') throw Error('芽芽暂时没能回复，请重试')
       const { actions, notice } = agent.replyCards(reply.proposedActions, target, ask.sentAt || Date.now(), replyId)
       this._session.remoteId = reply.sessionId || this._session.remoteId
-      const badges = ['已结合宝宝手记']
+      const answered = workbench.models.find((m) => m.provider === reply.provider && m.model === reply.model)
+      const badges = [answered?.label || reply.model || currentModel.label, '已结合宝宝手记']
       if (images.length) badges.push('已识别附图')
-      this.setData({ [prefix]: render({ id: replyId, role: 'assistant', state: 'done', text: reply.message, actions, badges, notice,
+      this.setData({ [prefix]: render({ id: replyId, role: 'assistant', state: 'done', text: reply.message,
+        reasoning: turn.reasoning, reasoningOpen: false, actions, badges, notice,
         followUps: workbench.followUps(reply.followUps, ask.text, actions, this.data.scene) }), latestDone: Math.max(index, this.data.latestDone), ...this.anchor() })
     } catch (e) {
-      if (this._turn === turn) this.setData({ [prefix + '.state']: 'failed', [prefix + '.error']: e.message || '回复中断，请重试',
-        [prefix + '.needsPhotos']: Boolean(e.needsPhotos), [prefix + '.text']: turn.text, [prefix + '.blocks']: markdown.blocks(turn.text) })
+      if (this._turn === turn) this.setData({ ...this.streamedFields(turn, false), [prefix + '.state']: 'failed',
+        [prefix + '.error']: e.message || '回复中断，请重试', [prefix + '.needsPhotos']: Boolean(e.needsPhotos) })
     } finally {
       if (this._turn === turn) {
         clearTimeout(turn.timer)
@@ -266,13 +306,23 @@ Page({
       }
     }
   },
+  streamedFields(turn, reasoningOpen = turn.reasoningOpen) {
+    const prefix = 'messages[' + turn.index + ']', shown = this.data.messages[turn.index]
+    const fields = { [prefix + '.stage']: turn.stage, [prefix + '.reasoningOpen']: reasoningOpen }
+    if (turn.reasoning !== shown.reasoning) fields[prefix + '.reasoning'] = turn.reasoning
+    if (turn.text !== shown.text) {
+      fields[prefix + '.text'] = turn.text
+      fields[prefix + '.blocks'] = markdown.blocks(turn.text)
+    }
+    return fields
+  },
   schedulePaint(turn) {
     if (turn.timer) return
     turn.timer = setTimeout(() => {
       turn.timer = null
       if (this._turn !== turn) return
       if (!agent.sameBaby(turn.target, agent.journalTarget())) return this.refreshTarget()
-      this.setData({ [turn.prefix + '.stage']: turn.stage, [turn.prefix + '.text']: turn.text, [turn.prefix + '.blocks']: markdown.blocks(turn.text), ...this.anchor() })
+      this.setData({ ...this.streamedFields(turn), ...this.anchor() })
     }, 72)
   },
   stop() {
@@ -281,8 +331,7 @@ Page({
     this._turn = null
     clearTimeout(turn.timer)
     turn.abort?.()
-    this.setData({ sending: false, [turn.prefix + '.state']: 'stopped', [turn.prefix + '.text']: turn.text,
-      [turn.prefix + '.blocks']: markdown.blocks(turn.text) })
+    this.setData({ ...this.streamedFields(turn, false), sending: false, ['messages[' + turn.index + '].state']: 'stopped' })
     this.persist()
   },
   anchor() {
