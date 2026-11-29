@@ -79,7 +79,7 @@ QBB 风格的食物目录分为八类，共 100 项，每项都有独立 SVG 矢
 | `npm run check:mp` | 通过 [scripts/check-mp.mjs](./scripts/check-mp.mjs) 校验小程序与云函数结构、页面与组件注册、WXML/WXSS 语法、事件绑定、`< 2 MiB` 主包体积红线，并调用官方 `wcc`/`wcsc` 编译器实测编译 |
 | `npm test` | 使用 `node --test` 运行助手对话与手记卡片、页面交互、CloudBase PostgreSQL 与家庭权限隔离、双人并发合并、京东解析与异常恢复测试 |
 | `npm run devtools:open` | 通过 CLI 自动在微信开发者工具中打开本项目（[scripts/devtools.mjs](./scripts/devtools.mjs)） |
-| `npm run devtools:e2e` | 验证家庭同步、邀请、照护记录、京东导入、四个页签和百项餐食图鉴。在 390 px 模拟器下检查两种字号、助手云托管身份请求，以及在内存手记中一键入账 |
+| `npm run devtools:e2e` | 验证家庭同步、邀请、照护记录、京东导入、四个页签和百项餐食图鉴。在 390 px 模拟器下用两种字号检查内存手记的一键入账。标准字号下还会以当前微信身份向已部署的 `anxinya-harness` 服务发送一次对话请求，并验证回复非空。 |
 | `npm run cloud:deploy -- <环境ID>` | 维护旧版原生手记云函数的命令 |
 
 | 环境变量 | 默认值 | 说明 |

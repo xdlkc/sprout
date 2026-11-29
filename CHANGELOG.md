@@ -72,8 +72,8 @@ All notable changes to this project will be documented in this file.
 - Copying a family code, visit summary or purchase link now opens the privacy guide above the current drawer when WeChat requires consent. Agreeing resumes pending clipboard and media actions. After declining, caregivers can retry immediately. Other copy failures display the full text, and visit-summary lines support long-press selection.
   复制家庭码、问诊摘要或购买链接时，若微信需要授权，会在当前抽屉上方显示隐私保护指引。同意后继续执行等待中的剪贴板和媒体操作，暂不同意后可立即重试。遇到其他复制错误时会显示完整内容，问诊摘要也支持逐行长按选取。
 
-- DevTools E2E opens the AI assistant and Voice Quick Entry independently and waits for Home after navigation. It checks Nursing and assistant layouts at 390 px in both text sizes, the authenticated container request and one-tap journal save, a 120 ml pump record on the newborn fixture, and draft-only selection in the 100-food picker.
-  开发者工具 E2E 分别打开芽芽AI 和语音速记，并在返回首页后继续操作。新增 390 px 下亲喂与助手的两种字号布局检查，覆盖云托管身份请求与一键入账、新生儿测试档案中的 120 ml 吸奶记录，以及百项餐食图鉴的草稿选择。
+- DevTools E2E opens the AI assistant and Voice Quick Entry independently and waits for Home after navigation. It checks Nursing and assistant layouts at 390 px in both text sizes, a 120 ml pump record on the newborn fixture, and draft-only selection in the 100-food picker. The assistant check sends one live chat to `anxinya-harness` in standard text size. One-tap journal saves now work in both text sizes with the simulator’s read-only `wx.cloud.callContainer`.
+  开发者工具 E2E 分别打开芽芽AI 和语音速记，并在返回首页后继续操作。覆盖 390 px 下亲喂与助手的两种字号布局、新生儿测试档案中的 120 ml 吸奶记录，以及百项餐食图鉴的草稿选择。助手测试在标准字号下向 `anxinya-harness` 发送一次真实对话请求。在模拟器的 `wx.cloud.callContainer` 只读时，两种字号下均可验证手记卡片一键入账。
 
 - Kimi accepts the Harness tool schemas during multi-step chat, including skill reads and journal proposals.
   Kimi 已可在多步对话中接受 Harness 的工具参数定义，支持读取技能和生成手记确认卡。

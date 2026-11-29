@@ -347,54 +347,61 @@ async function agentFlow(mini, home, large) {
       await mini.restoreWxMethod('chooseMedia')
     }
 
-    // Run the page, JWT transport and store transaction. Capture the call at the SDK
-    // boundary and keep confirmed records in a disposable in-memory family journal.
+    if (!large) {
+      const message = await mini.evaluate(async () => {
+        const agent = require('utils/agent.js')
+        const { family, babyId, day } = agent.journalTarget()
+        const babyContext = agent.babyContext(require('utils/store.js').baby(), day)
+        const reply = await require('utils/cloud.js').callHarness('/api/v1/chat', { data: {
+          sessionId: 'devtools-live-' + Date.now(), day, activeBabyId: babyId,
+          message: '请用一句话简短回复：收到今日手记上下文。', images: [], babyContext: { ...babyContext, familyCode: family }
+        } })
+        return reply?.message
+      })
+      assert.match(message, /\S/, '云托管助手应返回非空文本')
+    }
+
+    // Give the page a predictable action card and save it in a disposable journal.
     const before = await mini.evaluate(() => {
       const family = require('utils/family.js'), store = require('utils/store.js')
       const ws = require('utils/workspace.js'), seed = require('utils/seed.js').initial()
-      const { load, commit } = family, sdk = wx.cloud, original = sdk.callContainer
-      const own = Object.prototype.hasOwnProperty.call(sdk, 'callContainer')
+      const cloud = require('utils/cloud.js'), { callHarness } = cloud
+      const { load, commit } = family
       let fixture = { ...ws.stamp({}, seed), active: seed.active, large: load().large }
-      const mock = (request) => {
-        const data = request.data
-        const ok = request.method === 'POST' && request.path === '/api/v1/chat' &&
-          request.config.env === require('utils/cloud.js').defaultEnv() &&
-          request.header['X-WX-SERVICE'] === 'anxinya-harness' &&
-          /^Bearer [^ ]+$/.test(request.header.Authorization) &&
-          request.header['Content-Type'] === 'application/json' &&
-          data.familyCode === family.info().familyCode && data.babyContext.familyCode === data.familyCode &&
-          data.activeBabyId === store.baby().id &&
-          Object.keys(data).sort().join(',') === 'activeBabyId,babyContext,day,familyCode,images,message,sessionId'
-        getApp().assistantTransportOK = ok
-        request.success({ statusCode: ok ? 200 : 400, data: { sessionId: data.sessionId,
-          message: '我们一起看看今天的手记。', proposedActions: [{ type: 'bottle', fields: { ml: 60 } }] } })
+      cloud.callHarness = async (path, { data }) => {
+        getApp().assistantRequest = { path, data }
+        return { sessionId: data.sessionId, message: '我们一起看看今天的手记。',
+          proposedActions: [{ type: 'bottle', fields: { ml: 60 } }] }
       }
-      sdk.callContainer = mock
-      if (sdk.callContainer !== mock) throw Error('无法在模拟器中隔离助手请求')
       family.load = () => fixture
       family.commit = (previous, next) => {
         fixture = { ...ws.stamp(previous, next), active: next.active, large: next.large }
       }
       getApp().restoreChat = () => {
         Object.assign(family, { load, commit })
-        if (own) sdk.callContainer = original
-        else delete sdk.callContainer
-        delete getApp().assistantTransportOK
+        cloud.callHarness = callHarness
+        delete getApp().assistantRequest
         delete getApp().restoreChat
       }
       return store.baby().records.length
     })
     try {
-      await evalPage(mini, 'refreshTarget')
+      const target = await evalPage(mini, 'refreshTarget')
       await (await visible(page, '.starter')).tap()
-      await visible(page, '.journal-card')
       const save = await visible(page, '.journal-card button')
       assert.equal(await save.text(), '一键记入手记')
       assert.equal(await (await page.$('.context-badges .badge')).text(), '已结合宝宝手记')
-      assert.equal(await mini.evaluate(() => getApp().assistantTransportOK), true)
+      const request = await mini.evaluate(() => getApp().assistantRequest)
+      assert.equal(request.path, '/api/v1/chat')
+      const { sessionId, babyContext, ...fields } = request.data
+      assert.match(sessionId, /\S/)
+      assert.deepEqual(fields, { day: target.day, activeBabyId: target.babyId, message: prompts[0], images: [] })
+      assert.equal(babyContext.familyCode, target.family)
+      assert.equal(babyContext.baby.id, target.babyId)
+      assert.equal(babyContext.day, target.day)
       await save.tap()
       await waitForData(page, 'messages[1].actions[0].committed', true)
-      assert.equal(await save.text(), '已记入 ✓')
+      await visible(page, '.journal-card button', async (button) => await button.text() === '已记入 ✓')
       assert.equal(await mini.evaluate(() => require('utils/store.js').baby().records.length), before + 1)
       await layout(mini, page)
       await (await visible(page, '.new-chat')).tap()
@@ -788,7 +795,7 @@ async function e2e() {
   assert.deepEqual(errors, [], '开发者工具报告了运行异常: ' + errors.join('; '))
   assert.deepEqual(consoleErrors, [], '控制台报错: ' + consoleErrors.join('; '))
   console.log('微信开发者工具 E2E 通过 · ' + measured +
-    'px · 两种字号 · 4 页签 · 亲喂与吸奶 · 芽芽智能助手与手记卡片 · 语音速记 · 百项餐食图鉴 · 新生儿档案 · 家庭邀请与偏好 · 京东剪贴板 · 底栏与横向布局')
+    'px · 两种字号 · 4 页签 · 亲喂与吸奶 · 芽芽智能助手云端回复与手记卡片 · 语音速记 · 百项餐食图鉴 · 新生儿档案 · 家庭邀请与偏好 · 京东剪贴板 · 底栏与横向布局')
 }
 try {
   if (!cliPath) throw Error('未找到微信开发者工具 CLI。')

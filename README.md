@@ -79,7 +79,7 @@ Voice quick entry accepts phrases such as `体重10.4斤` (5.2 kg) and `体重5.
 | `npm run check:mp` | Validates Mini-Program & Cloud Function structure, page/component registration, WXML/WXSS syntax, handler bindings, `< 2 MiB` client bundle budget, and WeChat `wcc`/`wcsc` compilation via [scripts/check-mp.mjs](./scripts/check-mp.mjs) |
 | `npm test` | Executes the assistant chat and journal-card tests, behavioral tests, CloudBase PostgreSQL and family isolation, concurrent merge, JD parser, and compiler-fixture tests via `node --test` |
 | `npm run devtools:open` | Opens this project in WeChat DevTools via CLI ([scripts/devtools.mjs](./scripts/devtools.mjs)) |
-| `npm run devtools:e2e` | Checks family sync, invites, care entry, JD imports, four tabs and the 100-food picker. At 390 px it exercises both text sizes, the authenticated container request and one-tap save on an in-memory journal |
+| `npm run devtools:e2e` | Checks family sync, invites, care entry, JD imports, four tabs and the 100-food picker. At 390 px it tests one-tap saves on an in-memory journal in both text sizes. In standard text size it sends one authenticated chat request to the deployed `anxinya-harness` service and requires a non-empty reply. |
 | `npm run cloud:deploy -- <env-id>` | Maintenance command for the archived native journal function |
 
 | Environment Variable | Default | Description |
