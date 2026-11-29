@@ -85,10 +85,11 @@
               <button
                 class="meal-photo"
                 data-index="{{index}}"
-                aria-label="{{item.name}}照片"
+                aria-label="{{item.photo ? '查看' + item.name + '照片' : '记录' + item.name}}"
                 bindtap="peek"
               >
                 <image wx:if="{{item.photo}}" src="{{item.photo}}" mode="aspectFill" />
+                <image wx:elif="{{item.chips.length}}" src="{{foodIcons[item.chips[0].art]}}" mode="aspectFit" />
                 <image wx:else class="placeholder" src="{{ui.bowl}}" />
               </button>
               <view>
@@ -97,10 +98,17 @@
               </view>
             </view>
             <view class="tags">
-              <text wx:for="{{item.foods}}" wx:for-item="f" wx:key="*this" class="tag">{{f}}</text>
-              <text wx:if="{{!item.foods.length && !item.photo}}" class="muted">待记录</text>
+              <view wx:for="{{item.chips}}" wx:for-item="chip" wx:key="name" class="meal-chip">
+                <image class="chip-art" src="{{foodIcons[chip.art]}}" mode="aspectFit" />
+                <text>{{chip.name}}</text>
+              </view>
+              <text wx:if="{{item.empty}}" class="muted">待记录</text>
             </view>
-            <button class="meal-add" data-index="{{index}}" bindtap="mealEdit">{{item.foods.length || item.photo ? '编辑' : '＋ 添加'}}</button>
+            <view class="meal-actions">
+              <button wx:if="{{item.canRepeat}}" class="meal-repeat" data-index="{{index}}"
+                aria-label="沿用昨日{{item.name}}的食物" bindtap="repeatYesterday">沿用昨日</button>
+              <button class="meal-add" data-index="{{index}}" bindtap="mealEdit">{{item.empty ? '＋ 添加' : '编辑'}}</button>
+            </view>
           </view>
         </view>
       </view>
@@ -130,40 +138,59 @@
     <bottom-sheet visible="{{!!sheet}}" title="{{sheetTitle}}" large="{{large}}" bind:dismiss="closeSheet">
       <include src="../../templates/journal.wxml" />
       <block wx:if="{{sheet === 'meal'}}">
-        <picker mode="time" value="{{mealDraft.time}}" bindchange="mealTime">
-          <view class="tool">用餐时间 · {{mealDraft.time}} ﹀</view>
-        </picker>
-        <choice-group
-          wx:for="{{foodGroups}}"
-          wx:key="name"
-          label="{{item.name}}"
-          field="foods"
-          choices="{{item.choices}}"
-          value="{{mealDraft.foods}}"
-          multi
-          bind:choose="pickFood"
-        />
-        <text class="field-label">自定义食物</text>
-        <view class="row">
-          <input
-            class="field fill"
-            maxlength="24"
-            adjust-position="{{false}}"
-            placeholder="食物名称"
-            value="{{custom}}"
-            bindinput="customInput"
-            bindconfirm="customAdd"
-          />
-          <button class="square" aria-label="添加自定义食物" bindtap="customAdd">＋</button>
+        <view class="between meal-tools">
+          <picker mode="time" value="{{mealDraft.time}}" bindchange="mealTime" aria-label="用餐时间">
+            <view class="time-chip"><image src="{{ui.clock}}" />用餐时间 {{mealDraft.time}}<image src="{{ui.down}}" /></view>
+          </picker>
+          <text class="selection-total">已选 {{mealDraft.foods.length}} 项</text>
+          <button wx:if="{{mealDraft.foods.length}}" class="clear-foods" bindtap="clearFoods">清空已选</button>
         </view>
-        <choice-group
-          wx:if="{{customFoods.length}}"
-          field="foods"
-          choices="{{customFoods}}"
-          value="{{mealDraft.foods}}"
-          multi
-          bind:choose="pickFood"
-        />
+        <scroll-view scroll-x class="tray-scroll" aria-label="已选食物">
+          <view class="tray-row">
+            <text wx:if="{{!selectedChips.length}}" class="tray-empty">轻点下方食物，可多选</text>
+            <button wx:for="{{selectedChips}}" wx:key="name" class="tray-chip" data-name="{{item.name}}"
+              aria-label="移除{{item.name}}" bindtap="toggleFood" hover-class="none">
+              <image class="chip-art" src="{{foodIcons[item.art]}}" mode="aspectFit" />
+              <text>{{item.name}}</text><text class="chip-remove">×</text>
+            </button>
+          </view>
+        </scroll-view>
+        <view class="food-search">
+          <view class="search-lens" aria-hidden="true"></view>
+          <input class="food-input" maxlength="24" adjust-position="{{false}}" confirm-type="search"
+            placeholder="搜索蔬菜、水果、肉类、饮品…" placeholder-class="food-placeholder" aria-label="搜索或添加食物"
+            value="{{foodQuery}}" bindinput="searchFood" />
+          <button wx:if="{{foodQuery}}" class="search-clear" aria-label="清除搜索" bindtap="clearSearch">×</button>
+        </view>
+        <scroll-view scroll-x class="food-tab-scroll" scroll-into-view="tab-{{activeFoodTab}}" aria-label="食物分类">
+          <view class="food-tabs">
+            <button wx:for="{{foodTabs}}" wx:key="id" id="tab-{{item.id}}" class="food-tab {{activeFoodTab === item.id ? 'active' : ''}}"
+              data-category="{{item.id}}" bindtap="selectFoodTab" hover-class="none"
+              aria-label="{{item.label}}，已选 {{foodCounts[item.id] || 0}} 项">
+              <image src="{{item.icon || foodIcons[item.art]}}" style="background:{{item.tone || 'transparent'}}" />
+              <text>{{item.label}}</text>
+              <text wx:if="{{foodCounts[item.id]}}" class="tab-count">{{foodCounts[item.id]}}</text>
+            </button>
+          </view>
+        </scroll-view>
+        <button wx:if="{{canQuickAdd}}" class="quick-add" bindtap="addQueryFood">＋ 直接添加「{{queryName}}」</button>
+        <scroll-view wx:if="{{foodTiles.length}}" scroll-y scroll-into-view="{{foodListStart}}"
+          class="food-results {{foodTiles.length <= (large ? 3 : 4) ? 'one-row' : ''}}" aria-label="可选食物">
+          <view class="food-grid" id="{{foodListStart}}">
+            <button wx:for="{{foodTiles}}" wx:key="name" data-name="{{item.name}}" bindtap="toggleFood" hover-class="none"
+              class="food-tile {{selectedFoods[':' + item.name] ? 'selected' : ''}}"
+              aria-role="checkbox" aria-checked="{{!!selectedFoods[':' + item.name]}}"
+              aria-label="{{item.name}}{{item.caution ? '，' + item.caution : ''}}{{item.allergen ? '，敏源' : ''}}">
+              <image class="food-art" src="{{foodIcons[item.art]}}" mode="aspectFit" />
+              <text class="food-name">{{item.name}}</text>
+              <view wx:if="{{item.caution || item.allergen}}" class="food-badges">
+                <text wx:if="{{item.caution}}" class="food-badge caution">{{item.caution}}</text>
+                <text wx:if="{{item.allergen}}" class="food-badge">敏源</text>
+              </view>
+              <text wx:if="{{selectedFoods[':' + item.name]}}" class="food-check" aria-hidden="true">✓</text>
+            </button>
+          </view>
+        </scroll-view>
         <view class="group">
           <text class="field-label">餐食照片</text>
           <view class="actions">
@@ -186,7 +213,7 @@
           choices="{{momStatus}}"
           value="{{mealDraft.status}}"
           multi
-          bind:choose="pickFood"
+          bind:choose="pickStatus"
         />
         <view class="footer"><button class="primary" bindtap="saveMeal">保存餐食</button></view>
       </block>

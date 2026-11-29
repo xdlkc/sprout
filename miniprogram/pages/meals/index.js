@@ -2,9 +2,33 @@ const { create } = require('../../utils/page')
 const store = require('../../utils/store')
 const family = require('../../utils/family')
 const food = require('../../utils/nutrition')
+const catalog = require('../../utils/food-catalog')
 const media = require('../../utils/media')
 const { svgURI } = require('../../utils/icons')
-const { dateKey, timeKey, clamp } = require('../../utils/date')
+const { dateKey, timeKey, clamp, shift } = require('../../utils/date')
+
+function foodTile(name) {
+  const preset = catalog.getFood(name)
+  if (!preset) return { name, art: catalog.foods.length, allergen: catalog.hasAllergen(name) }
+  return {
+    name, art: preset.index, caution: preset.caution, allergen: preset.allergens.length > 0
+  }
+}
+function emptySlot(meal) {
+  return !meal.foods.length && !meal.photo && !(meal.status || []).length
+}
+function selection(foods, recent) {
+  const counts = { all: foods.length, recent: 0 }
+  const selected = {}
+  for (const name of foods) {
+    const preset = catalog.getFood(name)
+    if (preset) counts[preset.category] = (counts[preset.category] || 0) + 1
+    if (recent.has(name)) counts.recent++
+    // Prefix free-text keys so custom names such as "constructor" are ordinary entries.
+    selected[':' + name] = true
+  }
+  return { selectedFoods: selected, selectedChips: foods.map(foodTile), foodCounts: counts }
+}
 function glass(ml) {
   const y = 64 - clamp(ml / 2200, 0, 1) * 42
   return svgURI(
@@ -18,13 +42,20 @@ Page(
     data: {
       stages: food.stages,
       momStatus: ['恶露正常', '涨奶', '通畅', '情绪好'],
-      foodGroups: Object.entries(food.foodGroups).map(([name, choices]) => ({ name, choices })),
-      custom: '',
-      customFoods: []
+      // Cards, tabs, search results and selections share one image table across the view bridge.
+      foodIcons: catalog.foods.map((preset) => preset.icon).concat(catalog.iconFor('')),
+      foodQuery: ''
     },
     view(b, day) {
       const d = store.dayData(b, day)
-      const meals = d.meals.map((m, i) => ({ ...m, photo: family.mediaSource(m.photo), name: food.slots[i], caption: m.foods.join(' · ') }))
+      const yesterday = store.dayData(b, shift(day, -1))
+      const meals = d.meals.map((meal, i) => {
+        const empty = emptySlot(meal)
+        return {
+          ...meal, photo: family.mediaSource(meal.photo), name: food.slots[i],
+          chips: meal.foods.map(foodTile), empty, canRepeat: empty && yesterday.meals[i].foods.length > 0
+        }
+      })
       return {
         delivery: b.delivery,
         stage: b.stage,
@@ -73,15 +104,33 @@ Page(
     mealEdit(e) {
       const i = Number(e.currentTarget.dataset.index)
       this._mealKey = {}
-      const d = JSON.parse(JSON.stringify(store.dayData(store.baby(), this.data.day).meals[i]))
-      const known = [].concat(...Object.values(food.foodGroups))
-      this.showSheet('meal', food.slots[i] + (d.foods.length || d.photo ? ' · 编辑餐食' : ' · 添加餐食'), {
+      const baby = store.baby()
+      const meal = store.dayData(baby, this.data.day).meals[i]
+      const recent = catalog.recentFoods(baby.days)
+      this._recent = new Set(recent)
+      this._allNames = catalog.foods.map((f) => f.name).concat(recent.filter((name) => !catalog.getFood(name)))
+      const tabs = [{ id: 'all', label: '全部', icon: this.data.ui.list }]
+      if (recent.length) tabs.unshift({ id: 'recent', label: '最近常吃', icon: this.data.ui.clock })
+      for (const { id, label, tone, cover } of catalog.categories) {
+        tabs.push({ id, label, tone, art: catalog.getFood(cover).index })
+      }
+      this.showSheet('meal', food.slots[i] + (emptySlot(meal) ? ' · 添加餐食' : ' · 编辑餐食'), {
         slot: i,
-        mealDraft: d,
-        mealPhotoSrc: family.mediaSource(d.photo),
-        custom: '',
-        customFoods: d.foods.filter((f) => !known.includes(f))
+        mealDraft: { ...meal, foods: meal.foods.slice(), status: (meal.status || []).slice() },
+        mealPhotoSrc: family.mediaSource(meal.photo),
+        foodTabs: tabs,
+        ...selection(meal.foods, this._recent),
+        ...this.foodResults('', tabs[0].id)
       })
+    },
+    repeatYesterday(e) {
+      const index = Number(e.currentTarget.dataset.index)
+      const day = this.data.day, baby = store.baby()
+      const previous = store.dayData(baby, shift(day, -1)).meals[index]
+      if (!previous.foods.length || !emptySlot(store.dayData(baby, day).meals[index])) return this.refresh()
+      this.run(() => store.updateDay(day, (journal) => {
+        journal.meals[index].foods = previous.foods.slice()
+      }), '已沿用昨日餐食')
     },
     peek(e) {
       const i = e.currentTarget.dataset.index,
@@ -89,24 +138,56 @@ Page(
       if (m.photo) this.showSheet('mealPhoto', m.name + '照片', { slot: i, photoPreview: m.photo })
       else this.mealEdit(e)
     },
-    pickFood(e) {
-      const { field, value } = e.detail,
-        prev = this.data.mealDraft[field]
+    foodResults(query, category) {
+      const term = query.trim().toLowerCase()
+      let names
+      if (term) {
+        names = this._allNames.filter((name) => {
+          const preset = catalog.getFood(name)
+          return (preset ? preset.keywords : name.toLowerCase()).includes(term)
+        })
+      } else if (category === 'recent') names = Array.from(this._recent)
+      else if (category === 'all') names = this._allNames
+      else names = catalog.foods.filter((f) => f.category === category).map((f) => f.name)
+      return {
+        foodQuery: query, queryName: query.trim(), foodCategory: category,
+        activeFoodTab: term ? 'all' : category, foodTiles: names.map(foodTile),
+        // A new scroll target brings the first result back into view after changing the filter.
+        foodListStart: this.data.foodListStart === 'food-top-a' ? 'food-top-b' : 'food-top-a',
+        canQuickAdd: Boolean(term) && !names.some((name) => name.toLowerCase() === term)
+      }
+    },
+    searchFood(e) {
+      this.setData(this.foodResults(e.detail.value, this.data.foodCategory))
+    },
+    clearSearch() {
+      this.setData(this.foodResults('', this.data.foodCategory))
+    },
+    selectFoodTab(e) {
+      this.setData(this.foodResults('', e.currentTarget.dataset.category))
+    },
+    setFoods(foods, patch = {}) {
+      this.setData({ 'mealDraft.foods': foods, ...selection(foods, this._recent), ...patch })
+    },
+    toggleFood(e) {
+      const name = e.currentTarget.dataset.name
+      const foods = this.data.mealDraft.foods
+      this.setFoods(foods.includes(name) ? foods.filter((f) => f !== name) : foods.concat(name))
+    },
+    clearFoods() {
+      this.setFoods([])
+    },
+    addQueryFood() {
+      if (!this.data.canQuickAdd) return
+      const name = this.data.queryName
+      this._allNames.push(name)
+      this.setFoods(this.data.mealDraft.foods.concat(name), this.foodResults('', this.data.foodCategory))
+    },
+    pickStatus(e) {
+      const value = e.detail.value, status = this.data.mealDraft.status
       this.setData({
-        ['mealDraft.' + field]: prev.includes(value) ? prev.filter((v) => v !== value) : prev.concat(value)
+        'mealDraft.status': status.includes(value) ? status.filter((s) => s !== value) : status.concat(value)
       })
-    },
-    customInput(e) {
-      this.setData({ custom: e.detail.value })
-    },
-    customAdd() {
-      const f = this.data.custom.trim()
-      if (!f) return media.toast('请输入食物名称')
-      const foods = [...new Set(this.data.mealDraft.foods.concat(f))]
-      const customFoods = Object.values(food.foodGroups).some((list) => list.includes(f))
-        ? this.data.customFoods
-        : [...new Set(this.data.customFoods.concat(f))]
-      this.setData({ 'mealDraft.foods': foods, customFoods, custom: '' })
     },
     mealTime(e) {
       this.setData({ 'mealDraft.time': e.detail.value })
@@ -122,10 +203,9 @@ Page(
       }
     },
     removePhoto() {
-      this.setData({ 'mealDraft.photo': '' })
+      this.setData({ 'mealDraft.photo': '', mealPhotoSrc: '' })
     },
     saveMeal() {
-      if (this.data.custom.trim()) this.customAdd()
       const { slot, day, mealDraft } = this.data
       const old = store.dayData(store.baby(), day).meals[slot]
       if (
