@@ -35,6 +35,8 @@
     ]
   },
   "usingComponents": {
+    "calendar-picker": "/components/calendar-picker/index",
+    "date-field": "/components/date-field/index",
     "baby-header": "/components/baby-header/index",
     "bottom-sheet": "/components/bottom-sheet/index",
     "privacy-prompt": "/components/privacy-prompt/index",

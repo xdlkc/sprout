@@ -17,39 +17,19 @@
     <block wx:else>
       <view class="group">
         <text class="field-label">入睡时间</text>
-        <view class="two">
-          <picker
-            mode="date"
-            start="{{birth}}"
-            end="{{today}}"
-            value="{{d.startDay}}"
-            data-field="startDay"
-            bindchange="picker"
-          >
-            <view class="field">{{d.startDay}}</view>
-          </picker>
+        <date-field layout="pair" journal start="{{birth}}" end="{{today}}" value="{{d.startDay}}" data-field="startDay" bind:change="picker">
           <picker mode="time" value="{{d.startTime}}" data-field="startTime" bindchange="picker">
             <view class="field">{{d.startTime}}</view>
           </picker>
-        </view>
+        </date-field>
       </view>
       <view class="group">
         <text class="field-label">醒来时间</text>
-        <view class="two">
-          <picker
-            mode="date"
-            start="{{birth}}"
-            end="{{today}}"
-            value="{{d.endDay}}"
-            data-field="endDay"
-            bindchange="picker"
-          >
-            <view class="field">{{d.endDay}}</view>
-          </picker>
+        <date-field layout="pair" journal start="{{birth}}" end="{{today}}" value="{{d.endDay}}" data-field="endDay" bind:change="picker">
           <picker mode="time" value="{{d.endTime}}" data-field="endTime" bindchange="picker">
             <view class="field">{{d.endTime}}</view>
           </picker>
-        </view>
+        </date-field>
       </view>
       <view class="actions">
         <button wx:for="{{sleepMinutes}}" wx:key="*this" class="pill" data-minutes="{{item}}" bindtap="sleepPreset">
@@ -341,21 +321,11 @@
     <block wx:if="{{d.type !== 'sleep'}}">
       <view class="group">
         <text class="field-label">记录时间</text>
-        <view class="two">
-          <picker
-            mode="date"
-            start="{{birth}}"
-            end="{{today}}"
-            value="{{d.day}}"
-            data-field="day"
-            bindchange="picker"
-          >
-            <view class="field">{{d.day}}</view>
-          </picker>
+        <date-field layout="pair" journal start="{{birth}}" end="{{today}}" value="{{d.day}}" data-field="day" bind:change="picker">
           <picker mode="time" value="{{d.time}}" data-field="time" bindchange="picker">
             <view class="field">{{d.time}}</view>
           </picker>
-        </view>
+        </date-field>
       </view>
     </block>
     <button wx:if="{{d.audio}}" class="tool" bindtap="play">播放语音备注</button>

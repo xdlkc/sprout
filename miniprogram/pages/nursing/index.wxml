@@ -59,14 +59,11 @@
           <choice-group wx:if="{{!pumping}}" label="本次吸空侧" field="drained" choices="{{sides}}" value="{{draft.drained}}" segmented bind:choose="field" />
           <view class="group">
             <text class="field-label">记录时间</text>
-            <view class="two">
-              <picker mode="date" start="{{birth}}" end="{{today}}" value="{{draft.day}}" data-field="day" bindchange="field">
-                <view class="field">{{draft.day}}</view>
-              </picker>
+            <date-field layout="pair" journal start="{{birth}}" end="{{today}}" value="{{draft.day}}" data-field="day" bind:change="field">
               <picker mode="time" value="{{draft.time}}" data-field="time" bindchange="field">
                 <view class="field">{{draft.time}}</view>
               </picker>
-            </view>
+            </date-field>
           </view>
           <button wx:if="{{draft.audio}}" class="tool" bindtap="play">播放语音备注</button>
           <button class="primary full save-feed" bindtap="save">✓ {{editing ? '保存修改' : '保存记录'}}</button>

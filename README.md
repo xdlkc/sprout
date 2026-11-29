@@ -1,8 +1,8 @@
-# Anxinya (`anxinya`)
+# Sprout (安芽记)
 
 English | [简体中文](./README.zh-CN.md)
 
-Anxinya is a native WeChat journal for a baby’s first year. Caregivers share daily records, photo memories, WHO growth charts, postpartum meals and supplies, and can ask a photo-aware assistant about the selected baby’s journal.
+Sprout is a native WeChat journal for a baby’s first year. Caregivers share daily records, photo memories, WHO growth charts, postpartum meals and supplies, and can ask a photo-aware assistant about the selected baby’s journal.
 
 The Mini-Program keeps an editable offline journal and syncs through CloudBase PostgreSQL 17 and private Storage. The stateless Rust assistant runs in CloudBase Run in the same Shanghai environment, `<your-env-id>`. PostgreSQL verifies the caller and family membership. Each family has an eight-character invitation code containing both uppercase letters and digits.
 
@@ -10,7 +10,7 @@ The Mini-Program keeps an editable offline journal and syncs through CloudBase P
 
 ### 1. Open in WeChat DevTools & Sync Across Devices
 
-1. Launch **WeChat DevTools** (`/Applications/wechatwebdevtools.app`) and import this repository root (`.`).
+1. Launch **WeChat DevTools** (`/Applications/wechatwebdevtools.app`) and import the root of your `xdlkc/sprout` checkout.
 2. On the Daily Care sample banner, choose **录入我的宝宝** (Enter my baby) to set a nickname, birth date, sex, gestational age and delivery mode. Saving clears the selected sample journal and removes untouched sample siblings. Turn off the clear-samples switch to keep the example. The profile list also supports adding a separate baby and confirming profile deletion.
 3. Open **Family Space** at the top left. The badge confirms when WeChat has signed in silently and cloud sync is connected. Open the Mini-Program with the same WeChat account on another device to find your synced families.
    - The drawer shows your 8-character Family Code and lets you share an invite card (`?familyCode=XXXXXXXX`) with another caregiver.
@@ -19,14 +19,18 @@ The Mini-Program keeps an editable offline journal and syncs through CloudBase P
 
 When WeChat asks for privacy consent to use the clipboard, choose a photo or record audio, the privacy guide opens above the current drawer. Tap its title to read it. Agreeing continues the action you started. If you decline, tap the same action whenever you want to try again. If the device blocks a copy, a dialog displays the full text. You can also long-press the family code, purchase link, visit-summary lines or assistant replies to select text.
 
-### 2. Run Automated Verification
+### 2. Run a focused feature check
 
-Requires Node.js `>=20`:
+Use Node.js `>=20`. For calendar changes, enable the DevTools service port and choose a 390 px simulator.
 
 ```bash
 npm install
-npm run verify
+node --test tests/calendar.test.mjs
+npm run check:mp
+node scripts/devtools.mjs calendar
 ```
+
+For other features, run the affected module tests and the corresponding DevTools check. Reserve full verification and end-to-end runs for releases or cross-cutting refactors. [Repository workflow](./AGENTS.md)
 
 ### 3. Ask Yaya 2.0
 
@@ -49,6 +53,12 @@ The app has seven native pages. Daily Care, Trends, Meals and Inventory are tabs
 | Trends & Clinic | [miniprogram/pages/trends/index.js](./miniprogram/pages/trends/index.js) | 24-hour daily distribution lanes, 7-day bar charts, sex-specific WHO `P3`/`P50`/`P97` growth curves (`Canvas 2D` + SVG fallback) with premature corrected-age switch, 0-12 month immunization checklist, and one-tap clipboard export of a pediatric clinic summary card |
 | Postpartum Meals | [miniprogram/pages/meals/index.js](./miniprogram/pages/meals/index.js) | Vaginal vs. C-section delivery toggle, 4 postpartum stages initially selected from the baby’s age, `-200ml` / `+200ml` hydration tracker, 6 meal slots with preset/custom food chips & photos, live protein/iron/calcium/fiber recalculation, and 48-hour maternal diet to infant symptom correlation |
 | Supply Inventory (JD Supported) | [miniprogram/pages/inventory/index.js](./miniprogram/pages/inventory/index.js) | Import JD links, short links, SKUs or share text from the clipboard, keyboard or Save action. Imports fill the brand, name and category-specific pack size and retain a canonical link when the SKU is known. If a title is unavailable, the form shows what it found. Optional purchase fields expand on demand. JD items open in the official WeChat Mini-Program (`wx91d27dbf599dff74`) with a copy-link fallback. Inventory also supports Taobao and PDD share text, opened-formula countdowns and weight-linked diaper warnings |
+
+### Browse the journal calendar
+
+Tap the date in Daily Care, Trends or Meals, or tap the timeline’s entry count. The Apple Calendar-style month view shows active days, feeding totals, average sleep on days with sleep, and growth and meal counts. Dots mark feeding, diapers, sleep, and growth, care or meals. Tap a date to preview the baby’s age and that day’s entries. Tap the date again or choose **View this day** to open it. Forms use the same calendar inline.
+
+An entry counts on its logged date. Each filled meal slot and each day with recorded water adds one entry. Overnight sleep contributes time to each day it spans, and paused intervals are excluded.
 
 ### Meals and expressed milk
 
@@ -90,13 +100,14 @@ Voice quick entry accepts phrases such as `体重10.4斤` (5.2 kg) and `体重5.
 | `npm run check:mp` | Validates Mini-Program & Cloud Function structure, page/component registration, WXML/WXSS syntax, handler bindings, `< 2 MiB` client bundle budget, and WeChat `wcc`/`wcsc` compilation via [scripts/check-mp.mjs](./scripts/check-mp.mjs) |
 | `npm test` | Executes the assistant chat and journal-card tests, behavioral tests, CloudBase PostgreSQL and family isolation, concurrent merge, JD parser, and compiler-fixture tests via `node --test` |
 | `npm run devtools:open` | Opens this project in WeChat DevTools via CLI ([scripts/devtools.mjs](./scripts/devtools.mjs)) |
+| `node scripts/devtools.mjs calendar` | Checks month navigation, activity dots, daily and monthly summaries, and 390 px layout in both text sizes with an in-memory journal. Returns to today. |
 | `npm run devtools:e2e` | Checks family sync, invites, care entry, JD imports, four tabs and the 100-food picker. At 390 px both text sizes exercise the four scenarios, a live gateway reply, history restoration, contextual entries and confirmed batch saves in a disposable journal. |
 | `npm run cloud:deploy -- <env-id>` | Maintenance command for the archived native journal function |
 
 | Environment Variable | Default | Description |
 | --- | --- | --- |
 | `WECHAT_DEVTOOLS_CLI` | `/Applications/wechatwebdevtools.app/Contents/MacOS/cli` | Custom path to the WeChat DevTools `cli` binary |
-| `WECHAT_DEVTOOLS_AUTO_PORT` | `9421` | WebSocket automation port used by `npm run devtools:e2e` |
+| `WECHAT_DEVTOOLS_AUTO_PORT` | Local port selected per calendar build, `9421` for the full suite | Overrides the DevTools automation WebSocket port. Calendar checks reuse a running simulator when its checkout, Mini-Program files and project configuration match. |
 | `PORT` | `9000` | HTTP listener on all interfaces. Override with `serve --bind <address:port>` |
 | `CLOUDBASE_GATEWAY_URL` | required | PostgreSQL gateway origin, `https://<your-env-id>.api.tcloudbasegateway.com` |
 | `CLOUDBASE_PUBLISHABLE_KEY` | required | Public gateway key for caller-scoped RPCs |
@@ -139,7 +150,7 @@ Before the first successful WeChat sign-in, a device can sync under a provisiona
 │   ├── app.wxss                   # Design tokens, sage-and-cream palette & elder large-text rules
 │   ├── custom-tab-bar/            # 4-tab bar with elevated center "+" quick-entry trigger
 │   ├── assets/                    # Local SVG illustrations & sample WebP media
-│   ├── components/                # baby-header, bottom-sheet, logger-form, number-control, choice-group, quick-entry, record-list
+│   ├── components/                # calendar-picker, date-field, baby-header, bottom-sheet and journal entry controls
 │   ├── pages/                     # home, trends, meals, inventory (tabs), moments, nursing and agent (subpages)
 │   ├── templates/                 # Shared WXML templates (journal, family & date stepper)
 │   └── utils/                     # Domain modules (family, family-page, workspace, cloud, store, storage, inventory, records, who)
@@ -154,10 +165,10 @@ Before the first successful WeChat sign-in, a device can sync under a provisiona
 <details>
 <summary>Enabling Live WeChat DevTools Automation, Domain Allowlist & Privacy Declarations</summary>
 
-1. **Enable IDE Service Port (for `npm run devtools:open`, `npm run devtools:e2e`, and `npm run cloud:deploy`)**:
+1. **Enable the IDE service port for targeted checks, full end-to-end tests and CLI operations.**
    - Open WeChat DevTools (`/Applications/wechatwebdevtools.app`) and sign in via WeChat QR code.
    - Open **Settings -> Security Settings** and turn **Service Port** **On**.
-   - Use a 390 px simulator. The runner sends a greeting to the deployed CloudRun assistant, checks the rendered reply, reopens its history, confirms two fixture cards, and saves and deletes a 120 ml pump record in a disposable fixture. In both text sizes it creates, edits and deletes a multi-photo moment and measures all three gallery layouts. It also checks that dismissing the live meal picker preserves the selected foods.
+   - Use a 390 px simulator. The calendar check exercises the calendar on Daily Care. The full end-to-end runner sends a greeting to the deployed CloudRun assistant, checks the rendered reply, reopens its history, confirms two fixture cards, and saves and deletes a 120 ml pump record in a disposable fixture. In both text sizes it creates, edits and deletes a multi-photo moment and measures all three gallery layouts. It also checks that dismissing the live meal picker preserves the selected foods.
    - The clipboard test copies a sample shopping link to the simulator clipboard and pastes it into an inventory draft. The runner taps the native agreement button if the privacy prompt appears. The assistant photo check uses a bundled image in a draft.
 2. **Production request domains**:
    - The assistant and journal share the gateway origin `https://<your-env-id>.api.tcloudbasegateway.com`. List it under **Development Management → Development Settings → Server Domain → `request` Legal Domains** on `mp.weixin.qq.com`. For JD imports, the updated harness fetches allowed product pages through `POST /api/v1/inventory/jd-page`. Until it is deployed, caregivers can paste a share title or fill the item name manually. [Gateway routes](./harness/src/server.rs)

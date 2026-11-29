@@ -23,6 +23,9 @@ function advice(delivery, stage) {
 function emptyDay() {
   return { water: 0, meals: times.map((time) => ({ time, foods: [], status: [], photo: '' })) }
 }
+function hasMeal(meal) {
+  return Boolean(meal && (meal.foods?.length || meal.photo || meal.status?.length))
+}
 function macros(day) {
   return ['蛋白质', '铁', '钙', '膳食纤维'].map((name, i) => {
     const entries = []
@@ -76,4 +79,4 @@ function associations(baby, day) {
   }
   return matches
 }
-module.exports = { slots, times, stages, foodGroups, advice, emptyDay, macros, associations }
+module.exports = { slots, times, stages, foodGroups, advice, emptyDay, hasMeal, macros, associations }

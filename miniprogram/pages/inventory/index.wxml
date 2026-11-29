@@ -266,16 +266,8 @@
             bindchange="itemField"
           />
         </view>
-        <picker
-          wx:if="{{itemDraft.opened}}"
-          mode="date"
-          end="{{today}}"
-          value="{{itemDraft.openDate}}"
-          data-field="openDate"
-          bindchange="itemField"
-        >
-          <view class="field">开封日期 · {{itemDraft.openDate}} ﹀</view>
-        </picker>
+        <date-field wx:if="{{itemDraft.opened}}" label="开封日期" journal end="{{today}}" value="{{itemDraft.openDate}}"
+          data-field="openDate" bind:change="itemField" />
         <button id="item-options" class="tool more-fields" bindtap="toggleMoreFields" aria-expanded="{{moreFields}}">
           更多选填项 {{moreFields ? '︿' : '﹀'}}
         </button>

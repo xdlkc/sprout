@@ -1,0 +1,75 @@
+<view wx:if="{{calendar}}" class="calendar {{compact || !summary ? 'inline-calendar' : ''}}">
+  <view class="month-switcher">
+    <view class="month-nav">
+      <button class="month-arrow prev-month" disabled="{{!calendar.canPrev}}" data-by="-1" aria-label="上个月" bindtap="stepMonth">‹</button>
+      <text class="month-name">{{calendar.monthLabel}}</text>
+      <button class="month-arrow next-month" disabled="{{!calendar.canNext}}" data-by="1" aria-label="下个月" bindtap="stepMonth">›</button>
+    </view>
+    <button class="calendar-today" disabled="{{!todayAvailable}}" bindtap="goToday">回到今天</button>
+  </view>
+
+  <view wx:if="{{summary && !compact}}" class="month-summary" aria-label="本月汇总">
+    <view class="month-stat">
+      <text class="stat-label">记录天数</text>
+      <text class="stat-number">{{calendar.monthSummary.activeDays}} <text class="stat-unit">天</text></text>
+      <text class="stat-detail">共 {{calendar.monthSummary.totalEntries}} 条记录</text>
+    </view>
+    <view class="month-stat">
+      <text class="stat-label">瓶喂总量</text>
+      <text class="stat-number">{{calendar.monthSummary.milkMl}} <text class="stat-unit">ml</text></text>
+      <text class="stat-detail">亲喂 {{calendar.monthSummary.breastMinutes}} 分钟</text>
+      <text wx:if="{{calendar.monthSummary.pumpedMl}}" class="stat-detail">吸奶 {{calendar.monthSummary.pumpedMl}} ml</text>
+    </view>
+    <view class="month-stat">
+      <text class="stat-label">日均睡眠</text>
+      <text class="stat-number">{{calendar.monthSummary.avgSleepHours}} <text class="stat-unit">小时</text></text>
+      <text class="stat-detail">{{calendar.monthSummary.sleepDays}} 天有睡眠记录</text>
+    </view>
+    <view class="month-stat">
+      <text class="stat-label">成长与月子餐</text>
+      <text class="stat-number">{{calendar.monthSummary.momentsAndMeals.moments + calendar.monthSummary.momentsAndMeals.growth}} <text class="stat-unit">条</text></text>
+      <text class="stat-detail">月子餐 {{calendar.monthSummary.momentsAndMeals.meals}} 顿</text>
+      <text wx:if="{{calendar.monthSummary.momentsAndMeals.latestWeight !== null}}" class="stat-detail">最近体重 {{calendar.monthSummary.momentsAndMeals.latestWeight}} kg</text>
+    </view>
+  </view>
+
+  <view class="weekdays">
+    <text wx:for="{{calendar.weekdays}}" wx:key="*this" class="weekday">{{item}}</text>
+  </view>
+  <view class="calendar-grid">
+    <block wx:for="{{calendar.grid}}" wx:key="key">
+      <view wx:if="{{item.blank}}" class="calendar-cell" aria-hidden="true"></view>
+      <button wx:else id="day-{{item.day}}" class="calendar-cell day-button {{item.isToday ? 'today' : ''}} {{item.isSelected ? 'selected' : ''}}"
+        data-day="{{item.day}}" disabled="{{item.disabled}}" aria-pressed="{{item.isSelected}}" bindtap="pick"
+        aria-label="{{item.day}} {{item.isToday ? '今天' : ''}} {{item.activityLabel}}">
+        <text class="day-number">{{item.num}}</text>
+        <view class="activity-dots" aria-hidden="true">
+          <view wx:for="{{item.dots}}" wx:for-item="dot" wx:key="key" class="activity-dot" style="background:{{dot.color}}"></view>
+        </view>
+      </button>
+    </block>
+  </view>
+  <block wx:if="{{summary && !compact}}">
+    <view class="calendar-legend">
+      <view wx:for="{{activities}}" wx:key="key" class="legend-item">
+        <view class="activity-dot" style="background:{{item.color}}"></view><text>{{item.label}}</text>
+      </view>
+    </view>
+    <view class="day-summary">
+      <view class="agenda-head">
+        <view>
+          <text class="agenda-date">{{calendar.daySummary.prettyDate}}</text>
+          <text class="agenda-age">{{calendar.daySummary.ageLabel}}</text>
+        </view>
+        <text class="entry-badge">{{calendar.daySummary.totalEntries}} 条记录</text>
+      </view>
+      <view wx:if="{{calendar.daySummary.empty}}" class="agenda-empty">当日暂无记录</view>
+      <view wx:else class="day-metrics">
+        <view wx:for="{{calendar.daySummary.metrics}}" wx:key="label" class="day-metric">
+          <text class="metric-label">{{item.label}}</text><text class="metric-value">{{item.value}}</text>
+        </view>
+      </view>
+    </view>
+    <view class="footer calendar-footer"><button class="primary" bindtap="confirm">查看这一天</button></view>
+  </block>
+</view>

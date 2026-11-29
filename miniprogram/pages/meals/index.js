@@ -14,9 +14,6 @@ function foodTile(name) {
     name, art: preset.index, caution: preset.caution, allergen: preset.allergens.length > 0
   }
 }
-function emptySlot(meal) {
-  return !meal.foods.length && !meal.photo && !(meal.status || []).length
-}
 function selection(foods, recent) {
   const counts = { all: foods.length, recent: 0 }
   const selected = {}
@@ -50,7 +47,7 @@ Page(
       const d = store.dayData(b, day)
       const yesterday = store.dayData(b, shift(day, -1))
       const meals = d.meals.map((meal, i) => {
-        const empty = emptySlot(meal)
+        const empty = !food.hasMeal(meal)
         return {
           ...meal, photo: family.mediaSource(meal.photo), name: food.slots[i],
           chips: meal.foods.map(foodTile), empty, canRepeat: empty && yesterday.meals[i].foods.length > 0
@@ -114,7 +111,7 @@ Page(
       for (const { id, label, tone, cover } of catalog.categories) {
         tabs.push({ id, label, tone, art: catalog.getFood(cover).index })
       }
-      this.showSheet('meal', food.slots[i] + (emptySlot(meal) ? ' · 添加餐食' : ' · 编辑餐食'), {
+      this.showSheet('meal', food.slots[i] + (food.hasMeal(meal) ? ' · 编辑餐食' : ' · 添加餐食'), {
         slot: i,
         mealDraft: { ...meal, foods: meal.foods.slice(), status: (meal.status || []).slice() },
         mealPhotoSrc: family.mediaSource(meal.photo),
@@ -127,7 +124,7 @@ Page(
       const index = Number(e.currentTarget.dataset.index)
       const day = this.data.day, baby = store.baby()
       const previous = store.dayData(baby, shift(day, -1)).meals[index]
-      if (!previous.foods.length || !emptySlot(store.dayData(baby, day).meals[index])) return this.refresh()
+      if (!previous.foods.length || food.hasMeal(store.dayData(baby, day).meals[index])) return this.refresh()
       this.run(() => store.updateDay(day, (journal) => {
         journal.meals[index].foods = previous.foods.slice()
       }), '已沿用昨日餐食')

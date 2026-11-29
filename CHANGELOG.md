@@ -6,6 +6,8 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- The Apple Calendar-style journal picker shows monthly totals, activity dots and a selected-day agenda. Caregivers can open a day from the date stepper or timeline and pick dates inline when filling out forms. Run `node scripts/devtools.mjs calendar` for the calendar’s 390 px simulator check in both text sizes.
+  新增 Apple 日历风格的手记日期选择器，可查看月汇总、活动圆点和选中日期的明细。从日期栏或时间线可打开当天手记，填写表单时可就地选日。运行 `node scripts/devtools.mjs calendar` 可在 390 px 模拟器上定向检查两种字号。
 - Yaya Assistant 2.0 shows the baby’s exact age and today’s journal totals, offers four photo and routine scenarios, and streams formatted replies with Stop, Retry, Copy and follow-up questions. Caregivers can resume and delete local threads per family and baby, and confirm several journal cards together. Trends and Meals now open their AI scenes directly from the page title.
   芽芽智能助手 2.0 展示宝宝实足月龄和今日手记，提供拍照识便、拍餐盘入账、一句话记手记和作息复盘。流式排版回复支持停止、重试、复制和追问。本机按家庭与宝宝恢复、删除对话，可批量确认手记卡。趋势与月子餐页标题旁新增对应场景入口。
 - The consumer stream adds safe progress stages and optional follow-up questions to the final reply. Older streams and JSON clients remain compatible. JD product-page lookups use the same whitelisted gateway as chat.
@@ -54,6 +56,8 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- Both GitHub READMEs now use the Sprout (安芽记) name and document the on-demand verification workflow.
+  中英文仓库说明统一使用「安芽记 · Sprout」，并记录按功能运行验证的方法。
 - **Breaking**: Point assistant clients at CloudRun, sign in to a family, and send its `familyCode` and WeChat Bearer JWT. Configure vendor keys and routes in `/admin`. The explicit `--data-dir` backend uses JSON. Back up legacy SQLite data separately. Apply the follow-up concurrency migration before serving cloud traffic. The Mini-Program preserves journals from older custom environments in local archives.
   **不兼容变更**：客户端改用云托管对话接口，登录家庭并传入 `familyCode` 和微信 Bearer JWT。供应商密钥与模型路由移至 `/admin`。显式指定 `--data-dir` 时使用 JSON 存储，旧版 SQLite 数据应单独备份。接入云端请求前执行后续迁移。旧版自定义环境的手记可在小程序本机归档中打开。
 

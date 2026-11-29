@@ -1,0 +1,19 @@
+.date-row { min-width: 0; }
+.date-row.pair, .date-row.trailing { display: grid; align-items: end; gap: 12rpx; }
+.date-row.pair { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+.date-row.trailing { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.trailing .date-control { grid-column: 2; grid-row: 1; }
+.trailing .date-peer { grid-column: 1; grid-row: 1; }
+.date-trigger {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+  font-weight: 550;
+}
+.date-trigger.open { border-color: #5c8a67; }
+.field-icon { width: 16px; height: 16px; flex: none; }
+.trailing .date-trigger { border-radius: 24px; font-size: var(--tiny); color: #40664e; background: #f3f6ed; }

@@ -70,13 +70,12 @@
         </button>
       </view>
       <choice-group id="moment-tags" label="里程碑标签" field="tags" choices="{{tagChoices}}" multi value="{{draft.tags}}" bind:choose="toggleTag" />
-      <view class="two moment-pickers">
-        <picker mode="date" start="{{birth}}" end="{{today}}" value="{{draft.day}}" data-field="day" bindchange="field">
-          <text class="field-label">日期</text><view class="field">{{draft.day}} ﹀</view>
-        </picker>
-        <picker mode="time" value="{{draft.time}}" data-field="time" bindchange="field">
-          <text class="field-label">时间</text><view class="field">{{draft.time}} ﹀</view>
-        </picker>
+      <view class="moment-pickers">
+        <date-field layout="pair" label="日期" journal start="{{birth}}" end="{{today}}" value="{{draft.day}}" data-field="day" bind:change="field">
+          <picker mode="time" value="{{draft.time}}" data-field="time" bindchange="field">
+            <text class="field-label">时间</text><view class="field">{{draft.time}} ﹀</view>
+          </picker>
+        </date-field>
       </view>
       <view class="footer"><button class="primary save-moment" bindtap="save" disabled="{{picking}}">保存成长记录</button></view>
     </block>

@@ -105,27 +105,12 @@ canvas.plot-layer {
   background: #fffef9;
 }
 .dose {
-  display: flex;
-  gap: 10rpx;
-  align-items: center;
   border-bottom: 1px solid #e6eadf;
   padding: 15rpx 0;
 }
 .dose button {
   text-align: left;
   font-size: var(--small);
-}
-.dose-date {
-  display: inline-flex;
-  align-items: center;
-  min-height: 50rpx;
-  padding: 6rpx 14rpx;
-  white-space: nowrap;
-  border: 1px solid #cbd8c7;
-  border-radius: 28rpx;
-  background: #edf2e8;
-  font-size: var(--tiny);
-  color: #52765d;
 }
 .check {
   width: 35rpx;

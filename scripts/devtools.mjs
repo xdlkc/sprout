@@ -1,7 +1,10 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { execFileSync } from 'node:child_process'
+import { createServer } from 'node:net'
+import { setTimeout as delay } from 'node:timers/promises'
+import { execFile, execFileSync } from 'node:child_process'
+import { createHash, randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 import automator from 'miniprogram-automator'
@@ -19,13 +22,16 @@ const autoPort = Number(process.env.WECHAT_DEVTOOLS_AUTO_PORT || 9421)
 const help =
   '请安装微信开发者工具稳定版，打开工具并扫码登录。进入「设置 → 安全设置 → 服务端口」并开启，然后重新运行命令。自定义安装路径可用 WECHAT_DEVTOOLS_CLI 指定 cli。'
 
-async function connectMini() {
+const automationArgs = (port) => ['auto', '--project', projectPath, '--auto-port', String(port)]
+const connectPort = (port) => automator.connect({ wsEndpoint: `ws://127.0.0.1:${port}` })
+
+async function connectMini(port = autoPort, timeout = 45000) {
   // A listening automation port can still be serving the previous compilation.
-  execFileSync(cliPath, ['auto', '--project', projectPath, '--auto-port', String(autoPort)], {
+  execFileSync(cliPath, automationArgs(port), {
     stdio: 'pipe',
-    timeout: 45000
+    timeout
   })
-  return automator.connect({ wsEndpoint: `ws://127.0.0.1:${autoPort}` })
+  return connectPort(port)
 }
 
 async function launchPage(mini, path) {
@@ -54,14 +60,14 @@ async function evalPage(mini, method, ...args) {
   )
 }
 
-async function visible(page, selector, ready = () => true) {
+async function visible(scope, selector, ready = () => true) {
   const end = Date.now() + 8000
   do {
-    const node = await page.$(selector)
+    const node = await scope.$(selector)
     if (node && await ready(node)) return node
-    await page.waitFor(80)
+    await delay(60)
   } while (Date.now() < end)
-  throw Error(page.path + ' 未显示 ' + selector)
+  throw Error((scope.path || scope.tagName) + ' 未显示 ' + selector)
 }
 async function choose(page, selector, label) {
   const group = await visible(page, selector)
@@ -795,6 +801,199 @@ async function familyFlow(mini, originalHome) {
   return home
 }
 
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const socket = createServer()
+    socket.once('error', reject)
+    socket.listen(0, '127.0.0.1', () => {
+      const { port } = socket.address()
+      socket.close((err) => err ? reject(err) : resolve(port))
+    })
+  })
+}
+
+function calendarBuild() {
+  const hash = createHash('sha256').update(projectPath)
+  function include(relative) {
+    const file = path.join(projectPath, relative)
+    if (fs.statSync(file).isDirectory()) {
+      for (const name of fs.readdirSync(file).sort()) include(path.join(relative, name))
+    } else {
+      hash.update(relative).update('\0').update(fs.readFileSync(file)).update('\0')
+    }
+  }
+  for (const source of ['project.config.json', 'project.private.config.json', 'miniprogram']) include(source)
+  return hash.digest('hex')
+}
+
+async function connectCalendar(build) {
+  // The socket may outlive a test or a worktree. Only reuse a runtime that ran these exact inputs.
+  const fixed = Boolean(process.env.WECHAT_DEVTOOLS_AUTO_PORT)
+  let port = fixed ? autoPort : 20000 + parseInt(build.slice(0, 4), 16) % 20000
+  const existing = await connectPort(port).catch(() => null)
+  if (existing) {
+    const previous = await existing.evaluate(() => getApp()?.calendarBuild).catch(() => '')
+    if (previous === build) return existing
+    if (fixed) {
+      // DevTools can report success while another project still owns an explicitly pinned port.
+      const token = randomUUID()
+      try { await existing.evaluate((token) => { if (getApp()) getApp().calendarReconnect = token }, token) }
+      finally { await existing.disconnect() }
+      const mini = await connectMini(port, 8000)
+      const stale = await mini.evaluate((token) => {
+        const app = getApp()
+        if (app?.calendarReconnect !== token) return false
+        delete app.calendarReconnect
+        return true
+      }, token)
+      if (!stale) return mini
+      await mini.disconnect()
+      throw Error('指定的自动化端口仍连接旧的项目窗口，请选择空闲端口或取消 WECHAT_DEVTOOLS_AUTO_PORT')
+    }
+    await existing.disconnect()
+    port = await freePort()
+  }
+  // The simulator starts accepting connections before the CLI finishes opening the project window.
+  let launchError
+  const until = Date.now() + 8000
+  execFile(cliPath, automationArgs(port), { timeout: 8000 }, (err) => { launchError = err })
+  while (Date.now() < until && !launchError) {
+    const mini = await connectPort(port).catch(() => null)
+    if (mini) return mini
+    await delay(50)
+  }
+  throw launchError || Error('日历检查等待开发者工具自动化端口超时')
+}
+
+async function calendarLayout(mini, day) {
+  const result = await mini.evaluate((day) => new Promise((resolve) => {
+    const page = getCurrentPages().slice(-1)[0]
+    const q = wx.createSelectorQuery()
+    const selectors = ['.month-stat', '.weekday', '.calendar-cell', '.day-button', '#day-' + day + ' .activity-dot',
+      '.day-summary', '.calendar-footer .primary', '.month-name', '.calendar-today', '.month-arrow',
+      '.stat-number', '.agenda-head', '.day-metric', '.metric-value', '.legend-item']
+    selectors.forEach((s) => q.selectAll('#journal-calendar >>> ' + s).boundingClientRect())
+    q.select('.screen >>> .sheet-body').boundingClientRect()
+    q.exec((groups) => {
+      const body = groups.pop()
+      resolve({ width: wx.getWindowInfo().windowWidth, groups, body, large: page.data.large })
+    })
+  }), day)
+  const { width, groups } = result
+  const [stats, weekdays, cells, buttons, dots, agenda, footer, heading, today, arrows] = groups
+  assert.equal(width, 390, '请将开发者工具模拟器宽度设为 390px')
+  assert.deepEqual([stats.length, weekdays.length, dots.length, agenda.length, footer.length], [4, 7, 4, 1, 1])
+  assert.ok(cells.length >= 28 && cells.length <= 42 && cells.length % 7 === 0)
+  for (let i = 0; i < cells.length; i++) {
+    const cell = cells[i], column = i % 7
+    assert.ok(Math.abs(cell.left - weekdays[column].left) < 1, '日期与星期列没有对齐')
+    assert.ok(Math.abs(cell.top - cells[i - column].top) < 1, '同一周不在同一行')
+    if (i >= 7) assert.ok(cell.top >= cells[i - 7].bottom - 1)
+  }
+  assert.ok(groups.flat().every((r) => r.width > 0 && r.left >= -0.5 && r.right <= width + 0.5), '日历横向溢出')
+  assert.ok([...buttons, ...today, ...arrows, ...footer].every((r) => r.width >= 44 && r.height >= 44), '日历触控区域不足 44px')
+  assert.ok(dots.every((r) => r.width === 4 && r.height === 4))
+  assert.ok(footer[0].top >= result.body.top && footer[0].bottom <= result.body.bottom + 1,
+    '查看这一天按钮超出抽屉 ' + JSON.stringify({ footer: footer[0], body: result.body }))
+  return { large: result.large, headingHeight: heading[0].height }
+}
+
+async function calendar() {
+  const started = Date.now(), build = calendarBuild(), mini = await connectCalendar(build)
+  const connected = Date.now()
+  const errors = []
+  mini.on('exception', (e) => errors.push(e.message || String(e)))
+  try {
+    const readyBy = Date.now() + 4500
+    while (!await mini.evaluate(() => Boolean(getApp() && getCurrentPages().length))) {
+      if (Date.now() >= readyBy) throw Error('日历检查等待小程序启动超时')
+      await delay(60)
+    }
+    let home = await mini.currentPage()
+    if (home?.path !== 'pages/home/index') {
+      await mini.callWxMethod('switchTab', { url: '/pages/home/index' })
+      home = await currentRoute(mini, 'pages/home/index')
+    }
+    // A read-only, in-memory journal makes dots and month navigation reproducible even for a newborn.
+    const { today, day } = await mini.evaluate(() => {
+      const store = require('utils/store.js'), { profile } = require('utils/seed.js')
+      const { dateKey, epoch, shift } = require('utils/date.js')
+      const today = dateKey(), day = shift(today.slice(0, 7) + '-01', -1), at = epoch(day, '09:00')
+      const original = store.baby
+      const baby = profile({ id: original().id, name: '日历测试', birth: day.slice(0, 7) + '-01',
+        records: [
+          { type: 'bottle', ml: 90, milk: '瓶喂母乳', flags: [] }, { type: 'pee', weight: '正常' },
+          { type: 'sleep', duration: 3600000, end: at + 3600000 }, { type: 'moment', text: '第一次抬头' }
+        ].map((r) => ({ ...r, id: r.type, at })),
+        days: { [day]: { meals: [{ foods: ['小米粥'] }], water: 200 } }
+      })
+      const home = getCurrentPages().slice(-1)[0]
+      if (typeof home.openCalendar !== 'function') throw Error('模拟器当前编译的首页缺少手记日历')
+      getApp().restoreCalendar = () => {
+        store.baby = original
+        delete getApp().restoreCalendar
+        home.closeSheet()
+        home.goToday()
+      }
+      store.baby = () => baby
+      home.closeSheet()
+      home.goToday()
+      return { today, day }
+    })
+
+    let standardHeight
+    const opener = await visible(home, '.open-calendar')
+    for (const large of [false, true]) {
+      // Apply the actual page's font-size binding locally, without changing a caregiver's saved preference.
+      await home.setData({ large })
+      await opener.trigger('tap')
+      const picker = await visible(home, '#journal-calendar')
+      const [empty, prev] = await Promise.all([
+        visible(picker, '.agenda-empty').then((node) => node.text()), visible(picker, '.prev-month')
+      ])
+      assert.equal(empty, '当日暂无记录')
+      await prev.trigger('tap')
+      if (large) {
+        await visible(picker, '#day-' + day)
+        await (await visible(picker, '.next-month')).trigger('tap')
+        await visible(picker, '#day-' + today)
+        await prev.trigger('tap')
+      }
+      const cell = await visible(picker, '#day-' + day)
+      await cell.trigger('tap')
+      await visible(picker, '.day-metric')
+      const [month, agenda, geometry, pageDay] = await Promise.all([
+        visible(picker, '.month-summary').then((node) => node.text()),
+        visible(picker, '.day-summary').then((node) => node.text()),
+        calendarLayout(mini, day), home.data('day')
+      ])
+      assert.match(month, /共\s*6\s*条记录/)
+      assert.match(month, /90\s*ml/)
+      assert.match(agenda, /6\s*条记录/)
+      assert.match(agenda, /饮水\s*200\s*ml/)
+      assert.match(agenda, /出生第/)
+      assert.equal(pageDay, today)
+      assert.equal(geometry.large, large)
+      if (large) assert.ok(geometry.headingHeight > standardHeight, '长辈模式字号未放大')
+      else standardHeight = geometry.headingHeight
+
+      if (large) await cell.trigger('tap')
+      else await (await visible(picker, '.calendar-footer .primary')).trigger('tap')
+      await waitForData(home, 'day', day)
+      assert.equal(await home.data('sheet'), '')
+      await evalPage(mini, 'goToday')
+    }
+    assert.equal(await home.data('day'), today)
+    assert.deepEqual(errors, [])
+    await mini.evaluate((build) => { getApp().calendarBuild = build }, build)
+  } finally {
+    try { await mini.evaluate(() => getApp()?.restoreCalendar?.()) }
+    finally { await mini.disconnect() }
+  }
+  const seconds = (ms) => (ms / 1000).toFixed(2) + 's'
+  console.log('日历定向验证通过 · 390px · 标准与长辈字号 · 连接 ' + seconds(connected - started) + ' · 总计 ' + seconds(Date.now() - started))
+}
+
 async function e2e() {
   const mini = await connectMini()
   const errors = []
@@ -943,6 +1142,7 @@ try {
   if (!cliPath) throw Error('未找到微信开发者工具 CLI。')
   if (process.argv[2] === 'open')
     execFileSync(cliPath, ['open', '--project', projectPath], { stdio: 'inherit', timeout: 45000 })
+  else if (process.argv[2] === 'calendar') await calendar()
   else if (process.argv[2] === 'e2e') await e2e()
   else if (process.argv[2] === 'deploy') {
     const envId = (process.argv[3] || process.env.WECHAT_CLOUD_ENV || '').trim()
@@ -963,11 +1163,12 @@ try {
       ],
       { stdio: 'inherit', timeout: 120000 }
     )
-  } else throw Error('请选择 open、e2e 或 deploy')
+  } else throw Error('请选择 open、calendar、e2e 或 deploy')
 } catch (e) {
   const setup = /CLI|cliPath|http port|service port|登录|扫码|not found|launch wechat|Command failed/i.test(
     e.message
   )
-  console.error((e.stack || e.message) + (setup ? '\n' + help : '\n开发者工具 E2E 未通过。'))
+  const failure = process.argv[2] === 'calendar' ? '日历定向验证未通过。' : '开发者工具 E2E 未通过。'
+  console.error((e.stack || e.message) + '\n' + (setup ? help : failure))
   process.exitCode = 1
 }

@@ -137,8 +137,9 @@ button[disabled] {
   align-items: center;
   gap: 6rpx;
 }
+.screen .date-stepper .tool, .timeline-calendar { min-height: 44px; }
 .date-stepper .day-step {
-  min-width: 52rpx;
+  min-width: 44px;
   padding: 0 9rpx;
   font-size: calc(var(--small) + 8rpx);
 }

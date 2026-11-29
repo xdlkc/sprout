@@ -107,5 +107,4 @@
   color: #516d51;
   font-size: var(--small);
 }
-.moment-pickers { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
 .moment-pickers .field { font-variant-numeric: tabular-nums; }

@@ -204,21 +204,14 @@
             <view class="progress-fill" style="width:{{completed / doses.length * 100}}%"></view>
           </view>
           <view wx:for="{{doses}}" wx:key="id" class="dose">
-            <button class="row fill" data-id="{{item.id}}" bindtap="vaccineTap">
-              <view class="check {{item.done ? 'done' : ''}}">{{item.done ? '✓' : ''}}</view>
-              <text class="tag">{{item.age}}</text>
-              <text>{{item.name}} · {{item.dose}}剂</text>
-            </button>
-            <picker
-              mode="date"
-              value="{{item.date || day}}"
-              end="{{today}}"
-              start="{{birth}}"
-              data-id="{{item.id}}"
-              bindchange="vaccineDate"
-            >
-              <view class="dose-date">{{item.date || '登记日期'}}</view>
-            </picker>
+            <date-field layout="trailing" journal value="{{item.date || day}}" display="{{item.date || '登记日期'}}"
+              end="{{today}}" start="{{birth}}" data-id="{{item.id}}" bind:change="vaccineDate">
+              <button class="row full" data-id="{{item.id}}" bindtap="vaccineTap">
+                <view class="check {{item.done ? 'done' : ''}}">{{item.done ? '✓' : ''}}</view>
+                <text class="tag">{{item.age}}</text>
+                <text>{{item.name}} · {{item.dose}}剂</text>
+              </button>
+            </date-field>
           </view>
         </view>
         <view class="section-head">

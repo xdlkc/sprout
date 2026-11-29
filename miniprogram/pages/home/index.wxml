@@ -123,12 +123,9 @@
       <view class="section">
         <view class="section-head">
           <text class="h2">{{day === today ? '今日' : '当日'}}时间线</text>
-          <picker mode="date" value="{{day}}" end="{{today}}" start="{{birth}}" bindchange="dateChange">
-            <view class="date muted">
-              <image class="icon sm" src="{{ui.cal}}" />
-              {{count}} 条记录 ﹀
-            </view>
-          </picker>
+          <button class="date muted timeline-calendar" aria-label="打开手记日历，{{count}} 条记录" bindtap="openCalendar">
+            <image class="icon sm" src="{{ui.cal}}" />{{count}} 条记录 ﹀
+          </button>
         </view>
         <scroll-view class="scroll-row" scroll-x>
           <button

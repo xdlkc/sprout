@@ -1,4 +1,5 @@
 <quick-entry wx:if="{{sheet === 'quick'}}" day="{{day}}" bind:select="fromQuick" />
+<calendar-picker wx:elif="{{sheet === 'calendar'}}" id="journal-calendar" value="{{day}}" start="{{birth}}" end="{{today}}" bind:select="dateChange" />
 <logger-form
   wx:elif="{{sheet === 'log'}}"
   request="{{request}}"
@@ -45,16 +46,8 @@
       男宝
     </button>
   </view>
-  <text class="field-label">出生日期</text>
-  <picker
-    mode="date"
-    end="{{today}}"
-    value="{{profileDraft.birth}}"
-    data-field="birth"
-    bindchange="profileField"
-  >
-    <view class="field">{{profileDraft.birth}} ﹀</view>
-  </picker>
+  <date-field label="出生日期" end="{{today}}" value="{{profileDraft.birth}}" data-field="birth"
+    journal="{{!!profileDraft.id}}" profile="{{profileDraft.id}}" bind:change="profileField" />
   <number-control
     field="gest"
     label="出生孕周"

@@ -1,8 +1,8 @@
-# 安心芽（`anxinya`）
+# 安芽记 · Sprout
 
 [English](./README.md) | 简体中文
 
-安心芽是面向宝宝第一年的原生微信手记。照护人可以共享日常记录、成长相册、WHO 生长曲线、月子餐与物资记录，也可以带着照片，就当前宝宝的手记向芽芽提问。
+安芽记是面向宝宝第一年的原生微信手记。照护人可以共享日常记录、成长相册、WHO 生长曲线、月子餐与物资记录，也可以带着照片，就当前宝宝的手记向芽芽提问。
 
 小程序保留可离线编辑的手记，通过 CloudBase PostgreSQL 17 和私有云存储同步。无状态 Rust 助手部署在同一上海环境 `<your-env-id>` 的云托管服务中。数据库验证调用者身份与家庭成员关系，每个家庭均有一个同时包含大写字母和数字的八位邀请码。
 
@@ -10,7 +10,7 @@
 
 ### 1. 在微信开发者工具中打开并多端同步
 
-1. 打开 **微信开发者工具**（`/Applications/wechatwebdevtools.app`），导入本仓库根目录（`.`）。
+1. 打开 **微信开发者工具**（`/Applications/wechatwebdevtools.app`），导入本机 `xdlkc/sprout` 仓库的根目录。
 2. 在日常页的示例提示中点「录入我的宝宝」，填写昵称、出生日期、性别、出生孕周和分娩方式。默认保存时会清空当前档案的示例内容，同时移除未动过的其他示例宝宝。关闭清空开关可保留示例。档案列表也支持单独添加宝宝，或确认后删除档案。
 3. 点开左上角的「家庭空间」。微信会自动静默登录，同步成功后显示「☁️ 微信已登录 · 云同步已连接」。在另一台设备上用同一微信账号打开小程序，就能看到已同步的家庭。
    - 在这里可以查看并复制 **8 位家庭码**，也可以转发微信邀请卡片（`?familyCode=XXXXXXXX`）让其他照护人加入。
@@ -19,14 +19,18 @@
 
 使用剪贴板、选照片或录音时，如果微信需要隐私授权，当前抽屉上方会弹出隐私保护指引。点指引名称可阅读全文，点「同意并继续」会接着完成刚才的操作。选择「暂不同意」后，随时可以再点原来的按钮。如果设备阻止复制，弹窗会显示完整内容。也可以直接长按家庭码、购买链接、问诊摘要中的各行文字或助手回复来选取文字。
 
-### 2. 运行本地自动化验证
+### 2. 按功能验证
 
-需安装 Node.js `>=20`：
+使用 Node.js `>=20`。验证日历时，先开启开发者工具服务端口，选择宽度为 390 px 的模拟器。
 
 ```bash
 npm install
-npm run verify
+node --test tests/calendar.test.mjs
+npm run check:mp
+node scripts/devtools.mjs calendar
 ```
+
+开发其他功能时，运行受影响模块的单测和对应的开发者工具定向检查。发布或跨模块重构时再运行全量校验与端到端测试。[仓库开发约定](./AGENTS.md)
 
 ### 3. 使用芽芽智能助手 2.0
 
@@ -49,6 +53,12 @@ npm run verify
 | 趋势儿保 | [miniprogram/pages/trends/index.js](./miniprogram/pages/trends/index.js) | 今日 24 小时分布条、7 日柱状图、按性别区分的 WHO `P3`/`P50`/`P97` 生长发育曲线（`Canvas 2D` 与矢量双渲染，支持早产纠正月龄切换）、0–12 月龄疫苗接种核对本，以及儿科问诊一页纸摘要卡一键复制 |
 | 月子餐 | [miniprogram/pages/meals/index.js](./miniprogram/pages/meals/index.js) | 顺产/剖宫产切换、按宝宝日龄初始化的产后 4 阶段饮食宜忌标签、`-200ml` / `+200ml` 温水打卡杯、一日六餐拍照与食材标签点选（支持自定义食材与妈妈状态标记）、蛋白质/铁/钙/膳食纤维动态重算，以及 48 小时内母乳饮食与宝宝粘液血丝便/湿疹交叉关联提示 |
 | 物品登记（支持京东） | [miniprogram/pages/inventory/index.js](./miniprogram/pages/inventory/index.js) | 粘贴京东商品链接、短链、SKU 或分享文案后，可点识别、键盘确认或直接保存，也可一键读取剪贴板。可自动填入品牌、名称和品类规格，已知 SKU 时保留去除跟踪参数的商品链接。标题暂不可用时提示已识别的 SKU 或链接。购买信息等选填项可展开。带京东角标的物品可跳转「京东购物」小程序（`wx91d27dbf599dff74`），未能打开时可复制链接。也支持淘宝和拼多多分享文案、奶粉开罐倒计时及体重联动纸尿裤升码提示 |
+
+### 浏览手记日历
+
+点日常、趋势或月子餐页的日期，或点时间线上的记录条数，即可打开 Apple 日历风格的月视图。月汇总展示记录天数、喂养总量、有睡眠记录日的平均睡眠时长，以及成长和月子餐记录数。日期下的圆点标明喂养、便尿、睡眠，以及成长、照护或餐饮。点日期可预览宝宝日龄与当天明细，再点一次或点「查看这一天」即可打开当天手记。表单内可就地展开同款日历。
+
+每条手记计入记录开始的日期。每个已填餐位计一条，当天有饮水也计一条。跨夜睡眠按实际日期拆分时长，暂停时段不计入睡眠。
 
 ### 六餐手记与吸出奶量
 
@@ -90,13 +100,14 @@ QBB 风格的食物目录分为八类，共 100 项，每项都有独立 SVG 矢
 | `npm run check:mp` | 通过 [scripts/check-mp.mjs](./scripts/check-mp.mjs) 校验小程序与云函数结构、页面与组件注册、WXML/WXSS 语法、事件绑定、`< 2 MiB` 主包体积红线，并调用官方 `wcc`/`wcsc` 编译器实测编译 |
 | `npm test` | 使用 `node --test` 运行助手对话与手记卡片、页面交互、CloudBase PostgreSQL 与家庭权限隔离、双人并发合并、京东解析与异常恢复测试 |
 | `npm run devtools:open` | 通过 CLI 自动在微信开发者工具中打开本项目（[scripts/devtools.mjs](./scripts/devtools.mjs)） |
+| `node scripts/devtools.mjs calendar` | 使用内存手记，在 390 px 模拟器下用标准与长辈字号检查翻月、活动圆点、每日与每月摘要和布局，结束时回到今天。 |
 | `npm run devtools:e2e` | 验证家庭同步、邀请、照护记录、京东导入、四个页签和百项餐食图鉴。在 390 px 模拟器下用两种字号验证四个场景、真实网关回复、历史恢复、跨页入口与临时手记的批量入账。 |
 | `npm run cloud:deploy -- <环境ID>` | 维护旧版原生手记云函数的命令 |
 
 | 环境变量 | 默认值 | 说明 |
 | --- | --- | --- |
 | `WECHAT_DEVTOOLS_CLI` | `/Applications/wechatwebdevtools.app/Contents/MacOS/cli` | 自定义微信开发者工具 `cli` 可执行文件路径 |
-| `WECHAT_DEVTOOLS_AUTO_PORT` | `9421` | `npm run devtools:e2e` 连接模拟器所使用的自动化 WebSocket 端口 |
+| `WECHAT_DEVTOOLS_AUTO_PORT` | 日历按构建选择本机端口，全量端到端测试使用 `9421` | 指定开发者工具自动化 WebSocket 端口。工作树、小程序文件和项目配置均匹配时，日历检查复用已运行的模拟器。 |
 | `PORT` | `9000` | 在所有网卡监听 HTTP，通过 `serve --bind <address:port>` 可覆盖 |
 | `CLOUDBASE_GATEWAY_URL` | 必填 | PostgreSQL 网关地址 `https://<your-env-id>.api.tcloudbasegateway.com` |
 | `CLOUDBASE_PUBLISHABLE_KEY` | 必填 | 家庭 RPC 使用的公开网关密钥 |
@@ -139,7 +150,7 @@ QBB 风格的食物目录分为八类，共 100 项，每项都有独立 SVG 矢
 │   ├── app.wxss                   # 鼠尾草绿与暖米色视觉变量及长辈大字模式样式
 │   ├── custom-tab-bar/            # 四页签 + 居中凸起「+」速记按钮自定义导航栏
 │   ├── assets/                    # 本地矢量插画与示例 WebP 图片资源
-│   ├── components/                # baby-header、bottom-sheet、logger-form、number-control、choice-group、quick-entry、record-list
+│   ├── components/                # calendar-picker、date-field、baby-header、bottom-sheet 及手记录入组件
 │   ├── pages/                     # home、trends、meals、inventory 四个页签及 moments、nursing、agent 子页面
 │   ├── templates/                 # 共享 WXML 模板（手记、家庭与日期切换）
 │   └── utils/                     # 领域模块（family、family-page、workspace、cloud、store、storage、inventory、records、who）
@@ -154,10 +165,10 @@ QBB 风格的食物目录分为八类，共 100 项，每项都有独立 SVG 矢
 <details>
 <summary>开启微信开发者工具服务端口、正式版服务器域名配置与隐私指引声明</summary>
 
-1. **开启服务端口（用于运行 `npm run devtools:open`、`npm run devtools:e2e` 与 `npm run cloud:deploy`）**：
+1. **开启服务端口（用于开发者工具定向检查、全量端到端测试及 CLI 操作）**
    - 打开 `微信开发者工具`（`/Applications/wechatwebdevtools.app`）并扫码登录。
    - 进入 **设置 -> 安全设置**，将 **服务端口** 设为 **开启**。
-   - 选择宽度为 390 px 的模拟器。脚本向已部署的云托管助手发送问候语，并检查回复排版、重开历史，并在临时手记中确认两张建议卡片、保存并删除 120 ml 吸奶记录，还会在两种字号下创建、编辑、删除多图成长记录，实测三种相册列数，并检查关闭真实手记的餐食选择器后原选择仍然保留。
+   - 选择宽度为 390 px 的模拟器。日历定向检查只操作首页日历。全量端到端测试向已部署的云托管助手发送问候语，并检查回复排版、重开历史，并在临时手记中确认两张建议卡片、保存并删除 120 ml 吸奶记录，还会在两种字号下创建、编辑、删除多图成长记录，实测三种相册列数，并检查关闭真实手记的餐食选择器后原选择仍然保留。
    - 剪贴板测试会把示例购物链接复制到模拟器剪贴板，再粘贴到物品草稿中。若出现隐私弹窗，脚本会点微信原生的「同意并继续」按钮。助手照片测试使用小程序自带的图片作为草稿附件。
 2. **正式版 `request` 合法域名配置**：
    - 助手与手记共用网关域名 `https://<your-env-id>.api.tcloudbasegateway.com`。请在微信公众平台「开发管理 → 开发设置 → 服务器域名 → `request` 合法域名」中配置该域名。新版服务使用 `POST /api/v1/inventory/jd-page` 在服务端读取允许的京东商品页。部署前可粘贴含标题的分享文案，或手动补充名称。[网关路由](./harness/src/server.rs)

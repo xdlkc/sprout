@@ -244,10 +244,13 @@ function prepare(b, d, old) {
   if (d.audio) r.audio = d.audio
   return r
 }
+function sleepSegments(r) {
+  return r.segments || [[r.at, r.end ?? r.at + r.duration]]
+}
 function slices(r, day) {
   const start = epoch(day),
     end = epoch(shift(day, 1))
-  return (r.segments || [[r.at, r.end]])
+  return sleepSegments(r)
     .map(([a, b]) => [Math.max(a, start), Math.min(b, end)])
     .filter(([a, b]) => b > a)
 }
@@ -356,5 +359,5 @@ function filterDay(b, day, index) {
 }
 module.exports = {
   onDay, latest, latestMeasure, growthKeys, growthReadings, lastBreastSide, lastPumpedMl, nursingDuration,
-  draft, editable, alerts, sleepInterval, prepare, stats, describe, slices, filterDay, momentCounts
+  draft, editable, alerts, sleepInterval, prepare, stats, describe, sleepSegments, slices, filterDay, momentCounts
 }

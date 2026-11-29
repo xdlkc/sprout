@@ -157,11 +157,15 @@ function create(tab, page) {
         wx.pageScrollTo({ scrollTop: 0 })
       } else wx.switchTab({ url: route('home') })
     },
+    openCalendar() {
+      this.showSheet('calendar', '手记日历')
+    },
     dateChange(e) {
       this.selectDay(e.detail.value)
     },
     selectDay(day) {
       if (!validDay(day)) return
+      if (this.data.sheet === 'calendar') this.closeSheet()
       this.setData({ day })
       this.refresh()
     },
