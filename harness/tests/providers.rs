@@ -1,5 +1,5 @@
 use serde_json::Value;
-use std::process::Command;
+use std::{collections::BTreeSet, process::Command};
 
 #[test]
 fn offline_cli_lists_official_https_presets_and_bare_models() {
@@ -15,11 +15,14 @@ fn offline_cli_lists_official_https_presets_and_bare_models() {
         String::from_utf8_lossy(&out.stderr)
     );
     let v: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(v["defaultProvider"], "kimi");
     assert_eq!(v["defaultModel"], "k3.1-pro");
     assert_eq!(v["visionProvider"], "kimi");
+    assert_eq!(v["visionModel"], "k3.1-pro");
     assert_eq!(v["proxyConfigured"], false);
     let ps = v["providers"].as_array().unwrap();
     assert_eq!(ps.len(), 4);
+    let mut non_kimi_vision = BTreeSet::new();
     for (p, (id, base, anthropic, count)) in ps.iter().zip([
         (
             "kimi",
@@ -54,10 +57,24 @@ fn offline_cli_lists_official_https_presets_and_bare_models() {
         assert!(p.get("apiKey").is_none());
         let models = p["models"].as_array().unwrap();
         assert_eq!(models.len(), count);
-        assert!(
-            models
-                .iter()
-                .all(|m| !m["id"].as_str().unwrap().contains('/') && m["vision"] == (id == "kimi"))
-        );
+        for model in models {
+            let model_id = model["id"].as_str().unwrap();
+            assert!(!model_id.contains('/'));
+            let vision = model["vision"].as_bool().unwrap();
+            if id == "kimi" {
+                assert!(vision, "{id}/{model_id}");
+            } else if vision {
+                non_kimi_vision.insert((id, model_id));
+            }
+        }
     }
+    assert_eq!(
+        non_kimi_vision,
+        BTreeSet::from([
+            ("minimax", "MiniMax-M3.1-Flash"),
+            ("deepseek", "deepseek-flash"),
+            ("glm", "glm-5.3-flash"),
+            ("glm", "glm-5.3"),
+        ])
+    );
 }

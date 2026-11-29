@@ -59,7 +59,7 @@ QBB 风格的食物目录分为八类，共 100 项，每项都有独立 SVG 矢
 
 对话和流式对话分别使用 `POST /api/v1/chat` 与 `POST /api/v1/chat/stream`。客户端发送 `familyCode`、`sessionId`、`activeBabyId`、`day`、`message`、`images` 和可选的单宝宝本机草稿。优先通过 `wx.cloud.callContainer` 携带 `X-WX-SERVICE: anxinya-harness` 与微信 Bearer JWT。原生接口不可用时走本环境的 HTTPS 域名，遇到 401 刷新身份并重试一次。[云托管小程序访问文档](https://docs.cloudbase.net/run/develop/access/mini)
 
-模型调用前，家庭 RPC 会核验 JWT 签名保护的微信身份源、调用者身份和成员关系。缺失或无效身份返回 401 `WECHAT_AUTH_REQUIRED`，非成员返回 403 `FAMILY_FORBIDDEN`。默认对话模型读取当前宝宝的近期照护、六餐、生长测量和库存。对话模型仅支持文本时，由视觉模型读取附图。建议卡片支持餐食、生长、亲喂与吸奶、瓶喂、睡眠、排便、排尿、护理、健康和库存，逐张由照护人确认入账。[助手页面](./miniprogram/pages/agent/index.js)
+模型调用前，家庭 RPC 会核验调用者身份和家庭成员关系。使用匿名令牌、身份缺失或身份无效时返回 401 `WECHAT_AUTH_REQUIRED`，非成员返回 403 `FAMILY_FORBIDDEN`。默认对话模型读取当前宝宝的近期照护、六餐、生长测量和库存。对话模型仅支持文本时，由视觉模型读取附图。建议卡片支持餐食、生长、亲喂与吸奶、瓶喂、睡眠、排便、排尿、护理、健康和库存，逐张由照护人确认入账。[助手页面](./miniprogram/pages/agent/index.js)
 
 家庭对话历史、`USER.md`、`MEMORY.md`、历史检索和反思修订均按已验证的家庭隔离，可跨设备与云托管副本使用。后端选择对话和视觉模型，运营者在密码保护的控制台管理全局提示词与 `SKILL.md`。[Rust 服务](./harness)
 
@@ -96,9 +96,9 @@ QBB 风格的食物目录分为八类，共 100 项，每项都有独立 SVG 矢
 
 ### 部署与管理云托管服务
 
-1. 使用上海环境 `<your-env-id>`（`ap-shanghai`）中的共享 PostgreSQL 17 实例。保留已应用的家庭与平台 RPC 迁移，在接入请求前执行后续迁移。该迁移核验签名令牌的登录身份源，并保护会话、待反思队列、记忆、技能和平台凭据的并发写入。[基础迁移](./cloudbase/migrations/20261129191200_create_anxinya_cloud_harness.sql) · [并发迁移](./cloudbase/migrations/20261129194500_serialize_cloud_harness_writes.sql)
+1. 使用上海环境 `<your-env-id>`（`ap-shanghai`）中的共享 PostgreSQL 17 实例。保留已应用的家庭与平台 RPC 迁移，在接入请求前执行后续迁移。该迁移会拒绝匿名令牌，并保护会话、待反思队列、记忆、技能和平台凭据的并发写入。[基础迁移](./cloudbase/migrations/20261129191200_create_anxinya_cloud_harness.sql) · [并发迁移](./cloudbase/migrations/20261129194500_serialize_cloud_harness_writes.sql)
 2. 执行 `docker build -t anxinya-harness harness` 构建镜像。按上表设置云托管环境变量，部署服务 `anxinya-harness`，容器端口设为 `9000`。开通小程序访问，并将环境 HTTPS 域名的 `/api/v1/*`、`/health`、`/admin` 路由至该服务。健康检查固定返回 `{"ok":true,"service":"anxinya-harness","runtime":"rust"}`。[Dockerfile](./harness/Dockerfile)
-3. 打开 `/admin`，登录并填写所用供应商签发的 API 密钥，选择默认对话模型与多模态视觉模型。内置 Kimi Code、智谱 GLM、MiniMax 和 DeepSeek 的官方 HTTPS 端点，使用上游原始模型 ID。可配置自定义 HTTPS OpenAI／Anthropic 端点以及 HTTP(S) 出站代理。「连通测试」发起输出上限为八个 token 的请求。供应商密钥加密保存在 PostgreSQL 中，应妥善备份主密钥。
+3. 打开 `/admin`，登录并填写所用供应商签发的 API 密钥。对话和视觉模型均默认使用 Kimi `k3.1-pro`。内置 Kimi Code、智谱 GLM、MiniMax 和 DeepSeek 的官方 HTTPS 端点，使用上游原始模型 ID。所有 Kimi 预设及 `MiniMax-M3.1-Flash`、`deepseek-flash`、`glm-5.3-flash` 和 `glm-5.3` 均可直接处理图片。可配置自定义 HTTPS OpenAI／Anthropic 端点以及 HTTP(S) 出站代理。「连通测试」发起输出上限为八个 token 的请求。供应商密钥加密保存在 PostgreSQL 中，应妥善备份主密钥。
 4. 在控制台编辑提示词、全局技能，回滚技能修订，配置 stdio／HTTP MCP，或选择家庭查看记忆、搜索历史与回滚修订。多模态试验区使用临时会话。外部 MCP 供运营试验区或离线 CLI 使用，消费者工具使用已验证的家庭数据。
 5. `POST /api/v1/admin/login` 接收 `{"password":"…"}`，返回有效期 12 小时的签名 Cookie，带有 `HttpOnly; SameSite=Strict`，HTTPS 下另有 `Secure`。`GET /api/v1/admin/session` 查询登录状态，`POST /api/v1/admin/logout` 清除 Cookie。自动化管理可携带 `Authorization: Bearer <admin-password>`。更换管理密码会使已有会话失效。
 
@@ -108,7 +108,7 @@ QBB 风格的食物目录分为八类，共 100 项，每项都有独立 SVG 矢
 
 ### 家庭身份与离线同步
 
-默认 PostgreSQL 环境使用官方微信小程序登录方式（`WX_MICRO_APP`，小程序 AppID 为 `<your-wechat-appid>`）。客户端通过 CloudBase Auth（`/auth/v1`），用 `wx.login()` 的一次性登录凭证换取访问令牌（JWT）和刷新令牌。家庭 RPC、媒体上传和获取签名链接都使用该 JWT。客户端按云环境缓存会话，并在令牌到期前两分钟内自动刷新。家庭助手 RPC 从签名保护的系统元数据中读取登录身份源。[CloudBase PostgreSQL 身份认证](https://docs.cloudbase.net/authentication-v2/auth/auth-pg)
+默认 PostgreSQL 环境使用官方微信小程序登录方式（`WX_MICRO_APP`，小程序 AppID 为 `<your-wechat-appid>`）。客户端通过 CloudBase Auth（`/auth/v1`），用 `wx.login()` 的一次性登录凭证换取访问令牌（JWT）和刷新令牌。家庭 RPC、媒体上传和获取签名链接都使用该 JWT。客户端按云环境缓存会话，并在令牌到期前两分钟内自动刷新。即使签名的微信 JWT 缺少 `app_metadata.provider`，家庭助手 RPC 也会接受该令牌。[CloudBase PostgreSQL 身份认证](https://docs.cloudbase.net/authentication-v2/auth/auth-pg)
 
 首次微信登录成功前，只要能连上网关，设备就能以 `tcb_` 临时身份同步。微信身份验证成功后，RPC 使用原有的 `clientToken` 将家庭成员关系和创建凭据迁移到微信 `OPENID`。当前选中的家庭、尚未同步的记录和待保存的成员偏好都会保留。此后如果登录服务暂时不可用，仍可在本机编辑手记，恢复后会以已绑定的微信账号重试同步。
 

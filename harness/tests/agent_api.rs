@@ -264,13 +264,36 @@ async fn openai_replays_reasoning_and_retains_cards_history_and_recall() {
     );
 }
 #[tokio::test]
-async fn text_only_providers_receive_structured_vision_observations() {
-    for id in ["glm", "minimax", "deepseek"] {
-        let (up, base) = Mock::start(vec![
-            text(r#"{"ingredients":["tofu"],"uncertainties":["portion"]}"#),
-            text("Visible tofu"),
-        ])
-        .await;
+async fn provider_defaults_use_native_images_or_vision_fallback() {
+    for (id, model, host, path) in [
+        (
+            "glm",
+            "glm-5.3",
+            "open.bigmodel.cn",
+            "/api/coding/paas/v4/chat/completions",
+        ),
+        (
+            "minimax",
+            "MiniMax-M3.1-Flash",
+            "api.minimax.cn",
+            "/v1/chat/completions",
+        ),
+        (
+            "deepseek",
+            "deepseek-v4-pro",
+            "api.deepseek.com",
+            "/chat/completions",
+        ),
+    ] {
+        let text_only = model == "deepseek-v4-pro";
+        let mut replies = Vec::new();
+        if text_only {
+            replies.push(text(
+                r#"{"ingredients":["tofu"],"uncertainties":["portion"]}"#,
+            ));
+        }
+        replies.push(text("Visible tofu"));
+        let (up, base) = Mock::start(replies).await;
         let (_d, a) = app(&base).await;
         providers::configure(&a, json!({"defaultProvider":id}))
             .await
@@ -284,37 +307,33 @@ async fn text_only_providers_receive_structured_vision_observations() {
         .await;
         assert_eq!(v["message"], "Visible tofu");
         let seen = up.seen();
-        assert_eq!(seen.len(), 2);
-        assert_eq!(seen[0].body["model"], "k3.1-pro");
-        assert!(seen[0].body.to_string().contains("data:image/png"));
-        assert!(seen[0].body.get("tools").is_none());
-        assert!(!seen[1].body.to_string().contains("base64"));
-        assert!(
-            seen[1].body["messages"][1]["content"]
-                .as_str()
-                .unwrap()
-                .contains("tofu")
-        );
-        let (host, path, model) = match id {
-            "glm" => (
-                "open.bigmodel.cn",
-                "/api/coding/paas/v4/chat/completions",
-                "glm-5.3",
-            ),
-            "minimax" => (
-                "api.minimax.cn",
-                "/v1/chat/completions",
-                "MiniMax-M3.1-Flash",
-            ),
-            _ => ("api.deepseek.com", "/chat/completions", "deepseek-v4-pro"),
-        };
-        assert_eq!(seen[1].headers["host"], host);
+        let chat = seen.last().unwrap();
+        if text_only {
+            assert_eq!(seen.len(), 2);
+            assert_eq!(seen[0].body["model"], "k3.1-pro");
+            assert!(seen[0].body.to_string().contains("data:image/png"));
+            assert!(seen[0].body.get("tools").is_none());
+            assert!(!chat.body.to_string().contains("base64"));
+            assert!(
+                chat.body["messages"][1]["content"]
+                    .as_str()
+                    .unwrap()
+                    .contains("tofu")
+            );
+        } else {
+            assert_eq!(seen.len(), 1);
+            assert_eq!(
+                chat.body["messages"][1]["content"][2]["image_url"]["url"],
+                pic()["dataUrl"]
+            );
+        }
+        assert_eq!(chat.headers["host"], host);
         assert_eq!(
-            seen[1].headers["authorization"],
+            chat.headers["authorization"],
             format!("Bearer fixture-{id}")
         );
-        assert_eq!(seen[1].path, path);
-        assert_eq!(seen[1].body["model"], model);
+        assert_eq!(chat.path, path);
+        assert_eq!(chat.body["model"], model);
     }
 }
 #[tokio::test]
@@ -391,11 +410,19 @@ async fn listing_stays_offline_and_ping_uses_only_the_selected_upstream() {
     .await;
     assert_eq!(v["ok"], false);
     assert!(v["error"].as_str().unwrap().contains("503"));
-    let (s, _) = request(
+    let config = api(
         &a,
         "PUT",
         "/api/v1/providers/config",
         Some(json!({"visionProvider":"glm","visionModel":"glm-5.3"})),
+    )
+    .await;
+    assert_eq!(config["visionModel"], "glm-5.3");
+    let (s, _) = request(
+        &a,
+        "PUT",
+        "/api/v1/providers/config",
+        Some(json!({"visionModel":"glm-5.3-flashx"})),
     )
     .await;
     assert_eq!(s, StatusCode::BAD_REQUEST);

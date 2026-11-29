@@ -60,7 +60,11 @@ fn preset(id: &str, name: &str, base: &str, anthropic: &str, models: &[&str]) ->
             .iter()
             .map(|m| Model {
                 id: (*m).into(),
-                vision: id == "kimi",
+                vision: id == "kimi"
+                    || matches!(
+                        *m,
+                        "MiniMax-M3.1-Flash" | "deepseek-flash" | "glm-5.3-flash" | "glm-5.3"
+                    ),
                 enabled: true,
             })
             .collect(),

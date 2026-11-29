@@ -53,15 +53,13 @@ DECLARE
   pending integer;
   result jsonb;
 BEGIN
-  -- The gateway verifies the signature. Only system-issued identity metadata can
-  -- establish the Mini Program provider; request payloads and user_metadata cannot.
+  -- CloudBase can omit app_metadata.provider from a signed WeChat Mini Program JWT.
   IF auth.role() = 'authenticated' AND (
       coalesce(auth.jwt()->>'is_anonymous','false') = 'true'
       OR coalesce(auth.uid(),'') IN ('','anon','__admin__')
-      OR lower(coalesce(auth.jwt()#>>'{app_metadata,provider}','')) NOT IN
-         ('<your-wechat-appid>','wx_micro_app','wx_openid','wechat')
+      OR lower(coalesce(auth.jwt()#>>'{app_metadata,provider}','')) = 'anonymous'
   ) THEN
-    RETURN jsonb_build_object('error',jsonb_build_object('code','WECHAT_AUTH_REQUIRED'));
+    RETURN jsonb_build_object('error',jsonb_build_object('code','WECHAT_AUTH_REQUIRED','message','请先完成微信登录验证'));
   END IF;
   IF action NOT IN ('saveTurn','writeMemory','rollbackEvolution','resetPendingTurns') THEN
     RETURN anxinya_agent_private.anxinya_family_agent_rpc(p);

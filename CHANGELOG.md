@@ -64,6 +64,11 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- Family members can use the assistant when their signed WeChat JWT omits `app_metadata.provider`. Anonymous tokens receive `WECHAT_AUTH_REQUIRED`.
+  微信登录的家庭成员在 JWT 缺少 `app_metadata.provider` 时也能使用助手。使用匿名令牌时会返回 `WECHAT_AUTH_REQUIRED`。
+- Chat sends photos directly to the `MiniMax-M3.1-Flash`, `deepseek-flash`, `glm-5.3-flash` and `glm-5.3` presets.
+  选用 `MiniMax-M3.1-Flash`、`deepseek-flash`、`glm-5.3-flash` 或 `glm-5.3` 预设进行对话时，助手会将照片直接发送给所选模型。
+
 - Copying a family code, visit summary or purchase link now opens the privacy guide above the current drawer when WeChat requires consent. Agreeing resumes pending clipboard and media actions. After declining, caregivers can retry immediately. Other copy failures display the full text, and visit-summary lines support long-press selection.
   复制家庭码、问诊摘要或购买链接时，若微信需要授权，会在当前抽屉上方显示隐私保护指引。同意后继续执行等待中的剪贴板和媒体操作，暂不同意后可立即重试。遇到其他复制错误时会显示完整内容，问诊摘要也支持逐行长按选取。
 
