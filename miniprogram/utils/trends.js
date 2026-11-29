@@ -73,7 +73,7 @@ function visit(b, day) {
   lines.push('近期生长测量')
   if (!recent.length) lines.push('暂无测量记录')
   recent.forEach((r) =>
-    lines.push(dateKey(r.at) + '  ' + r.weight + ' kg / ' + r.length + ' cm / 头围 ' + r.head + ' cm')
+    lines.push(dateKey(r.at) + '  ' + rec.growthReadings(r, { compactLength: true }).join(' / '))
   )
   return lines.concat([...new Set(alerts)])
 }

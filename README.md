@@ -40,6 +40,12 @@ The app has five native pages. Four are tabs, and the Nursing page opens from Da
 | Postpartum Meals | [miniprogram/pages/meals/index.js](./miniprogram/pages/meals/index.js) | Vaginal vs. C-section delivery toggle, 4 postpartum stages initially selected from the baby’s age, `-200ml` / `+200ml` hydration tracker, 6 meal slots with preset/custom food chips & photos, live protein/iron/calcium/fiber recalculation, and 48-hour maternal diet to infant symptom correlation |
 | Supply Inventory (JD Supported) | [miniprogram/pages/inventory/index.js](./miniprogram/pages/inventory/index.js) | Import JD links, short links, SKUs or share text from the clipboard, keyboard or Save action. Both cloud modes fill the brand, name and category-specific pack size and retain a canonical link when the SKU is known. If a title is unavailable, the form shows what it found. Optional purchase fields expand on demand. JD items open in the official WeChat Mini-Program (`wx91d27dbf599dff74`) with a copy-link fallback. Inventory also supports Taobao and PDD share text, opened-formula countdowns and weight-linked diaper warnings |
 
+### Recording growth measurements
+
+Open **Growth measurements** in Daily Care. Choose **Weight only** for a home weigh-in, **All three** for a checkup, or tap weight, length and head circumference individually. Each control starts at the last known value for that measurement as of the entry time. Tap a timeline entry to add or remove a measurement. Only selected fields (`weight`, `length`, `head`) are saved and synced. The ＋ on the growth tile repeats the previous entry’s measurements and values.
+
+Voice quick entry accepts phrases such as `体重10.4斤` (5.2 kg) and `体重5.2 身长58` (5.2 kg and 58 cm). Each WHO curve plots entries containing its measurement and has a shortcut to log that measurement alone. The pediatric visit card lists the values recorded in each entry. Diaper size reminders use the latest recorded weight, even after a newer length or head measurement.
+
 ### CLI Commands & Environment Variables
 
 | Command | Purpose |

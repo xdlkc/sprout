@@ -9,7 +9,7 @@ function chart(b, day, metric, corrected, zoom, selectedId) {
   const months = zoom || [3, 6, 12].find((v) => v >= age(b, day, corrected)) || 12
   const rows = bands[metric][b.sex].slice(0, months + 1)
   const measures = b.records
-    .filter((r) => r.type === 'growth' && dateKey(r.at) <= day)
+    .filter((r) => r.type === 'growth' && Number.isFinite(r[metric]) && dateKey(r.at) <= day)
     .map((r) => ({
       id: r.id,
       month: age(b, dateKey(r.at), corrected),

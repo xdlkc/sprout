@@ -17,13 +17,10 @@ Component({
     ui,
     sleepMinutes: [30, 60, 120, 180],
     vaccines: vaccines.names,
-    metrics: Object.entries(measures).map(([key, [label, unit, min, max]]) => ({
-      key,
-      label,
-      unit,
-      min,
-      max
-    })),
+    metrics: records.growthKeys.map((key) => {
+      const [label, unit, min, max] = measures[key]
+      return { key, label, unit, min, max }
+    }),
     timer: null
   },
   observers: {
@@ -34,6 +31,10 @@ Component({
       const d = {
         ...(old ? records.editable(b, old) : records.draft(b, request.type, request.day)),
         ...request.values
+      }
+      if (!old && d.type === 'growth' && request.values && !Array.isArray(request.values.growthKeys)) {
+        const provided = records.growthKeys.filter((key) => request.values[key] !== undefined)
+        d.growthKeys = provided.length ? provided : [...records.growthKeys]
       }
       const active = b.timers[d.type]
       if (active && !old && d.mode === '实时计时') {
@@ -85,6 +86,15 @@ Component({
       }
       this.setData({
         d,
+        ...(d.type === 'growth' && {
+          metrics: this.data.metrics.map((m) => {
+            const value = d[m.key]
+            return {
+              ...m, active: d.growthKeys.includes(m.key),
+              readout: Number.isFinite(value) && value !== round(value) ? value + ' ' + m.unit : ''
+            }
+          })
+        }),
         sleepPreview,
         photoSrc: family.mediaSource(d.photo),
         formulas: list.map((x) => ({
@@ -134,6 +144,16 @@ Component({
     },
     tapChoice(e) {
       this.update(e.currentTarget.dataset.field, e.currentTarget.dataset.value)
+    },
+    toggleGrowth(e) {
+      const key = e.currentTarget.dataset.key
+      const selected = this.data.d.growthKeys
+      this.update('growthKeys', records.growthKeys.filter((k) =>
+        k === key ? !selected.includes(k) : selected.includes(k)
+      ))
+    },
+    growthPreset(e) {
+      this.update('growthKeys', e.currentTarget.dataset.preset === 'weight' ? ['weight'] : records.growthKeys)
     },
     sleepPreset(e) {
       const d = this.data.d

@@ -318,6 +318,39 @@ test('reauthentication as another caregiver never replays the first caregiver’
   assert.equal(f.info().wechatAuth, true)
 })
 
+for (const transport of ['wx.cloud', 'PostgreSQL']) {
+  test(transport + ' sync preserves partial growth records and metric removals from a second device', async (t) => {
+    const api = service(), first = runtime(t), s = personal(first), babyId = s.baby().id
+    function connect(device) {
+      if (transport === 'wx.cloud') setCloud(device, api.client(wechatOpenid))
+      else {
+        mockPg({ [rpcPath]: ({ data: { payload } }) => familyRpc(api, wechatOpenid, payload) })
+        device.util('cloud').init()
+      }
+    }
+    const id = s.saveRecord({ type: 'growth', day: first.util('date').dateKey(), time: '08:00', weight: 5.2 })
+    connect(first)
+    assert.equal(await first.util('family').sync(), true)
+
+    const second = runtime(t, { reboot: true }), peer = second.util('store')
+    connect(second)
+    assert.equal(await second.util('family').sync(), true)
+    peer.switchBaby(babyId)
+    const row = peer.baby().records.find((r) => r.id === id)
+    assert.equal(row.weight, 5.2)
+    assert.ok(!Object.hasOwn(row, 'length') && !Object.hasOwn(row, 'head'))
+    const edit = second.util('records').editable(peer.baby(), row)
+    assert.deepEqual(edit.growthKeys, ['weight'])
+    peer.saveRecord({ ...edit, growthKeys: ['length', 'head'], length: 58, head: 38.5 }, id)
+    assert.equal(await second.util('family').sync(), true)
+    const { snapshot } = await api.call(wechatOpenid, 'bootstrap')
+    const saved = snapshot.babies.find((b) => b.id === babyId).records.find((r) => r.id === id)
+    assert.equal(saved.length, 58)
+    assert.equal(saved.head, 38.5)
+    assert.ok(!Object.hasOwn(saved, 'weight') && !Object.hasOwn(saved, 'growthKeys'))
+  })
+}
+
 test('a sync during entry preserves the form and refreshes the daily timeline when the sheet closes', async (t) => {
   const h = runtime(t), s = personal(h), family = h.util('family'), home = h.show('home')
   const api = service()

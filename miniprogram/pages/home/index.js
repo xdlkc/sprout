@@ -71,9 +71,10 @@ Page(
       const d = rec.draft(b, type, day)
       if (type === 'bottle') d.ml = family.info().member.prefs.defaultBottleMl
       if (type === 'health') d.sub = '喂补剂/药'
-      if (type === 'growth' && !rec.latest(b, 'growth')) {
-        this.openLog(type)
-        return
+      if (type === 'growth') {
+        const last = rec.latest(b, type, d.at) || {}
+        d.growthKeys = rec.growthKeys.filter((key) => Number.isFinite(last[key]))
+        if (!d.growthKeys.length) return this.openLog(type)
       }
       this.run(() => store.saveRecord(d), '已记 · ' + labels[type])
     },

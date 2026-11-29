@@ -18,7 +18,7 @@ Page(
       barIndex: 6,
       metric: 'weight',
       zoom: 0,
-      metrics: ['weight', 'length', 'head'].map((key) => ({
+      metrics: records.growthKeys.map((key) => ({
         key,
         label: measures[key][0] + measures[key][1]
       })),
@@ -118,6 +118,9 @@ Page(
     },
     editPoint(e) {
       this.recordAction({ detail: { action: 'edit', id: e.currentTarget.dataset.id } })
+    },
+    logMeasure() {
+      this.openLog('growth', { growthKeys: [this.data.metric] })
     },
     toHome(e) {
       const { filter, day } = e.currentTarget.dataset

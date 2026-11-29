@@ -281,18 +281,50 @@
     </block>
   </block>
   <block wx:elif="{{d.type === 'growth'}}">
-    <number-control
-      wx:for="{{metrics}}"
-      wx:key="key"
-      field="{{item.key}}"
-      label="{{item.label}}"
-      unit="{{item.unit}}"
-      min="{{item.min}}"
-      max="{{item.max}}"
-      step="{{0.1}}"
-      value="{{d[item.key]}}"
-      bind:change="choose"
-    />
+    <view class="growth-options group">
+      <view class="section-head wrap">
+        <text class="h3">测量项目</text>
+        <view class="actions">
+          <button
+            class="tool"
+            data-preset="weight"
+            disabled="{{d.growthKeys.length === 1 && d.growthKeys[0] === 'weight'}}"
+            bindtap="growthPreset"
+          >
+            仅记体重
+          </button>
+          <button class="tool" data-preset="all" disabled="{{d.growthKeys.length === 3}}" bindtap="growthPreset">
+            三项全记
+          </button>
+        </view>
+      </view>
+      <view class="chip-group">
+        <button
+          wx:for="{{metrics}}"
+          wx:key="key"
+          class="pill soft {{item.active ? 'on' : ''}}"
+          aria-pressed="{{item.active}}"
+          data-key="{{item.key}}"
+          bindtap="toggleGrowth"
+        >
+          {{item.label}}
+        </button>
+      </view>
+    </view>
+    <block wx:for="{{metrics}}" wx:key="key">
+      <number-control
+        wx:if="{{item.active}}"
+        field="{{item.key}}"
+        label="{{item.label}}"
+        unit="{{item.unit}}"
+        min="{{item.min}}"
+        max="{{item.max}}"
+        step="{{0.1}}"
+        value="{{d[item.key]}}"
+        readout="{{item.readout}}"
+        bind:change="choose"
+      />
+    </block>
   </block>
   <block wx:if="{{d.mode === '实时计时' && liveAvailable}}">
     <view class="footer">

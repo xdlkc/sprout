@@ -1,6 +1,28 @@
 const { options, colors, measures } = require('./catalog')
 const { round, clamp, dateKey, timeKey, epoch } = require('./date')
 const digits = '零一二三四五六七八九'
+const metricByLabel = Object.fromEntries(Object.entries(measures).map(([key, [label]]) => [label, key]))
+const growthLabels = new RegExp('(' + Object.keys(metricByLabel).join('|') + ')')
+
+function parseGrowth(text) {
+  const parts = text.replace(/身高/g, '身长').split(growthLabels)
+  if (parts.length === 1) return text.includes('生长测量') ? { type: 'growth' } : null
+  const named = new Set()
+  const values = {}
+  for (let i = 1; i < parts.length; i += 2) {
+    const key = metricByLabel[parts[i]]
+    named.add(key)
+    const match = parts[i + 1].match(/(\d+(?:\.\d+)?)\s*(公斤|斤)?/) ||
+      (parts.length === 3 && parts[0].match(/(\d+(?:\.\d+)?)\s*(公斤|斤|千克|kg|厘米|cm)?\s*的?\s*$/i))
+    if (match) {
+      const [, , min, max] = measures[key]
+      const n = Number(match[1])
+      values[key] = clamp(key === 'weight' && match[2] === '斤' ? n / 2 : n, min, max)
+    }
+  }
+  return Object.keys(values).length ? { type: 'growth', ...values } : { type: 'growth', growthKeys: [...named] }
+}
+
 function spokenNumber(text) {
   const [whole, fraction] = text.replace(/两/g, '二').split('点')
   let total = 0,
@@ -19,6 +41,7 @@ function parse(phrase, day = dateKey()) {
   const s = String(phrase || '')
     .trim()
     .replace(/毫升/g, 'ml')
+    .replace(/千克/g, 'kg')
     .replace(/半(?:个)?小时/g, '30分钟')
     .replace(/[零一二两三四五六七八九十百千]+(?:点[零一二三四五六七八九]+)?/g, spokenNumber)
   const match = s.match(/\d+(?:\.\d+)?/)
@@ -74,10 +97,6 @@ function parse(phrase, day = dateKey()) {
   if (/疫苗|打针/.test(s)) return { type: 'health', sub: '打针疫苗' }
   if (/D3|补剂|维生素/i.test(s))
     return { type: 'health', sub: '喂补剂/药', med: options.meds.find((m) => s.includes(m)) || '维生素D3' }
-  for (const [key, [label, , lo, hi]] of Object.entries(measures)) {
-    if (s.replace('身高', '身长').includes(label))
-      return n === null ? { type: 'growth' } : { type: 'growth', [key]: clamp(round(n), lo, hi) }
-  }
-  return null
+  return parseGrowth(s)
 }
 module.exports = { parse }

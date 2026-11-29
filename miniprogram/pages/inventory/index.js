@@ -1,7 +1,7 @@
 const { create } = require('../../utils/page')
 const store = require('../../utils/store')
 const inv = require('../../utils/inventory')
-const { latest } = require('../../utils/records')
+const { latestMeasure } = require('../../utils/records')
 const { dateKey, round, clamp } = require('../../utils/date')
 const { art } = require('../../utils/icons')
 const cloud = require('../../utils/cloud')
@@ -53,7 +53,7 @@ Page(
     view(b) {
       const q = this.data.query.trim().toLowerCase(),
         cat = this.data.category
-      const weight = latest(b, 'growth', Date.now())
+      const weight = latestMeasure(b, 'weight', Date.now())
       const items = b.items
         .filter(
           (i) =>

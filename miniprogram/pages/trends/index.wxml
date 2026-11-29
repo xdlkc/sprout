@@ -182,11 +182,15 @@
               {{selected.value}} {{unit}} ✎
             </button>
           </view>
+          <view wx:if="{{!points.length}}" class="muted group">暂无{{growthLabel}}记录</view>
           <view class="between switchline">
             <text>早产纠正月龄 · {{gest}}周</text>
             <switch color="#306650" checked="{{corrected}}" bindchange="correct" />
           </view>
-          <button class="secondary full" data-type="growth" bindtap="logTap">＋ 记测量</button>
+          <view class="two">
+            <button class="primary" bindtap="logMeasure">＋ 仅记{{growthLabel}}</button>
+            <button class="secondary" data-type="growth" bindtap="logTap">＋ 记多项测量</button>
+          </view>
         </view>
       </block>
       <block wx:else>

@@ -1,6 +1,14 @@
 .hint {
   margin-top: 10rpx;
 }
+.growth-options .pill {
+  flex: 1;
+  min-height: 72rpx;
+}
+.growth-options .tool:active,
+.growth-options .pill:active {
+  transform: none;
+}
 .sleep-clock {
   display: flex;
   align-items: center;

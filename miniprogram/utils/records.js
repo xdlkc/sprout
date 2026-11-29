@@ -4,14 +4,29 @@ const { number } = require('./inventory')
 const { mediaSource } = require('./family')
 const { oppositeSide } = require('./timers')
 const { doses } = require('./vaccines')
+const growthKeys = ['weight', 'length', 'head']
+const growthDefaults = { weight: 4.5, length: 54, head: 36 }
+
 function onDay(b, day) {
   return b.records.filter((r) => dateKey(r.at) === day).sort((a, c) => c.at - a.at)
 }
-function latest(b, type, until = Infinity) {
+function latest(b, type, until = Infinity, matches = () => true) {
   return b.records.reduce(
-    (last, r) => (r.type === type && r.at <= until && (!last || last.at <= r.at) ? r : last),
+    (last, r) => (r.type === type && r.at <= until && (!last || last.at <= r.at) && matches(r) ? r : last),
     null
   )
+}
+function latestMeasure(b, key, until = Infinity) {
+  return latest(b, 'growth', until, (r) => Number.isFinite(r[key]))
+}
+function growthFields(b, at, record = {}) {
+  const measured = growthKeys.filter((key) => Number.isFinite(record[key]))
+  const fields = { growthKeys: measured.length ? measured : [...growthKeys] }
+  for (const key of growthKeys) {
+    const source = measured.includes(key) ? record : latestMeasure(b, key, at)
+    fields[key] = source ? source[key] : growthDefaults[key]
+  }
+  return fields
 }
 function lastBreastSide(b) {
   const last = latest(b, 'breast')
@@ -20,7 +35,7 @@ function lastBreastSide(b) {
 function draft(b, type, day, now = Date.now()) {
   const time = timeKey(now)
   const at = epoch(day, time)
-  const prev = latest(b, 'growth', at) || {}
+  if (type === 'growth') return { type, at, day, time, ...growthFields(b, at) }
   const items = b.items.filter((i) => i.cat === '奶粉' && !i.deleted)
   const item = items.find((i) => i.remaining > 0) || items[0]
   const side = type === 'breast' && oppositeSide(lastBreastSide(b))
@@ -54,20 +69,19 @@ function draft(b, type, day, now = Date.now()) {
       med: '维生素D3',
       rash: false,
       eczema: false
-    },
-    growth: { weight: prev.weight || 4.5, length: prev.length || 54, head: prev.head || 36 }
+    }
   }
   if (!fields[type]) throw Error('请选择记录项目')
   return { type, at, day, time, ...fields[type] }
 }
 function editable(b, r) {
   const d = {
-    ...draft(b, r.type, dateKey(r.at)),
     ...JSON.parse(JSON.stringify(r)),
     day: dateKey(r.at),
     time: timeKey(r.at),
     mode: '手动补记'
   }
+  if (r.type === 'growth') return { ...d, ...growthFields(b, r.at, r) }
   if (r.type === 'breast') {
     d.minutes = round(r.duration / 60000, 2)
     d.drained = r.drained || r.side
@@ -79,7 +93,7 @@ function editable(b, r) {
       endDay: dateKey(r.end),
       endTime: timeKey(r.end)
     })
-  return d
+  return { ...draft(b, r.type, d.day), ...d }
 }
 // AAP parent guidance on fever and stool color.
 // https://www.healthychildren.org/English/health-issues/conditions/fever/Pages/Fever-and-Your-Baby.aspx
@@ -175,11 +189,16 @@ function prepare(b, d, old) {
           throw Error('该剂次已登记，可编辑原记录')
       }
       break
-    case 'growth':
-      Object.keys(measures).forEach((k) => {
+    case 'growth': {
+      const keys = Array.isArray(d.growthKeys)
+        ? growthKeys.filter((k) => d.growthKeys.includes(k))
+        : growthKeys.filter((k) => d[k] != null && d[k] !== '')
+      if (!keys.length) throw Error('请至少选择一项生长测量')
+      for (const k of keys) {
         r[k] = number(d[k], measures[k][2], measures[k][3], measures[k][0])
-      })
+      }
       break
+    }
   }
   if (dateKey(r.at) < b.birth || dateKey(r.at) > dateKey()) throw Error('记录日期须在出生日至今天之间')
   if (d.audio) r.audio = d.audio
@@ -215,6 +234,16 @@ function nursingDuration(ms) {
   const minutes = Math.floor(seconds / 60), rest = seconds % 60
   return rest ? minutes + ' 分 ' + rest + ' 秒' : minutes + ' 分钟'
 }
+function growthReadings(r, { compactLength = false } = {}) {
+  const readings = []
+  if (Number.isFinite(r.weight)) readings.push(r.weight + ' kg')
+  if (Number.isFinite(r.length)) {
+    const label = compactLength && Number.isFinite(r.weight) ? '' : '身长 '
+    readings.push(label + r.length + ' cm')
+  }
+  if (Number.isFinite(r.head)) readings.push('头围 ' + r.head + ' cm')
+  return readings
+}
 function describe(r) {
   let value, tags
   switch (r.type) {
@@ -247,8 +276,7 @@ function describe(r) {
       tags = [r.sub, r.site, ...(r.reaction || []), r.rash ? '皮疹' : '', r.eczema ? '湿疹' : '']
       break
     case 'growth':
-      value = r.weight + ' kg'
-      tags = ['身长 ' + r.length + ' cm', '头围 ' + r.head + ' cm']
+      [value = '', ...tags] = growthReadings(r)
       break
   }
   return {
@@ -269,4 +297,7 @@ function filterDay(b, day, index) {
     .filter((r) => groups[index].includes(r.type))
     .map(describe)
 }
-module.exports = { onDay, latest, lastBreastSide, nursingDuration, draft, editable, alerts, sleepInterval, prepare, stats, describe, slices, filterDay }
+module.exports = {
+  onDay, latest, latestMeasure, growthKeys, growthReadings, lastBreastSide, nursingDuration,
+  draft, editable, alerts, sleepInterval, prepare, stats, describe, slices, filterDay
+}

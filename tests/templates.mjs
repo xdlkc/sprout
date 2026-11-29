@@ -80,6 +80,8 @@ export function renderer(h) {
           }
           const node = {
             tag: el.name,
+            text: (el.children || []).filter((child) => child.type === 'text')
+              .map((child) => value(child.data, ctx)).join('').trim(),
             props,
             dataset,
             events,
