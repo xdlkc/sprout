@@ -1,0 +1,338 @@
+use crate::{
+    App, Error, Result,
+    providers::{Protocol, Route},
+    secrets::StreamText,
+};
+use futures_util::StreamExt;
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
+use tokio::sync::mpsc;
+
+const MAX_REPLY: usize = 8 * 1024 * 1024;
+pub async fn json_response(mut r: reqwest::Response) -> Result<Value> {
+    let mut bytes = Vec::new();
+    while let Some(chunk) = r.chunk().await? {
+        if bytes.len() + chunk.len() > MAX_REPLY {
+            return Err(Error::upstream("Upstream reply too large"));
+        }
+        bytes.extend(chunk);
+    }
+    serde_json::from_slice(&bytes).map_err(|_| Error::upstream("Invalid upstream JSON"))
+}
+/// Incremental SSE framing across arbitrary network and UTF-8 boundaries.
+pub fn events(r: reqwest::Response) -> impl futures_util::Stream<Item = Result<String>> {
+    async_stream::try_stream! {
+        let mut stream=r.bytes_stream();
+        let mut buf=Vec::new();
+        let mut data=String::new();
+        let mut total=0;
+        while let Some(chunk)=stream.next().await {
+            let chunk=chunk?;
+            total+=chunk.len();
+            if total>MAX_REPLY { Err(Error::upstream("Stream exceeded size limit"))?; }
+            buf.extend(chunk);
+            let mut start=0;
+            while let Some(offset)=buf[start..].iter().position(|&byte|byte==b'\n') {
+                let end=start+offset;
+                let line=std::str::from_utf8(&buf[start..end])
+                    .map_err(|_|Error::upstream("Invalid UTF-8 frame"))?.trim_end_matches('\r');
+                start=end+1;
+                if line.is_empty() && !data.is_empty() {
+                    data.pop();
+                    yield std::mem::take(&mut data);
+                } else if let Some(value)=line.strip_prefix("data:") {
+                    data.push_str(value.strip_prefix(' ').unwrap_or(value));
+                    data.push('\n');
+                }
+            }
+            buf.drain(..start);
+        }
+        let final_line=std::str::from_utf8(&buf).map_err(|_|Error::upstream("Invalid final frame"))?;
+        if let Some(value)=final_line.trim_end_matches('\r').strip_prefix("data:") {
+            data.push_str(value.strip_prefix(' ').unwrap_or(value));
+            data.push('\n');
+        }
+        if !data.is_empty() {data.pop();yield data;}
+    }
+}
+pub struct Completion<'a> {
+    pub system: &'a str,
+    pub messages: &'a [Value],
+    pub tools: &'a [Value],
+    pub max_tokens: u32,
+}
+#[derive(Clone)]
+pub struct Sink {
+    pub tx: mpsc::Sender<(String, Value)>,
+    pub secrets: Vec<String>,
+}
+impl Sink {
+    pub async fn event(&self, kind: &str, mut data: Value) -> Result<()> {
+        crate::secrets::scrub(&mut data, &self.secrets);
+        self.tx
+            .send((kind.into(), data))
+            .await
+            .map_err(|_| Error::conflict("Stream closed"))
+    }
+}
+pub struct Call {
+    pub id: String,
+    pub name: String,
+    pub args: Result<Value>,
+}
+pub struct Reply {
+    pub assistant: Value,
+    pub text: String,
+    pub calls: Vec<Call>,
+}
+fn reply(protocol: Protocol, assistant: Value) -> Result<Reply> {
+    let mut calls = Vec::new();
+    let mut text = String::new();
+    match protocol {
+        Protocol::Openai => {
+            text = assistant["content"].as_str().unwrap_or("").into();
+            if let Some(list) = assistant["tool_calls"].as_array() {
+                for v in list {
+                    calls.push(Call {
+                        id: req_str(v, "id")?.into(),
+                        name: req_str(&v["function"], "name")?.into(),
+                        args: serde_json::from_str(
+                            v["function"]["arguments"].as_str().unwrap_or(""),
+                        )
+                        .map_err(|_| Error::bad("Invalid tool arguments JSON")),
+                    });
+                }
+            }
+        }
+        Protocol::Anthropic => {
+            for b in assistant["content"]
+                .as_array()
+                .ok_or_else(|| Error::upstream("Missing Anthropic content blocks"))?
+            {
+                match b["type"].as_str() {
+                    Some("text") => text.push_str(b["text"].as_str().unwrap_or("")),
+                    Some("tool_use") => calls.push(Call {
+                        id: req_str(b, "id")?.into(),
+                        name: req_str(b, "name")?.into(),
+                        args: Ok(b["input"].clone()),
+                    }),
+                    _ => {}
+                }
+            }
+        }
+    }
+    if text.trim().is_empty() && calls.is_empty() {
+        return Err(Error::upstream("Provider returned no answer or tool calls"));
+    }
+    if calls.len() > 32 {
+        return Err(Error::upstream("Provider requested too many tools"));
+    }
+    let mut ids = std::collections::HashSet::new();
+    if calls
+        .iter()
+        .any(|c| c.id.len() > 256 || c.name.len() > 128 || !ids.insert(&c.id))
+    {
+        return Err(Error::upstream("Invalid or duplicate tool call"));
+    }
+    Ok(Reply {
+        assistant,
+        text,
+        calls,
+    })
+}
+fn req_str<'a>(v: &'a Value, k: &str) -> Result<&'a str> {
+    v[k].as_str()
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| Error::upstream("Invalid provider tool call"))
+}
+pub(crate) async fn send(
+    app: &App,
+    r: &Route,
+    sid: &str,
+    c: &Completion<'_>,
+    stream: bool,
+) -> Result<reqwest::Response> {
+    let (path, mut body) = match r.protocol {
+        Protocol::Openai => {
+            let mut ms = Vec::new();
+            if !c.system.is_empty() {
+                ms.push(json!({"role":"system","content":c.system}));
+            }
+            ms.extend_from_slice(c.messages);
+            (
+                "chat/completions",
+                json!({"model":r.model.id,"messages":ms,"max_tokens":c.max_tokens}),
+            )
+        }
+        Protocol::Anthropic => {
+            let mut b = json!({"model":r.model.id,"messages":c.messages,"max_tokens":c.max_tokens});
+            if !c.system.is_empty() {
+                b["system"] = json!(c.system);
+            }
+            ("messages", b)
+        }
+    };
+    if !c.tools.is_empty() {
+        body["tools"]=json!(c.tools.iter().map(|t|match r.protocol{
+        Protocol::Openai=>json!({"type":"function","function":{"name":t["name"],"description":t["description"],"parameters":t["inputSchema"]}}),
+        Protocol::Anthropic=>json!({"name":t["name"],"description":t["description"],"input_schema":t["inputSchema"]})
+    }).collect::<Vec<_>>());
+    }
+    body["stream"] = json!(stream);
+    let response = r
+        .request(app, reqwest::Method::POST, path, sid)
+        .json(&body)
+        .send()
+        .await?;
+    if !response.status().is_success() {
+        return Err(Error::upstream(format!(
+            "Provider returned HTTP {}",
+            response.status().as_u16()
+        )));
+    }
+    Ok(response)
+}
+pub async fn complete(
+    app: &App,
+    r: &Route,
+    sid: &str,
+    c: &Completion<'_>,
+    sink: Option<&Sink>,
+) -> Result<Reply> {
+    let response = send(app, r, sid, c, sink.is_some()).await?;
+    if response
+        .headers()
+        .get("content-type")
+        .and_then(|h| h.to_str().ok())
+        .is_some_and(|s| s.starts_with("text/event-stream"))
+    {
+        assemble(r.protocol, response, sink).await
+    } else {
+        let v = json_response(response).await?;
+        let a = match r.protocol {
+            Protocol::Openai => v["choices"][0]["message"].clone(),
+            Protocol::Anthropic => json!({"role":"assistant","content":v["content"]}),
+        };
+        let reply = reply(r.protocol, a)?;
+        if let Some(s) = sink
+            && !reply.text.is_empty()
+        {
+            s.event("delta", json!({"text":reply.text})).await?;
+        }
+        Ok(reply)
+    }
+}
+fn add(target: &mut Value, key: &str, fragment: &Value) {
+    if let Some(s) = fragment.as_str() {
+        if target[key].is_null() {
+            target[key] = json!("");
+        }
+        if let Value::String(t) = &mut target[key] {
+            t.push_str(s);
+        }
+    }
+}
+async fn assemble(
+    protocol: Protocol,
+    response: reqwest::Response,
+    sink: Option<&Sink>,
+) -> Result<Reply> {
+    let stream = events(response);
+    futures_util::pin_mut!(stream);
+    let mut a = json!({"role":"assistant","content":null});
+    let mut parts = BTreeMap::<u64, Value>::new();
+    let mut inputs = BTreeMap::<u64, String>::new();
+    let mut pending = StreamText::default();
+    let mut finished = false;
+    while let Some(frame) = stream.next().await {
+        let frame = frame?;
+        if frame == "[DONE]" {
+            finished = true;
+            break;
+        }
+        let v: Value = serde_json::from_str(&frame)
+            .map_err(|_| Error::upstream("Invalid upstream stream event"))?;
+        if v.get("error").is_some() {
+            return Err(Error::upstream("Provider interrupted the stream"));
+        }
+        let mut fragment = None;
+        match protocol {
+            Protocol::Openai => {
+                let choice = &v["choices"][0];
+                let d = &choice["delta"];
+                finished |= !choice["finish_reason"].is_null();
+                fragment = d["content"].as_str();
+                add(&mut a, "content", &d["content"]);
+                add(&mut a, "reasoning_content", &d["reasoning_content"]);
+                if let Some(calls) = d["tool_calls"].as_array() {
+                    for c in calls {
+                        let part = parts
+                            .entry(c["index"].as_u64().unwrap_or(0))
+                            .or_insert_with(|| json!({"type":"function","function":{}}));
+                        add(part, "id", &c["id"]);
+                        for key in ["name", "arguments"] {
+                            add(&mut part["function"], key, &c["function"][key]);
+                        }
+                    }
+                }
+            }
+            Protocol::Anthropic => {
+                let i = v["index"].as_u64().unwrap_or(0);
+                match v["type"].as_str() {
+                    Some("content_block_start") => {
+                        fragment = v["content_block"]["text"].as_str();
+                        parts.insert(i, v["content_block"].clone());
+                    }
+                    Some("content_block_delta") => {
+                        let d = &v["delta"];
+                        let p = parts
+                            .get_mut(&i)
+                            .ok_or_else(|| Error::upstream("Unexpected content block"))?;
+                        fragment = d["text"].as_str();
+                        for k in ["text", "thinking", "signature"] {
+                            add(p, k, &d[k]);
+                        }
+                        if let Some(s) = d["partial_json"].as_str() {
+                            inputs.entry(i).or_default().push_str(s);
+                        }
+                    }
+                    Some("message_stop") => {
+                        finished = true;
+                        break;
+                    }
+                    _ => {}
+                }
+            }
+        }
+        if let (Some(s), Some(f)) = (sink, fragment)
+            && let Some(text) = pending.push(f, &s.secrets)
+        {
+            s.event("delta", json!({"text":text})).await?;
+        }
+    }
+    if !finished {
+        return Err(Error::upstream("Provider stream ended before completion"));
+    }
+    if let Some(s) = sink {
+        let tail = pending.finish(&s.secrets);
+        if !tail.is_empty() {
+            s.event("delta", json!({"text":tail})).await?;
+        }
+    }
+    match protocol {
+        Protocol::Openai if !parts.is_empty() => {
+            a["tool_calls"] = json!(parts.into_values().collect::<Vec<_>>())
+        }
+        Protocol::Anthropic => {
+            for (i, s) in inputs {
+                parts
+                    .get_mut(&i)
+                    .ok_or_else(|| Error::upstream("Invalid block index"))?["input"] =
+                    serde_json::from_str(&s)?;
+            }
+            a["content"] = json!(parts.into_values().collect::<Vec<_>>());
+        }
+        _ => {}
+    }
+    reply(protocol, a)
+}

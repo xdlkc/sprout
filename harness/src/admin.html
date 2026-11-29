@@ -1,0 +1,1279 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <title>安心芽 · Agent 控制台</title>
+    <style>
+      :root {
+        --paper: #fbfaf5;
+        --ink: #213c31;
+        --sage: #306650;
+        --muted: #617068;
+        --line: #d8dfd4;
+        --tint: #eef2e9;
+        --earth: #965d3e;
+        --white: #fffefa;
+        font:
+          15px/1.55 Inter,
+          "PingFang SC",
+          "Microsoft YaHei",
+          sans-serif;
+        color: var(--ink);
+        background: var(--paper);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+      }
+      button,
+      input,
+      textarea,
+      select {
+        font: inherit;
+      }
+      button {
+        cursor: pointer;
+      }
+      button:focus-visible,
+      a:focus-visible,
+      select:focus-visible,
+      input:focus-visible,
+      textarea:focus-visible {
+        outline: 3px solid #97b790;
+        outline-offset: 2px;
+      }
+      .shell {
+        display: grid;
+        grid-template-columns: 228px minmax(0, 1fr);
+        min-height: 100vh;
+      }
+      aside {
+        background: #e9eee3;
+        border-right: 1px solid var(--line);
+        padding: 35px 17px;
+        display: flex;
+        flex-direction: column;
+        gap: 36px;
+      }
+      header.brand {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        padding-left: 11px;
+      }
+      .mark {
+        width: 42px;
+        height: 42px;
+        background: var(--sage);
+        border-radius: 15px;
+        position: relative;
+      }
+      .mark:before,
+      .mark:after {
+        content: "";
+        position: absolute;
+        background: #e4edc9;
+      }
+      .mark:before {
+        width: 13px;
+        height: 19px;
+        left: 11px;
+        top: 16px;
+        border-radius: 0 90% 0 90%;
+        transform: rotate(-15deg);
+      }
+      .mark:after {
+        width: 11px;
+        height: 18px;
+        left: 22px;
+        top: 8px;
+        border-radius: 90% 0 90% 0;
+      }
+      .brand b {
+        display: block;
+        letter-spacing: 0.12em;
+        font-size: 21px;
+      }
+      .brand small,
+      .muted,
+      .note {
+        color: var(--muted);
+      }
+      small {
+        font-size: 0.82rem;
+      }
+      nav {
+        display: grid;
+        gap: 4px;
+      }
+      nav button {
+        text-align: left;
+        border: 0;
+        background: transparent;
+        border-radius: 9px;
+        padding: 10px 14px;
+        color: #486052;
+        display: flex;
+        gap: 10px;
+        align-items: center;
+      }
+      nav button b {
+        font-weight: 540;
+      }
+      nav button[aria-current="page"] {
+        background: var(--sage);
+        color: white;
+      }
+      nav button:hover:not([aria-current="page"]) {
+        background: #dce7d8;
+      }
+      .navicon {
+        width: 20px;
+        text-align: center;
+        font:
+          19px/1.2 "Arial",
+          sans-serif;
+      }
+      aside footer {
+        margin-top: auto;
+        padding-left: 14px;
+        font:
+          12px/1.5 ui-monospace,
+          monospace;
+        color: var(--muted);
+      }
+      main {
+        width: 100%;
+        max-width: 1310px;
+        margin: 0 auto;
+        padding: 34px clamp(20px, 4vw, 64px) 60px;
+      }
+      .topline,
+      .bar,
+      .row,
+      .actions {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      .topline,
+      .bar {
+        justify-content: space-between;
+      }
+      .topline {
+        font-size: 13px;
+        color: var(--muted);
+        border-bottom: 1px solid var(--line);
+        padding-bottom: 17px;
+      }
+      .dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 100%;
+        background: #698d64;
+        display: inline-block;
+        margin-right: 7px;
+      }
+      .dot.off {
+        background: #b78a63;
+      }
+      h1 {
+        font-size: clamp(28px, 3.3vw, 43px);
+        line-height: 1.16;
+        margin: 28px 0 20px;
+        letter-spacing: -0.045em;
+        font-weight: 660;
+      }
+      h2 {
+        font-size: 20px;
+        margin: 0 0 15px;
+      }
+      h3 {
+        font-size: 16px;
+        margin: 0 0 8px;
+      }
+      .panel,
+      .card,
+      details.entry {
+        background: var(--white);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 20px;
+        margin: 0 0 16px;
+      }
+      .panel.route {
+        background: #edf3e9;
+        border-color: #c7d4c4;
+      }
+      .grid,
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 14px;
+      }
+      .cards .card {
+        margin: 0;
+      }
+      .cards {
+        margin-bottom: 20px;
+      }
+      .card .bar {
+        margin-bottom: 9px;
+      }
+      .fields {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+      }
+      .fields .wide {
+        grid-column: 1/-1;
+      }
+      label {
+        display: grid;
+        gap: 5px;
+        color: #465e4f;
+        font-size: 13px;
+      }
+      label:has(input[type="checkbox"]) {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+      }
+      input,
+      select,
+      textarea {
+        min-width: 0;
+        width: 100%;
+        color: var(--ink);
+        border: 1px solid #bfcdbf;
+        border-radius: 7px;
+        background: #fffefb;
+        padding: 9px 10px;
+        font-size: 14px;
+      }
+      input[type="checkbox"] {
+        width: auto;
+        accent-color: var(--sage);
+      }
+      textarea {
+        resize: vertical;
+        line-height: 1.6;
+      }
+      .mono,
+      pre,
+      code {
+        font:
+          13px/1.55 ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          monospace;
+      }
+      .mono {
+        overflow-wrap: anywhere;
+      }
+      .btn {
+        border-radius: 7px;
+        padding: 7px 13px;
+        border: 1px solid #b9c8b9;
+        background: var(--white);
+        color: var(--sage);
+        font-weight: 550;
+      }
+      .btn.primary {
+        background: var(--sage);
+        border-color: var(--sage);
+        color: white;
+      }
+      .btn:disabled {
+        opacity: 0.48;
+        cursor: wait;
+      }
+      .btn:hover:enabled {
+        filter: brightness(0.96);
+      }
+      .actions {
+        margin-top: 14px;
+      }
+      .tag {
+        font-size: 12px;
+        color: var(--sage);
+        font-weight: 600;
+        background: var(--tint);
+        padding: 2px 8px;
+        border-radius: 12px;
+      }
+      .note {
+        font-size: 13px;
+        margin: 7px 0;
+      }
+      .report {
+        min-height: 24px;
+        color: var(--sage);
+        font-size: 14px;
+        margin: 4px 0 12px;
+      }
+      .report.bad {
+        color: #994e39;
+      }
+      .section {
+        margin-top: 22px;
+      }
+      .bar h2,
+      .bar h3 {
+        margin: 0;
+      }
+      .divider {
+        height: 1px;
+        background: var(--line);
+        margin: 16px 0;
+      }
+      .card .row small {
+        margin-left: auto;
+      }
+      summary {
+        cursor: pointer;
+        color: var(--sage);
+        font-weight: 550;
+      }
+      details pre,
+      pre.output {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        background: #f2f4ee;
+        border-radius: 8px;
+        padding: 12px;
+        max-height: 460px;
+        overflow: auto;
+      }
+      summary + .fields,
+      summary + textarea {
+        margin-top: 12px;
+      }
+      .list {
+        display: grid;
+        gap: 8px;
+      }
+      .list article {
+        padding: 10px 0;
+        border-bottom: 1px solid var(--line);
+      }
+      .response {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        margin: 8px 0 0;
+      }
+      .images {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+        margin: 8px 0;
+      }
+      .images img {
+        width: 64px;
+        height: 64px;
+        object-fit: cover;
+        border-radius: 9px;
+      }
+      .trace {
+        color: var(--muted);
+        font:
+          12px/1.5 ui-monospace,
+          monospace;
+        overflow-wrap: anywhere;
+      }
+      .response:empty,
+      .report:empty {
+        display: none;
+      }
+      .stack > * + * {
+        margin-top: 12px;
+      }
+      button.icon {
+        padding: 4px 9px;
+      }
+      dialog {
+        width: min(500px, 92vw);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 24px;
+        color: var(--ink);
+        background: var(--paper);
+      }
+      dialog::backdrop {
+        background: #203b3250;
+      }
+      @media (max-width: 760px) {
+        .shell {
+          display: block;
+        }
+        aside {
+          padding: 14px 16px;
+          gap: 12px;
+          border: 0;
+          border-bottom: 1px solid var(--line);
+        }
+        header.brand {
+          padding: 0;
+        }
+        .mark {
+          transform: scale(0.78);
+          margin: -3px;
+        }
+        .brand b {
+          font-size: 17px;
+        }
+        .brand small,
+        aside footer {
+          display: none;
+        }
+        nav {
+          display: flex;
+          overflow: auto;
+        }
+        nav button {
+          flex: none;
+          padding: 6px 9px;
+          font-size: 13px;
+        }
+        .navicon {
+          display: none;
+        }
+        main {
+          padding: 16px 16px 40px;
+        }
+        .grid,
+        .cards {
+          grid-template-columns: 1fr;
+        }
+        .fields {
+          gap: 9px;
+        }
+        .panel,
+        .card {
+          padding: 15px;
+        }
+        h1 {
+          margin: 18px 0;
+        }
+        .topline {
+          padding-bottom: 10px;
+        }
+      }
+      @media (max-width: 430px) {
+        .fields {
+          grid-template-columns: 1fr;
+        }
+        .fields .wide {
+          grid-column: auto;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="shell">
+      <aside>
+        <header class="brand">
+          <span class="mark" aria-hidden="true"></span>
+          <div><b>安心芽</b><small>Agent 控制台</small></div>
+        </header>
+        <nav aria-label="控制台页面" id="nav"></nav>
+        <footer>anxinya-harness</footer>
+      </aside>
+      <main>
+        <div class="topline">
+          <span>工作空间 / Agent 控制台</span
+          ><span id="health"><i class="dot off"></i>Loom 检查中</span>
+        </div>
+        <h1 id="title"></h1>
+        <div id="status" class="report" role="status"></div>
+        <div id="content"></div>
+      </main>
+    </div>
+    <script>
+      "use strict";
+      const $ = (id) => document.getElementById(id),
+        root = $("content"),
+        pages = [
+          ["providers", "模型服务", "◉"],
+          ["prompts", "提示词", "¶"],
+          ["skills", "技能库", "▤"],
+          ["mcp", "MCP 服务", "⇄"],
+          ["memory", "长期记忆", "▧"],
+          ["evolution", "自进化记录", "↺"],
+          ["play", "多模态对话", "◌"],
+        ];
+      let cfg,
+        current = "",
+        generation = 0,
+        conversation = "",
+        chatProvider = "",
+        chatModel = "";
+      function el(tag, props = {}, ...children) {
+        const n = document.createElement(tag);
+        for (const [k, v] of Object.entries(props)) {
+          if (k === "class") n.className = v;
+          else if (k === "text") n.textContent = v;
+          else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+          else n.setAttribute(k, v);
+        }
+        for (const c of children.flat()) {
+          if (c != null) n.append(c);
+        }
+        return n;
+      }
+      const txt = (tag, text, cls = "") => el(tag, { class: cls, text }),
+        wrap = (cls, ...kids) => el("div", { class: cls }, ...kids),
+        panel = (name, ...kids) =>
+          el("section", { class: "panel" }, txt("h2", name), ...kids),
+        field = (name, control) => {
+          control.setAttribute("aria-label", name);
+          return el("label", {}, name, control);
+        },
+        note = (s) => txt("p", s, "note"),
+        details = (s, ...kids) => el("details", {}, txt("summary", s), ...kids);
+      function status(s, bad = false) {
+        $("status").textContent = s;
+        $("status").className = "report" + (bad ? " bad" : "");
+      }
+      function button(label, fn, primary = false) {
+        const b = el("button", {
+          class: "btn" + (primary ? " primary" : ""),
+          type: "button",
+          text: label,
+        });
+        b.onclick = async () => {
+          b.disabled = true;
+          status("");
+          try {
+            await fn();
+          } catch (e) {
+            status(e.message, true);
+          } finally {
+            b.disabled = false;
+          }
+        };
+        return b;
+      }
+      function input(value = "", type = "text") {
+        const e = el("input", { type });
+        e.value = value;
+        return e;
+      }
+      function area(value = "", rows = 7) {
+        const e = el("textarea", { rows, spellcheck: "false" });
+        e.value = value;
+        return e;
+      }
+      function select(items, value) {
+        const s = el("select");
+        for (const item of items) {
+          const [v, t] = Array.isArray(item) ? item : [item, item];
+          s.append(el("option", { value: v, text: t }));
+        }
+        if (
+          value !== undefined &&
+          [...s.options].some((o) => o.value === value)
+        )
+          s.value = value;
+        return s;
+      }
+      async function api(path, method = "GET", data) {
+        const opt = { method, headers: { Accept: "application/json" } };
+        if (data !== undefined) {
+          opt.headers["Content-Type"] = "application/json";
+          opt.body = JSON.stringify(data);
+        }
+        const r = await fetch("/api/v1/" + path, opt);
+        const body = await r.text();
+        let v;
+        try {
+          v = JSON.parse(body);
+        } catch {
+          throw Error(body || r.statusText);
+        }
+        if (!r.ok) throw Error(v.error || r.statusText);
+        return v;
+      }
+      const put = (path, v) => api(path, "PUT", v),
+        post = (path, v) => api(path, "POST", v);
+      function done(v) {
+        if (v?.status === "rejected") throw Error(v.reason);
+        status("已保存");
+      }
+      function health(h) {
+        if (!h) return;
+        $("health").replaceChildren(
+          el("i", { class: "dot" + (h.ok ? "" : " off") }),
+          h.ok ? "Loom 在线 · " + h.latencyMs + " ms" : "Loom 离线",
+        );
+      }
+      async function route() {
+        const key = location.hash.slice(1) || "providers",
+          page = pages.find((p) => p[0] === key) || pages[0];
+        current = page[0];
+        const token = ++generation;
+        $("title").textContent = page[1];
+        status("");
+        root.replaceChildren(note("读取中…"));
+        for (const n of $("nav").children) {
+          if (n.dataset.page === current)
+            n.setAttribute("aria-current", "page");
+          else n.removeAttribute("aria-current");
+        }
+        try {
+          const out = await views[current]();
+          if (token === generation) root.replaceChildren(...out);
+        } catch (e) {
+          if (token === generation) {
+            root.replaceChildren();
+            status(e.message, true);
+          }
+        }
+      }
+      function reload(message) {
+        return route().then(() => status(message));
+      }
+      function selector(vision, provider, model) {
+        const ps = cfg.providers.filter(
+          (p) => p.enabled && (!vision || p.models.some((m) => m.vision)),
+        );
+        const choice = select(
+          ps.map((p) => [p.id, p.name]),
+          provider,
+        );
+        const models = select([]);
+        function update(m) {
+          const p = ps.find((p) => p.id === choice.value);
+          const rows = p?.models.filter((v) => !vision || v.vision) || [];
+          const other = select(
+            rows.map((v) => [v.id, v.id + (v.vision ? " · 图像" : "")]),
+            m || p?.defaultModel,
+          );
+          models.replaceChildren(...other.children);
+          if (m && rows.some((v) => v.id === m)) models.value = m;
+          else if (rows.some((v) => v.id === p?.defaultModel))
+            models.value = p.defaultModel;
+        }
+        choice.onchange = () => update();
+        update(model);
+        return { choice, models };
+      }
+      function modelEditor(p) {
+        const id = input(p?.id),
+          name = input(p?.name),
+          url = input(p?.baseUrl || "https://"),
+          proto = select(["openai", "anthropic"], p?.protocol),
+          key = input("", "password"),
+          models = area(
+            (p?.models || [])
+              .map((m) => m.id + (m.vision ? " | vision" : ""))
+              .join("\n"),
+            4,
+          );
+        id.disabled = Boolean(p);
+        key.autocomplete = "new-password";
+        models.placeholder = "family/model-id | vision";
+        return details(
+          p ? "编辑自定义服务" : "添加自定义服务",
+          wrap(
+            "fields",
+            field("服务 ID", id),
+            field("显示名称", name),
+            field("API 地址（含 /v1）", url),
+            field("协议", proto),
+            field(p?.hasKey ? "替换密钥（留空保留）" : "API 密钥（可选）", key),
+            field("模型，每行一个。图像模型加 | vision", models),
+          ),
+          wrap(
+            "actions",
+            button(
+              "保存服务",
+              async () => {
+                const ms = models.value
+                  .split("\n")
+                  .map((s) => s.trim())
+                  .filter(Boolean)
+                  .map((s) => {
+                    const [model, mod] = s.split("|").map((t) => t.trim());
+                    return { id: model, vision: mod === "vision" };
+                  });
+                if (!ms.length) throw Error("请填写至少一个模型");
+                const def = ms.some((m) => m.id === p?.defaultModel)
+                  ? p.defaultModel
+                  : ms[0].id;
+                await put("providers/config", {
+                  providers: [
+                    {
+                      id: id.value.trim(),
+                      name: name.value.trim(),
+                      protocol: proto.value,
+                      baseUrl: url.value.trim(),
+                      models: ms,
+                      defaultModel: def,
+                      ...(key.value ? { apiKey: key.value } : {}),
+                    },
+                  ],
+                });
+                key.value = "";
+                await reload("服务已保存");
+              },
+              true,
+            ),
+          ),
+        );
+      }
+      async function providers() {
+        cfg = await api("providers");
+        health(cfg.loomHealth);
+        const d = selector(false, cfg.defaultProvider, cfg.defaultModel),
+          v = selector(true, cfg.visionProvider, cfg.visionModel),
+          base = input(cfg.loomBaseUrl, "url"),
+          gatewayKey = input("", "password"),
+          steps = input(cfg.maxSteps, "number"),
+          every = input(cfg.reflectEvery, "number");
+        const active = panel(
+          "默认路由",
+          wrap(
+            "fields",
+            field("对话服务", d.choice),
+            field("对话模型", d.models),
+            field("图像感知服务", v.choice),
+            field("图像感知模型", v.models),
+          ),
+          wrap(
+            "actions",
+            button(
+              "保存路由",
+              async () => {
+                await put("providers/config", {
+                  defaultProvider: d.choice.value,
+                  defaultModel: d.models.value,
+                  visionProvider: v.choice.value || cfg.visionProvider,
+                  visionModel: v.models.value || cfg.visionModel,
+                });
+                await reload("默认路由已保存");
+              },
+              true,
+            ),
+          ),
+        );
+        active.classList.add("route");
+        const cards = wrap("cards");
+        for (const p of cfg.providers) {
+          const check = input("", "checkbox");
+          check.checked = p.enabled;
+          const m = select(
+            p.models.map((m) => m.id),
+            p.defaultModel,
+          );
+          const result = txt("small", "");
+          check.onchange = async () => {
+            check.disabled = true;
+            try {
+              await put("providers/config", {
+                providers: [{ id: p.id, enabled: check.checked }],
+              });
+              await reload("服务状态已更新");
+            } catch (e) {
+              check.checked = !check.checked;
+              status(e.message, true);
+            } finally {
+              check.disabled = false;
+            }
+          };
+          const card = wrap(
+            "card",
+            wrap("bar", txt("h3", p.name), field("启用", check)),
+            note(
+              p.protocol +
+                " · " +
+                p.models.length +
+                " 个模型 · " +
+                (p.hasKey ? "已配置密钥" : "未配置密钥"),
+            ),
+            field("探测模型", m),
+            wrap(
+              "actions",
+              button("测试连接", async () => {
+                result.textContent = "测试中…";
+                const v = await post("providers/ping", {
+                  provider: p.id,
+                  model: m.value,
+                });
+                result.textContent = v.ok
+                  ? "成功 · " + v.latencyMs + " ms"
+                  : v.error;
+              }),
+              result,
+            ),
+          );
+          if (p.loom) {
+            const protocol = select(["openai", "anthropic"], p.protocol);
+            protocol.onchange = async () => {
+              try {
+                await put("providers/config", {
+                  providers: [{ id: p.id, protocol: protocol.value }],
+                });
+                await reload("协议已更新");
+              } catch (e) {
+                protocol.value = p.protocol;
+                status(e.message, true);
+              }
+            };
+            card.append(details("协议设置", field("Loom API 协议", protocol)));
+          } else card.append(el("div", { class: "divider" }), modelEditor(p));
+          cards.append(card);
+        }
+        const settings = panel(
+          "Loom 网关与运行参数",
+          wrap(
+            "fields",
+            field("网关地址", base),
+            field("远程网关密钥（本机自动发现）", gatewayKey),
+            field("每轮工具步数上限", steps),
+            field("每隔多少轮反思", every),
+          ),
+          wrap(
+            "actions",
+            button("保存参数", async () => {
+              await put("providers/config", {
+                loomBaseUrl: base.value.trim(),
+                ...(gatewayKey.value ? { loomApiKey: gatewayKey.value } : {}),
+                maxSteps: Number(steps.value),
+                reflectEvery: Number(every.value),
+              });
+              await reload("参数已保存");
+            }),
+          ),
+        );
+        return [
+          active,
+          wrap(
+            "bar",
+            txt("h2", "服务目录"),
+            button("同步 Loom 模型", async () => {
+              await post("providers/sync-loom");
+              await reload("模型目录已同步");
+            }),
+          ),
+          cards,
+          panel("自定义模型", modelEditor()),
+          settings,
+        ];
+      }
+      async function prompts() {
+        const v = await api("prompts"),
+          a = area(v.operatorPrompt, 9);
+        return [
+          panel(
+            "运营提示词",
+            field("应用于每次对话", a),
+            wrap(
+              "actions",
+              button(
+                "保存提示词",
+                async () =>
+                  done(await put("prompts", { operatorPrompt: a.value })),
+                true,
+              ),
+            ),
+          ),
+          panel(
+            "儿科安全规则",
+            details("查看固定规则", txt("pre", v.guardrails)),
+          ),
+          panel("进化生成的指引", txt("p", v.guidance || "尚无指引")),
+        ];
+      }
+      async function skills() {
+        const list = await api("skills"),
+          index = select(list.map((v) => [v.name, v.name])),
+          a = area("", 18),
+          desc = note("");
+        async function load() {
+          const v = await api("skills/" + encodeURIComponent(index.value));
+          a.value = v.content;
+          const s = list.find((x) => x.name === index.value);
+          desc.textContent =
+            s.description + " · v" + s.version + " · " + s.triggers.join(" / ");
+        }
+        index.onchange = () => load().catch((e) => status(e.message, true));
+        await load();
+        return [
+          panel(
+            "技能文档",
+            field("已安装技能", index),
+            desc,
+            field("SKILL.md", a),
+            wrap(
+              "actions",
+              button(
+                "校验并保存",
+                async () =>
+                  done(
+                    await put("skills/" + encodeURIComponent(index.value), {
+                      content: a.value,
+                    }),
+                  ),
+                true,
+              ),
+            ),
+          ),
+        ];
+      }
+      async function mcp() {
+        const c = await api("mcp"),
+          a = area(JSON.stringify(c, null, 2), 12),
+          names = select(c.servers.map((s) => s.name)),
+          out = txt("pre", "", "output");
+        return [
+          panel(
+            "服务配置",
+            note("stdio 使用 command 和 args，HTTP 使用 url。"),
+            field("mcp.json", a),
+            wrap(
+              "actions",
+              button("加入 stdio 示例", () => {
+                const v = JSON.parse(a.value);
+                v.servers.push({
+                  name: "journal",
+                  enabled: true,
+                  transport: "stdio",
+                  command: "anxinya-harness",
+                  args: ["mcp-serve"],
+                });
+                a.value = JSON.stringify(v, null, 2);
+              }),
+              button("加入 HTTP 示例", () => {
+                const v = JSON.parse(a.value);
+                v.servers.push({
+                  name: "local",
+                  enabled: true,
+                  transport: "http",
+                  url: "http://127.0.0.1:4400/mcp",
+                });
+                a.value = JSON.stringify(v, null, 2);
+              }),
+              button(
+                "保存配置",
+                async () => {
+                  await put("mcp", JSON.parse(a.value));
+                  await reload("MCP 配置已保存");
+                },
+                true,
+              ),
+            ),
+          ),
+          panel(
+            "连接与发现",
+            field("已保存的服务", names),
+            wrap(
+              "actions",
+              button("测试 MCP", async () => {
+                if (!names.value) throw Error("请先保存服务配置");
+                out.textContent = JSON.stringify(
+                  await post("mcp/test", { name: names.value }),
+                  null,
+                  2,
+                );
+              }),
+            ),
+            out,
+          ),
+        ];
+      }
+      async function memory() {
+        const data = await api("memory"),
+          file = select(["USER.md", "MEMORY.md"]),
+          a = area(data[file.value], 10),
+          q = input(),
+          out = wrap("list");
+        file.onchange = () => {
+          a.value = data[file.value];
+        };
+        const find = async () => {
+          const rs = await api(
+            "memory/search?q=" + encodeURIComponent(q.value),
+          );
+          out.replaceChildren(
+            ...rs.map((v) =>
+              el(
+                "article",
+                {},
+                txt("small", v.sessionId + " · " + v.role, "muted"),
+                txt("div", v.summary),
+              ),
+            ),
+          );
+          if (!rs.length) out.append(note("没有匹配的对话。"));
+        };
+        return [
+          panel(
+            "记忆文档",
+            field("文件", file),
+            field("正文", a),
+            wrap(
+              "actions",
+              button(
+                "保存记忆",
+                async () => {
+                  done(
+                    await put("memory", { file: file.value, content: a.value }),
+                  );
+                  Object.assign(data, await api("memory"));
+                  a.value = data[file.value];
+                },
+                true,
+              ),
+            ),
+          ),
+          panel(
+            "检索过去的对话",
+            field("关键词", q),
+            wrap("actions", button("搜索记录", find)),
+            out,
+          ),
+        ];
+      }
+      async function evolution() {
+        const rows = await api("evolution"),
+          sid = input(),
+          rolled = new Set(rows.map((r) => r.rollback_of));
+        sid.placeholder = "留空使用最近会话";
+        const entries = wrap("list");
+        for (const r of rows) {
+          const entry = details(
+            "#" + r.id + " · " + r.target + " · " + r.status,
+            note(r.reason + " · " + r.created_at + " UTC"),
+            txt("small", "变更前 · SHA-256 " + r.before_sha256, "mono"),
+            txt("pre", r.before_content ?? "（文件不存在）"),
+            txt("small", "变更后 · SHA-256 " + r.after_sha256, "mono"),
+            txt("pre", r.after_content ?? "（文件不存在）"),
+          );
+          entry.className = "entry";
+          if (r.status === "applied" && !rolled.has(r.id))
+            entry.append(
+              button("回滚到变更前", async () => {
+                await post("evolution/" + r.id + "/rollback");
+                await reload("已验证 SHA-256 并回滚");
+              }),
+            );
+          entries.append(entry);
+        }
+        return [
+          panel(
+            "运行反思",
+            field("会话 ID", sid),
+            wrap(
+              "actions",
+              button(
+                "立即反思",
+                async () => {
+                  const r = await post(
+                    "evolution/reflect",
+                    sid.value ? { sessionId: sid.value } : {},
+                  );
+                  await reload(
+                    r.status === "idle"
+                      ? "没有待反思的对话"
+                      : "反思完成 · " + r.source,
+                  );
+                },
+                true,
+              ),
+            ),
+          ),
+          txt("h2", "变更记录"),
+          rows.length ? entries : note("尚无变更。"),
+        ];
+      }
+      async function play() {
+        cfg = await api("providers");
+        health(cfg.loomHealth);
+        const d = selector(
+            false,
+            chatProvider || cfg.defaultProvider,
+            chatModel || cfg.defaultModel,
+          ),
+          msg = area("", 4),
+          uploads = el("input", {
+            type: "file",
+            accept: "image/png,image/jpeg,image/gif,image/webp",
+            multiple: "",
+          }),
+          urls = area("", 2),
+          ctx = area("", 5),
+          answer = txt("div", "", "response"),
+          trace = wrap("trace"),
+          actions = wrap("list"),
+          images = wrap("images"),
+          session = note(conversation || "新会话");
+        msg.placeholder = "例如：照片中可以确认哪些食材？";
+        const filedata = (f) =>
+          new Promise((yes, no) => {
+            const r = new FileReader();
+            r.onload = () => yes(r.result);
+            r.onerror = no;
+            r.readAsDataURL(f);
+          });
+        uploads.onchange = async () => {
+          images.replaceChildren();
+          for (const f of [...uploads.files].slice(0, 8)) {
+            if (f.size > 5242880) continue;
+            images.append(el("img", { src: await filedata(f), alt: f.name }));
+          }
+        };
+        const send = async () => {
+          const fs = [...uploads.files];
+          if (fs.some((f) => f.size > 5242880))
+            throw Error("每张图片最多 5 MiB");
+          const pics = await Promise.all(
+            fs.map(async (f) => ({
+              dataUrl: await filedata(f),
+              caption: f.name,
+            })),
+          );
+          for (const u of urls.value
+            .split("\n")
+            .map((s) => s.trim())
+            .filter(Boolean))
+            pics.push({ url: u });
+          if (!msg.value.trim() && !pics.length)
+            throw Error("请输入问题或添加图片");
+          const body = {
+            message: msg.value,
+            provider: d.choice.value,
+            model: d.models.value,
+            images: pics,
+            ...(conversation ? { sessionId: conversation } : {}),
+            ...(ctx.value.trim() ? { babyContext: JSON.parse(ctx.value) } : {}),
+          };
+          chatProvider = d.choice.value;
+          chatModel = d.models.value;
+          answer.textContent = "";
+          trace.replaceChildren();
+          actions.replaceChildren();
+          const r = await fetch("/api/v1/chat/stream", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          });
+          if (!r.ok) throw Error(await r.text());
+          const reader = r.body.getReader(),
+            dec = new TextDecoder();
+          let buf = "",
+            complete = false;
+          try {
+            while (true) {
+              const { value, done } = await reader.read();
+              buf += dec.decode(value, { stream: !done });
+              buf = buf.replace(/\r\n/g, "\n");
+              let i;
+              while ((i = buf.indexOf("\n\n")) >= 0) {
+                const frame = buf.slice(0, i);
+                buf = buf.slice(i + 2);
+                let type = "",
+                  data = "";
+                for (const line of frame.split("\n")) {
+                  if (line.startsWith("event:")) type = line.slice(6).trim();
+                  if (line.startsWith("data:"))
+                    data += line.slice(5).trimStart();
+                }
+                if (!data) continue;
+                const v = JSON.parse(data);
+                if (type === "error") throw Error(v.error);
+                if (type === "delta") answer.textContent += v.text;
+                else if (type === "done") {
+                  complete = true;
+                  conversation = v.sessionId;
+                  session.textContent = conversation;
+                  answer.textContent = v.message;
+                  for (const a of v.proposedActions)
+                    actions.append(
+                      details(
+                        "待确认 · " + a.title,
+                        txt("pre", JSON.stringify(a.fields, null, 2)),
+                      ),
+                    );
+                } else
+                  trace.append(
+                    txt(
+                      "div",
+                      [type, v.name || v.model, v.isError ? "error" : ""]
+                        .filter(Boolean)
+                        .join(" · "),
+                    ),
+                  );
+              }
+              if (done) break;
+            }
+            if (!complete) throw Error("连接中断，未收到完整回答");
+          } finally {
+            reader.releaseLock();
+          }
+        };
+        return [
+          panel(
+            "对话 Playground",
+            wrap("fields", field("服务", d.choice), field("模型", d.models)),
+            field("问题", msg),
+            field("本地图片", uploads),
+            images,
+            details(
+              "图片 URL 与宝宝上下文",
+              field("图片地址，每行一个", urls),
+              field("babyContext · JSON", ctx),
+            ),
+            wrap(
+              "actions",
+              button("发送", send, true),
+              button("新会话", () => {
+                conversation = "";
+                session.textContent = "新会话";
+                answer.textContent = "";
+                trace.replaceChildren();
+                actions.replaceChildren();
+              }),
+            ),
+            session,
+          ),
+          panel(
+            "回答与记录卡",
+            answer,
+            actions,
+            details("工具与路由轨迹", trace),
+          ),
+        ];
+      }
+      const views = {
+        providers,
+        prompts,
+        skills,
+        mcp,
+        memory,
+        evolution,
+        play,
+      };
+      for (const [id, label, icon] of pages) {
+        const b = el(
+          "button",
+          { type: "button" },
+          txt("span", icon, "navicon"),
+          txt("b", label),
+        );
+        b.dataset.page = id;
+        b.onclick = () => {
+          location.hash = id;
+        };
+        $("nav").append(b);
+      }
+      addEventListener("hashchange", route);
+      route();
+    </script>
+  </body>
+</html>
