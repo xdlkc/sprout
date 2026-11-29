@@ -246,18 +246,16 @@ function create(tab, page) {
     },
     fromQuick(e) {
       const d = e.detail
-      if (d.type === 'breast') {
-        const draft = records.draft(store.baby(), 'breast', this.data.day)
-        this.openLog('breast', { ...draft, ...d, mode: 'manual' })
-      } else this.openLog(d.type, d)
+      if (d.type === 'breast') this.openLog('breast', { ...d, way: d.way || '亲喂', mode: 'manual' })
+      else this.openLog(d.type, d)
     },
     logTap(e) {
       this.openLog(e.currentTarget.dataset.type)
     },
     openLog(type, values = {}, id = '') {
       if (type === 'breast') {
-        const { mode, side, minutes, audio } = values
-        return openNursing(id ? { id } : { day: this.data.day, mode, side, minutes, audio }, () => {
+        const { way, mode, side, pumpedMl, minutes, audio } = values
+        return openNursing(id ? { id } : { day: this.data.day, way, mode, side, pumpedMl, minutes, audio }, () => {
           if (this.data.sheet) this.closeSheet()
         })
       }
@@ -293,11 +291,13 @@ function create(tab, page) {
       else if (action === 'privacy') {
         this.run(() => store.privacy(id))
         if (this.data.sheet === 'stat' && this.statRows) this.statRows()
-      } else
+      } else {
+        const { title, value } = records.describe(r)
         this.showSheet('deleteRecord', '删除这条记录？', {
           deleteId: id,
-          deleteLabel: labels[r.type] + ' · ' + records.describe(r).value
+          deleteLabel: title + ' · ' + value
         })
+      }
     },
     deleteRecord() {
       const r = store.baby().records.find((v) => v.id === this.data.deleteId)

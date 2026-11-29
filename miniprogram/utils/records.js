@@ -1,8 +1,8 @@
 const { dateKey, timeKey, epoch, shift, round, addMonths, validDay } = require('./date')
-const { labels, groups, measures } = require('./catalog')
+const { labels, groups, measures, options } = require('./catalog')
 const { number } = require('./inventory')
 const { mediaSource } = require('./family')
-const { oppositeSide } = require('./timers')
+const { breastFields, oppositeSide } = require('./timers')
 const { doses } = require('./vaccines')
 const growthKeys = ['weight', 'length', 'head']
 const growthDefaults = { weight: 4.5, length: 54, head: 36 }
@@ -29,23 +29,32 @@ function growthFields(b, at, record = {}) {
   return fields
 }
 function lastBreastSide(b) {
-  const last = latest(b, 'breast')
-  return last && (last.drained || last.side)
+  const last = latest(b, 'breast', Infinity, (r) => r.way !== '吸奶器' || options.sides.includes(r.side))
+  return last && (last.way === '吸奶器' ? last.side : last.drained || last.side)
 }
-function draft(b, type, day, now = Date.now()) {
+function lastPumpedMl(b) {
+  return latest(b, 'breast', Infinity, (r) => r.way === '吸奶器')?.pumpedMl ?? 120
+}
+function breastMinutes(r) {
+  const minutes = (r.duration || 0) / 60000
+  return r.way === '吸奶器' ? minutes : round(minutes, 2)
+}
+function draft(b, type, day, now = Date.now(), way = '亲喂') {
   const time = timeKey(now)
   const at = epoch(day, time)
+  if (type === 'breast') {
+    const pumping = way === '吸奶器'
+    const side = pumping ? '双侧' : oppositeSide(lastBreastSide(b))
+    return {
+      type, at, day, time, way, side, minutes: 15, pumpedMl: lastPumpedMl(b),
+      mode: !pumping && day === dateKey(now) ? '实时计时' : '手动补记',
+      ...(pumping ? {} : { drained: side })
+    }
+  }
   if (type === 'growth') return { type, at, day, time, ...growthFields(b, at) }
   const items = b.items.filter((i) => i.cat === '奶粉' && !i.deleted)
   const item = items.find((i) => i.remaining > 0) || items[0]
-  const side = type === 'breast' && oppositeSide(lastBreastSide(b))
   const fields = {
-    breast: {
-      mode: day === dateKey(now) ? '实时计时' : '手动补记',
-      side,
-      drained: side,
-      minutes: 15
-    },
     bottle: { milk: item ? '配方奶' : '瓶喂母乳', itemId: item ? item.id : '', ml: 120, flags: [] },
     poop: { color: '黄金色', texture: ['软糊'], amount: '中量', photo: '', private: true },
     pee: { weight: '正常', urine: '清亮', red: false },
@@ -83,8 +92,8 @@ function editable(b, r) {
   }
   if (r.type === 'growth') return { ...d, ...growthFields(b, r.at, r) }
   if (r.type === 'breast') {
-    d.minutes = round(r.duration / 60000, 2)
-    d.drained = r.drained || r.side
+    d.minutes = breastMinutes(r)
+    if (r.way !== '吸奶器') d.drained = r.drained || r.side
   }
   if (r.type === 'sleep')
     Object.assign(d, {
@@ -93,7 +102,7 @@ function editable(b, r) {
       endDay: dateKey(r.end),
       endTime: timeKey(r.end)
     })
-  return { ...draft(b, r.type, d.day), ...d }
+  return { ...draft(b, r.type, d.day, r.at, r.way), ...d }
 }
 // AAP parent guidance on fever and stool color.
 // https://www.healthychildren.org/English/health-issues/conditions/fever/Pages/Fever-and-Your-Baby.aspx
@@ -128,15 +137,21 @@ function prepare(b, d, old) {
   let r = { type: d.type, at }
   switch (d.type) {
     case 'breast': {
-      const sameDuration = old && d.minutes === round(old.duration / 60000, 2)
-      const duration = sameDuration ? old.duration : number(d.minutes, 1, 45, '亲喂时长') * 60000
-      const keepSides = sameDuration && old.side === d.side
+      const fields = breastFields(d)
+      const pumping = fields.way === '吸奶器'
+      const sameDuration = old && (old.way || '亲喂') === fields.way && d.minutes === breastMinutes(old)
+      let duration = old?.duration || 0
+      if (!sameDuration) {
+        const minutes = pumping ? number(d.minutes ?? 0, 0, 60, '吸奶时长') : number(d.minutes, 1, 45, '亲喂时长')
+        duration = minutes * 60000
+      }
+      const previousSides = sameDuration && old.side === fields.side ? old : {}
       Object.assign(r, {
-        side: d.side,
-        drained: d.drained,
+        ...fields,
+        ...(pumping ? {} : { drained: d.drained || fields.side }),
         duration,
-        left: keepSides ? old.left : d.side === '左侧' ? duration : 0,
-        right: keepSides ? old.right : d.side === '右侧' ? duration : 0
+        left: previousSides.left ?? (fields.side === '左侧' ? duration : 0),
+        right: previousSides.right ?? (fields.side === '右侧' ? duration : 0)
       })
       break
     }
@@ -215,12 +230,16 @@ function stats(b, day) {
   const rows = onDay(b, day)
   const count = (type) => rows.filter((r) => r.type === type).length
   const sum = (type, key) => rows.reduce((v, r) => v + (r.type === type ? r[key] : 0), 0)
+  const nursing = rows.filter((r) => r.type === 'breast' && r.way !== '吸奶器')
+  const pumps = rows.filter((r) => r.type === 'breast' && r.way === '吸奶器')
   const sleep = b.records
     .filter((r) => r.type === 'sleep')
     .reduce((v, r) => v + slices(r, day).reduce((t, [a, z]) => t + z - a, 0), 0)
   return {
     ml: sum('bottle', 'ml'),
-    breast: round(sum('breast', 'duration') / 60000),
+    breast: round(nursing.reduce((v, r) => v + r.duration, 0) / 60000),
+    pumpedMl: pumps.reduce((v, r) => v + r.pumpedMl, 0),
+    pumpedCount: pumps.length,
     sleep: round(sleep / 3600000),
     poop: count('poop'),
     pee: count('pee'),
@@ -248,8 +267,13 @@ function describe(r) {
   let value, tags
   switch (r.type) {
     case 'breast':
-      value = nursingDuration(r.duration)
-      tags = [r.side, (r.drained || r.side) + '吸空']
+      if (r.way === '吸奶器') {
+        value = '吸出 ' + r.pumpedMl + ' ml'
+        tags = ['吸奶器', r.side, r.duration ? nursingDuration(r.duration) : '']
+      } else {
+        value = nursingDuration(r.duration)
+        tags = [r.side, (r.drained || r.side) + '吸空']
+      }
       break
     case 'bottle':
       value = r.ml + ' ml'
@@ -282,7 +306,7 @@ function describe(r) {
   return {
     id: r.id,
     type: r.type,
-    title: labels[r.type],
+    title: r.type === 'breast' && r.way === '吸奶器' ? '吸奶记录' : labels[r.type],
     time: timeKey(r.at),
     value,
     by: r.by || '',
@@ -298,6 +322,6 @@ function filterDay(b, day, index) {
     .map(describe)
 }
 module.exports = {
-  onDay, latest, latestMeasure, growthKeys, growthReadings, lastBreastSide, nursingDuration,
+  onDay, latest, latestMeasure, growthKeys, growthReadings, lastBreastSide, lastPumpedMl, nursingDuration,
   draft, editable, alerts, sleepInterval, prepare, stats, describe, slices, filterDay
 }

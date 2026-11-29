@@ -82,6 +82,9 @@
 .timing-actions {
   margin-top: 20rpx;
 }
+.timing-actions.bilateral {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
 .timing-actions button {
   padding: 12rpx 4rpx;
   min-height: 44px;
@@ -115,6 +118,19 @@
 .nursing-stats view + view {
   border-left: 1px solid var(--line);
 }
+.nursing-stats .pump-total {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: baseline;
+  margin: 18rpx 16rpx 0;
+  padding: 14rpx 0 0;
+  border-left: 0;
+  border-top: 1px solid var(--line);
+  color: var(--green);
+}
+.pump-total .digit {
+  font-size: var(--title);
+}
 .nursing-form {
   padding: 8rpx 24rpx 24rpx;
 }
@@ -123,6 +139,16 @@
 }
 .minute-presets button {
   padding: 8rpx 2rpx;
+}
+.volume-presets {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8rpx;
+  margin-bottom: 22rpx;
+}
+.volume-presets button {
+  padding: 8rpx 2rpx;
+  min-height: 72rpx;
 }
 .save-feed {
   margin-top: 12rpx;

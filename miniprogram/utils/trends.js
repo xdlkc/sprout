@@ -66,7 +66,7 @@ function visit(b, day) {
       days(b.birth, day) +
       ' 天',
     day + ' · 出生孕周 ' + b.gest + ' 周',
-    '瓶喂 ' + s.ml + ' ml · 亲喂 ' + s.breast + ' 分钟',
+    '瓶喂 ' + s.ml + ' ml · 亲喂 ' + s.breast + ' 分钟' + (s.pumpedMl > 0 ? ' · 吸奶器 ' + s.pumpedMl + ' ml' : ''),
     '排便 ' + s.poop + ' 次 · 排尿 ' + s.pee + ' 次 · 睡眠 ' + s.sleep + ' 小时'
   ]
   if (temps.length) lines.push('当日最高体温 ' + Math.max(...temps.map((r) => r.temp)) + '℃')
