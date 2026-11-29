@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { runtime, personal, tap, change } from './runtime.mjs'
 import { renderer } from './templates.mjs'
+import { connectPg, service } from './cloud-runtime.mjs'
 import serverJd from '../cloudfunctions/anxinya-sync/jd.js'
 
 const sku = '100215958532'
@@ -11,11 +12,23 @@ const tracked = canonical + '?pcdk=YJqSOyWgWQTAzCJiIvqXDpdcDUEmhagI7OCsEhhnT8aSN
 const title = '新贝奶瓶消毒烘干一体机 蒸汽消毒机消毒柜婴儿奶瓶消毒器带烘干8035'
 const html = '<title>' + title + '【图片 价格 品牌 评论】-京东</title><meta name="keywords" content="' + title + ', 京东"/>'
 
+const gatewayPage = 'https://<your-env-id>.api.tcloudbasegateway.com/v1/cloudrun/anxinya-harness/api/v1/inventory/jd-page'
+async function gateway(h, receive) {
+  h.util('family').setForeground(false)
+  connectPg(h, service().client('openid-a'))
+  assert.equal(await h.util('family').sync(), true)
+  wx.request = (o) => {
+    assert.equal(o.url, gatewayPage)
+    assert.equal(o.header.Authorization, 'Bearer fixture-access')
+    assert.equal(o.method, 'POST')
+    receive(o)
+  }
+}
+
 test('a tracked JD URL, clipboard, keyboard confirmation, SKU and direct Save all fill the same PG inventory item', async (t) => {
   const h = runtime(t), s = personal(h), p = h.show('inventory'), view = renderer(h)
   const requests = []
-  wx.request = (options) => { requests.push(options) }
-  h.util('cloud').init()
+  await gateway(h, (options) => requests.push(options))
   for (const entry of ['paste', 'clipboard', 'confirm', 'sku', 'save']) {
     p.itemEdit(tap({}))
     const input = view.find(p, (n) => n.events.confirm && n.tag === 'input')
@@ -32,8 +45,8 @@ test('a tracked JD URL, clipboard, keyboard confirmation, SKU and direct Save al
     assert.equal(p.data.resolvingJd, true, entry)
     assert.equal(requests.length, 1)
     const req = requests.pop()
-    assert.deepEqual([req.url, req.timeout, req.method, req.header], [mobile, 4000, 'GET', { Accept: 'text/html' }])
-    req.success({ statusCode: 200, data: html })
+    assert.equal(req.data.url, mobile)
+    req.success({ statusCode: 200, data: { body: html } })
     await importing
     assert.equal(p.data.resolvingJd, false, entry)
     const d = entry === 'save' ? s.baby().items[0] : p.data.itemDraft
@@ -47,13 +60,10 @@ test('JD resolvers clean SEO and entities, use keyword metadata for generic titl
   const h = runtime(t), cloud = h.util('cloud')
   const visited = []
   let response
-  wx.request = (o) => {
-    visited.push(o.url)
-    assert.equal(o.redirect, 'manual')
-    const page = response(o.url)
-    o.success({ header: { location: page.location }, data: page.body, statusCode: page.location ? 302 : 200 })
-  }
-  cloud.init()
+  await gateway(h, (o) => {
+    visited.push(o.data.url)
+    o.success({ statusCode: 200, data: response(o.data.url) })
+  })
   const resolvers = [
     (raw) => cloud.resolveJdProduct(raw),
     (raw) => serverJd.resolveJdProduct(raw, async (url) => {
@@ -95,51 +105,51 @@ test('JD resolvers clean SEO and entities, use keyword metadata for generic titl
 test('failed lookups show the SKU or link actually retained and stale requests leave newer imports alone', async (t) => {
   const h = runtime(t), p = h.show('inventory'), cloud = h.util('cloud')
   let request
-  wx.request = (o) => { request = o }
-  cloud.init()
+  await gateway(h, (o) => { request = o })
   p.itemEdit(tap({}))
   const resolving = p.parseText(tracked)
+  await new Promise(setImmediate)
   request.fail({})
   await resolving
   assert.equal(p.data.itemDraft.url, canonical)
   assert.equal(h.calls.toast.at(-1), '已识别京东 SKU ' + sku + '，请补充品牌名称')
   const short = 'https://u.jd.com/missing'
   const missing = p.parseText(short)
-  request.success({ data: '<title>京东(JD.COM)</title>' })
+  await new Promise(setImmediate)
+  request.success({ statusCode: 200, data: { body: '<title>京东(JD.COM)</title>' } })
   await missing
   assert.equal(p.data.itemDraft.url, short)
   assert.equal(h.calls.toast.at(-1), '已填入链接，请补充品牌名称')
   const stale = p.parseText(tracked)
   await p.parseText('【京东】https://3.cn/new 「贝亲 奶瓶300ml」')
-  request.success({ data: html })
+  await new Promise(setImmediate)
+  request.success({ statusCode: 200, data: { body: html } })
   await stale
   assert.equal(p.data.itemDraft.brand, '贝亲')
   const editing = p.parseText(tracked)
   p.itemField(change('自定义名称', { field: 'name' }))
-  request.success({ data: html })
+  await new Promise(setImmediate)
+  request.success({ statusCode: 200, data: { body: html } })
   await editing
   assert.equal(p.data.itemDraft.name, '自定义名称')
 })
 
-test('a native header-only redirect resolves once when Save is tapped during recognition', async (t) => {
+test('a gateway-relayed header-only redirect resolves once when Save is tapped during recognition', async (t) => {
   const h = runtime(t), s = personal(h), p = h.show('inventory')
   const urls = [], short = 'https://wqs.jd.com/share'
   let productRequest
-  wx.request = (o) => {
-    urls.push(o.url)
-    if (o.url === short) return {
-      onHeadersReceived(listener) { listener({ header: { Location: mobile } }) }
-    }
+  await gateway(h, (o) => {
+    urls.push(o.data.url)
+    if (o.data.url === short) return o.success({ statusCode: 200, data: { location: mobile } })
     productRequest = o
-  }
-  h.util('cloud').init()
+  })
   p.itemEdit(tap({}))
   p.importInput(change(short))
   const importing = p.paste()
   const firstSave = p.saveItem(), secondSave = p.saveItem()
   await new Promise(setImmediate)
   assert.deepEqual(urls, [short, mobile])
-  productRequest.success({ statusCode: 200, data: html })
+  productRequest.success({ statusCode: 200, data: { body: html } })
   await Promise.all([importing, firstSave, secondSave])
   assert.equal(s.baby().items.length, 1)
   assert.equal(s.baby().items[0].url, canonical)
@@ -242,10 +252,8 @@ test('clipboard import replaces previous text, infers editable fields and shows 
 test('bare JD links resolve through the cloud when available and remain usable locally or after closing the sheet', async (t) => {
   const h = runtime(t),
     p = h.show('inventory')
-  wx.request = ({ url, success }) => url.includes('u.jd.com')
-    ? success({ statusCode: 302, header: { Location: 'https://item.jd.com/10008888.html' } })
-    : success({ statusCode: 200, data: '<title>好奇 M码拉拉裤 68片</title>' })
-  h.util('cloud').init()
+  await gateway(h, ({ data, success }) => success({ statusCode: 200, data: data.url.includes('u.jd.com')
+    ? { location: 'https://item.jd.com/10008888.html' } : { body: '<title>好奇 M码拉拉裤 68片</title>' } }))
   p.itemEdit(tap({}))
   await p.parseText('https://u.jd.com/xx')
   assert.equal(p.data.itemDraft.jdSku, '10008888')
@@ -260,7 +268,8 @@ test('bare JD links resolve through the cloud when available and remain usable l
   const late = p.parseText('https://3.cn/yy')
   p.closeSheet()
   p.itemEdit(tap({}))
-  resolve({ statusCode: 200, data: '<title>旧结果</title>' })
+  await new Promise(setImmediate)
+  resolve({ statusCode: 200, data: { body: '<title>旧结果</title>' } })
   await late
   assert.equal(p.data.itemDraft.name, '')
 })

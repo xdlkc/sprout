@@ -523,11 +523,37 @@ async fn live_sse_reassembles_fragmented_tool_arguments_reasoning_and_reply() {
     )
     .await;
     assert_eq!(s, StatusCode::OK);
-    for name in ["delta", "done"] {
+    for name in ["status", "delta", "done"] {
         assert!(body.contains(&format!("event: {name}")), "{body}");
     }
     assert!(!body.contains("tool.call") && !body.contains("tool.result"));
     assert!(!body.contains("think again"));
+    let statuses = body
+        .split("\n\n")
+        .filter_map(|frame| {
+            frame
+                .strip_prefix("event: status\ndata: ")
+                .map(|s| serde_json::from_str::<Value>(s).unwrap())
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        statuses,
+        [
+            json!({"stage":"journal"}),
+            json!({"stage":"writing"}),
+            json!({"stage":"journal"}),
+            json!({"stage":"writing"})
+        ]
+    );
+    for internal in [
+        "skill_view",
+        "fixture-kimi",
+        "forProvider",
+        "reasoning_content",
+    ] {
+        assert!(!body.contains(internal));
+    }
+    assert!(body.contains("followUps"));
     assert!(body.contains("第一句。More."));
     let calls = up.seen();
     assert_eq!(calls[0].body["stream"], true);
@@ -537,6 +563,118 @@ async fn live_sse_reassembles_fragmented_tool_arguments_reasoning_and_reply() {
         "think again"
     );
 }
+#[tokio::test]
+async fn photo_progress_and_follow_ups_are_consumer_only_fields_and_errors_are_safe() {
+    let (_, base) = Mock::start(vec![
+        text("请核对餐盘。"),
+        text("请核对餐盘。"),
+        MockReply::Fail,
+    ])
+    .await;
+    let (_db, app) = app(&base).await;
+    let input = json!({"message":"帮我看看餐盘", "images":[pic()]});
+    let plain = api(&app, "POST", "/api/v1/chat", Some(input.clone())).await;
+    assert_eq!(plain.as_object().unwrap().len(), 4);
+    assert_eq!(
+        plain["followUps"],
+        json!(["下一餐怎样搭配？", "今天吃过哪些食材？"])
+    );
+    let (_, body) = request(&app, "POST", "/api/v1/chat/stream", Some(input.clone())).await;
+    assert!(
+        body.starts_with("event: status\ndata: {\"stage\":\"photo\"}"),
+        "{body}"
+    );
+    let done = body
+        .split("\n\n")
+        .find_map(|f| f.strip_prefix("event: done\ndata: "))
+        .unwrap();
+    let done: Value = serde_json::from_str(done).unwrap();
+    assert_eq!(done["followUps"], plain["followUps"]);
+    assert_eq!(done["message"], plain["message"]);
+    let (_, failed) = request(&app, "POST", "/api/v1/chat/stream", Some(input)).await;
+    assert!(failed.contains("event: error"));
+    for private in ["HTTP 503", "Provider", "fixture-", "apiKey", "event: done"] {
+        assert!(!failed.contains(private), "{failed}");
+    }
+}
+
+#[tokio::test]
+async fn dropping_a_stream_releases_its_family_lock_without_saving_the_unfinished_turn() {
+    use futures_util::StreamExt;
+    let (up, base) = Mock::start(vec![text("新回复"), text("新回复")]).await;
+    let (_db, app) = app(&base).await;
+    let canceled = json!({"familyCode":A, "sessionId":"stop-retry", "message":"未完成消息"});
+    let request = Request::builder()
+        .method("POST")
+        .uri("/api/v1/chat/stream")
+        .header("authorization", "Bearer jwt-a")
+        .header("content-type", "application/json")
+        .body(Body::from(canceled.to_string()))
+        .unwrap();
+    let res = server::router(app.clone()).oneshot(request).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let mut stream = res.into_body().into_data_stream();
+    let frame = stream.next().await.unwrap().unwrap();
+    assert!(String::from_utf8_lossy(&frame).contains("event: status"));
+    drop(stream);
+    let retry = api(
+        &app,
+        "POST",
+        "/api/v1/chat",
+        Some(json!({"sessionId":"stop-retry","message":"重试这次"})),
+    );
+    let value = tokio::time::timeout(std::time::Duration::from_secs(5), retry)
+        .await
+        .unwrap();
+    assert_eq!(value["message"], "新回复");
+    assert!(
+        !up.seen()
+            .last()
+            .unwrap()
+            .body
+            .to_string()
+            .contains("未完成消息")
+    );
+}
+
+#[tokio::test]
+async fn product_pages_require_an_allowed_destination_and_family_membership_before_fetching() {
+    let pg = Pg::start().await;
+    let app = pg.app(vendor_tls::roots());
+    let path = "/api/v1/inventory/jd-page";
+    for url in [
+        "https://example.com/p",
+        "http://3.cn/s",
+        "https://3.cn:444/s",
+        "https://u:p@3.cn/s",
+    ] {
+        assert_eq!(
+            send(
+                &app,
+                "POST",
+                path,
+                Some(json!({"familyCode":A,"url":url})),
+                "jwt-a"
+            )
+            .await
+            .0,
+            StatusCode::BAD_REQUEST
+        );
+    }
+    assert_eq!(
+        send(
+            &app,
+            "POST",
+            path,
+            Some(json!({"familyCode":B,"url":"https://3.cn/s"})),
+            "jwt-a"
+        )
+        .await
+        .0,
+        StatusCode::FORBIDDEN
+    );
+}
+
 #[tokio::test]
 async fn invalid_images_and_disabled_providers_never_reach_upstream() {
     let (up, base) = Mock::start(vec![]).await;

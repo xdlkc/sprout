@@ -110,6 +110,7 @@ function journalCard(action, target, now = Date.now()) {
   if (type === 'meal') {
     f.slot = mealSlot(f.slot, time)
     if (givenAt) f.time = time
+    time = f.time || store.dayData(store.baby(), day).meals[f.slot].time
   }
   if (type === 'sleep') {
     const anchor = givenAt ? at : epoch(day, time)
@@ -127,11 +128,22 @@ function journalCard(action, target, now = Date.now()) {
     detail: details(type, f).filter(Boolean).join(' · '), committed: false
   }
 }
+function replyCards(proposals, target, at, replyId) {
+  const actions = []
+  let notice = ''
+  for (const proposal of Array.isArray(proposals) ? proposals : []) {
+    try {
+      const card = journalCard(proposal, target, at)
+      if (sameBaby(card, target)) actions.push({ ...card, id: replyId + '-' + actions.length })
+    } catch (_) { notice = '有一项记录信息不完整，可以补充细节后再记。' }
+  }
+  return { actions, notice }
+}
 function commitAction(card) {
   if (!sameBaby(card, journalTarget())) throw Error('宝宝档案已切换，请重新生成记录卡')
   const { type, fields: f, day, time } = card
   if (type === 'inventory') {
-    return store.saveItem({ ...pick(f, fields.inventory), remaining: f.remaining ?? f.size * (f.qty ?? 1) })
+    return store.saveItem({ ...pick(f, fields.inventory), remaining: f.remaining ?? f.size * (f.qty ?? 1) }, card.id)
   }
   if (type === 'meal') {
     if (!Array.isArray(f.foods) || !f.foods.length || f.foods.some((v) => typeof v !== 'string' || !v.trim()))
@@ -154,6 +166,6 @@ function commitAction(card) {
   if (type === 'sleep') Object.assign(record, {
     startDay: dateKey(f.at), startTime: timeKey(f.at), endDay: dateKey(f.end), endTime: timeKey(f.end)
   })
-  return store.saveRecord(record)
+  return store.saveRecord(record, undefined, { proposalId: card.id, allowUnlinkedFormula: true })
 }
-module.exports = { journalTarget, sameBaby, babyContext, journalCard, commitAction }
+module.exports = { journalTarget, sameBaby, babyContext, journalCard, replyCards, commitAction }

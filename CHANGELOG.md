@@ -6,6 +6,11 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- Yaya Assistant 2.0 shows the baby’s exact age and today’s journal totals, offers four photo and routine scenarios, and streams formatted replies with Stop, Retry, Copy and follow-up questions. Caregivers can resume and delete local threads per family and baby, and confirm several journal cards together. Trends and Meals now open their AI scenes directly from the page title.
+  芽芽智能助手 2.0 展示宝宝实足月龄和今日手记，提供拍照识便、拍餐盘入账、一句话记手记和作息复盘。流式排版回复支持停止、重试、复制和追问。本机按家庭与宝宝恢复、删除对话，可批量确认手记卡。趋势与月子餐页标题旁新增对应场景入口。
+- The consumer stream adds safe progress stages and optional follow-up questions to the final reply. Older streams and JSON clients remain compatible. JD product-page lookups use the same whitelisted gateway as chat.
+  用户端流式接口新增安全进度阶段，最终回复可携带追问。兼容旧版流和 JSON 客户端。京东商品页查询也经过同一白名单网关。
+
 - Growth Moments opens from Daily Care and Quick Entry. Families can save text, up to nine photos or both, browse by milestone, and edit entries from the album or timeline. Offline galleries sync together once all their photos are uploaded. The assistant can read recent milestone text and tags and propose a moment for confirmation.
   首页与快捷添加新增「成长记录」。照护人可单记文字、单放最多 9 张照片，或图文一起保存，按里程碑筛选，从相册或时间线编辑。离线记录在照片全部上传后整组同步。芽芽可读取近期里程碑文字与标签，并生成待照护人确认的成长记录卡。
 - The QBB-style meal picker includes 100 individually illustrated SVG foods in eight categories. Search by name, alias or pinyin initials, open frequently eaten foods, enter custom foods, or copy yesterday’s foods into an empty matching meal slot.

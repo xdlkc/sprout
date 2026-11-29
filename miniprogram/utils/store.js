@@ -76,10 +76,10 @@ function switchBaby(id) {
 function large(value) {
   family.updateMember({ prefs: { large: Boolean(value) } })
 }
-function formulaStock(b, r, old) {
+function formulaStock(b, r, old, allowUnlinkedFormula = false) {
   const deltas = new Map()
   if (old && old.used) deltas.set(old.itemId, old.used)
-  if (r.type === 'bottle' && r.milk === '配方奶') {
+  if (r.type === 'bottle' && r.milk === '配方奶' && (r.itemId || !allowUnlinkedFormula)) {
     const item = b.items.find((i) => i.id === r.itemId && i.cat === '奶粉')
     const historic = old && old.used && old.itemId === r.itemId
     if (!item || (item.deleted && !historic)) throw Error('请先登记或选择库存奶粉')
@@ -105,13 +105,14 @@ function formulaStock(b, r, old) {
     item.remaining = remaining
   }
 }
-function saveRecord(d, id) {
+function saveRecord(d, id, { proposalId, allowUnlinkedFormula = false } = {}) {
   const current = baby()
+  if (proposalId && current.records.some((r) => r.id === proposalId)) return proposalId
   const old = id ? find(current.records, id) : null
   return media.commitMedia(records.prepare(current, d, old), old, (row) => transact((b) => {
-    formulaStock(b, row, old)
+    formulaStock(b, row, old, allowUnlinkedFormula || (old?.milk === '配方奶' && !old.itemId))
     if (row.dose) delete b.checked[row.dose]
-    row.id = old ? old.id : uid()
+    row.id = old ? old.id : proposalId || uid()
     if (old) b.records[b.records.findIndex((r) => r.id === id)] = row
     else b.records.push(row)
     return row.id
@@ -190,7 +191,8 @@ function timer(type, action, d = {}, now = Date.now()) {
     return row.id
   })
 }
-function saveItem(d) {
+function saveItem(d, proposalId) {
+  if (proposalId && baby().items.some((i) => i.id === proposalId)) return proposalId
   return transact((b) => {
     const old = d.id ? find(b.items, d.id) : null
     const i = inventory.normalize(d, old)
@@ -199,7 +201,7 @@ function saveItem(d) {
         throw Error('已关联喂奶记录，请保留奶粉品类')
       Object.assign(old, i)
     } else {
-      i.id = uid()
+      i.id = proposalId || uid()
       b.items.push(i)
     }
     return i.id

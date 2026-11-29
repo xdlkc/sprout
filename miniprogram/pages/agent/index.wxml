@@ -1,57 +1,113 @@
 <view class="screen agent-screen {{large ? 'elder' : ''}}">
   <view class="assistant-head" style="padding-top:{{top}}px">
-    <button class="back" bindtap="back">‹ 返回</button>
-    <text class="assistant-title">芽芽智能助手</text>
-    <view class="head-actions">
-      <text class="baby-name">{{babyName}}</text>
-      <button class="new-chat" bindtap="resetChat">新对话</button>
+    <view class="brand-row" style="min-height:{{navHeight}}px;padding-right:{{inset}}px">
+      <button class="back" aria-label="返回" bindtap="back"><image src="{{tools.back}}" /></button>
+      <image class="brand-art" src="/assets/sprout.svg" mode="aspectFit" />
+      <text class="assistant-title">芽芽智能助手 2.0</text>
+    </view>
+    <view class="session-bar">
+      <text class="context-label">今日手记</text>
+      <view class="head-actions">
+        <button class="history-button" bindtap="openHistory"><image src="{{tools.history}}" />历史</button>
+        <button class="new-chat" bindtap="resetChat"><image src="{{tools.newChat}}" />新对话</button>
+      </view>
     </view>
   </view>
-  <scroll-view class="conversation" scroll-y scroll-into-view="{{scrollTo}}">
+  <view wx:if="{{babyName}}" class="context-capsule">
+    <picker class="baby-picker" range="{{babies}}" range-key="name" value="{{babyIndex}}" disabled="{{babies.length < 2}}" bindchange="switchBaby">
+      <view class="identity"><text class="baby-name">{{babyName}}</text><text class="age"> · {{ageLabel}}</text>
+        <image wx:if="{{babies.length > 1}}" src="{{tools.switch}}" aria-label="切换宝宝" /></view>
+    </picker>
+    <view class="summary"><text wx:for="{{summary}}" wx:key="*this">{{item}}</text></view>
+  </view>
+  <scroll-view class="conversation" scroll-y scroll-into-view="{{scrollTo}}" bindscroll="scroll">
     <view class="thread">
-      <view wx:if="{{!messages.length}}" class="starters">
-        <image class="sprout" src="/assets/sprout.svg" mode="aspectFit" />
-        <text class="h1">今天想和芽芽聊点什么？</text>
-        <view class="starter-list">
-          <button wx:for="{{prompts}}" wx:key="*this" class="starter" data-prompt="{{item}}" bindtap="starter"
-            disabled="{{sending || picking || contextError}}">
-            <text>{{item}}</text><text class="arrow">›</text>
+      <view wx:if="{{!messages.length}}" class="workbench">
+        <text class="work-title">今天想做什么？</text>
+        <view class="scenario-grid">
+          <button wx:for="{{scenarios}}" wx:key="id" class="scenario scenario-{{item.id}}" data-id="{{item.id}}"
+            bindtap="scenario" disabled="{{picking || contextError}}">
+            <image class="scenario-art" mode="aspectFit" src="{{item.art}}" />
+            <text class="scenario-title">{{item.title}}</text><text class="scenario-hint">{{item.hint}}</text>
           </button>
         </view>
+        <text class="section-label">猜你想问</text>
+        <view class="starter-list"><button wx:for="{{prompts}}" wx:key="*this" class="starter" data-prompt="{{item}}"
+          bindtap="starter" disabled="{{picking || contextError}}">{{item}}</button></view>
       </view>
       <view wx:for="{{messages}}" wx:key="id" wx:for-item="msg" wx:for-index="mi" id="{{msg.id}}" class="message {{msg.role}}">
-        <text class="speaker">{{msg.role === 'assistant' ? '芽芽' : '我'}}</text>
-        <text wx:if="{{msg.text}}" class="message-text" user-select>{{msg.text}}</text>
-        <view wx:if="{{msg.photos && msg.photos.length}}" class="photos">
-          <image wx:for="{{msg.photos}}" wx:key="*this" class="thumb" src="{{item}}" mode="aspectFill" data-path="{{item}}" bindtap="previewPhoto" />
-        </view>
-        <view wx:if="{{msg.badges && msg.badges.length}}" class="tags context-badges">
-          <text wx:for="{{msg.badges}}" wx:key="*this" class="badge">{{item}}</text>
-        </view>
-        <view wx:for="{{msg.actions}}" wx:key="id" wx:for-item="action" wx:for-index="ai" class="journal-card">
-          <text class="h3">{{action.title}}</text>
-          <text class="muted">{{action.day}}{{action.type === 'meal' || action.type === 'inventory' ? '' : ' · ' + action.time}}</text>
-          <text user-select>{{action.detail}}</text>
-          <button class="pill soft on" disabled="{{action.committed}}" bindtap="commitCard" data-message="{{mi}}" data-card="{{ai}}">{{action.committed ? '已记入 ✓' : '一键记入手记'}}</button>
-        </view>
+        <block wx:if="{{msg.role === 'user'}}">
+          <text wx:if="{{msg.text}}" class="user-text" user-select>{{msg.text}}</text>
+          <view wx:if="{{msg.photoCount}}" class="photos">
+            <image wx:for="{{msg.photos}}" wx:key="*this" class="thumb" src="{{item}}" mode="aspectFill"
+              data-path="{{item}}" data-message="{{mi}}" data-urls="{{msg.photos}}" binderror="missingPhoto" bindtap="previewPhoto" />
+            <text wx:if="{{msg.photos.length < msg.photoCount}}" class="muted">{{msg.photoCount - msg.photos.length}} 张照片已过期</text>
+          </view>
+        </block>
+        <block wx:else>
+          <view class="speaker"><image src="/assets/sprout.svg" mode="aspectFit" /><text>芽芽</text>
+            <text wx:if="{{msg.state === 'pending'}}" class="stage">{{msg.stage}}</text>
+          </view>
+          <view class="rich-body" wx:if="{{msg.blocks.length}}">
+            <view wx:for="{{msg.blocks}}" wx:for-item="block" wx:key="key" class="md md-{{block.type}}">
+              <text wx:if="{{block.mark}}" class="list-mark">{{block.mark}}</text>
+              <text class="message-text" user-select><text wx:for="{{block.spans}}" wx:for-item="span" wx:key="key" class="{{span.bold ? 'strong' : ''}}">{{span.text}}</text></text>
+            </view>
+          </view>
+          <text wx:if="{{msg.notice}}" class="muted">{{msg.notice}}</text>
+          <view wx:if="{{msg.state === 'done'}}" class="reply-tools">
+            <view class="context-badges"><text wx:for="{{msg.badges}}" wx:key="*this" class="badge">{{item}}</text></view>
+            <button class="copy-reply" data-message="{{mi}}" bindtap="copyReply">复制</button>
+          </view>
+          <view wx:if="{{msg.state === 'stopped' || msg.state === 'failed'}}" class="retry-row">
+            <text>{{msg.state === 'stopped' ? '回复已停止' : msg.error}}</text>
+            <button class="retry" data-message="{{mi}}" bindtap="retry" disabled="{{sending || picking}}">重试</button>
+          </view>
+          <view wx:for="{{msg.actions}}" wx:key="id" wx:for-item="action" wx:for-index="ai" class="journal-card">
+            <view class="card-head"><image src="{{cardIcons[action.type]}}" mode="aspectFit" />
+              <view><text class="card-title">{{action.title}}</text><text class="card-date">{{action.day}} · {{action.time}}</text></view></view>
+            <text class="card-detail" user-select>{{action.detail}}</text>
+            <button class="save-card" disabled="{{action.committed}}" bindtap="commitCard" data-message="{{mi}}" data-card="{{ai}}">{{action.committed ? '已记入 ✓' : '一键记入手记'}}</button>
+          </view>
+          <button wx:if="{{msg.remaining >= 2}}" class="batch" data-message="{{mi}}" bindtap="commitAll">全部记入手记</button>
+          <view wx:if="{{mi === latestDone && msg.followUps.length && !sending}}" class="next-prompts">
+            <text class="section-label">继续问问</text>
+            <scroll-view scroll-x class="follow-scroll" show-scrollbar="{{false}}">
+              <view class="follow-list"><button wx:for="{{msg.followUps}}" wx:key="*this" class="follow-up"
+                data-prompt="{{item}}" bindtap="starter" disabled="{{picking}}">{{item}}</button></view>
+            </scroll-view>
+          </view>
+        </block>
       </view>
+      <view id="thread-end-a"></view><view id="thread-end-b"></view>
     </view>
   </scroll-view>
+  <view wx:if="{{away && messages.length}}" class="jump-wrap"><button bindtap="jumpToLatest">回到最新 ↓</button></view>
   <view class="composer">
-    <view wx:if="{{contextError || chatError}}" class="alert">{{contextError || chatError}}</view>
-    <view wx:if="{{photos.length}}" class="photos">
+    <text wx:if="{{contextError || chatError}}" class="alert">{{contextError || chatError}}</text>
+    <view wx:if="{{photos.length}}" class="photos attachments">
       <view wx:for="{{photos}}" wx:key="*this" class="attachment">
-        <image class="thumb" src="{{item}}" mode="aspectFill" data-path="{{item}}" bindtap="previewPhoto" />
-        <button class="remove" aria-label="移除照片" disabled="{{sending}}" data-path="{{item}}" bindtap="removePhoto">×</button>
+        <image class="thumb" src="{{item}}" mode="aspectFill" data-path="{{item}}" data-urls="{{photos}}" bindtap="previewPhoto" />
+        <button class="remove" aria-label="移除照片" data-path="{{item}}" bindtap="removePhoto">×</button>
       </view>
     </view>
-    <textarea class="question" placeholder="问芽芽，或说说想记下的事…" value="{{draft}}" maxlength="8000"
-      auto-height disabled="{{sending}}" bindinput="editDraft" cursor-spacing="18" />
-    <view class="between">
-      <button class="tool" bindtap="addPhotos" disabled="{{sending || picking || photos.length >= 3}}">相机 / 相册 · {{photos.length}}/3</button>
-      <button class="pill solid" disabled="{{contextError || sending || picking || (!draft && !photos.length)}}" bindtap="send">{{sending ? '正在回复…' : '发送'}}</button>
+    <view class="input-row">
+      <button class="attach" bindtap="addPhotos" aria-label="从相机或相册添加照片" disabled="{{sending || picking || photos.length >= 3}}"><image src="{{tools.camera}}" /></button>
+      <textarea class="question" placeholder="问芽芽，或说说想记的事…" value="{{draft}}" focus="{{focusDraft}}"
+        maxlength="8000" auto-height bindinput="editDraft" bindblur="blurDraft" cursor-spacing="16" />
+      <button wx:if="{{sending}}" class="stop" bindtap="stop">停止</button>
+      <button wx:else class="send" disabled="{{contextError || picking || (!draft && !photos.length)}}" bindtap="send">发送</button>
     </view>
   </view>
-
+  <bottom-sheet visible="{{sheet === 'history'}}" title="对话历史" large="{{large}}" bind:dismiss="closeSheet">
+    <view wx:if="{{history.length}}" class="history-list">
+      <view wx:for="{{history}}" wx:key="id" class="history-row {{item.id === activeId ? 'current' : ''}}">
+        <button class="history-open" bindtap="chooseThread" data-id="{{item.id}}">
+          <text class="history-title">{{item.title}}</text><text class="history-meta">{{item.when}} · {{item.count}} 条消息</text>
+        </button><button class="delete-thread" bindtap="deleteThread" data-id="{{item.id}}" aria-label="删除这段对话">删除</button>
+      </view>
+    </view>
+    <view wx:else class="empty-history">和芽芽聊过之后，对话会保存在这里。</view>
+  </bottom-sheet>
 </view>
 <privacy-prompt id="privacy-prompt" large="{{large}}" />

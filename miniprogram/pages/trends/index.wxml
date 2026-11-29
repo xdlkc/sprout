@@ -18,7 +18,8 @@
     />
     <view class="page-body">
       <view class="page-title dated-title">
-        <text class="h1">趋势儿保</text>
+        <view class="actions"><text class="h1">趋势儿保</text>
+          <button class="tool agent-entry" data-scene="growth" bindtap="openAgent">芽芽解读</button></view>
         <include src="../../templates/date-stepper.wxml" />
       </view>
       <view class="segment views">
@@ -173,7 +174,6 @@
           <view class="tags">
             <text class="badge ok">P3–P97 · 中线 P50</text>
             <text class="tag">{{babyName}} · {{sex}}</text>
-            <button class="tool agent-entry" data-scene="growth" bindtap="openAgent">AI 解读曲线</button>
           </view>
           <view wx:if="{{selected}}" class="between group">
             <picker range="{{points}}" range-key="day" bindchange="pointPick">

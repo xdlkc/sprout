@@ -2,6 +2,7 @@ const ws = require('./workspace')
 const { uid } = require('./seed')
 const { dateKey } = require('./date')
 const jd = require('./jd-html')
+const stream = require('./agent-stream')
 
 const DEFAULT_PG_ENV = '<your-env-id>'
 const HARNESS_PATH = '/v1/cloudrun/anxinya-harness'
@@ -32,6 +33,7 @@ const MIME_BY_EXT = {
 
 let pgConfig = null
 let nextHarnessWarmAt = 0
+let observedChunking
 
 function init(env) {
   const requested = String(env || '').trim()
@@ -60,31 +62,27 @@ function deviceId() {
   return id
 }
 
-function httpRequest(options, timeoutMs = 12000) {
+function httpRequest(options, timeoutMs = 12000, watch) {
   return new Promise((resolve, reject) => {
     if (typeof wx.request !== 'function') return reject(Error('云服务暂未连接'))
-    const timer = setTimeout(() => reject(Error('云服务连接超时')), timeoutMs)
-    const done = (fn) => (val) => {
+    let task, settled = false
+    const finish = (fn, value) => {
+      if (settled) return
+      settled = true
       clearTimeout(timer)
-      fn(val)
+      fn(value)
     }
+    const cancel = (error) => {
+      finish(reject, error || Error('已停止回复'))
+      task?.abort?.()
+    }
+    const timer = setTimeout(() => cancel(Error('云服务连接超时')), timeoutMs)
     try {
-      const request = wx.request({
-        ...options,
-        timeout: timeoutMs,
-        success: done(resolve),
-        fail: done(reject)
-      })
-      if (options.redirect === 'manual' && request?.onHeadersReceived) {
-        request.onHeadersReceived(({ header, statusCode }) => {
-          if ((!statusCode || (statusCode >= 300 && statusCode < 400)) && (header?.Location || header?.location))
-            done(resolve)({ statusCode: statusCode || 302, header })
-        })
-      }
-    } catch (e) {
-      clearTimeout(timer)
-      reject(e)
-    }
+      task = wx.request({ ...options, timeout: timeoutMs,
+        success: (v) => finish(resolve, v), fail: (e) => finish(reject, e) })
+      if (options.url.endsWith(HARNESS_PATH + '/health')) observedChunking = typeof task?.onChunkReceived === 'function'
+      if (!settled) watch?.(task, cancel)
+    } catch (e) { finish(reject, e) }
   })
 }
 
@@ -206,8 +204,8 @@ function warmHarness() {
     undefined, 15000, httpRequest, false).catch(() => {})
 }
 
-async function callHarness(path, { method = 'POST', data = {} } = {}) {
-  if (!pgConfig || !['/api/v1/chat', '/api/v1/chat/stream'].includes(path)) throw Error('智能助手服务暂未连接，请稍后再试')
+async function callHarness(path, { method = 'POST', data = {}, operation } = {}) {
+  if (!pgConfig || !['/api/v1/chat', '/api/v1/chat/stream', '/api/v1/inventory/jd-page'].includes(path)) throw Error('智能助手服务暂未连接，请稍后再试')
   // family.js also uses the journal gateway; resolve it after module initialization.
   const family = require('./family'), config = pgConfig
   const initial = family.info()
@@ -220,21 +218,58 @@ async function callHarness(path, { method = 'POST', data = {} } = {}) {
   const selected = family.info(), subject = family.wechatSubject()
   if (selected.familyCode !== initial.familyCode) throw Error('家庭已切换，请重新发送')
   const checkFamily = () => {
+    if (operation?.stopped) throw Error('已停止回复')
     checkPgEnvironment(config)
     if (family.wechatSubject() !== subject || family.info().familyCode !== selected.familyCode) throw Error('家庭已切换，请重新发送')
   }
   let retriedColdStart = false
+  let chunked = Boolean(operation && path.endsWith('/stream'))
   async function send(options, timeout) {
     for (;;) {
       checkFamily()
-      const reply = await httpRequest(options, timeout).catch(() => {
+      const events = stream.reader(operation?.handlers)
+      const request = { ...options }
+      if (operation && !chunked) request.url = config.baseUrl + HARNESS_PATH + '/api/v1/chat'
+      if (chunked) Object.assign(request, { enableChunked: true, dataType: 'text', responseType: 'arraybuffer',
+        header: { ...request.header, Accept: 'text/event-stream, application/json' } })
+      let reply
+      try {
+        reply = await httpRequest(request, timeout, (task, cancel) => {
+          if (!operation) return
+          operation.cancel = cancel
+          if (operation.stopped) return cancel()
+          if (chunked) task?.onChunkReceived?.(({ data }) => {
+            if (operation.stopped) return
+            try { checkFamily(); events.push(data) } catch (e) { cancel(e) }
+          })
+        })
+      } catch (e) {
+        checkFamily()
+        if (e?.message === '回复中断，请重试') throw e
+        const reason = e?.errMsg || e?.message || ''
+        if (chunked && /chunk/i.test(reason) && /not support|unsupported|不支持/i.test(reason)) {
+          chunked = false
+          continue
+        }
         throw Error('智能助手服务暂未连接，请稍后再试')
-      })
+      } finally {
+        if (operation) operation.cancel = null
+      }
+      checkFamily()
+      if (chunked && [404, 405, 501].includes(reply.statusCode)) {
+        chunked = false
+        continue
+      }
+      if (chunked && reply.statusCode === 200) {
+        try { return { ...reply, data: events.finish(reply.data) } } catch (_) { throw Error('回复中断，请重试') }
+      }
+      if (chunked && !reply.data?.code) {
+        try { reply.data = events.finish(reply.data) } catch (_) {}
+      }
       if (reply.statusCode !== 503 && reply.data?.code !== 'SERVICE_NOT_READY') return reply
-      // The gateway rejected the turn before dispatch. Share one retry across token refreshes.
+      // Both an auth refresh and a cold container can race cancellation.
       if (retriedColdStart) throw Error('芽芽暂时没能回复，请稍后再试')
       retriedColdStart = true
-      checkFamily()
       await new Promise((resolve) => setTimeout(resolve, 1200))
     }
   }
@@ -246,6 +281,26 @@ async function callHarness(path, { method = 'POST', data = {} } = {}) {
   if (reply.statusCode === 403) throw Error('请确认已加入当前家庭')
   if (reply.statusCode !== 200) throw Error('芽芽暂时没能回复，请稍后再试')
   return reply.data
+}
+
+function streamHarness(data, handlers = {}) {
+  const operation = { stopped: false, cancel: null, handlers }
+  // Older SDKs can read JSON directly. Hosts lacking the probe may still expose a chunk task;
+  // when they buffer the stream, parse its response body once without replaying a paid turn.
+  const supported = wx.canIUse
+    ? wx.canIUse('request.object.enableChunked') || wx.canIUse('RequestTask.onChunkReceived')
+    : observedChunking !== false
+  let cancelWait
+  const promise = new Promise((resolve, reject) => {
+    cancelWait = reject
+    callHarness(supported ? '/api/v1/chat/stream' : '/api/v1/chat', { data, operation }).then(resolve, reject)
+  })
+  return { promise, abort() {
+    if (operation.stopped) return
+    operation.stopped = true
+    operation.cancel?.()
+    cancelWait(Error('已停止回复'))
+  } }
 }
 
 async function pgSignMedia(mediaFiles, openid) {
@@ -324,15 +379,7 @@ async function withMediaUrls(result) {
 
 async function callPg(action, data = {}, openid) {
   if (action === 'resolveJdProduct') {
-    return jd.resolve(data.url, async (url) => {
-      const res = await httpRequest({
-        url, method: 'GET', header: { Accept: 'text/html' }, redirect: 'manual', dataType: 'text'
-      }, 4000)
-      return {
-        location: res.header?.Location || res.header?.location,
-        body: !res.statusCode || res.statusCode === 200 ? res.data : ''
-      }
-    })
+    return jd.resolve(data.url, (url) => callHarness('/api/v1/inventory/jd-page', { data: { url } }))
   }
 
   if (action === 'createFamily') {
@@ -449,6 +496,7 @@ module.exports = {
   activeEnv: () => pgConfig?.envId || '',
   call,
   callHarness,
+  streamHarness,
   warmHarness,
   resolveJdProduct,
   uploadMedia

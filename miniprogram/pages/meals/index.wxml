@@ -18,7 +18,8 @@
     />
     <view class="page-body">
       <view class="page-title dated-title">
-        <text class="h1">月子餐</text>
+        <view class="actions"><text class="h1">月子餐</text>
+          <button class="tool agent-entry" data-scene="meals" bindtap="openAgent">AI识餐</button></view>
         <include src="../../templates/date-stepper.wxml" />
       </view>
       <view class="panel">
@@ -79,7 +80,6 @@
           <text class="h2">六餐手记</text>
           <view class="actions">
             <text class="muted">{{dateLabel}}</text>
-            <button class="tool agent-entry" data-scene="meals" bindtap="openAgent">AI 识餐/营养</button>
           </view>
         </view>
         <view class="meal-grid">

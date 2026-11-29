@@ -90,8 +90,9 @@ async function layout(mini, page, privacyVisible = false) {
       '.nursing >>> .icon-btn', '.nursing-form .field', '.volume-presets', '.pump-total'
     ],
     'pages/agent/index': [
-      '.assistant-head', '.assistant-title', '.baby-name', '.new-chat', '.conversation', '.starter',
-      '.composer', '.question', '.composer button', '.message-text', '.journal-card'
+      '.assistant-head', '.assistant-title', '.context-capsule', '.identity', '.summary text', '.head-actions',
+      '.conversation', '.scenario', '.starter', '.composer', '.question', '.composer button', '.rich-body',
+      '.message-text', '.journal-card', '.follow-scroll', '.history-row', '.save-card', '.batch'
     ],
     'pages/moments/index': [
       '.moments-header', '.moments-header button', '.moments-header .h2', '.moment-summary', '.tag-filters',
@@ -106,6 +107,7 @@ async function layout(mini, page, privacyVisible = false) {
     '.family-actions', '.screen >>> .sheet-body >>> .field', '.screen >>> .sheet-body >>> .footer',
     '.screen >>> .sheet-body >>> .chip-group', '.screen >>> .rec-card'
   ]
+  if (['pages/trends/index', 'pages/meals/index'].includes(page.path)) selectors.push('.agent-entry')
   if (page.path === 'pages/home/index') selectors.push('.moments-card', '.moments-main', '.moments-write')
   if (page.path === 'pages/meals/index' && await page.data('sheet') === 'meal') {
     // Tabs and selected foods scroll horizontally. Measure their viewports and the food grid.
@@ -164,7 +166,7 @@ async function currentRoute(mini, route) {
     }) === route) return page
     await new Promise((resolve) => setTimeout(resolve, 80))
   } while (Date.now() < until)
-  throw Error('未进入 ' + route)
+  throw Error('未进入 ' + route + '，当前页面栈 ' + await mini.evaluate(() => getCurrentPages().map((p) => p.route).join(' → ')))
 }
 
 async function waitForData(page, field, value, whileWaiting) {
@@ -402,95 +404,139 @@ async function momentsFlow(mini, home) {
   return home
 }
 
+async function preserveChatHistory(mini) {
+  // Preserve the simulator's local conversations. Only the live greeting reaches Cloud Run.
+  await mini.evaluate(() => {
+    const { key } = require('utils/agent-sessions.js'), agent = require('utils/agent.js')
+    const saved = new Map()
+    getApp().keepChatHistory = () => {
+      const k = key(agent.journalTarget())
+      if (!saved.has(k)) saved.set(k, wx.getStorageSync(k))
+    }
+    getApp().keepChatHistory()
+    getApp().restoreChatHistory = () => {
+      for (const [k, v] of saved) {
+        if (v) wx.setStorageSync(k, v)
+        else wx.removeStorageSync(k)
+      }
+      delete getApp().keepChatHistory
+      delete getApp().restoreChatHistory
+    }
+  })
+}
+
 async function agentFlow(mini, home, large) {
   await (await visible(home, '.agent-entry')).tap()
-  const page = await currentRoute(mini, 'pages/agent/index')
+  let page = await currentRoute(mini, 'pages/agent/index')
+  await preserveChatHistory(mini)
   try {
     await waitForData(page, 'large', large)
-    const header = await visible(page, '.assistant-head')
-    assert.equal(await (await header.$('.assistant-title')).text(), '芽芽智能助手')
-    assert.equal(await (await header.$('.baby-name')).text(), await page.data('babyName'))
-    assert.equal(await (await header.$('.back')).text(), '‹ 返回')
-    assert.equal(await (await header.$('.new-chat')).text(), '新对话')
-    assert.equal(await page.$('bottom-sheet'), null)
-    await visible(page, '.starter')
-    const chips = await page.$$('.starter')
-    const prompts = await page.data('prompts')
-    assert.equal(prompts.length, 4)
-    assert.deepEqual(await Promise.all(chips.map(async (chip) => (await chip.$('text')).text())), prompts)
+    await (await visible(page, '.new-chat')).tap()
+    await waitForData(page, 'messages.length', 0)
+    assert.equal(await (await visible(page, '.assistant-title')).text(), '芽芽智能助手 2.0')
+    assert.equal(await (await visible(page, '.baby-name')).text(), await page.data('babyName'))
+    assert.match(await (await visible(page, '.age')).text(), /天|个月/)
+    assert.equal((await page.$$('.summary text')).length, 4)
+    await visible(page, '.scenario')
+    const cards = await page.$$('.scenario')
+    assert.deepEqual(await Promise.all(cards.map(async (c) => (await c.$('.scenario-title')).text())),
+      ['拍照识便', '拍餐盘入账', '一句话记手记', '今日喂养睡眠复盘'])
+    const boxes = await Promise.all(cards.map((c) => c.offset()))
+    assert.ok(boxes[0].left < boxes[1].left && Math.abs(boxes[0].top - boxes[1].top) < 1)
+    assert.ok(boxes[2].top > boxes[0].top && Math.abs(boxes[2].left - boxes[0].left) < 1)
+    assert.ok(boxes[3].left === boxes[1].left && Math.abs(boxes[2].top - boxes[3].top) < 1)
     await layout(mini, page)
-
     const photo = '/assets/meal-1.webp'
     await mini.mockWxMethod('chooseMedia', { tempFiles: [{ tempFilePath: photo }] })
     try {
-      await tapPrivate(mini, page, '.composer .tool', 'photos[0]', photo)
+      await tapPrivate(mini, page, '.attach', 'photos[0]', photo)
       await (await visible(page, '.attachment .remove')).tap()
       await waitForData(page, 'photos.length', 0)
-    } finally {
-      await mini.restoreWxMethod('chooseMedia')
-    }
+    } finally { await mini.restoreWxMethod('chooseMedia') }
 
-    if (!large) {
-      const message = await mini.evaluate(async () => {
-        const reply = await require('utils/cloud.js').callHarness('/api/v1/chat', { data: {
-          sessionId: 'devtools-live-' + Date.now(), message: '请简短回复一句你好。', images: []
-        } })
-        return reply?.message
-      })
-      assert.match(message, /\S/, '云托管助手应返回非空文本')
-    }
+    await mini.evaluate(() => {
+      const cloud = require('utils/cloud.js'), original = cloud.streamHarness
+      getApp().liveDeltas = 0
+      cloud.streamHarness = (data, handlers) => original(data, { ...handlers, delta(text) {
+        getApp().liveDeltas++
+        handlers.delta(text)
+      } })
+      getApp().restoreLiveChat = () => { cloud.streamHarness = original; delete getApp().restoreLiveChat }
+    })
+    const greeting = '请用一句简短的中文向我问好。'
+    await (await visible(page, '.question')).trigger('input', { value: greeting })
+    await waitForData(page, 'draft', greeting)
+    await (await visible(page, '.send')).tap()
+    await waitForData(page, 'messages[0].text', greeting)
+    assert.equal(await page.data('draft'), '')
+    await visible(page, '.stop')
+    const deadline = Date.now() + 125000
+    while (await page.data('sending') && Date.now() < deadline) await page.waitFor(150)
+    const live = await page.data('messages[1]')
+    assert.equal(live.state, 'done', live.error || '云端尚未完成回复')
+    assert.match(live.text, /\S/)
+    const deltas = await mini.evaluate(() => getApp().liveDeltas)
+    assert.ok(deltas > 0, '真实网关回复应包含 SSE 文本增量')
+    await mini.evaluate(() => getApp().restoreLiveChat())
+    assert.ok(live.blocks.length && live.followUps.length >= 2)
+    const liveId = await page.data('activeId')
+    await (await visible(page, '.new-chat')).tap()
+    await (await visible(page, '.history-button')).tap()
+    await layout(mini, page)
+    await (await visible(page, '.history-open')).tap()
+    await waitForData(page, 'activeId', liveId)
+    await (await visible(page, '.back')).tap()
+    home = await currentRoute(mini, 'pages/home/index')
+    await (await visible(home, '.agent-entry')).tap()
+    page = await currentRoute(mini, 'pages/agent/index')
+    await waitForData(page, 'activeId', liveId)
+    assert.equal(await page.data('messages[1].text'), live.text)
 
-    // Give the page a predictable action card and save it in a disposable journal.
+    // Exercise actual card buttons and journal writes without changing the family's care records.
     const before = await mini.evaluate(() => {
       const family = require('utils/family.js'), store = require('utils/store.js')
       const ws = require('utils/workspace.js'), seed = require('utils/seed.js').initial()
-      const cloud = require('utils/cloud.js'), { callHarness } = cloud
-      const { load, commit } = family
+      const cloud = require('utils/cloud.js'), { streamHarness } = cloud, { load, commit } = family
       let fixture = { ...ws.stamp({}, seed), active: seed.active, large: load().large }
-      cloud.callHarness = async (path, { data }) => {
-        getApp().assistantRequest = { path, data }
-        return { sessionId: data.sessionId, message: '我们一起看看今天的手记。',
-          proposedActions: [{ type: 'bottle', fields: { ml: 60 } }] }
-      }
       family.load = () => fixture
       family.commit = (previous, next) => {
         fixture = { ...ws.stamp(previous, next), active: next.active, large: next.large }
       }
+      getApp().keepChatHistory()
+      cloud.streamHarness = (data) => ({ abort() {}, promise: Promise.resolve({ sessionId: data.sessionId,
+        message: '**瓶喂和尿布**可以一起记下。', proposedActions: [
+          { type: 'bottle', fields: { ml: 60 } }, { type: 'pee', fields: { urine: '清亮' } }] }) })
       getApp().restoreChat = () => {
         Object.assign(family, { load, commit })
-        cloud.callHarness = callHarness
-        delete getApp().assistantRequest
+        cloud.streamHarness = streamHarness
         delete getApp().restoreChat
       }
       return store.baby().records.length
     })
     try {
-      const target = await evalPage(mini, 'refreshTarget')
-      await (await visible(page, '.starter')).tap()
-      const save = await visible(page, '.journal-card button')
-      assert.equal(await save.text(), '一键记入手记')
-      assert.equal(await (await page.$('.context-badges .badge')).text(), '已结合宝宝手记')
-      const request = await mini.evaluate(() => getApp().assistantRequest)
-      assert.equal(request.path, '/api/v1/chat')
-      const { sessionId, babyContext, ...fields } = request.data
-      assert.match(sessionId, /\S/)
-      assert.deepEqual(fields, { day: target.day, activeBabyId: target.babyId, message: prompts[0], images: [] })
-      assert.equal(babyContext.familyCode, target.family)
-      assert.equal(babyContext.baby.id, target.babyId)
-      assert.equal(babyContext.day, target.day)
-      await save.tap()
-      await waitForData(page, 'messages[1].actions[0].committed', true)
-      await visible(page, '.journal-card button', async (button) => await button.text() === '已记入 ✓')
-      assert.equal(await mini.evaluate(() => require('utils/store.js').baby().records.length), before + 1)
-      await layout(mini, page)
+      await evalPage(mini, 'refreshTarget')
       await (await visible(page, '.new-chat')).tap()
-      await waitForData(page, 'messages.length', 0)
-    } finally {
-      await mini.evaluate(() => getApp().restoreChat())
-    }
+      await (await visible(page, '.scenario-log')).tap()
+      await (await visible(page, '.send')).tap()
+      await visible(page, '.batch')
+      assert.equal((await page.$$('.journal-card')).length, 2)
+      assert.equal(await (await visible(page, '.md .strong')).text(), '瓶喂和尿布')
+      await (await visible(page, '.batch')).trigger('tap')
+      await waitForData(page, 'messages[1].remaining', 0)
+      assert.deepEqual((await page.data('messages[1].actions')).map((a) => a.committed), [true, true])
+      for (const card of await page.$$('.journal-card'))
+        assert.equal(await (await card.$('.save-card')).text(), '已记入 ✓')
+      assert.equal(await mini.evaluate(() => require('utils/store.js').baby().records.length), before + 2)
+      await layout(mini, page)
+    } finally { await mini.evaluate(() => getApp().restoreChat()) }
   } finally {
     await (await visible(page, '.back')).tap()
     home = await currentRoute(mini, 'pages/home/index')
+    await mini.evaluate(() => {
+      getApp().restoreLiveChat?.()
+      delete getApp().liveDeltas
+      getApp().restoreChatHistory()
+    })
   }
   return home
 }
@@ -832,6 +878,21 @@ async function e2e() {
         await page.waitFor(100)
         assert.equal(await page.data('large'), large)
         measured = await layout(mini, page)
+        if (name === 'trends' || name === 'meals') {
+          const entry = await visible(page, '.agent-entry'), scene = name === 'trends' ? 'growth' : 'meals'
+          assert.equal(await entry.text(), name === 'trends' ? '芽芽解读' : 'AI识餐')
+          await preserveChatHistory(mini)
+          try {
+            await entry.tap()
+            const chat = await currentRoute(mini, 'pages/agent/index')
+            await waitForData(chat, 'scene', scene)
+            await layout(mini, chat)
+            // Deliver the back gesture after the page has entered the native navigation stack.
+            await chat.waitFor(350)
+            await (await visible(chat, '.back')).trigger('tap')
+            await currentRoute(mini, page.path)
+          } finally { await mini.evaluate(() => getApp().restoreChatHistory()) }
+        }
         await evalPage(mini, 'openFamily')
         await visible(page, '.family-code')
         await layout(mini, page)

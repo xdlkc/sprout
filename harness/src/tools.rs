@@ -50,7 +50,7 @@ pub fn specs() -> Vec<Value> {
         ),
         spec(
             "propose_journal_entry",
-            "Propose a card for caregiver confirmation. moment: a caregiver's milestone or memory in text (1–1000 characters), optional tags[] (up to 8). meal: foods[] (catalog or custom names), optional slot (0–5 or 早餐/早点/午餐/午点/晚餐/夜宵). growth: any measured subset of weight (kg), length/head (cm). bottle: ml, milk, itemId for formula. breast: 亲喂 with 左侧/右侧 and minutes (1–45), or way=吸奶器 with side 双侧/左侧/右侧, pumpedMl (5–500), optional minutes (0–60). poop: color. pee: urine/weight. sleep: minutes or at/end timestamps. care: care[]. health: sub+temp/vaccine/med. inventory: cat+brand+name+size+unit.",
+            "Propose a card for caregiver confirmation. moment: a caregiver's milestone or memory in text (1–1000 characters), optional tags[] (up to 8). meal: foods[] (catalog or custom names), optional slot (0–5 or 早餐/早点/午餐/午点/晚餐/夜宵). growth: any measured subset of weight (kg), length/head (cm). bottle: ml, milk, optional itemId only for an explicitly identified stock item. breast: 亲喂 with 左侧/右侧 and minutes (1–45), or way=吸奶器 with side 双侧/左侧/右侧, pumpedMl (5–500), optional minutes (0–60). poop: color. pee: urine/weight. sleep: minutes or at/end timestamps. care: care[]. health: sub+temp/vaccine/med. inventory: cat+brand+name+size+unit.",
             json!({"type":{"type":"string","enum":domain::KINDS},"title":s,"fields":obj}),
             &["type", "fields"],
         ),

@@ -28,11 +28,11 @@ npm install
 npm run verify
 ```
 
-### 3. Ask the assistant
+### 3. Ask Yaya 2.0
 
-1. After signing in to your family, open the assistant from Daily Care, Meals or a WHO growth chart.
-2. Choose a starter or write a question. To ask about a photo, attach up to three images from the camera or album.
-3. Review each proposed journal entry and tap its save button once. Start a new conversation from the header whenever you like.
+1. Open **Yaya AI** on Daily Care to resume the active conversation. The Trends and Meals buttons open fresh growth and food conversations. The baby strip shows exact age and today's logged bottle milk, nursing, sleep and diapers. Tap the name to switch babies.
+2. Choose a stool or postpartum meal photo to ask about it, edit the multi-entry logging example, or tap the daily routine review. The general composer accepts text and up to three photos. Your question appears immediately. Read along, stop a reply, or retry it in place.
+3. Copy a formatted reply, tap a suggested follow-up, or check the date, time and details on proposed cards. Save one card or all outstanding cards. **History** restores earlier conversations for this baby. **New chat** starts another. [Product design](./docs/ai-assistant-v2.md)
 
 ## Core Capabilities & Scripts
 
@@ -60,9 +60,13 @@ Choose **吸奶器** in Nursing to record 5–500 ml expressed from both, left o
 
 The Mini-Program uses `wx.request` to send `POST /api/v1/chat` and `POST /api/v1/chat/stream` under the whitelisted CloudRun OpenAPI URL `https://<your-env-id>.api.tcloudbasegateway.com/v1/cloudrun/anxinya-harness`. Each request carries `Authorization: Bearer <wechat_jwt>`, `familyCode`, `sessionId`, `activeBabyId`, `day`, `message`, `images` and an optional single-baby draft. [CloudBase HTTP API access](https://docs.cloudbase.net/en/run/develop/access/sdk-api)
 
-Opening the assistant sends a background `GET /health` to the same service at most once every 45 seconds. On cold launch, the first message waits for family sync so membership can be registered. If the gateway reports HTTP 503 or `SERVICE_NOT_READY`, chat retries once after 1.2 seconds. A 401 triggers one token refresh. A timeout or an ambiguous server error leaves the draft available for manual retry.
+Opening the assistant sends a background `GET /health` to the same service at most once every 45 seconds. On cold launch, the first message waits for family sync so membership can be registered. If the gateway reports HTTP 503 or `SERVICE_NOT_READY`, chat retries once after 1.2 seconds. A 401 triggers one token refresh. A timeout or interrupted connection keeps the original question, attachments and partial answer together for manual retry.
 
-The family RPC checks the caller’s identity and family membership before any model call. Anonymous tokens and missing or invalid identities receive 401 `WECHAT_AUTH_REQUIRED`. A nonmember receives 403 `FAMILY_FORBIDDEN`. The active baby’s recent care, meals, growth measurements, milestone text and tags, and inventory go to the configured chat model. The vision model reads attachments when the chat model accepts text only. Replies can propose text-and-tag growth moments, meals, measurements, nursing or pumping, bottle feeds, sleep, stool, urine, care, health and inventory. Each card requires a caregiver’s confirmation. [Assistant page](./miniprogram/pages/agent/index.js)
+The streaming route accepts a POST with chunked delivery. Consumer SSE carries an optional `status` with a `stage` of `journal`, `photo` or `writing`, text in `delta.text`, and a final `done` with `message`, `sessionId`, `proposedActions` and optional `followUps`. The client also accepts a buffered SSE or JSON reply and uses the JSON chat route on legacy runtimes. Older deployments that send only deltas and completion get contextual follow-ups on the device.
+
+This device keeps up to 20 threads per family and baby, with up to 32 messages per thread and a 256 KiB budget per baby. Local history contains compact photo references. If WeChat expires a temporary file, retry lets you choose it again. Deleting a local thread leaves saved journal entries and server-side family memory intact.
+
+The family RPC checks the caller’s identity and family membership before any model call. Anonymous tokens and missing or invalid identities receive 401 `WECHAT_AUTH_REQUIRED`. A nonmember receives 403 `FAMILY_FORBIDDEN`. The active baby’s recent care, meals, growth measurements, milestone text and tags, and inventory go to the configured chat model. The vision model reads attachments when the chat model accepts text only. Replies can propose text-and-tag growth moments, meals, measurements, nursing or pumping, bottle feeds, sleep, stool, urine, care, health and inventory. Saving a card requires caregiver confirmation. Formula volume can be logged without selecting stock. A linked formula item also updates inventory. [Assistant page](./miniprogram/pages/agent/index.js)
 
 Family histories, `USER.md`, `MEMORY.md`, recall and reflection revisions share the verified family scope across devices and CloudRun replicas. The backend chooses the chat and vision routes. Operators manage global prompts and `SKILL.md` in the password-protected console. [Rust Harness](./harness)
 
@@ -86,7 +90,7 @@ Voice quick entry accepts phrases such as `体重10.4斤` (5.2 kg) and `体重5.
 | `npm run check:mp` | Validates Mini-Program & Cloud Function structure, page/component registration, WXML/WXSS syntax, handler bindings, `< 2 MiB` client bundle budget, and WeChat `wcc`/`wcsc` compilation via [scripts/check-mp.mjs](./scripts/check-mp.mjs) |
 | `npm test` | Executes the assistant chat and journal-card tests, behavioral tests, CloudBase PostgreSQL and family isolation, concurrent merge, JD parser, and compiler-fixture tests via `node --test` |
 | `npm run devtools:open` | Opens this project in WeChat DevTools via CLI ([scripts/devtools.mjs](./scripts/devtools.mjs)) |
-| `npm run devtools:e2e` | Checks family sync, invites, care entry, JD imports, four tabs and the 100-food picker. At 390 px it tests one-tap saves on an in-memory journal in both text sizes. In standard text size it sends one authenticated chat request to the deployed `anxinya-harness` service and requires a non-empty reply. |
+| `npm run devtools:e2e` | Checks family sync, invites, care entry, JD imports, four tabs and the 100-food picker. At 390 px both text sizes exercise the four scenarios, a live gateway reply, history restoration, contextual entries and confirmed batch saves in a disposable journal. |
 | `npm run cloud:deploy -- <env-id>` | Maintenance command for the archived native journal function |
 
 | Environment Variable | Default | Description |
@@ -153,10 +157,10 @@ Before the first successful WeChat sign-in, a device can sync under a provisiona
 1. **Enable IDE Service Port (for `npm run devtools:open`, `npm run devtools:e2e`, and `npm run cloud:deploy`)**:
    - Open WeChat DevTools (`/Applications/wechatwebdevtools.app`) and sign in via WeChat QR code.
    - Open **Settings -> Security Settings** and turn **Service Port** **On**.
-   - Use a 390 px simulator. The runner sends a greeting to the deployed CloudRun assistant, verifies the journal request against a fixture, confirms a journal card, and saves and deletes a 120 ml pump record in a disposable fixture. In both text sizes it creates, edits and deletes a multi-photo moment and measures all three gallery layouts. It also checks that dismissing the live meal picker preserves the selected foods.
+   - Use a 390 px simulator. The runner sends a greeting to the deployed CloudRun assistant, checks the rendered reply, reopens its history, confirms two fixture cards, and saves and deletes a 120 ml pump record in a disposable fixture. In both text sizes it creates, edits and deletes a multi-photo moment and measures all three gallery layouts. It also checks that dismissing the live meal picker preserves the selected foods.
    - The clipboard test copies a sample shopping link to the simulator clipboard and pastes it into an inventory draft. The runner taps the native agreement button if the privacy prompt appears. The assistant photo check uses a bundled image in a draft.
 2. **Production request domains**:
-   - The assistant and journal share the gateway origin `https://<your-env-id>.api.tcloudbasegateway.com`. List it under **Development Management → Development Settings → Server Domain → `request` Legal Domains** on `mp.weixin.qq.com`. JD imports also use `https://item.m.jd.com` and the short-link and redirect hosts used by your imports. [JD resolver allowlist](./miniprogram/utils/jd-html.js)
+   - The assistant and journal share the gateway origin `https://<your-env-id>.api.tcloudbasegateway.com`. List it under **Development Management → Development Settings → Server Domain → `request` Legal Domains** on `mp.weixin.qq.com`. For JD imports, the updated harness fetches allowed product pages through `POST /api/v1/inventory/jd-page`. Until it is deployed, caregivers can paste a share title or fill the item name manually. [Gateway routes](./harness/src/server.rs)
 3. **WeChat Console Privacy Declarations**:
    - Declare album/camera (`wx.chooseMedia`), microphone (`wx.getRecorderManager`), and clipboard (`wx.getClipboardData` / `wx.setClipboardData`) usage in the WeChat Mini-Program console privacy settings.
 

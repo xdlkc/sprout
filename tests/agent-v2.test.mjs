@@ -1,0 +1,347 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { runtime, personal, tap, change } from './runtime.mjs'
+import { renderer } from './templates.mjs'
+import { service, connectPg } from './cloud-runtime.mjs'
+
+const endpoint = 'https://<your-env-id>.api.tcloudbasegateway.com/v1/cloudrun/anxinya-harness'
+const flush = () => new Promise(setImmediate)
+const frame = (kind, data) => 'event: ' + kind + '\r\ndata: ' + JSON.stringify(data) + '\r\n\r\n'
+const bytes = (s) => new TextEncoder().encode(s)
+async function live(h) {
+  const family = h.util('family')
+  family.setForeground(false)
+  connectPg(h, service().client('openid-a'))
+  assert.equal(await family.sync(), true)
+  const requests = []
+  wx.canIUse = () => true
+  wx.request = (o) => {
+    if (o.method === 'GET' && o.url === endpoint + '/health') return o.success({ statusCode: 200 })
+    assert.ok([endpoint + '/api/v1/chat/stream', endpoint + '/api/v1/chat'].includes(o.url))
+    assert.equal(o.header.Authorization, 'Bearer fixture-access')
+    const task = { o, aborted: 0, onChunkReceived(cb) { this.onChunk = cb },
+      abort() { this.aborted++; o.fail({ errMsg: 'request:fail abort' }) },
+      emit(kind, data) { this.onChunk({ data: bytes(frame(kind, data)).buffer }) },
+      finish(data) { this.emit('done', data); o.success({ statusCode: 200, data: new ArrayBuffer(0) }) } }
+    requests.push(task)
+    return task
+  }
+  return requests
+}
+
+test('SSE assembles every UTF-8/CRLF boundary, ignores trace/unsafe statuses and works on JSCore without TextDecoder', (t) => {
+  const h = runtime(t), { reader } = h.util('agent-stream'), old = globalThis.TextDecoder
+  t.after(() => { globalThis.TextDecoder = old })
+  const source = ': keepalive\r\n\r\n' + frame('status', { stage: 'journal' }) +
+    frame('status', { stage: 'secret provider' }) + frame('tool.call', { text: 'private' }) +
+    'event: delta\r\ndata: {\r\ndata: "text":"芽🌱奶量"}\r\n\r\n' +
+    frame('done', { message: '芽🌱奶量' }).trimEnd()
+  const wire = bytes(source)
+  for (const decoder of [old, undefined]) {
+    globalThis.TextDecoder = decoder
+    for (const width of [1, 2, 5, 17, wire.length]) {
+      const deltas = [], statuses = [], s = reader({ delta: (v) => deltas.push(v), status: (v) => statuses.push(v) })
+      for (let i = 0; i < wire.length; i += width) s.push(wire.subarray(i, i + width))
+      assert.deepEqual(s.finish(), { message: '芽🌱奶量' })
+      assert.deepEqual(deltas, ['芽🌱奶量'])
+      assert.deepEqual(statuses, ['正在结合宝宝手记…'])
+    }
+  }
+  assert.deepEqual(reader().finish(bytes('{"message":"缓冲结果"}')), { message: '缓冲结果' })
+  assert.throws(() => reader().finish(frame('delta', { text: '未结束' })), /中断/)
+  assert.throws(() => reader().finish(frame('error', { error: 'internal details' })), /中断/)
+})
+
+test('optimistic text, coalesced live deltas, scroll anchoring, Stop and retry all use the same bubble', async (t) => {
+  const h = runtime(t)
+  personal(h)
+  const requests = await live(h), p = h.show('agent')
+  p.editDraft(change('下一顿怎么安排？'))
+  const send = p.send()
+  assert.deepEqual([p.data.messages.length, p.data.draft, p.data.messages[0].text, p.data.messages[1].stage],
+    [2, '', '下一顿怎么安排？', '正在结合宝宝手记…'])
+  const userId = p.data.messages[0].id, replyId = p.data.messages[1].id
+  await flush()
+  const task = requests[0]
+  assert.equal(task.o.enableChunked, true)
+  assert.equal(task.o.url, endpoint + '/api/v1/chat/stream')
+  task.emit('status', { stage: 'writing' })
+  task.emit('delta', { text: '**已' })
+  task.emit('delta', { text: '记** 120' })
+  assert.deepEqual(p.data.messages[1].blocks, [])
+  h.tick(72)
+  assert.equal(p.data.messages[1].stage, '正在生成建议…')
+  assert.deepEqual(p.data.messages[1].blocks[0].spans[0], { key: 0, text: '已记', bold: true })
+  p._viewport = 400
+  p.scroll({ detail: { scrollTop: 500, scrollHeight: 900 } })
+  p.scroll({ detail: { scrollTop: 150, scrollHeight: 900 } })
+  const anchor = p.data.scrollTo
+  task.emit('delta', { text: ' ml' })
+  h.tick(72)
+  assert.equal(p.data.scrollTo, anchor)
+  assert.equal(p.data.away, true)
+  p.jumpToLatest()
+  assert.equal(p.data.away, false)
+  p.editDraft(change('给下一轮的草稿'))
+  p.stop()
+  await send
+  assert.equal(task.aborted, 1)
+  assert.equal(p.data.messages[1].state, 'stopped')
+  assert.equal(p.data.messages[1].text, '**已记** 120 ml')
+  const retry = p.retry(tap({ message: 1 }))
+  await flush()
+  task.emit('delta', { text: '迟到的文本' })
+  requests[1].finish({ message: '### 喂养\n- **已记** 120 ml', followUps: ['下一顿呢？', '还有什么记录？'] })
+  await retry
+  assert.deepEqual(p.data.messages.map((m) => m.id), [userId, replyId])
+  assert.deepEqual(requests[1].o.data, task.o.data)
+  assert.equal(p.data.draft, '给下一轮的草稿')
+  assert.equal(p.data.messages[1].state, 'done')
+  p.copyReply(tap({ message: 1 }))
+  assert.equal(h.calls.clipboard.at(-1), '喂养\n• 已记 120 ml')
+  const view = renderer(h)
+  const follow = view.find(p, (n) => n.props.class === 'follow-up' && n.text === '下一顿呢？').fire()
+  await flush()
+  assert.equal(requests[2].o.data.message, '下一顿呢？')
+  requests[2].finish({ message: '新回复' })
+  await follow
+  assert.equal(view.render(p).filter((n) => n.props.class === 'follow-up').length, 2)
+})
+
+test('legacy and buffered runtimes finish once, and partial transport failures stay retryable', async (t) => {
+  const h = runtime(t)
+  personal(h)
+  await live(h)
+  const cloud = h.util('cloud'), calls = []
+  let response
+  wx.request = (o) => { calls.push(o); return response(o) }
+  async function chat() {
+    const op = cloud.streamHarness({ message: '你好' })
+    return op.promise
+  }
+  wx.canIUse = () => false
+  response = (o) => o.success({ statusCode: 200, data: { message: '旧版 JSON' } })
+  assert.equal((await chat()).message, '旧版 JSON')
+  assert.equal(calls.at(-1).url, endpoint + '/api/v1/chat')
+  wx.canIUse = undefined
+  response = (o) => o.success({ statusCode: 200, data: bytes(frame('delta', { text: '你好' }) + frame('done', { message: '你好' })).buffer })
+  assert.equal((await chat()).message, '你好')
+  assert.equal(calls.at(-1).enableChunked, true)
+  response = (o) => o.success(o.enableChunked ? { statusCode: 405 } : { statusCode: 200, data: { message: '回退' } })
+  assert.equal((await chat()).message, '回退')
+  assert.equal(calls.length, 4)
+  response = (o) => o.success({ statusCode: 200, data: frame('delta', { text: '一半' }) })
+  await assert.rejects(chat(), /中断/)
+  assert.equal(calls.length, 5)
+})
+
+test('history restores messages, drafts and selected thread, isolates both scope keys and handles fresh scenes and deletion', async (t) => {
+  const h = runtime(t), store = personal(h), requests = await live(h), sessions = h.util('agent-sessions')
+  let p = h.show('agent')
+  const scope = h.util('agent').journalTarget(), first = p.data.activeId
+  p.editDraft(change('宝宝的第一条提问'))
+  const send = p.send()
+  await flush()
+  requests[0].finish({ message: '已记下。' })
+  await send
+  p.editDraft(change('还想问一件事'))
+  p.onUnload()
+  p = h.show('agent')
+  assert.equal(p.data.activeId, first)
+  assert.equal(p.data.draft, '还想问一件事')
+  p.resetChat()
+  const next = p.data.activeId
+  assert.notEqual(next, first)
+  p.editDraft(change('新线程草稿'))
+  p.openHistory()
+  assert.deepEqual(p.data.history.map((r) => r.count).sort(), [0, 2])
+  p.chooseThread(tap({ id: first }))
+  assert.equal(p.data.messages[0].text, '宝宝的第一条提问')
+  assert.equal(p.data.draft, '还想问一件事')
+  personal(h, '弟弟')
+  p.refreshTarget()
+  assert.deepEqual(p.data.messages, [])
+  assert.deepEqual(sessions.history({ ...scope, family: scope.family + '2' }), [])
+  p.switchBaby(change(p.data.babies.findIndex((b) => b.id === scope.babyId)))
+  assert.equal(store.baby().id, scope.babyId)
+  assert.equal(p.data.activeId, first)
+  wx.navigateTo({ url: '/pages/agent/index?scene=growth' })
+  p = h.current()
+  assert.deepEqual(p.data.messages, [])
+  assert.equal(p.data.scene, 'growth')
+  p.openHistory()
+  assert.ok(p.data.history.some((s) => s.id === first && s.title === '宝宝的第一条提问' && s.when.includes('今天')))
+  wx.showModal = (o) => o.success({ confirm: true })
+  p.deleteThread(tap({ id: first }))
+  assert.ok(!sessions.history(scope).some((s) => s.id === first))
+})
+
+test('history bounds count and bytes, strips binaries and derived blocks, and recovers an interrupted send', (t) => {
+  const h = runtime(t)
+  personal(h)
+  const sessions = h.util('agent-sessions'), target = h.util('agent').journalTarget()
+  const ids = []
+  for (let i = 0; i < 24; i++) {
+    const thread = sessions.blank()
+    ids.push(thread.id)
+    thread.draft = '草稿' + i
+    thread.updated += i
+    sessions.save(target, thread)
+  }
+  assert.equal(sessions.history(target).length, 20)
+  assert.ok(!sessions.history(target).some((s) => s.id === ids[0]))
+  const heavy = sessions.blank()
+  heavy.updated += 50
+  for (let n = 0; n < 30; n++) {
+    heavy.messages.push({ id: 'ask' + n, role: 'user', text: '图'.repeat(4000), photoCount: 2,
+      photos: ['data:image/jpeg;base64,' + 'x'.repeat(20000), '/assets/sample-stool.webp'] },
+    { id: 'a' + n, role: 'assistant', text: '答'.repeat(4000), state: 'pending', blocks: ['DERIVED'] })
+  }
+  sessions.save(target, heavy)
+  const book = sessions.read(target), json = JSON.stringify(book), saved = book.threads.find((s) => s.id === heavy.id)
+  assert.ok(Buffer.byteLength(json) <= 256 * 1024)
+  assert.doesNotMatch(json, /;base64,|DERIVED/)
+  assert.ok(saved.messages.length <= 32 && saved.messages.length % 2 === 0)
+  assert.equal(saved.messages.at(-1).state, 'stopped')
+  assert.deepEqual(saved.messages.at(-2).photos, ['/assets/sample-stool.webp'])
+  assert.equal(saved.messages.at(-2).photoCount, 2)
+})
+
+test('native Markdown handles headings, mixed spans, numbered lists and conditional warning boxes', (t) => {
+  const h = runtime(t), md = h.util('markdown')
+  const source = '### 宝宝手记\n1. **奶量** 120 ml\n- __睡眠__\n> [!WARNING]\n> 就医时带上手记\n普通段落'
+  const blocks = md.blocks(source)
+  assert.deepEqual(blocks.map((b) => b.type), ['heading', 'list', 'list', 'warning', 'paragraph'])
+  assert.equal(blocks[1].mark, '1.')
+  assert.equal(blocks[1].spans[0].bold, true)
+  assert.equal(blocks[3].spans.at(-1).text, '就医时带上手记')
+  assert.doesNotMatch(md.plain(source), /###|\*\*|__|\[!WARNING\]/)
+  assert.equal(md.blocks('> 普通提示')[0].type, 'quote')
+  assert.deepEqual(md.blocks('**正在生成')[0].spans, [{ key: 0, text: '正在生成', bold: true }])
+})
+
+test('calendar ages handle 28 days and month ends, and starters combine each scene with the baby’s stage', (t) => {
+  const h = runtime(t), w = h.util('agent-workbench'), baby = personal(h).baby()
+  assert.deepEqual(w.age('2024-01-31', '2024-02-29'), { label: '1个月', stage: 1 })
+  assert.equal(w.age('2026-01-01', '2026-01-29').stage, 0)
+  assert.equal(w.age('2026-01-01', '2026-01-30').stage, 1)
+  assert.deepEqual(w.age('2026-01-31', '2026-08-01'), { label: '6个月1天', stage: 2 })
+  for (const scene of Object.keys(w.scenes)) {
+    const b = { ...baby, birth: '2026-01-01' }
+    const a = w.context(b, scene, '2026-01-28'), older = w.context(b, scene, '2026-07-01')
+    assert.deepEqual(a.prompts.slice(0, 2), w.scenes[scene])
+    assert.match(a.prompts.join(''), /新生儿/)
+    assert.match(older.prompts.join(''), /辅食/)
+  }
+})
+
+test('photo scenarios preserve cancellation and retry expired media, and batch saves only outstanding journal cards', async (t) => {
+  const h = runtime(t), store = personal(h), requests = await live(h), p = h.show('agent'), ui = renderer(h)
+  wx.chooseMedia = (o) => o.fail({ errMsg: 'chooseMedia:fail cancel' })
+  p.editDraft(change('我的草稿'))
+  await p.scenario(tap({ id: 'poop' }))
+  assert.deepEqual([p.data.draft, p.data.messages.length, requests.length], ['我的草稿', 0, 0])
+  let photo = 'wxfile://stool.jpg'
+  wx.chooseMedia = (o) => o.success({ tempFiles: [{ tempFilePath: photo }] })
+  wx.getFileSystemManager = () => ({ readFileSync() { throw Error('missing') } })
+  await p.scenario(tap({ id: 'poop' }))
+  assert.equal(p.data.messages[1].needsPhotos, true)
+  assert.equal(p.data.messages[0].text.includes('颜色'), true)
+  assert.deepEqual(p.data.messages[0].photos, [photo])
+  photo = '/assets/sample-stool.webp'
+  wx.getFileSystemManager = () => ({ readFileSync: () => 'UklGRg==' })
+  const send = p.retry(tap({ message: 1 }))
+  await flush()
+  assert.equal(requests[0].o.data.images.length, 1)
+  requests[0].finish({ message: '核对后记入。', proposedActions: [
+    { type: 'bottle', fields: { ml: 120 } }, { type: 'pee', fields: { urine: '清亮' } }, { type: 'poop', fields: { color: '黄金色' } }] })
+  await send
+  ui.find(p, (n) => n.dataset.card === 0).fire()
+  const all = ui.find(p, (n) => n.text === '全部记入手记')
+  all.fire(); all.fire()
+  assert.equal(store.baby().records.length, 3)
+  assert.equal(p.data.messages[1].remaining, 0)
+  assert.ok(p.data.summary.includes('奶量 120 ml'))
+  assert.equal(ui.render(p).filter((n) => n.text === '已记入 ✓').length, 3)
+  assert.doesNotMatch(JSON.stringify(h.util('agent-sessions').read(h.util('agent').journalTarget())), /data:image|UklGRg/)
+})
+
+test('stopping before authentication and switching sessions during a photo turn discard all late events', async (t) => {
+  const h = runtime(t)
+  personal(h)
+  const requests = await live(h), p = h.show('agent')
+  p.editDraft(change('还没发送到网络'))
+  const preparing = p.send()
+  p.stop()
+  await preparing
+  assert.equal(requests.length, 0)
+  const active = p.retry(tap({ message: 1 }))
+  await flush()
+  requests[0].emit('delta', { text: '部分' })
+  p.resetChat()
+  requests[0].emit('delta', { text: '旧内容' })
+  h.tick(100)
+  await active
+  assert.equal(requests[0].aborted, 1)
+  assert.deepEqual(p.data.messages, [])
+})
+
+test('an interrupted batch or history quota error never duplicates records or consumes stock on replay', async (t) => {
+  const h = runtime(t), store = personal(h), requests = await live(h), p = h.show('agent')
+  const itemId = store.saveItem({ cat: '奶粉', brand: '样品', name: '配方奶', qty: 1, size: 100, unit: 'g', remaining: 100, ratio: 30, scoop: 5 })
+  p.editDraft(change('帮我一起记下'))
+  const send = p.send()
+  await flush()
+  requests[0].finish({ message: '请核对卡片。', proposedActions: [
+    { type: 'bottle', fields: { ml: 60, milk: '配方奶', itemId } },
+    { type: 'bottle', fields: { ml: 120, milk: '配方奶' } },
+    { type: 'inventory', fields: { cat: '纸尿裤', name: '小包', brand: '样品', qty: 1, size: 10, unit: '片' } }] })
+  await send
+  const saved = wx.setStorageSync
+  wx.setStorageSync = (key, value) => {
+    if (key.startsWith('anxinya.agent.v2.')) throw Error('quota')
+    return saved(key, value)
+  }
+  p.commitAll(tap({ message: 1 }))
+  assert.match(p.data.chatError, /本机空间/)
+  assert.equal(store.baby().items.find((i) => i.id === itemId).remaining, 90)
+  const reboot = h.reboot(), resumed = reboot.show('agent')
+  assert.equal(resumed.data.messages[1].remaining, 3)
+  resumed.commitAll(tap({ message: 1 }))
+  const b = reboot.util('store').baby()
+  assert.equal(b.records.length, 2)
+  assert.equal(b.items.length, 2)
+  assert.equal(b.items.find((i) => i.id === itemId).remaining, 90)
+  assert.equal(resumed.data.messages[1].remaining, 0)
+})
+
+test('aborting the cold-start backoff settles immediately and does not dispatch the turn again', async (t) => {
+  const h = runtime(t)
+  personal(h)
+  await live(h)
+  let calls = 0
+  wx.request = (o) => { calls++; o.success({ statusCode: 503 }) }
+  const request = h.util('cloud').streamHarness({ message: '我的问题' })
+  await flush()
+  request.abort()
+  await assert.rejects(request.promise, /已停止/)
+  h.tick(1300)
+  await flush()
+  assert.equal(calls, 1)
+})
+
+test('a valid completion wins over an empty transport body and an oversized single turn is still bounded', (t) => {
+  const h = runtime(t), reader = h.util('agent-stream').reader()
+  reader.push(bytes(frame('done', { message: '完整回答' })))
+  assert.deepEqual(reader.finish({}), { message: '完整回答' })
+  personal(h)
+  const target = h.util('agent').journalTarget(), s = h.util('agent-sessions'), thread = s.blank()
+  thread.messages = [{ id: 'u', role: 'user', text: '我的问题', photos: [], photoCount: 0 },
+    { id: 'a', role: 'assistant', state: 'done', text: '答'.repeat(30000),
+      actions: Array.from({ length: 50 }, () => ({ fields: { text: '问'.repeat(4000) } })) }]
+  s.save(target, thread)
+  const book = s.read(target)
+  assert.ok(Buffer.byteLength(JSON.stringify(book)) <= 256 * 1024)
+  assert.equal(book.threads[0].messages[0].text, '我的问题')
+  assert.match(book.threads[0].messages[1].notice, /部分/)
+})

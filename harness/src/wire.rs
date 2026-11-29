@@ -61,6 +61,26 @@ pub struct Completion<'a> {
     pub tools: &'a [Value],
     pub max_tokens: u32,
 }
+/// Consumer progress is a closed vocabulary, independent of operator trace payloads.
+pub enum Stage {
+    Journal,
+    Photo,
+    Writing,
+}
+impl Stage {
+    pub async fn emit(self, sink: Option<&Sink>) -> Result<()> {
+        let Some(sink) = sink else { return Ok(()) };
+        let name = match self {
+            Self::Journal => "journal",
+            Self::Photo => "photo",
+            Self::Writing => "writing",
+        };
+        sink.tx
+            .send(("status".into(), json!({"stage": name})))
+            .await
+            .map_err(|_| Error::conflict("Stream closed"))
+    }
+}
 #[derive(Clone)]
 pub struct Sink {
     pub tx: mpsc::Sender<(String, Value)>,

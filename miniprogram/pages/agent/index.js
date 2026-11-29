@@ -1,30 +1,38 @@
 const agent = require('../../utils/agent')
-const store = require('../../utils/store')
-const family = require('../../utils/family')
-const { toast } = require('../../utils/media')
-
+const workbench = require('../../utils/agent-workbench')
+const sessions = require('../../utils/agent-sessions')
+const markdown = require('../../utils/markdown')
+const { stages } = require('../../utils/agent-stream')
+const { art, icon } = require('../../utils/icons')
+const { dateKey } = require('../../utils/date')
 const { headerTop } = require('../../utils/layout')
 const { uid } = require('../../utils/seed')
+const store = require('../../utils/store')
+const family = require('../../utils/family')
+const media = require('../../utils/media')
 
-const feeding = '分析今日喂养与睡眠'
-const photoMeal = '拍照识别这顿月子餐并入账'
-const growth = '解读宝宝生长曲线'
-const pump = '吸奶器与亲喂怎么安排'
-const starters = {
-  home: [feeding, pump, photoMeal, growth],
-  meals: [photoMeal, '估算今天月子餐的蛋白质、铁、钙和膳食纤维', '结合六餐记录给我哺乳期饮食建议'],
-  growth: [growth, '结合近期喂养解读体重变化', '整理这次儿保的实测数据']
+const cardIcons = {}
+for (const key of ['meal', 'growth', 'moment', 'breast', 'bottle', 'sleep', 'poop', 'pee', 'care', 'health', 'inventory'])
+  cardIcons[key] = art(key === 'inventory' ? 'pack' : key)
+const tools = { back: icon('left'), newChat: icon('plus'), camera: icon('cam'), history: icon('clock'), switch: icon('down') }
+const availableScenarios = workbench.scenarios.map(({ id, title, hint, art }) => ({ id, title, hint, art }))
+function render(message) {
+  if (message.role === 'user') return message
+  return { ...message, blocks: markdown.blocks(message.text),
+    remaining: (message.actions || []).filter((a) => !a.committed).length }
 }
 Page({
   data: {
-    top: 0, large: false, babyName: '', contextError: '', prompts: [], draft: '', photos: [],
-    messages: [], sending: false, picking: false, chatError: '', scrollTo: ''
+    top: 0, navHeight: 32, inset: 100, large: false, scene: 'home', babyName: '', ageLabel: '', summary: [],
+    babies: [], babyIndex: 0, tools, cardIcons, scenarios: availableScenarios, prompts: [],
+    messages: [], draft: '', photos: [], sending: false, picking: false, focusDraft: false,
+    sheet: '', history: [], latestDone: -1, activeId: '', contextError: '', chatError: '', scrollTo: '', away: false
   },
   onLoad(options = {}) {
-    this._serial = 0
-    this._sessionId = uid()
-    const scene = ['meals', 'growth'].includes(options.scene) ? options.scene : 'home'
-    this.setData({ top: headerTop(), prompts: starters[scene], draft: scene === 'growth' ? growth : '' })
+    this._scene = Object.prototype.hasOwnProperty.call(workbench.scenes, options.scene) ? options.scene : ''
+    const capsule = wx.getMenuButtonBoundingClientRect?.(), win = wx.getWindowInfo?.()
+    this.setData({ top: capsule?.top || Math.max(0, headerTop() - 32),
+      navHeight: capsule?.height || 32, inset: capsule?.left && win?.windowWidth ? win.windowWidth - capsule.left + 6 : 100 })
   },
   back() {
     if (getCurrentPages().length > 1) wx.navigateBack()
@@ -34,106 +42,288 @@ Page({
     if (this.refreshTarget()) agent.warm()
     if (!this._unsubscribe) this._unsubscribe = family.subscribe(() => this.refreshTarget())
   },
+  onReady() { this.measureScroll() },
+  onResize() { this.measureScroll() },
+  measureScroll() {
+    this.createSelectorQuery?.().select('.conversation').boundingClientRect((r) => {
+      if (r?.height) this._viewport = r.height
+    }).exec()
+  },
   onHide() {
     this._unsubscribe?.()
     this._unsubscribe = null
+    this.persist()
   },
   onUnload() {
+    this.stop()
     this.onHide()
-    this._sessionId = null
-    this._turn = null
+    this._session = null
   },
-  resetChat() {
-    this._sessionId = uid()
-    this._turn = null
-    this.setData({ messages: [], draft: '', photos: [], chatError: '', sending: false, picking: false, scrollTo: '' })
+  persist() {
+    if (!this._session || !this._target) return
+    const { messages, draft, photos } = this.data
+    try { sessions.save(this._target, { ...this._session, messages, draft, photos }) }
+    catch (_) { this.setData({ chatError: '本机空间不足，对话暂未保存' }) }
+  },
+  display(thread) {
+    this._session = thread
+    this._follow = true
+    this._scrollTop = 0
+    const messages = thread.messages.map(render)
+    this.setData({ activeId: thread.id, scene: thread.scene, messages, latestDone: messages.map((m) => m.state).lastIndexOf('done'), draft: thread.draft, photos: thread.photos,
+      chatError: '', picking: false, sending: false, focusDraft: false, sheet: '', history: [], away: false,
+      scrollTo: messages.length ? 'thread-end-a' : '' })
+    this.measureScroll()
   },
   refreshTarget() {
     try {
-      const target = agent.journalTarget()
-      if (this._target && !agent.sameBaby(this._target, target)) this.resetChat()
+      const target = agent.journalTarget(), state = store.load(), baby = store.baby(state)
+      if (!agent.sameBaby(this._target, target)) {
+        this.stop()
+        this.persist()
+        this._target = target
+        const book = sessions.read(target), freshScene = this._scene
+        this._scene = ''
+        const saved = !freshScene && book.threads.find((t) => t.id === book.active)
+        const thread = saved || sessions.blank(freshScene || book.scene || 'home')
+        if (!freshScene && !saved && book.active) thread.id = book.active
+        this.display(thread)
+        if (freshScene) this.persist()
+      }
       this._target = target
-      this.setData({ babyName: target.name, large: store.load().large, contextError: '' })
+      this.setData({ babyName: target.name, babies: state.babies.map((b) => ({ id: b.id, name: b.name })),
+        babyIndex: state.babies.findIndex((b) => b.id === target.babyId), large: state.large, contextError: '',
+        ...workbench.context(baby, this.data.scene) })
       return target
-    } catch (e) {
-      this.resetChat()
+    } catch (_) {
+      this.stop()
       this._target = null
-      this.setData({ babyName: '', contextError: '请先选择宝宝的手记' })
+      this.display(sessions.blank())
+      this.setData({ babyName: '', babies: [], summary: [], prompts: [], contextError: '请先选择宝宝的手记' })
     }
+  },
+  switchBaby(e) {
+    const baby = this.data.babies[Number(e.detail.value)]
+    if (baby && baby.id !== this._target?.babyId) {
+      store.switchBaby(baby.id)
+      this.refreshTarget()
+    }
+  },
+  resetChat() {
+    if (!this._target) return
+    this.stop()
+    this.persist()
+    this.display(sessions.blank(this.data.scene))
+    this.persist()
+  },
+  openHistory() {
+    if (!this._target) return
+    this.persist()
+    this.setData({ sheet: 'history', history: sessions.history(this._target) })
+  },
+  closeSheet() { this.setData({ sheet: '' }) },
+  chooseThread(e) {
+    const id = e.currentTarget.dataset.id
+    if (id === this.data.activeId) return this.closeSheet()
+    this.stop()
+    this.persist()
+    const thread = sessions.read(this._target).threads.find((t) => t.id === id)
+    if (!thread) return this.closeSheet()
+    this.display(thread)
+    this.persist()
+    this.refreshTarget()
+  },
+  deleteThread(e) {
+    const id = e.currentTarget.dataset.id, target = this._target
+    wx.showModal({ title: '删除这段本机对话？', content: '已经记入的手记会保留。', confirmText: '删除',
+      success: ({ confirm }) => {
+        if (!confirm || !agent.sameBaby(target, this._target)) return
+        if (id === this.data.activeId) { this.stop(); this.display(sessions.blank(this.data.scene)) }
+        sessions.remove(target, id)
+        this.setData({ sheet: 'history', history: sessions.history(target) })
+      } })
   },
   editDraft(e) { this.setData({ draft: e.detail.value, chatError: '' }) },
+  blurDraft() { this.setData({ focusDraft: false }) },
   starter(e) {
     if (this.data.sending || this.data.picking) return
-    const draft = e.currentTarget.dataset.prompt
-    this.setData({ draft, chatError: '' })
-    if (draft === photoMeal && !this.data.photos.length) return this.addPhotos()
-    return this.send()
+    const prompt = e.currentTarget.dataset.prompt
+    return this.submit(prompt, [])
   },
-  async addPhotos() {
-    if (this.data.picking || this.data.sending || this.data.photos.length >= 3) return
-    const target = this._target, session = this._sessionId
+  async scenario(e) {
+    if (this.data.sending || this.data.picking) return
+    const scenario = workbench.scenarios.find((s) => s.id === e.currentTarget.dataset.id)
+    if (!scenario) return
+    if (scenario.id === 'log') {
+      this.setData({ draft: this.data.draft || scenario.prompt, focusDraft: true })
+      return
+    }
+    if (scenario.id === 'routine') return this.submit(scenario.prompt, [], scenario.title, dateKey())
+    const paths = await this.pick(3)
+    if (paths?.length) return this.submit(scenario.prompt, paths, scenario.title)
+  },
+  async pick(count) {
+    if (this.data.picking || this.data.sending || !this._target || count <= 0) return
+    const session = this._session
     this.setData({ picking: true, chatError: '' })
     try {
-      const paths = await agent.choosePhotos(3 - this.data.photos.length)
-      if (session === this._sessionId && agent.sameBaby(target, this._target))
-        this.setData({ photos: [...new Set(this.data.photos.concat(paths))].slice(0, 3) })
+      const paths = await agent.choosePhotos(count)
+      if (session === this._session && agent.sameBaby(this._target, agent.journalTarget())) return paths
     } catch (e) {
-      if (session === this._sessionId && !/cancel/i.test(e.errMsg || '')) this.setData({ chatError: '未能选择照片，请稍后重试或检查微信隐私授权' })
+      if (session === this._session && !/cancel/i.test(e.errMsg || ''))
+        this.setData({ chatError: '未能选择照片，请检查微信隐私授权后重试' })
     } finally {
-      if (session === this._sessionId) this.setData({ picking: false })
+      if (session === this._session) this.setData({ picking: false })
     }
   },
-  removePhoto(e) {
-    if (!this.data.sending) this.setData({ photos: this.data.photos.filter((p) => p !== e.currentTarget.dataset.path) })
+  async addPhotos() {
+    const paths = await this.pick(3 - this.data.photos.length)
+    if (paths) this.setData({ photos: [...new Set(this.data.photos.concat(paths))].slice(0, 3) })
+  },
+  removePhoto(e) { this.setData({ photos: this.data.photos.filter((p) => p !== e.currentTarget.dataset.path) }) },
+  missingPhoto(e) {
+    const { message, path } = e.currentTarget.dataset
+    const ask = this.data.messages[message]
+    if (ask?.role !== 'user' || !ask.photos.includes(path)) return
+    this.setData({ ['messages[' + message + '].photos']: ask.photos.filter((p) => p !== path) })
   },
   previewPhoto(e) {
     const path = e.currentTarget.dataset.path
-    wx.previewImage({ current: path, urls: [path] })
+    wx.previewImage({ current: path, urls: e.currentTarget.dataset.urls || [path] })
   },
-  async send() {
+  send() { return this.submit(this.data.draft.trim(), this.data.photos, '', undefined, true) },
+  submit(text, photos, title, day, clearDraft = false) {
+    if (this.data.sending || this.data.picking || !this._target || (!text && !photos.length)) return
+    const current = agent.journalTarget()
+    if (!agent.sameBaby(this._target, current)) return this.refreshTarget()
+    const ask = { id: 'ask-' + uid(), role: 'user', text, photos, photoCount: photos.length, sentAt: Date.now(),
+      day: day || (/今天|今日/.test(text) ? dateKey() : current.day) }
+    const index = this.data.messages.length
+    if (!this._session.title) this._session.title = (title || text || '照片提问').slice(0, 24)
+    this.setData({ ['messages[' + index + ']']: ask, ...(clearDraft ? { draft: '', photos: [], focusDraft: false } : {}) })
+    this._follow = true
+    return this.answer(index + 1, ask)
+  },
+  async retry(e) {
     if (this.data.sending || this.data.picking) return
-    const target = this.refreshTarget()
-    const { draft, photos } = this.data, message = draft.trim()
-    if (!target || (!message && !photos.length)) return
-    const turn = {}, now = Date.now()
+    const i = Number(e.currentTarget.dataset.message), msg = this.data.messages[i], ask = this.data.messages[i - 1]
+    if (!ask || !['failed', 'stopped'].includes(msg?.state)) return
+    if (msg.needsPhotos || ask.photos.length < ask.photoCount) {
+      const photos = await this.pick(ask.photoCount || 3)
+      if (!photos?.length) return
+      this.setData({ ['messages[' + (i - 1) + '].photos']: photos, ['messages[' + (i - 1) + '].photoCount']: photos.length })
+    }
+    return this.answer(i, this.data.messages[i - 1])
+  },
+  async answer(index, ask) {
+    const target = { ...this._target, day: ask.day }
+    const prefix = 'messages[' + index + ']'
+    const turn = { target, prefix, text: '', stage: ask.photoCount ? stages.photo : stages.journal, timer: null }
     this._turn = turn
-    this.setData({ sending: true, chatError: '' })
+    const replyId = this.data.messages[index]?.id || 'reply-' + uid()
+    this.setData({ [prefix]: { id: replyId, role: 'assistant', state: 'pending', stage: turn.stage, text: '', blocks: [], actions: [] },
+      sending: true, chatError: '', ...this.anchor() })
+    this._session.updated = Date.now()
+    this.persist()
+    const current = () => this._turn === turn && agent.sameBaby(target, agent.journalTarget())
     try {
+      // Let WeChat paint the optimistic pair before file reads, JSON encoding or journal projection.
+      if (wx.nextTick) await new Promise((resolve) => wx.nextTick(resolve))
+      if (!current()) return
+      const images = ask.photos.length ? await agent.imagePayload(ask.photos) : []
+      if (!current()) return
       const babyContext = { ...agent.babyContext(store.baby(), target.day), familyCode: target.family }
-      const images = photos.length ? await agent.imagePayload(photos) : []
-      if (this._turn !== turn || !agent.sameBaby(target, this.refreshTarget())) return
-      const reply = await agent.chat({ sessionId: this._sessionId, activeBabyId: target.babyId, day: target.day, message, images, babyContext })
-      if (this._turn !== turn || !agent.sameBaby(target, this.refreshTarget())) return
-      const id = 'reply-' + (++this._serial)
-      const actions = (reply.proposedActions || []).map((a, i) => ({
-        ...agent.journalCard(a, target, now), id: id + '-' + i
-      }))
+      const request = agent.startChat({ sessionId: this._session.remoteId || this._session.id,
+        activeBabyId: target.babyId, day: target.day, message: ask.text, images, babyContext }, {
+        status: (stage) => { if (this._turn === turn) { turn.stage = stage; this.schedulePaint(turn) } },
+        delta: (text) => {
+          if (this._turn !== turn) return
+          turn.stage = stages.writing
+          turn.text += text
+          this.schedulePaint(turn)
+        }
+      })
+      turn.abort = request.abort
+      const reply = await request.promise
+      if (!current()) return
+      if (typeof reply?.message !== 'string') throw Error('芽芽暂时没能回复，请重试')
+      const { actions, notice } = agent.replyCards(reply.proposedActions, target, ask.sentAt || Date.now(), replyId)
+      this._session.remoteId = reply.sessionId || this._session.remoteId
       const badges = ['已结合宝宝手记']
       if (images.length) badges.push('已识别附图')
-      this._sessionId = reply.sessionId || this._sessionId
-      const i = this.data.messages.length
-      this.setData({
-        ['messages[' + i + ']']: { id: 'ask-' + this._serial, role: 'user', text: message, photos },
-        ['messages[' + (i + 1) + ']']: { id, role: 'assistant', text: reply.message, badges, actions },
-        draft: '', photos: [], scrollTo: id
-      })
+      this.setData({ [prefix]: render({ id: replyId, role: 'assistant', state: 'done', text: reply.message, actions, badges, notice,
+        followUps: workbench.followUps(reply.followUps, ask.text, actions, this.data.scene) }), latestDone: Math.max(index, this.data.latestDone), ...this.anchor() })
     } catch (e) {
-      if (this._turn === turn) this.setData({ chatError: e.message || '芽芽暂时没能回复，请稍后再试' })
+      if (this._turn === turn) this.setData({ [prefix + '.state']: 'failed', [prefix + '.error']: e.message || '回复中断，请重试',
+        [prefix + '.needsPhotos']: Boolean(e.needsPhotos), [prefix + '.text']: turn.text, [prefix + '.blocks']: markdown.blocks(turn.text) })
     } finally {
       if (this._turn === turn) {
+        clearTimeout(turn.timer)
         this._turn = null
         this.setData({ sending: false })
+        const actual = this.refreshTarget()
+        if (agent.sameBaby(target, actual)) this.persist()
       }
     }
   },
-  commitCard(e) {
-    const { message, card } = e.currentTarget.dataset
-    const action = this.data.messages[message]?.actions?.[card]
-    if (!action || action.committed) return
-    try {
-      agent.commitAction(action)
-      this.setData({ ['messages[' + message + '].actions[' + card + '].committed']: true })
-      toast('已记入手记')
-    } catch (e) { toast(e.message) }
+  schedulePaint(turn) {
+    if (turn.timer) return
+    turn.timer = setTimeout(() => {
+      turn.timer = null
+      if (this._turn !== turn) return
+      if (!agent.sameBaby(turn.target, agent.journalTarget())) return this.refreshTarget()
+      this.setData({ [turn.prefix + '.stage']: turn.stage, [turn.prefix + '.text']: turn.text, [turn.prefix + '.blocks']: markdown.blocks(turn.text), ...this.anchor() })
+    }, 72)
+  },
+  stop() {
+    const turn = this._turn
+    if (!turn) return
+    this._turn = null
+    clearTimeout(turn.timer)
+    turn.abort?.()
+    this.setData({ sending: false, [turn.prefix + '.state']: 'stopped', [turn.prefix + '.text']: turn.text,
+      [turn.prefix + '.blocks']: markdown.blocks(turn.text) })
+    this.persist()
+  },
+  anchor() {
+    if (!this._follow) return {}
+    return { away: false, scrollTo: this.data.scrollTo === 'thread-end-a' ? 'thread-end-b' : 'thread-end-a' }
+  },
+  scroll(e) {
+    const { scrollTop, scrollHeight } = e.detail
+    if (scrollTop < this._scrollTop - 2) this._follow = false
+    else if (this._viewport && scrollHeight - scrollTop - this._viewport < 40) this._follow = true
+    this._scrollTop = scrollTop
+    if (this.data.away === this._follow) this.setData({ away: !this._follow })
+  },
+  jumpToLatest() { this._follow = true; this.setData(this.anchor()) },
+  copyReply(e) {
+    const msg = this.data.messages[e.currentTarget.dataset.message]
+    if (msg?.text) media.copy(markdown.plain(msg.text), '回复已复制')
+  },
+  commitCard(e) { this.commit(e.currentTarget.dataset.message, [e.currentTarget.dataset.card]) },
+  commitAll(e) {
+    const i = e.currentTarget.dataset.message
+    this.commit(i, this.data.messages[i].actions.map((_, n) => n))
+  },
+  commit(index, indices) {
+    const msg = this.data.messages[index]
+    if (msg?.state !== 'done') return
+    let count = 0, error = ''
+    const actions = msg.actions.slice()
+    for (const i of indices) {
+      const action = actions[i]
+      if (!action || action.committed) continue
+      try {
+        agent.commitAction(action)
+        actions[i] = { ...action, committed: true }
+        count++
+      } catch (e) { error = e.message }
+    }
+    this.setData({ ['messages[' + index + '].actions']: actions,
+      ['messages[' + index + '].remaining']: actions.filter((a) => !a.committed).length })
+    this.persist()
+    this.refreshTarget()
+    if (error || count) media.toast(error || (count === 1 ? '已记入手记' : '已记入 ' + count + ' 项手记'))
   }
 })

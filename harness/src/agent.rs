@@ -279,6 +279,12 @@ pub async fn chat(turn: Prepared, sink: Option<&Sink>) -> Result<Value> {
         .collect();
     let mut messages = history.clone();
     let mut remembered = text.clone();
+    use wire::Stage;
+    if req.images.is_empty() {
+        Stage::Journal.emit(sink).await?;
+    } else {
+        Stage::Photo.emit(sink).await?;
+    }
     let user = if !req.images.is_empty() && !route.model.vision {
         let vision = cfg.vision()?;
         let ms = [user_message(vision.protocol, &text, &req.images, &keys)?];
@@ -341,6 +347,7 @@ pub async fn chat(turn: Prepared, sink: Option<&Sink>) -> Result<Value> {
             tools: &defs,
             max_tokens: 4096,
         };
+        Stage::Writing.emit(sink).await?;
         let reply = wire::complete(app, &route, &c, sink).await?;
         if reply.calls.is_empty() {
             answer = secrets::redact(&reply.text, &keys);
@@ -349,6 +356,7 @@ pub async fn chat(turn: Prepared, sink: Option<&Sink>) -> Result<Value> {
         }
         // Replay the upstream assistant verbatim: thinking models require reasoning_content
         // or signed Anthropic thinking blocks on the same turn as tool calls.
+        Stage::Journal.emit(sink).await?;
         messages.push(reply.assistant);
         let mut results = Vec::new();
         for call in reply.calls {
@@ -472,7 +480,8 @@ pub async fn chat(turn: Prepared, sink: Option<&Sink>) -> Result<Value> {
     } else {
         json!({"status":"pending"})
     };
-    let mut response = json!({"sessionId":sid,"provider":route.id,"model":route.model.id,"status":status,"message":answer,"proposedActions":actions,"trace":events,"reflection":reflection});
+    let follow_ups = prompts::follow_ups(&text, &answer, &actions);
+    let mut response = json!({"followUps":follow_ups,"sessionId":sid,"provider":route.id,"model":route.model.id,"status":status,"message":answer,"proposedActions":actions,"trace":events,"reflection":reflection});
     secrets::scrub(&mut response, &keys);
     Ok(response)
 }

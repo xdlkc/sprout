@@ -17,6 +17,7 @@ async function connectedCloud(h) {
 
 function harness(h, chat = () => ({ message: '已收到', sessionId: 'thread' })) {
   const calls = []
+  wx.canIUse = () => false
   connectPg(h, service().client('openid-a'))
   const journalRequest = wx.request
   wx.request = (o) => {
@@ -66,13 +67,14 @@ test('the family assistant opens with journal conversation controls and warms th
   const p = await enter(h, 'home', '芽芽AI'), ui = controls(h, p)
   assert.deepEqual(mock.calls.map((o) => [o.method, o.url.href]), [['GET', harnessBase + '/health']])
   assert.equal(p.data.babyName, store.baby().name)
-  assert.ok(ui.all().some((n) => n.text === '芽芽智能助手'))
+  assert.ok(ui.all().some((n) => n.text === '芽芽智能助手 2.0'))
   assert.equal(ui.all().filter((n) => n.tag === 'button' && n.text === '新对话').length, 1)
   const forbidden = /provider|model|settings|endpoint|token|skills|mcp|harness|kimi|glm|minimax|deepseek|loom|模型|自进化|回滚|连通测试/i
   assert.doesNotMatch(JSON.stringify(p.data), forbidden)
   assert.doesNotMatch(ui.all().map((n) => [n.text, n.props.placeholder, n.props['aria-label']].join(' ')).join(' '), forbidden)
-  assert.deepEqual([...p.data.prompts].sort(), ['分析今日喂养与睡眠', '拍照识别这顿月子餐并入账', '解读宝宝生长曲线', '吸奶器与亲喂怎么安排'].sort())
-  await ui.by((n) => n.dataset.prompt === '分析今日喂养与睡眠').fire()
+  assert.deepEqual(p.data.scenarios.map((s) => s.title), ['拍照识便', '拍餐盘入账', '一句话记手记', '今日喂养睡眠复盘'])
+  assert.equal(p.data.prompts.length, 4)
+  await ui.by((n) => n.dataset.prompt === p.data.prompts[0]).fire()
   assert.equal(mock.calls.length, 2)
   const sent = mock.calls.at(-1)
   assert.equal(sent.url.href, harnessBase + '/api/v1/chat')
@@ -83,11 +85,12 @@ test('the family assistant opens with journal conversation controls and warms th
   assert.ok(sent.data.sessionId)
   ui.button('新对话').fire()
   assert.deepEqual(p.data.messages, [])
-  await ui.by((n) => n.dataset.prompt === '分析今日喂养与睡眠').fire()
+  await ui.by((n) => n.dataset.prompt === p.data.prompts[0]).fire()
   assert.notEqual(mock.calls.at(-1).data.sessionId, sent.data.sessionId)
-  ui.button('‹ 返回').fire()
-  const returned = await enter(h, 'trends', 'AI 解读曲线')
-  assert.equal(returned.data.draft, '解读宝宝生长曲线')
+  ui.by((n) => n.props['aria-label'] === '返回').fire()
+  const returned = await enter(h, 'trends', '芽芽解读')
+  assert.equal(returned.data.scene, 'growth')
+  assert.match(returned.data.prompts[0], /曲线/)
 })
 
 test('a pending or failed health check leaves the page usable and is throttled across visits', async (t) => {
@@ -144,7 +147,7 @@ test('meal photo chat sends one baby and the selected day, renders context badge
       { type: 'breast', fields: { way: '吸奶器', side: '双侧', pumpedMl: 130 } }
     ].map((a) => ({ ...a, requiresConfirmation: true, babyId })) }))
   h.app.globalData.day = day
-  const p = await enter(h, 'meals', 'AI 识餐/营养'), ui = controls(h, p)
+  const p = await enter(h, 'meals', 'AI识餐'), ui = controls(h, p)
   assert.ok(p.data.prompts.some((v) => v.includes('哺乳期')))
   const photos = ['wxfile://plate.png', 'wxfile://package.jpg', 'wxfile://second.gif']
   const encoded = ['iVBORw0KGgo=', '/9j/4A==', 'R0lGODlh']
@@ -156,10 +159,8 @@ test('meal photo chat sends one baby and the selected day, renders context badge
   wx.getFileSystemManager = () => ({
     readFileSync(path, encoding) { assert.equal(encoding, 'base64'); return encoded[photos.indexOf(path)] }
   })
-  await ui.by((n) => n.dataset.prompt === '拍照识别这顿月子餐并入账').fire()
-  assert.deepEqual(p.data.photos, photos)
-  assert.equal(mock.calls.some((c) => c.url.pathname.endsWith('/chat')), false)
-  await ui.button('发送').fire()
+  await ui.by((n) => n.dataset.id === 'meal').fire()
+  assert.deepEqual(p.data.messages[0].photos, photos)
   assert.equal(p.data.chatError, '')
   const sent = mock.calls.at(-1)
   assert.equal(sent.url.href, harnessBase + '/api/v1/chat')
@@ -171,10 +172,10 @@ test('meal photo chat sends one baby and the selected day, renders context badge
   assert.equal(ctx.inventory[0].remaining, 10)
   assert.equal(ctx.familyCode, sent.data.familyCode)
   assert.doesNotMatch(JSON.stringify(ctx), /cloud:\/\/|babies|wxfile:|Bearer/)
-  assert.ok(!JSON.stringify(p.data).includes(';base64,'))
+  assert.doesNotMatch(JSON.stringify(p.data), /data:image\/(?:png|jpeg|gif);base64,/)
   assert.deepEqual(p.data.messages[1].badges, ['已结合宝宝手记', '已识别附图'])
   assert.ok(!JSON.stringify(p.data).includes('internal_journal_tool'))
-  const reply = ui.by((n) => n.props.class === 'message-text' && n.text === p.data.messages[1].text)
+  const reply = ui.by((n) => n.props.class === 'message-text')
   assert.equal(reply.props['user-select'], true)
   assert.equal(store.baby().records.length, 2)
   for (let i = 0; i < 3; i++) {
@@ -231,7 +232,7 @@ test('journal adapter handles the other card types, exact sleep times, timed pum
   assert.equal(s.baby().records.length, b.records.length)
 })
 
-test('failed sends keep the draft, and a late reply or card cannot write to a different baby', async (t) => {
+test('failed sends keep their input on the turn, and a late reply or card cannot write to a different baby', async (t) => {
   const h = runtime(t), s = personal(h), a = h.util('agent')
   let finish
   const mock = harness(h, () => new Promise((resolve) => { finish = resolve }))
@@ -250,8 +251,10 @@ test('failed sends keep the draft, and a late reply or card cannot write to a di
   wx.request = (o) => o.fail({ errMsg: 'timeout' })
   p.editDraft(change('重试这条消息'))
   await p.send()
-  assert.equal(p.data.draft, '重试这条消息')
-  assert.equal(p.data.chatError, '智能助手服务暂未连接，请稍后再试')
+  assert.equal(p.data.draft, '')
+  assert.equal(p.data.messages[0].text, '重试这条消息')
+  assert.equal(p.data.messages[1].state, 'failed')
+  assert.equal(p.data.messages[1].error, '智能助手服务暂未连接，请稍后再试')
   assert.equal(p.data.sending, false)
   await assert.rejects(a.imagePayload(['1.jpg', '2.jpg', '3.jpg', '4.jpg']), /最多/)
 })

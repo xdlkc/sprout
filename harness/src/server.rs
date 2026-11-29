@@ -122,6 +122,7 @@ pub fn router(app: App) -> Router {
         .route("/api/v1/admin/login", post(login))
         .route("/api/v1/admin/logout", post(logout))
         .route("/api/v1/admin/session", get(session))
+        .route("/api/v1/inventory/jd-page", post(jd_page))
         .route("/api/v1/chat", post(chat))
         .route("/api/v1/chat/stream", post(stream))
         .layer(DefaultBodyLimit::max(22 * 1024 * 1024))
@@ -164,6 +165,65 @@ async fn logout(uri: Uri, h: HeaderMap) -> Result<Response> {
 async fn session(State(a): State<App>, h: HeaderMap) -> Json<Value> {
     Json(json!({"authenticated":authenticated(&a,&h)}))
 }
+// Each hop is checked here; the shared client never follows redirects or forwards caller headers.
+fn jd_url(raw: &str) -> Result<reqwest::Url> {
+    let url = reqwest::Url::parse(raw).map_err(|_| Error::bad("Invalid product link"))?;
+    if raw.len() > 4096
+        || url.scheme() != "https"
+        || url.port().is_some()
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || !matches!(
+            url.host_str(),
+            Some(
+                "3.cn"
+                    | "u.jd.com"
+                    | "item.m.jd.com"
+                    | "item.jd.com"
+                    | "item.m.jd.hk"
+                    | "m.jd.com"
+                    | "mitem.jd.com"
+                    | "union-click.jd.com"
+                    | "pro.m.jd.com"
+                    | "wqs.jd.com"
+                    | "wq.jd.com"
+            )
+        )
+    {
+        return Err(Error::bad("Invalid product link"));
+    }
+    Ok(url)
+}
+async fn jd_page(State(a): State<App>, h: HeaderMap, Json(v): Json<Value>) -> Api {
+    let jwt = bearer(&h).ok_or_else(Error::wechat)?;
+    let family = a.caller(field(&v, "familyCode")?, jwt)?;
+    let url = jd_url(field(&v, "url")?)?;
+    family.rpc("readMemory", json!({})).await?;
+    let mut reply = a
+        .http
+        .get(url)
+        .timeout(std::time::Duration::from_secs(4))
+        .header(header::USER_AGENT, "Mozilla/5.0 (iPhone)")
+        .send()
+        .await?;
+    if reply.status().is_redirection() {
+        return Ok(Json(
+            json!({"location":reply.headers().get(header::LOCATION).and_then(|v| v.to_str().ok())}),
+        ));
+    }
+    let mut body = Vec::new();
+    if reply.status().is_success() {
+        while let Some(bytes) = reply.chunk().await? {
+            let count = bytes.len().min(98304 - body.len());
+            body.extend_from_slice(&bytes[..count]);
+            if body.len() == 98304 {
+                break;
+            }
+        }
+    }
+    Ok(Json(json!({"body":String::from_utf8_lossy(&body)})))
+}
+
 async fn prepare_consumer(app: &App, h: &HeaderMap, v: Value) -> Result<Prepared> {
     let jwt = bearer(h).ok_or_else(Error::wechat)?;
     let q: Chat = serde_json::from_value(v)?;
@@ -171,7 +231,7 @@ async fn prepare_consumer(app: &App, h: &HeaderMap, v: Value) -> Result<Prepared
     agent::prepare(family, q.into()).await
 }
 fn consumer(v: Value) -> Value {
-    json!({"sessionId":v["sessionId"],"message":v["message"],"proposedActions":v["proposedActions"]})
+    json!({"sessionId":v["sessionId"],"message":v["message"],"proposedActions":v["proposedActions"],"followUps":v["followUps"]})
 }
 async fn chat(State(a): State<App>, h: HeaderMap, Json(q): Json<Value>) -> Api {
     let turn = prepare_consumer(&a, &h, q).await?;
@@ -191,7 +251,7 @@ fn stream_response(turn: Prepared, admin: bool) -> Response {
             result=&mut work=>break result
         }};
         while let Ok((kind,v))=rx.try_recv(){yield Ok(Event::default().event(kind).data(v.to_string()));}
-        let (kind,data)=match result {Ok(v)=>("done",if admin{v}else{consumer(v)}),Err(e)=>("error",json!({"error":e.1}))};
+        let (kind,data)=match result {Ok(v)=>("done",if admin{v}else{consumer(v)}),Err(e)=>("error",if admin {json!({"error":e.1})} else {json!({"error":"回复中断，请重试"})})};
         yield Ok(Event::default().event(kind).data(data.to_string()));
     };
     Sse::new(stream)
