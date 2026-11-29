@@ -19,15 +19,12 @@ const help =
   '请安装微信开发者工具稳定版，打开工具并扫码登录。进入「设置 → 安全设置 → 服务端口」并开启，然后重新运行命令。自定义安装路径可用 WECHAT_DEVTOOLS_CLI 指定 cli。'
 
 async function connectMini() {
-  try {
-    return await automator.connect({ wsEndpoint: `ws://127.0.0.1:${autoPort}` })
-  } catch (_) {
-    execFileSync(cliPath, ['auto', '--project', projectPath, '--auto-port', String(autoPort)], {
-      stdio: 'pipe',
-      timeout: 45000
-    })
-    return await automator.connect({ wsEndpoint: `ws://127.0.0.1:${autoPort}` })
-  }
+  // A listening automation port can still be serving the previous compilation.
+  execFileSync(cliPath, ['auto', '--project', projectPath, '--auto-port', String(autoPort)], {
+    stdio: 'pipe',
+    timeout: 45000
+  })
+  return automator.connect({ wsEndpoint: `ws://127.0.0.1:${autoPort}` })
 }
 
 async function launchPage(mini, path) {
@@ -320,17 +317,22 @@ async function demoProfileFlow(mini, home) {
 }
 
 async function familyFlow(mini, originalHome) {
-  for (let i = 0; i < 40 && !(await originalHome.data('space'))?.connected; i++) {
-    await originalHome.waitFor(150)
+  const deadline = Date.now() + 45000
+  let initial = await originalHome.data('space')
+  while (!(initial?.connected && initial.wechatAuth) && Date.now() < deadline) {
+    await originalHome.waitFor(250)
+    initial = await originalHome.data('space')
   }
-  const initial = await originalHome.data('space')
   assert.equal(initial.connected, true, 'CloudBase PG 实时云同步未就绪')
+  assert.equal(initial.wechatAuth, true, '微信静默登录未完成')
+  assert.equal(await mini.evaluate(() => require('utils/cloud.js').isPg()), true, '当前环境未使用 CloudBase PG')
   const code = initial.familyCode
   assert.match(code, /^(?=.*[A-Z])(?=.*\d)[A-Z0-9]{8}$/)
   const header = await visible(originalHome, '#baby-header')
   await (await header.$('.family-pill')).tap()
   await visible(originalHome, '.family-code')
   assert.equal((await (await originalHome.$('.family-code')).text()).trim(), code)
+  assert.equal(await (await visible(originalHome, '.sheet-end .badge')).text(), '☁️ 微信已登录 · 云同步已连接')
   await layout(mini, originalHome)
   await (await originalHome.$('.join-space')).tap()
   await visible(originalHome, '.code-input')

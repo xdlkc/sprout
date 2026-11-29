@@ -12,8 +12,8 @@ A native WeChat Mini-Program MVP for 0-12 month infant daily care logging, WHO g
 
 1. Launch **WeChat DevTools** (`/Applications/wechatwebdevtools.app`) and import this repository root (`.`).
 2. On the Daily Care sample banner, choose **录入我的宝宝** (Enter my baby) to set a nickname, birth date, sex, gestational age and delivery mode. Saving clears the selected sample journal and removes untouched sample siblings. Turn off the clear-samples switch to keep the example. The profile list also supports adding a separate baby and confirming profile deletion.
-3. Multi-device cloud sync works out of the box via the bound Tencent CloudBase PostgreSQL environment (`<your-env-id>`):
-   - Open the top-left **Family Space** pill in the Mini-Program to view your 8-character Family Code, share an invite card (`?familyCode=XXXXXXXX`), or verify `CloudBase` connection status.
+3. Open **Family Space** at the top left. The badge confirms when WeChat has signed in silently and cloud sync is connected. Open the Mini-Program with the same WeChat account on another device to find your synced families.
+   - The drawer shows your 8-character Family Code and lets you share an invite card (`?familyCode=XXXXXXXX`) with another caregiver.
    - Optional WeChat `wx.cloud` mode: if you prefer a native WeChat DevTools `wx.cloud` environment (`cloud1-...`), run `npm run cloud:deploy -- <your-env-id>` to deploy `cloudfunctions/anxinya-sync` and enter that environment ID in the **Family Space** drawer.
 
 ### 2. Run Automated Verification
@@ -48,7 +48,7 @@ The app has five native pages. Four are tabs, and the Nursing page opens from Da
 | `npm run check:mp` | Validates Mini-Program & Cloud Function structure, page/component registration, WXML/WXSS syntax, handler bindings, `< 2 MiB` client bundle budget, and WeChat `wcc`/`wcsc` compilation via [scripts/check-mp.mjs](./scripts/check-mp.mjs) |
 | `npm test` | Executes the behavioral, CloudBase PostgreSQL & `wx.cloud` isolation, concurrent merge, JD parser, and compiler-fixture tests via `node --test` |
 | `npm run devtools:open` | Opens this project in WeChat DevTools via CLI ([scripts/devtools.mjs](./scripts/devtools.mjs)) |
-| `npm run devtools:e2e` | Drives all four tabs, seven logger drawers, the Nursing page in both text sizes, live CloudBase PG sync, family invites and preferences, demo-to-newborn conversion, JD clipboard import, header position and scrolled sheet footer bounds inside WeChat DevTools |
+| `npm run devtools:e2e` | Verifies silent WeChat sign-in and live CloudBase PG sync, then drives all four tabs, seven logger drawers, the Nursing page in both text sizes, family invites and preferences, demo-to-newborn conversion, JD clipboard import, header position and scrolled sheet footer bounds inside WeChat DevTools |
 | `npm run cloud:deploy -- <env-id>` | Deploys `cloudfunctions/anxinya-sync` with remote dependency installation to a native WeChat `wx.cloud` environment |
 
 | Environment Variable | Default | Description |
@@ -58,6 +58,12 @@ The app has five native pages. Four are tabs, and the Nursing page opens from Da
 | `WECHAT_CLOUD_ENV` | *(empty)* | Default `wx.cloud` environment ID used by `npm run cloud:deploy` when not passed as a CLI argument |
 
 ## Architecture & Directory Layout
+
+### Family identity and offline sync
+
+The default PostgreSQL environment uses the official WeChat Mini-Program provider (`WX_MICRO_APP`, app ID `<your-wechat-appid>`). The client exchanges a one-time `wx.login()` code through CloudBase Auth (`/auth/v1`) for an access JWT and a refresh token. Family RPC calls, media uploads and signed URL requests use the JWT. The client caches the session per environment and refreshes it silently within two minutes of expiry.
+
+Before the first successful WeChat sign-in, a device can sync under a provisional `tcb_` identity when the gateway is reachable. On verified sign-in, the RPC uses the existing `clientToken` to migrate family memberships and creation receipts to the WeChat `OPENID`. The app keeps the selected family, unsynced records and pending member preferences. If authentication later becomes unavailable, the journal stays editable locally and retries sync under the bound account.
 
 ```text
 .

@@ -12,6 +12,312 @@ const grandma = {
   nickname: '阿婆',
   prefs: { large: true, haptic: false, defaultBottleMl: 180, defaultFilter: '喝奶' }
 }
+const wechatOpenid = 'ote0Lxg1cBSTVOT7hoaKHxsuLKzA'
+const providerPath = '/auth/v1/provider/token'
+const signinPath = '/auth/v1/signin/with/provider'
+const refreshPath = '/auth/v1/token'
+const rpcPath = '/v1/rdb/rest/rpc/anxinya_rpc'
+const signPath = '/v1/storages/object/sign/anxinya'
+function tokens(version) {
+  return {
+    token_type: 'Bearer', access_token: 'access-' + version, refresh_token: 'refresh-' + version,
+    expires_in: 7200, sub: wechatOpenid
+  }
+}
+function mockPg(routes = {}) {
+  const requests = [], codes = []
+  wx.login = ({ success }) => {
+    const code = 'wx-code-' + (codes.length + 1)
+    codes.push(code)
+    success({ code })
+  }
+  const handlers = {
+    [providerPath]: () => ({ data: { provider_token: 'provider-ticket', provider_profile: { sub: wechatOpenid } } }),
+    [signinPath]: () => ({ data: tokens(1) }),
+    [rpcPath]: () => ({ data: {} }),
+    ...routes
+  }
+  wx.request = (options) => {
+    const path = new URL(options.url).pathname
+    requests.push({ path, ...options })
+    Promise.resolve().then(() => handlers[path](options)).then(
+      (reply) => options.success({ statusCode: 200, ...reply }),
+      options.fail
+    )
+  }
+  return { requests, codes }
+}
+async function familyRpc(api, openid, payload) {
+  const action = ['getFamilyState', 'saveFamilySnapshot'].includes(payload.action) ? 'syncFamily' : payload.action
+  return { data: await api.call(openid, action, payload) }
+}
+
+test('concurrent PostgreSQL RPC and private media share a silent WeChat session across restarts', async (t) => {
+  const h = runtime(t), cloud = h.util('cloud')
+  const code = 'TEST1234', name = 'anxinya-test.jpg', file = 'wxfile://usr/' + name
+  const fileID = 'cloud://' + cloud.defaultEnv() + '/anxinya/' + code + '/' + name
+  const uploadPath = '/v1/storages/object/anxinya/' + code + '/' + name
+  const bytes = new Uint8Array([1, 2, 3]).buffer
+  wx.getFileSystemManager = () => ({ readFileSync: () => bytes })
+  const { requests, codes } = mockPg({
+    [rpcPath]: () => ({ data: { snapshot: {}, mediaFiles: [fileID] } }),
+    [uploadPath]: () => ({ data: {} }),
+    [signPath]: () => ({ data: [{ signedURL: '/signed/photo' }] })
+  })
+  cloud.init()
+  const [boot, upload] = await Promise.all([
+    cloud.call('bootstrap'),
+    cloud.uploadMedia(code, { babies: [{ records: [{ photo: file }], days: {} }] })
+  ])
+  const gateway = { login: wx.login, request: wx.request }
+  const restarted = h.reboot().util('cloud')
+  Object.assign(wx, gateway)
+  restarted.init(cloud.defaultEnv())
+  await restarted.call('bootstrap')
+  assert.deepEqual(codes, ['wx-code-1'])
+  const auth = requests.filter((r) => r.path.startsWith('/auth/'))
+  assert.deepEqual(auth.map((r) => r.path), [providerPath, signinPath])
+  assert.deepEqual(auth[0].data, { provider_id: '<your-wechat-appid>', provider_code: codes[0] })
+  assert.deepEqual(auth[1].data, { provider_token: 'provider-ticket', force_disable_sign_up: false, sync_profile: false })
+  const baseUrl = 'https://' + cloud.defaultEnv() + '.api.tcloudbasegateway.com'
+  for (const r of auth) {
+    assert.equal(r.url, baseUrl + r.path)
+    assert.equal(r.method, 'POST')
+    assert.equal(r.header['Content-Type'], 'application/json')
+    assert.ok(r.header['x-device-id'])
+    assert.deepEqual(r.header, auth[0].header)
+    assert.match(r.header.Authorization, /^Bearer ey/)
+  }
+  assert.equal(boot.mediaUrls[fileID], baseUrl + '/signed/photo')
+  assert.equal(upload.snapshot.babies[0].records[0].photo, fileID)
+  const resource = requests.filter((r) => r.path.startsWith('/v1/'))
+  assert.deepEqual(resource.map((r) => r.path).sort(), [rpcPath, rpcPath, uploadPath, signPath, signPath].sort())
+  for (const r of resource) assert.equal(r.header.Authorization, 'Bearer access-1')
+  const calls = resource.filter((r) => r.path === rpcPath)
+  assert.ok(calls[0].data.payload.clientToken.length >= 24)
+  assert.equal(calls[1].data.payload.clientToken, calls[0].data.payload.clientToken)
+  const uploaded = resource.find((r) => r.path === uploadPath)
+  assert.equal(uploaded.header['Content-Type'], 'image/jpeg')
+  assert.equal(uploaded.data, bytes)
+})
+
+test('an unfinished sign-in cannot replace the session opened after changing environments', async (t) => {
+  const h = runtime(t), cloud = h.util('cloud')
+  let started, finish, signins = 0
+  const waiting = new Promise((resolve) => { started = resolve })
+  const stale = new Promise((resolve) => { finish = resolve })
+  const { requests } = mockPg({
+    [signinPath]: () => {
+      if (++signins > 1) return { data: tokens(2) }
+      started()
+      return stale
+    }
+  })
+  cloud.init()
+  const first = cloud.call('bootstrap')
+  await waiting
+  cloud.init('other-env')
+  cloud.init(cloud.defaultEnv())
+  await cloud.call('bootstrap')
+  finish({ data: tokens(1) })
+  await assert.rejects(first, /云环境已切换/)
+  cloud.init()
+  await cloud.call('bootstrap')
+  assert.deepEqual(requests.filter((r) => r.path === rpcPath).map((r) => r.header.Authorization),
+    ['Bearer access-2', 'Bearer access-2'])
+})
+
+test('PostgreSQL rotates refresh tokens once at the two-minute expiry boundary', async (t) => {
+  const h = runtime(t), cloud = h.util('cloud')
+  let version = 1
+  const { requests, codes } = mockPg({ [refreshPath]: () => ({ data: tokens(++version) }) })
+  cloud.init()
+  await cloud.call('bootstrap')
+  const refreshAfter = (7200 - 120) * 1000
+  h.tick(refreshAfter - 1)
+  await cloud.call('bootstrap')
+  h.tick(1)
+  await Promise.all([cloud.call('bootstrap'), cloud.call('previewFamily')])
+  cloud.init()
+  h.tick(refreshAfter)
+  await cloud.call('bootstrap')
+  assert.deepEqual(codes, ['wx-code-1'])
+  const refreshes = requests.filter((r) => r.path === refreshPath)
+  assert.deepEqual(refreshes.map((r) => r.data), ['refresh-1', 'refresh-2'].map((refresh_token) => ({
+    client_id: cloud.defaultEnv(), grant_type: 'refresh_token', refresh_token
+  })))
+  for (const r of refreshes) {
+    assert.deepEqual(r.header, requests[0].header)
+    assert.equal(r.method, 'POST')
+  }
+  assert.deepEqual(requests.filter((r) => r.path === rpcPath).map((r) => r.header.Authorization),
+    [1, 1, 2, 2, 3].map((v) => 'Bearer access-' + v))
+})
+
+test('temporary auth failures allow a provisional device to sync and keep a bound device offline until login recovers', async (t) => {
+  const h = runtime(t), cloud = h.util('cloud')
+  let available = false, version = 0
+  const { requests, codes } = mockPg({
+    [providerPath]: () => available ? { data: { provider_token: 'provider-ticket' } } : { statusCode: 503 },
+    [signinPath]: () => ({ data: tokens(++version) }),
+    [refreshPath]: () => ({ statusCode: 401 })
+  })
+  cloud.init()
+  await cloud.call('bootstrap')
+  assert.equal(requests.at(-1).header.Authorization, requests[0].header.Authorization)
+  available = true
+  await cloud.call('bootstrap')
+  assert.equal(requests.at(-1).header.Authorization, 'Bearer access-1')
+
+  h.tick(7200 * 1000)
+  cloud.init()
+  const login = wx.login
+  wx.login = ({ fail }) => fail(Error('WeChat offline'))
+  await assert.rejects(cloud.call('bootstrap'))
+  assert.equal(requests.at(-1).path, refreshPath)
+  assert.equal(requests.filter((r) => r.path === rpcPath).length, 2)
+  wx.login = login
+  await cloud.call('bootstrap')
+  assert.deepEqual(requests.slice(-4).map((r) => r.path), [refreshPath, providerPath, signinPath, rpcPath])
+  assert.equal(requests.at(-1).header.Authorization, 'Bearer access-2')
+  assert.equal(codes.length, 3)
+})
+
+test('RPC, media uploads and signed URLs each replay an authenticated 401 only once', async (t) => {
+  const h = runtime(t), cloud = h.util('cloud')
+  const familyCode = 'TEST1234', name = 'anxinya-retry.jpg'
+  const fileID = 'cloud://' + cloud.defaultEnv() + '/anxinya/' + familyCode + '/' + name
+  const uploadPath = '/v1/storages/object/anxinya/' + familyCode + '/' + name
+  wx.getFileSystemManager = () => ({ readFileSync: () => new ArrayBuffer(1) })
+  let version = 1, rejectAll = false
+  const { requests, codes } = mockPg({
+    [refreshPath]: () => ({ data: tokens(++version) }),
+    [rpcPath]: ({ header, data }) => {
+      if (rejectAll || header.Authorization === 'Bearer access-1') return { statusCode: 401 }
+      return { data: data.payload.action === 'bootstrap' ? { snapshot: {}, mediaFiles: [fileID] } : {} }
+    },
+    [uploadPath]: ({ header }) => header.Authorization === 'Bearer access-2' ? { statusCode: 401 } : { data: {} },
+    [signPath]: ({ header }) => header.Authorization === 'Bearer access-3'
+      ? { statusCode: 401 } : { data: [{ fullSignedURL: 'https://example.test/photo' }] }
+  })
+  cloud.init()
+  await cloud.call('previewFamily', { familyCode })
+  const upload = await cloud.uploadMedia(familyCode, { babies: [{ records: [{ photo: 'wxfile://usr/' + name }], days: {} }] })
+  assert.equal(upload.incomplete, false)
+  const boot = await cloud.call('bootstrap')
+  assert.equal(boot.mediaUrls[fileID], 'https://example.test/photo')
+  for (const [path, version] of [[rpcPath, 1], [uploadPath, 2], [signPath, 3]]) {
+    const [first, retry] = requests.filter((r) => r.path === path)
+    assert.equal(first.header.Authorization, 'Bearer access-' + version)
+    assert.equal(retry.header.Authorization, 'Bearer access-' + (version + 1))
+    assert.deepEqual(retry.data, first.data)
+  }
+
+  rejectAll = true
+  const before = requests.length
+  await assert.rejects(cloud.call('previewFamily', { familyCode }))
+  assert.deepEqual(requests.slice(before).map((r) => r.path), [rpcPath, refreshPath, rpcPath])
+  rejectAll = false
+  cloud.init()
+  await cloud.call('previewFamily', { familyCode })
+  assert.deepEqual(requests.slice(-2).map((r) => r.path), [refreshPath, rpcPath])
+  assert.equal(requests.at(-1).header.Authorization, 'Bearer access-6')
+  assert.deepEqual(codes, ['wx-code-1'])
+})
+
+test('a late 401 reuses the token another request already refreshed', async (t) => {
+  const h = runtime(t), cloud = h.util('cloud')
+  let finish
+  const delayed = new Promise((resolve) => { finish = resolve })
+  const { requests } = mockPg({
+    [refreshPath]: () => ({ data: tokens(2) }),
+    [rpcPath]: ({ header, data }) => {
+      if (header.Authorization !== 'Bearer access-1') return { data: {} }
+      return data.payload.action === 'previewFamily' ? delayed : { statusCode: 401 }
+    }
+  })
+  cloud.init()
+  const preview = cloud.call('previewFamily')
+  await cloud.call('bootstrap')
+  finish({ statusCode: 401 })
+  await preview
+  assert.equal(requests.filter((r) => r.path === refreshPath).length, 1)
+  assert.deepEqual(requests.filter((r) => r.path === rpcPath).map((r) => r.header.Authorization),
+    [1, 1, 2, 2].map((v) => 'Bearer access-' + v))
+})
+
+test('upgrading a provisional family keeps dirty records, pending preferences and the active offline family', async (t) => {
+  const h = runtime(t), f = h.util('family'), cloud = h.util('cloud'), store = personal(h, '小芽')
+  const legacy = service(), migrated = service(), old = 'tcb_provisional'
+  const { requests } = mockPg({
+    [rpcPath]: async ({ header, data: { payload } }) => {
+      const verified = header.Authorization === 'Bearer access-1'
+      return familyRpc(verified ? migrated : legacy, verified ? wechatOpenid : old, payload)
+    }
+  })
+  const login = wx.login
+  delete wx.login
+  cloud.init()
+  assert.equal(await f.sync(), true)
+  const linked = f.info().familyCode, provisionalStatus = f.info().wechatAuth
+  const before = await legacy.call(old, 'bootstrap')
+  // The applied migration gives the same family to the verified OPENID before bootstrap returns.
+  await migrated.call(wechatOpenid, 'createFamily', {
+    familyCode: linked, snapshot: before.snapshot, member: before.member
+  })
+  const record = store.saveRecord(h.util('records').draft(store.baby(), 'pee', h.util('date').dateKey()))
+  f.updateMember(grandma)
+  const offline = f.createFamily()
+  wx.login = login
+  assert.equal(await f.sync(), true)
+  assert.equal(f.info().familyCode, offline)
+  assert.deepEqual(f.info().families.map((v) => v.familyCode).sort(), [linked, offline].sort())
+  await f.switchFamily(linked)
+  assert.ok(store.baby().records.some((r) => r.id === record))
+  const after = await migrated.call(wechatOpenid, 'bootstrap', { familyCode: linked })
+  assert.ok(after.snapshot.babies.some((b) => b.records.some((r) => r.id === record)))
+  assert.deepEqual(after.member.prefs, grandma.prefs)
+  assert.equal(after.member.nickname, grandma.nickname)
+  assert.equal(f.info().member.id, after.member.id)
+  assert.equal(f.info().member.pending, false)
+  assert.equal(f.info().wechatAuth, true)
+  assert.equal(provisionalStatus, false)
+  const clientTokens = requests.filter((r) => r.path === rpcPath).map((r) => r.data.payload.clientToken)
+  assert.equal(new Set(clientTokens).size, 1)
+  assert.ok(clientTokens[0].length >= 24)
+  const next = h.reboot()
+  assert.equal(next.util('family').info().familyCode, linked)
+  assert.deepEqual(next.util('family').info().member.prefs, grandma.prefs)
+})
+
+test('reauthentication as another caregiver never replays the first caregiver’s pending write under the new OPENID', async (t) => {
+  const h = runtime(t), f = h.util('family'), cloud = h.util('cloud'), api = service()
+  const other = 'another-wechat-openid'
+  let switched = false
+  const { requests } = mockPg({
+    [signinPath]: () => ({ data: switched ? { ...tokens(2), sub: other } : tokens(1) }),
+    [refreshPath]: () => ({ statusCode: 401 }),
+    [rpcPath]: ({ header, data: { payload } }) => {
+      const first = header.Authorization === 'Bearer access-1'
+      if (switched && first && payload.action === 'updateMember') return { statusCode: 401 }
+      return familyRpc(api, first ? wechatOpenid : other, payload)
+    }
+  })
+  cloud.init()
+  assert.equal(await f.sync(), true)
+  const familyCode = f.info().familyCode
+  await api.call(other, 'joinFamily', { familyCode, member: { role: '爸爸' } })
+  f.updateMember(grandma)
+  switched = true
+  assert.equal(await f.sync(), false)
+  const updates = requests.filter((r) => r.path === rpcPath && r.data.payload.action === 'updateMember')
+  assert.deepEqual(updates.map((r) => r.header.Authorization), ['Bearer access-1'])
+  assert.equal(f.info().member.pending, true)
+  assert.equal(await f.sync(), true)
+  assert.equal(f.info().member.role, '爸爸')
+  assert.equal(f.info().wechatAuth, true)
+})
+
 test('a sync during entry preserves the form and refreshes the daily timeline when the sheet closes', async (t) => {
   const h = runtime(t), s = personal(h), family = h.util('family'), home = h.show('home')
   const api = service()

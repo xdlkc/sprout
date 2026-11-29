@@ -6,6 +6,7 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- The default PostgreSQL environment signs in silently with `wx.login()` and the official `WX_MICRO_APP` provider. Family sync and private media use a renewable CloudBase Auth JWT. Family Space shows when WeChat is signed in.
 - A dedicated Nursing page (`pages/nursing/index`) shows the active side, today’s nursing records and per-side totals in both text sizes. Manual and voice drafts, timeline edits and daily-stat edits open on this page.
 
 - A first-run action converts a sample profile into a real baby, with a choice to clear sample data. Profiles support delivery mode, 16-character nicknames and confirmed deletion. New profiles start in the postpartum stage for their age.
@@ -22,6 +23,7 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- On the first verified sign-in, families linked to the provisional device token migrate automatically to the WeChat `OPENID`. The selected family, unsynced records and pending caregiver preferences carry over. A previously bound device keeps edits locally during an authentication outage.
 - Switching nursing sides saves the elapsed time as a separate record and starts the next side at `00:00`, including when the previous side was paused. A zero-time switch, reset or discard creates no record. New feeds suggest the opposite of the last drained side. Existing saved records retain their durations and side totals.
 
 - Inventory folds optional purchase details and shows the remaining-stock unit. Daily quick-add targets are larger, recorded meals offer Edit, and Trends highlights short events and tappable vaccination dates.

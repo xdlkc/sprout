@@ -12,8 +12,8 @@
 
 1. 打开 **微信开发者工具**（`/Applications/wechatwebdevtools.app`），导入本仓库根目录（`.`）。
 2. 在日常页的示例提示中点「录入我的宝宝」，填写昵称、出生日期、性别、出生孕周和分娩方式。默认保存时会清空当前档案的示例内容，同时移除未动过的其他示例宝宝。关闭清空开关可保留示例。档案列表也支持单独添加宝宝，或确认后删除档案。
-3. 默认已绑定腾讯云 CloudBase PostgreSQL 环境（`<your-env-id>`），打开即自动完成云端连接与同步：
-   - 点击小程序左上角家庭胶囊可查看当前 **8 位家庭码**、确认 `☁️ 云同步已连接 · CloudBase` 状态，并通过微信卡片（`?familyCode=XXXXXXXX`）或复制家庭码邀请家人加入；
+3. 点开左上角的「家庭空间」。微信会自动静默登录，同步成功后显示「☁️ 微信已登录 · 云同步已连接」。在另一台设备上用同一微信账号打开小程序，就能看到已同步的家庭。
+   - 在这里可以查看并复制 **8 位家庭码**，也可以转发微信邀请卡片（`?familyCode=XXXXXXXX`）让其他照护人加入。
    - 可选微信原生 `wx.cloud` 模式：若需切换到微信开发者工具内置的 `cloud1-...` 环境，执行 `npm run cloud:deploy -- <你的云环境ID>` 部署 `cloudfunctions/anxinya-sync`，再在「家庭空间 -> 云环境 ID」填入对应 ID 即可。
 
 ### 2. 运行本地自动化验证
@@ -48,7 +48,7 @@ npm run verify
 | `npm run check:mp` | 通过 [scripts/check-mp.mjs](./scripts/check-mp.mjs) 校验小程序与云函数结构、页面与组件注册、WXML/WXSS 语法、事件绑定、`< 2 MiB` 主包体积红线，并调用官方 `wcc`/`wcsc` 编译器实测编译 |
 | `npm test` | 使用 `node --test` 运行交互、CloudBase PostgreSQL 与 `wx.cloud` 权限隔离、双人并发合并、京东解析与异常恢复测试 |
 | `npm run devtools:open` | 通过 CLI 自动在微信开发者工具中打开本项目（[scripts/devtools.mjs](./scripts/devtools.mjs)） |
-| `npm run devtools:e2e` | 通过 `miniprogram-automator` 连接模拟器实测 CloudBase PG 实时同步、四个主页签、七个记录抽屉、亲喂子页的分侧计时与两种字号布局、家庭邀请与偏好配置、示例转新生儿档案、京东剪贴板导入、字号切换定位及滚动后底栏边界 |
+| `npm run devtools:e2e` | 通过 `miniprogram-automator` 连接模拟器，验证微信静默登录和 CloudBase PG 实时同步，再实测四个主页签、七个记录抽屉、亲喂子页的分侧计时与两种字号布局、家庭邀请与偏好配置、示例转新生儿档案、京东剪贴板导入、字号切换定位及滚动后底栏边界 |
 | `npm run cloud:deploy -- <环境ID>` | 将云函数 `cloudfunctions/anxinya-sync` 一键上传部署（云端安装依赖）至指定微信 `wx.cloud` 云开发环境 |
 
 | 环境变量 | 默认值 | 说明 |
@@ -58,6 +58,12 @@ npm run verify
 | `WECHAT_CLOUD_ENV` | *（空）* | 运行 `npm run cloud:deploy` 时默认使用的微信 `wx.cloud` 环境 ID（未通过命令行参数传入时生效） |
 
 ## 目录结构
+
+### 家庭身份与离线同步
+
+默认 PostgreSQL 环境使用官方微信小程序登录方式（`WX_MICRO_APP`，小程序 AppID 为 `<your-wechat-appid>`）。客户端通过 CloudBase Auth（`/auth/v1`），用 `wx.login()` 的一次性登录凭证换取访问令牌（JWT）和刷新令牌。家庭 RPC、媒体上传和获取签名链接都使用该 JWT。客户端按云环境缓存会话，并在令牌到期前两分钟内自动刷新。
+
+首次微信登录成功前，只要能连上网关，设备就能以 `tcb_` 临时身份同步。微信身份验证成功后，RPC 使用原有的 `clientToken` 将家庭成员关系和创建凭据迁移到微信 `OPENID`。当前选中的家庭、尚未同步的记录和待保存的成员偏好都会保留。此后如果登录服务暂时不可用，仍可在本机编辑手记，恢复后会以已绑定的微信账号重试同步。
 
 ```text
 .

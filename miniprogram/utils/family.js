@@ -16,6 +16,7 @@ const cache = new Map(),
   listeners = new Set()
 const clone = (v) => JSON.parse(JSON.stringify(v))
 const account = () => dir.accounts[dir.identity]
+const isWechatOpenid = (id) => Boolean(id && !id.startsWith('tcb_') && !id.startsWith('local-'))
 const key = (code) => 'anxinya.family.' + scope + '.' + code
 const context = () => scope + '/' + dir.identity
 const notify = () => listeners.forEach((fn) => fn())
@@ -129,6 +130,7 @@ function info() {
         : familyName
     })),
     connected: connected && space.linked,
+    wechatAuth: !local && isWechatOpenid(dir.identity),
     env: settings.env
   }
 }
@@ -301,7 +303,8 @@ async function joinFamily(input, inputMember) {
     if (scope !== ctx.split('/')[0]) throw Error('云环境已切换，请重试')
     const scopeAtJoin = scope
     try {
-      const reply = await cloud.call('joinFamily', { familyCode: code, member: inputMember })
+      const reply = await cloud.call('joinFamily',
+        { familyCode: code, member: inputMember }, isWechatOpenid(id) ? id : undefined)
       if (scope !== scopeAtJoin) throw Error('云环境已切换，请重试')
       identify(reply.openid)
       accept(reply, code, null, read(code)?.profiles[dir.identity])
@@ -321,7 +324,7 @@ async function switchFamily(input) {
   if (!account().joined[code]) throw Error('请先确认加入该家庭')
   if (!read(code)?.profiles[dir.identity]) {
     const ctx = context(),
-      reply = await cloud.call('syncFamily', { familyCode: code })
+      reply = await cloud.call('syncFamily', { familyCode: code }, dir.identity)
     if (ctx !== context() || reply.openid !== dir.identity) throw Error('微信身份已切换')
     accept(reply, code)
   }
@@ -334,15 +337,21 @@ function identify(openid) {
   if (old === openid) return
   const next = clone(dir)
   if (!next.accounts[openid]) next.accounts[openid] = { active: '', joined: {} }
-  if (old === settings.device) {
-    for (const [code, name] of Object.entries(account().joined)) {
+  const device = old === settings.device
+  const upgrade = old.startsWith('tcb_') && isWechatOpenid(openid)
+  if (device || upgrade) {
+    const previous = next.accounts[old], target = next.accounts[openid]
+    for (const [code, name] of Object.entries(previous.joined)) {
       const s = read(code)
-      if (!s || s.linked || !s.profiles[old]) continue
-      const profiles = { ...s.profiles, [openid]: s.profiles[s.localMember || old] }
-      // Retain the provisional profile until the directory commit succeeds; interrupted migration can retry.
-      write(code, { ...s, profiles })
-      next.accounts[openid].joined[code] = name
-      if (account().active === code) next.accounts[openid].active = code
+      const profile = s?.profiles[old]
+      if (device && (!profile || s.linked)) continue
+      if (profile) {
+        const member = device && s.localMember ? s.profiles[s.localMember] : profile
+        // Keep the original profile until the directory commit succeeds so migration can retry.
+        write(code, { ...s, profiles: { ...s.profiles, [openid]: member } })
+      }
+      target.joined[code] = name
+      if (previous.active === code) target.active = code
     }
     delete next.accounts[old]
   }
@@ -355,17 +364,16 @@ async function synchronize() {
   const boot = await cloud.call('bootstrap', { preferredFamilyCode: account().active })
   if (scope !== currentScope) return false
   identify(boot.openid)
+  const memberCall = (action, data) => cloud.call(action, data, boot.openid)
   const ctx = context(),
     remote = new Set(boot.families.map((f) => f.familyCode))
   const next = clone(dir),
     a = next.accounts[next.identity]
   for (const code of Object.keys(a.joined)) {
+    if (remote.has(code)) continue
     const s = read(code)
-    if (
-      (s && s.linked && !s.profiles[dir.identity]?.localJoin && !remote.has(code)) ||
-      (remote.size && !remote.has(code) && s?.pristine && !s.linked)
-    )
-      delete a.joined[code]
+    const keepLocal = s && (s.linked ? s.profiles[dir.identity]?.localJoin : !s.pristine || !remote.size)
+    if (!keepLocal) delete a.joined[code]
   }
   for (const f of boot.families) a.joined[f.familyCode] = f.familyName
   if (!a.joined[a.active]) a.active = boot.activeFamilyCode || Object.keys(a.joined)[0] || ''
@@ -382,7 +390,7 @@ async function synchronize() {
       continue
     }
     if (!s || !me) {
-      const reply = await cloud.call('syncFamily', { familyCode: code })
+      const reply = await memberCall('syncFamily', { familyCode: code })
       if (ctx !== context()) return false
       accept(reply, code)
       continue
@@ -390,7 +398,7 @@ async function synchronize() {
     let acknowledged = null
     let reply
     if (s.linked && me.pending) {
-      reply = await cloud.call(me.localJoin ? 'joinFamily' : 'updateMember', {
+      reply = await memberCall(me.localJoin ? 'joinFamily' : 'updateMember', {
         familyCode: code,
         member: me
       })
@@ -400,7 +408,7 @@ async function synchronize() {
     s = read(code)
     // Reserve an offline workspace before uploading media. A collision receives a different code.
     if (!s.linked) {
-      reply = await cloud.call('createFamily', {
+      reply = await memberCall('createFamily', {
         familyCode: code,
         creationId: s.creationId,
         member: me,
@@ -423,14 +431,14 @@ async function synchronize() {
     s = read(target)
     let sent = null
     if (s.dirty) {
-      sent = { generation: s.generation, ...(await cloud.uploadMedia(target, s.snapshot)) }
+      sent = { generation: s.generation, ...(await cloud.uploadMedia(target, s.snapshot, boot.openid)) }
     }
     if (ctx !== context()) return false
-    reply = await cloud.call('syncFamily', {
+    reply = await memberCall('syncFamily', {
       familyCode: target,
       ...(sent ? { snapshot: sent.snapshot } : {})
     })
-    if (ctx !== context() || reply.openid !== dir.identity) return false
+    if (ctx !== context()) return false
     accept(reply, target, sent, acknowledged)
   }
   connected = true
