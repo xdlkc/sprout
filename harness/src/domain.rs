@@ -1,12 +1,24 @@
 //! The packaged tables match the Mini-Program's who-data.js (WHO monthly field tables)
-//! and nutrition.js (reference servings). Missing measurements and portions stay unknown.
+//! and the 100 reference servings in food-catalog.js (meals catalog 2445517).
+//! Free-text aliases can flag exposure timing. Only catalog servings have nutrient estimates.
 use crate::{Error, Result, store::field};
 use chrono::{DateTime, Datelike, Days, FixedOffset, Local, Months, NaiveDate, TimeZone, Utc};
 use serde_json::{Value, json};
 use std::sync::LazyLock;
 static WHO: LazyLock<Value> =
     LazyLock::new(|| serde_json::from_str(include_str!("../data/who.json")).unwrap());
-static FOODS: LazyLock<Value> =
+#[derive(serde::Deserialize)]
+struct Serving {
+    nutrients: [f64; 4],
+    allergens: Vec<String>,
+}
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Catalog {
+    foods: std::collections::HashMap<String, Serving>,
+    exposure_aliases: std::collections::HashSet<String>,
+}
+static CATALOG: LazyLock<Catalog> =
     LazyLock::new(|| serde_json::from_str(include_str!("../data/nutrients.json")).unwrap());
 const HOUR: i64 = 3_600_000;
 fn object<'a>(v: &'a Value, keys: &[&str]) -> &'a Value {
@@ -377,9 +389,9 @@ pub fn analyze(ctx: &Value) -> Result<Value> {
             for f in foods {
                 let name = f.as_str().or_else(|| f["name"].as_str()).unwrap_or("");
                 let portions = f["servings"].as_f64().unwrap_or(1.).max(0.);
-                if let Some(ns) = FOODS[name].as_array() {
-                    for (i, n) in ns.iter().enumerate() {
-                        macros[i] += n.as_f64().unwrap_or(0.) * portions;
+                if let Some(serving) = CATALOG.foods.get(name) {
+                    for (i, n) in serving.nutrients.iter().enumerate() {
+                        macros[i] += n * portions;
                     }
                 } else if !name.is_empty() {
                     unknown.push(name);
@@ -389,12 +401,16 @@ pub fn analyze(ctx: &Value) -> Result<Value> {
         let exposures: Vec<_> = names(&m["foods"])
             .into_iter()
             .filter(|name| {
-                [
-                    "牛奶", "虾", "海鲜", "鲈鱼", "贝类", "螃蟹", "蛋", "花生", "大豆", "豆腐",
-                    "小麦", "milk", "shrimp", "egg", "peanut", "soy", "fish",
-                ]
-                .iter()
-                .any(|food| name.to_lowercase().contains(food))
+                if let Some(serving) = CATALOG.foods.get(*name) {
+                    return !serving.allergens.is_empty();
+                }
+                CATALOG.exposure_aliases.contains(*name)
+                    || [
+                        "牛奶", "虾", "海鲜", "鲈鱼", "贝类", "螃蟹", "milk", "shrimp", "egg",
+                        "peanut", "soy", "fish",
+                    ]
+                    .iter()
+                    .any(|word| name.to_lowercase().contains(word))
             })
             .collect();
         if exposures.is_empty() {
@@ -656,6 +672,20 @@ mod tests {
                 .any(|x| x["hoursApart"] == 24.0 && x["symptom"] == "皮疹")
         );
         assert!(analyze(&json!({"active":"missing","babies":[baby()]})).is_err());
+    }
+    #[test]
+    fn expanded_meal_catalog_matches_reference_servings_and_free_text_allergen_hints() {
+        let ctx = json!({"day":"2026-02-26","utcOffsetMinutes":0,"meals":[
+            {"day":"2026-02-26","time":"06:00","foods":["菠菜","香蕉","原味酸奶"]}],
+            "records":[{"day":"2026-02-26","time":"15:00","type":"health","eczema":true}]});
+        let analysis = analyze(&ctx).unwrap();
+        let n = &analysis["maternalIntake"];
+        assert_eq!(n["protein"], 4.0);
+        assert_eq!(n["iron"], 3.0);
+        assert_eq!(n["calcium"], 104.0);
+        assert_eq!(n["fiber"], 4.8);
+        assert_eq!(n["unknownFoods"], json!(["原味酸奶"]));
+        assert_eq!(analysis["correlations"][0]["foods"], json!(["原味酸奶"]));
     }
     #[test]
     fn chronological_fever_boundary_and_independent_length_head_bands() {
