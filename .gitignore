@@ -3,3 +3,6 @@ node_modules/
 coverage/
 *.log
 /.cloudbase/project.json
+
+/harness/target/
+.anxinya-harness/
