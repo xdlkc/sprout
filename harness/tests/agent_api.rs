@@ -115,6 +115,57 @@ fn pic() -> Value {
     json!({"dataUrl":"data:image/png;base64,AQID","mimeType":"image/png","caption":"Label"})
 }
 #[tokio::test]
+async fn meal_skill_trace_and_pump_proposal_use_the_mobile_chat_contract() {
+    let (up, base) = Mock::start(vec![
+        tool("skill_view", json!({"name":"postpartum-diet-lactation"})),
+        tool("baby_context_analyze", json!({})),
+        tool(
+            "propose_journal_entry",
+            json!({"type":"breast","fields":{"way":"吸奶器","side":"双侧","pumpedMl":130}}),
+        ),
+        text("请核对吸奶记录。"),
+    ])
+    .await;
+    let (_dir, app) = app(&base);
+    let reply = api(&app, "POST", "/api/v1/chat", Some(json!({
+        "message":"请记吸奶","babyContext":{"baby":{"id":"baby"},"day":"2026-06-14",
+          "records":[{"type":"breast","way":"吸奶器","pumpedMl":80,"day":"2026-06-14","duration":900000}]}
+    }))).await;
+    let seen = up.seen();
+    // Kimi validates every advertised property, including tools it never calls.
+    for tool in seen[0].body["tools"].as_array().unwrap() {
+        let properties = tool["function"]["parameters"]["properties"]
+            .as_object()
+            .unwrap();
+        assert!(properties.values().all(|p| p["type"].is_string()), "{tool}");
+    }
+    let result_after = |index: usize| -> Value {
+        let last = seen[index].body["messages"]
+            .as_array()
+            .unwrap()
+            .last()
+            .unwrap();
+        serde_json::from_str(last["content"].as_str().unwrap()).unwrap()
+    };
+    let skill = result_after(1);
+    let foods = skill["catalogFoods"].as_array().unwrap();
+    assert_eq!(foods.len(), 100);
+    assert!(foods.contains(&json!("无糖酸奶")));
+    assert!(reply["trace"].as_array().unwrap().iter().any(
+        |event| event["type"] == "tool.result" && event["skill"] == "postpartum-diet-lactation"
+    ));
+    let daily = &result_after(2)["daily"];
+    assert_eq!(daily["feedingCount"], 0);
+    assert_eq!(daily["pumpedMl"], 80.);
+    assert_eq!(daily["breastMinutes"], 0.);
+    let card = &reply["proposedActions"][0];
+    assert_eq!(card["babyId"], "baby");
+    assert_eq!(
+        card["fields"],
+        json!({"way":"吸奶器","side":"双侧","pumpedMl":130})
+    );
+}
+#[tokio::test]
 async fn openai_replays_reasoning_and_cards_history_and_fts_survive_reopen() {
     let (up, base) = Mock::start(vec![
         tool(
@@ -567,16 +618,74 @@ async fn admin_routes_and_guarded_llm_reflection_work_through_http() {
     );
 }
 #[tokio::test]
-async fn cross_origin_chat_preflight_is_scoped_to_devtools() {
+async fn cross_origin_preflight_is_scoped_to_the_assistant() {
     let (_d, a) = app("http://127.0.0.1:0/v1");
     let router = server::router(a);
-    for (path, origin, allowed) in [
-        ("/api/v1/providers/config", "http://127.0.0.1:4399", true),
-        ("/api/v1/mcp", "http://localhost:8000", false),
-        ("/api/v1/chat", "https://servicewechat.com", true),
-        ("/api/v1/chat/stream", "http://localhost:8000", true),
-        ("/api/v1/memory", "https://servicewechat.com", false),
-        ("/api/v1/chat", "https://unrelated.example", false),
+    for (path, method, origin, allowed) in [
+        ("/health", "GET", "https://developers.weixin.qq.com", true),
+        ("/api/v1/providers", "GET", "http://localhost:8000", true),
+        (
+            "/api/v1/providers/config",
+            "PUT",
+            "http://127.0.0.1:8000",
+            true,
+        ),
+        (
+            "/api/v1/providers/ping",
+            "POST",
+            "http://localhost:8000",
+            true,
+        ),
+        (
+            "/api/v1/providers/sync-loom",
+            "POST",
+            "http://localhost:8000",
+            true,
+        ),
+        ("/api/v1/skills", "GET", "http://localhost:8000", true),
+        (
+            "/api/v1/skills/infant-care-routines",
+            "GET",
+            "http://localhost:8000",
+            true,
+        ),
+        (
+            "/api/v1/skills/infant-care-routines",
+            "PUT",
+            "http://localhost:8000",
+            false,
+        ),
+        ("/api/v1/mcp", "GET", "http://localhost:8000", false),
+        ("/api/v1/chat", "POST", "https://servicewechat.com", true),
+        ("/api/v1/chat/stream", "POST", "http://localhost:8000", true),
+        ("/api/v1/memory", "GET", "https://servicewechat.com", true),
+        ("/api/v1/memory", "PUT", "https://servicewechat.com", false),
+        (
+            "/api/v1/memory/search",
+            "GET",
+            "https://servicewechat.com",
+            true,
+        ),
+        (
+            "/api/v1/evolution",
+            "GET",
+            "https://servicewechat.com",
+            true,
+        ),
+        (
+            "/api/v1/evolution/5/rollback",
+            "POST",
+            "https://servicewechat.com",
+            true,
+        ),
+        (
+            "/api/v1/evolution/reflect",
+            "POST",
+            "https://servicewechat.com",
+            false,
+        ),
+        ("/api/v1/chat", "POST", "https://unrelated.example", false),
+        ("/admin", "GET", "http://127.0.0.1:8000", false),
     ] {
         let res = router
             .clone()
@@ -586,6 +695,7 @@ async fn cross_origin_chat_preflight_is_scoped_to_devtools() {
                     .uri(path)
                     .header("host", "127.0.0.1:4399")
                     .header("origin", origin)
+                    .header("access-control-request-method", method)
                     .body(Body::empty())
                     .unwrap(),
             )
@@ -594,6 +704,7 @@ async fn cross_origin_chat_preflight_is_scoped_to_devtools() {
         if allowed {
             assert_eq!(res.status(), StatusCode::NO_CONTENT);
             assert_eq!(res.headers()["access-control-allow-origin"], origin);
+            assert_eq!(res.headers()["access-control-allow-methods"], method);
         } else {
             assert_eq!(res.status(), StatusCode::FORBIDDEN);
         }

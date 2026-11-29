@@ -1,0 +1,150 @@
+const store = require('./store')
+const family = require('./family')
+const { growthReadings } = require('./records')
+const { slots, times } = require('./nutrition')
+const { labels } = require('./catalog')
+const { dateKey, timeKey, validDay, shift, epoch } = require('./date')
+
+// Only journal fields travel to the harness. Media, member IDs, purchase links and
+// family invitations stay in the journal unless the caregiver attaches a photo.
+function pick(row, keys) {
+  const result = {}
+  for (const key of keys) if (row[key] != null) result[key] = row[key]
+  return result
+}
+const fields = {
+  meal: ['foods', 'slot', 'status', 'water'],
+  growth: ['weight', 'length', 'head'],
+  breast: ['way', 'side', 'drained', 'minutes', 'pumpedMl'],
+  bottle: ['ml', 'milk', 'flags', 'itemId'],
+  sleep: ['minutes', 'end', 'method'],
+  poop: ['color', 'texture', 'amount', 'private'],
+  pee: ['urine', 'weight', 'red'],
+  care: ['care', 'bathTemp'],
+  health: ['sub', 'temp', 'med', 'vaccine', 'dose', 'rash', 'eczema', 'site', 'reaction'],
+  inventory: ['cat', 'brand', 'name', 'size', 'unit', 'qty', 'remaining', 'diaperSize', 'maxWeight',
+    'ratio', 'scoop', 'temp', 'price']
+}
+const timestamps = ['day', 'time', 'at']
+function journalTarget() {
+  const b = store.baby()
+  const day = getApp().globalData.day
+  return {
+    family: family.info().familyCode, babyId: b.id, name: b.name,
+    day: validDay(day) && day >= b.birth && day <= dateKey() ? day : dateKey()
+  }
+}
+function sameBaby(a, b) {
+  return Boolean(a && b && a.babyId === b.babyId && a.family === b.family)
+}
+function babyContext(b, day) {
+  const first = shift(day, -6), start = epoch(first), end = epoch(shift(day, 1))
+  const records = b.records.filter((r) => Object.prototype.hasOwnProperty.call(fields, r.type) && r.at < end &&
+    (r.type === 'growth' || r.at >= start || (r.type === 'sleep' && r.end > start)))
+    .sort((a, b) => a.at - b.at)
+    .map((r) => pick(r, ['id', 'type', 'at', 'duration', 'segments', ...fields[r.type]]))
+  const days = {}
+  for (const key of new Set([...Object.keys(b.days), day])) {
+    if (key < first || key > day) continue
+    const d = store.dayData(b, key)
+    days[key] = { water: d.water, meals: d.meals.map((m) => pick(m, ['time', 'foods', 'status'])) }
+  }
+  return {
+    baby: pick(b, ['id', 'name', 'birth', 'sex', 'gest', 'delivery', 'stage']),
+    day, utcOffsetMinutes: -new Date(epoch(day, '12:00')).getTimezoneOffset(), records, days,
+    inventory: b.items.filter((i) => !i.deleted).map((i) =>
+      pick(i, ['id', ...fields.inventory, 'opened', 'openDate']))
+  }
+}
+function timestamp(value) {
+  const ms = typeof value === 'number' ? value : Date.parse(value)
+  if (!Number.isFinite(ms)) throw Error('记录时间无效')
+  return ms
+}
+function minutesOfDay(time) {
+  const [h, m] = time.split(':').map(Number)
+  return h * 60 + m
+}
+function mealSlot(slot, time) {
+  if (slot == null) {
+    const minute = minutesOfDay(time)
+    const distances = times.map((t) => Math.abs(minutesOfDay(t) - minute))
+    return distances.indexOf(Math.min(...distances))
+  }
+  const index = typeof slot === 'number' ? slot : slots.indexOf(slot)
+  if (!Number.isInteger(index) || !slots[index]) throw Error('无法识别六餐时段')
+  return index
+}
+function details(type, f) {
+  switch (type) {
+    case 'meal': return [slots[f.slot], ...(f.foods || []), ...(f.status || []), f.water != null && '当日饮水 ' + f.water + ' ml']
+    case 'growth': return growthReadings(f)
+    case 'breast': return [f.way || '亲喂', f.side, f.way === '吸奶器' && f.pumpedMl + ' ml', f.minutes > 0 && f.minutes + ' 分钟']
+    case 'bottle': return [f.milk, f.ml + ' ml', ...(f.flags || [])]
+    case 'sleep': return [timeKey(f.at) + '–' + timeKey(f.end), (f.end - f.at) / 60000 + ' 分钟', f.method]
+    case 'poop': return [f.color, ...(f.texture || []), f.amount]
+    case 'pee': return [f.urine, f.weight, f.red && '红屁屁']
+    case 'care': return [...(f.care || []), f.bathTemp != null && f.bathTemp + '℃']
+    case 'health': return [f.sub, f.med || f.vaccine || (f.temp != null && f.temp + '℃'), f.site, ...(f.reaction || [])]
+    case 'inventory': return [f.cat, f.brand, f.name, f.size + f.unit + ' × ' + (f.qty ?? 1)]
+  }
+}
+function journalCard(action, target, now = Date.now()) {
+  const type = action.type
+  if (!Object.prototype.hasOwnProperty.call(fields, type)) throw Error('无法识别手记类型')
+  const f = pick(action.fields, [...timestamps, ...fields[type]])
+  const givenAt = f.at != null
+  const at = givenAt ? timestamp(f.at) : now
+  let day = givenAt ? dateKey(at) : f.day ?? target.day
+  let time = givenAt ? timeKey(at) : f.time ?? timeKey(now)
+  if (!validDay(day) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw Error('记录日期或时间无效')
+  if (type === 'meal') {
+    f.slot = mealSlot(f.slot, time)
+    if (givenAt) f.time = time
+  }
+  if (type === 'sleep') {
+    const anchor = givenAt ? at : epoch(day, time)
+    const duration = f.minutes * 60000
+    const hasStart = givenAt || f.time != null
+    f.end = f.end != null ? timestamp(f.end) : hasStart ? anchor + duration : anchor
+    f.at = hasStart ? anchor : f.end - duration
+    if (!(f.end > f.at && f.end - f.at <= 86400000)) throw Error('请检查睡眠起止时间')
+    day = dateKey(f.at)
+    time = timeKey(f.at)
+  }
+  return {
+    type, fields: f, day, time, family: target.family, babyId: action.babyId ?? target.babyId,
+    title: action.title && action.title !== type ? action.title : ({ meal: '餐食', inventory: '物品', breast: f.way || '亲喂' }[type] || labels[type]),
+    detail: details(type, f).filter(Boolean).join(' · '), committed: false
+  }
+}
+function commitAction(card) {
+  if (!sameBaby(card, journalTarget())) throw Error('宝宝档案已切换，请重新生成记录卡')
+  const { type, fields: f, day, time } = card
+  if (type === 'inventory') {
+    return store.saveItem({ ...pick(f, fields.inventory), remaining: f.remaining ?? f.size * (f.qty ?? 1) })
+  }
+  if (type === 'meal') {
+    if (!Array.isArray(f.foods) || !f.foods.length || f.foods.some((v) => typeof v !== 'string' || !v.trim()))
+      throw Error('请确认本餐的食物')
+    return store.updateDay(day, (journal) => {
+      const meal = journal.meals[f.slot]
+      meal.foods = [...new Set([...meal.foods, ...f.foods.map((name) => name.trim())])]
+      if (f.time) meal.time = f.time
+      if (f.status) meal.status = [...new Set([...(meal.status || []), ...f.status])]
+      if (f.water != null) {
+        if (!Number.isFinite(f.water) || f.water < 0) throw Error('请检查饮水量')
+        journal.water = f.water
+      }
+    })
+  }
+  const record = { ...f, type, day, time }
+  // Optional observations stay empty. Only an explicitly selected formula item consumes stock.
+  if (type === 'bottle') Object.assign(record, { milk: f.milk ?? (f.itemId ? '配方奶' : ''), flags: f.flags || [] })
+  if (type === 'poop') Object.assign(record, { texture: f.texture || [], private: f.private ?? true })
+  if (type === 'sleep') Object.assign(record, {
+    startDay: dateKey(f.at), startTime: timeKey(f.at), endDay: dateKey(f.end), endTime: timeKey(f.end)
+  })
+  return store.saveRecord(record)
+}
+module.exports = { journalTarget, sameBaby, babyContext, journalCard, commitAction }

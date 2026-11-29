@@ -16,7 +16,7 @@ pub fn specs() -> Vec<Value> {
         ),
         spec(
             "skill_view",
-            "Read the full instructions of one skill.",
+            "Read one skill. postpartum-diet-lactation also returns the journal's catalog food names for meal cards.",
             json!({"name":s}),
             &["name"],
         ),
@@ -29,7 +29,7 @@ pub fn specs() -> Vec<Value> {
         spec(
             "memory_write",
             "Save an explicitly supported durable fact or preference. Append by default.",
-            json!({"file":{"enum":["USER.md","MEMORY.md"]},"content":s,"mode":{"enum":["append","replace"]}}),
+            json!({"file":{"type":"string","enum":["USER.md","MEMORY.md"]},"content":s,"mode":{"type":"string","enum":["append","replace"]}}),
             &["file", "content"],
         ),
         spec(
@@ -46,14 +46,14 @@ pub fn specs() -> Vec<Value> {
         ),
         spec(
             "propose_journal_entry",
-            "Make a journal card for caregiver confirmation. fields per type: meal foods[]; growth weight kg/length cm/head cm; bottle ml; breast minutes+side; poop color; pee urine/weight; sleep minutes or at/end ms; care care[]; health sub+temp/vaccine/med; inventory cat+brand+name+size+unit.",
-            json!({"type":{"enum":domain::KINDS},"title":s,"fields":obj}),
+            "Propose a card for caregiver confirmation. meal: foods[] (catalog or custom names), optional slot (0–5 or 早餐/早点/午餐/午点/晚餐/夜宵). growth: any measured subset of weight (kg), length/head (cm). bottle: ml, milk, itemId for formula. breast: 亲喂 with 左侧/右侧 and minutes (1–45), or way=吸奶器 with side 双侧/左侧/右侧, pumpedMl (5–500), optional minutes (0–60). poop: color. pee: urine/weight. sleep: minutes or at/end timestamps. care: care[]. health: sub+temp/vaccine/med. inventory: cat+brand+name+size+unit.",
+            json!({"type":{"type":"string","enum":domain::KINDS},"title":s,"fields":obj}),
             &["type", "fields"],
         ),
         spec(
             "evolve_skill",
             "Propose a guarded skill document (name and description frontmatter) or reusable prompt guidance.",
-            json!({"target":{"enum":["skill","prompt"]},"name":s,"content":s,"reason":s}),
+            json!({"target":{"type":"string","enum":["skill","prompt"]},"name":s,"content":s,"reason":s}),
             &["content", "reason"],
         ),
     ]
@@ -77,7 +77,14 @@ pub fn execute(
     }
     match name {
         "skill_list" => Ok(json!(skills::list(app)?)),
-        "skill_view" => Ok(json!({"content":skills::view(app,field(args,"name")?)?})),
+        "skill_view" => {
+            let name = field(args, "name")?;
+            let mut document = json!({"name":name,"content":skills::view(app,name)?});
+            if name == "postpartum-diet-lactation" {
+                document["catalogFoods"] = json!(domain::catalog_food_names());
+            }
+            Ok(document)
+        }
         "memory_read" => memory::show(app),
         "memory_search" => memory::search(
             app,

@@ -173,6 +173,7 @@
           <view class="tags">
             <text class="badge ok">P3–P97 · 中线 P50</text>
             <text class="tag">{{babyName}} · {{sex}}</text>
+            <button class="tool agent-entry" data-scene="growth" bindtap="openAgent">AI 解读曲线</button>
           </view>
           <view wx:if="{{selected}}" class="between group">
             <picker range="{{points}}" range-key="day" bindchange="pointPick">

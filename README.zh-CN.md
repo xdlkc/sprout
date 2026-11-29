@@ -2,9 +2,9 @@
 
 [English](./README.md) | 简体中文
 
-面向 0–12 月龄新手家庭的原生微信小程序 MVP，涵盖宝宝日常照护记录、WHO 生长曲线与儿保疫苗追踪、妈妈分阶段月子餐营养管理、支持京东（JD）的母婴物资登记，以及基于**腾讯云开发 CloudBase PostgreSQL / 微信云开发双模兼容 + 8 位数字字母家庭码**的多成员协同与数据隔离。
+面向 0–12 月龄新手家庭的原生微信小程序 MVP，涵盖宝宝日常照护记录、WHO 生长曲线与儿保疫苗追踪、妈妈分阶段月子餐营养管理、支持京东（JD）的母婴物资登记，以及基于**腾讯云开发 CloudBase PostgreSQL / 微信云开发双模兼容 + 8 位数字字母家庭码**的多成员协同与数据隔离。可选的芽芽智能助手通过独立 Rust Agent Harness 连接手记与模型。
 
-**定位与架构边界**：采用原生微信小程序架构（`miniprogramRoot: "miniprogram/"`，`cloudfunctionRoot: "cloudfunctions/"`），内置「本地优先 + 云开发乐观合并」双引擎存储。客户端默认直连已绑定的腾讯云 CloudBase PostgreSQL 环境（`<your-env-id>`，通过 `SECURITY DEFINER` 存储过程 `public.anxinya_rpc` 与 PG 私有存储桶 `anxinya` 完成原子同步与行级安全隔离），同时完整保留微信原生 `wx.cloud`（`cloudfunctions/anxinya-sync`）兼容模式；每个家庭由随机生成的 **8 位大写字母+数字家庭码**（严格同时包含字母与数字）与服务端身份摘要隔离，离线环境下亦可 100% 正常使用，联网后自动补传同步。无社区信息流、无广告与商城干扰。
+**定位与架构边界**：采用原生微信小程序架构（`miniprogramRoot: "miniprogram/"`，`cloudfunctionRoot: "cloudfunctions/"`），内置「本地优先 + 云开发乐观合并」双引擎存储。客户端默认直连已绑定的腾讯云 CloudBase PostgreSQL 环境（`<your-env-id>`，通过 `SECURITY DEFINER` 存储过程 `public.anxinya_rpc` 与 PG 私有存储桶 `anxinya` 完成原子同步与行级安全隔离），同时完整保留微信原生 `wx.cloud`（`cloudfunctions/anxinya-sync`）兼容模式；每个家庭由随机生成的 **8 位大写字母+数字家庭码**（严格同时包含字母与数字）与服务端身份摘要隔离，离线时仍可查看和编辑手记，联网后自动补传同步。无社区信息流、无广告与商城干扰。
 
 ## 快速开始
 
@@ -25,11 +25,17 @@ npm install
 npm run verify
 ```
 
+### 3. 连接可选的芽芽智能助手
+
+1. 在同一台电脑上运行本地 Loom（`http://127.0.0.1:4319`），并配置至少一个可用模型。安装 Rust 和 Cargo 后，在仓库根目录执行 `npm run harness:serve`。独立服务 `anxinya-harness` 默认监听 `http://127.0.0.1:4399`，`GET /health` 返回 `{"ok":true,"service":"anxinya-harness","runtime":"rust"}`。
+2. 在开发者工具里，点「语音速记」旁的「芽芽AI」、六餐手记里的「AI 识餐/营养」或 WHO 曲线下的「AI 解读曲线」。进入「芽芽智能助手」后，点顶部模型按钮可切换服务和模型、同步 Loom 模型或测试连通性。项目的开发者工具配置已允许本地 HTTP 请求。
+3. 局域网调试时，先在电脑上设置 `ANXINYA_LAN_TOKEN`，再执行 `npm run harness:serve -- --bind 0.0.0.0:4399`。在助手配置里填入电脑的局域网 IP 和端口，将令牌粘贴到 LAN 令牌栏。小程序把连接设置保存在本机，并在请求的 Bearer 授权头中携带令牌。完整管理功能可在电脑上打开。[Harness 管理台](http://127.0.0.1:4399/admin)
+
 ## 核心功能与命令
 
 ### 核心模块说明
 
-小程序共有五个原生页面，包括四个主页签和一个可从日常记录或快速添加进入的亲喂子页面。
+小程序共有六个原生页面。日常记录、趋势儿保、月子餐、物品登记是四个主页签，亲喂与吸奶、芽芽智能助手各有独立子页面。
 
 | 模块 | 代码入口 | 核心交互控件与联动能力 |
 | --- | --- | --- |
@@ -39,6 +45,20 @@ npm run verify
 | 趋势儿保 | [miniprogram/pages/trends/index.js](./miniprogram/pages/trends/index.js) | 今日 24 小时分布条、7 日柱状图、按性别区分的 WHO `P3`/`P50`/`P97` 生长发育曲线（`Canvas 2D` 与矢量双渲染，支持早产纠正月龄切换）、0–12 月龄疫苗接种核对本，以及儿科问诊一页纸摘要卡一键复制 |
 | 月子餐 | [miniprogram/pages/meals/index.js](./miniprogram/pages/meals/index.js) | 顺产/剖宫产切换、按宝宝日龄初始化的产后 4 阶段饮食宜忌标签、`-200ml` / `+200ml` 温水打卡杯、一日六餐拍照与食材标签点选（支持自定义食材与妈妈状态标记）、蛋白质/铁/钙/膳食纤维动态重算，以及 48 小时内母乳饮食与宝宝粘液血丝便/湿疹交叉关联提示 |
 | 物品登记（支持京东） | [miniprogram/pages/inventory/index.js](./miniprogram/pages/inventory/index.js) | 粘贴京东商品链接、短链、SKU 或分享文案后，可点识别、键盘确认或直接保存，也可一键读取剪贴板。两种云模式均可填入品牌、名称和品类规格，已知 SKU 时保留去除跟踪参数的商品链接。标题暂不可用时提示已识别的 SKU 或链接。购买信息等选填项可展开。带京东角标的物品可跳转「京东购物」小程序（`wx91d27dbf599dff74`），未能打开时可复制链接。也支持淘宝和拼多多分享文案、奶粉开罐倒计时及体重联动纸尿裤升码提示 |
+
+### 六餐手记与吸出奶量
+
+QBB 风格的食物目录分为八类，共 100 项，每项都有独立 SVG 矢量插画。可按名称、别名或拼音首字母搜索，从「最近常吃」选择，也可输入自定义食物。空餐位的「沿用昨日」会复制昨天同一餐位的食物。目录食物按参考份估算蛋白质、铁、钙和膳食纤维。[食物目录](./miniprogram/utils/food-catalog.js)
+
+在喂哺页选择「吸奶器」，可按双侧、左侧或右侧记录 5–500 ml 吸出奶量。可实时计时、补记最长 60 分钟的时长，或单记奶量。手记和助手单独汇总吸出量和吸奶次数。亲喂统计分钟数，宝宝实际喝下的奶量通过瓶喂记录。[喂哺页面](./miniprogram/pages/nursing/index.js)
+
+### 使用芽芽智能助手
+
+选择喂养、拍照识餐或生长曲线的提问建议，也可以自行输入问题。每次发送到 `POST /api/v1/chat` 的 JSON 请求包含当前宝宝、所选日期、近期照护与六餐、截至当天的生长测量及库存。可从相机或相册附上最多三张照片，询问餐盘食物、商品包装或照护观察。多图体积过大时，小程序会在本机压缩以适配网关的请求大小。选择纯文本模型时，Harness 会将照片交给配置的视觉模型，再将观察结果交给当前模型。[助手页面](./miniprogram/pages/agent/index.js)
+
+回复会显示调用过的工具、读取的技能和视觉路由事件 `vision.routed`。核对卡片后点「一键记入手记」，即可保存到该宝宝的手记。支持目录或自定义食物、单项生长测量、亲喂、吸奶器、瓶喂、睡眠、排便、排尿、护理、健康和库存。在设置抽屉中还可打开已安装的 `SKILL.md`，查看 `USER.md` 和 `MEMORY.md`、搜索历史对话或回滚符合条件的修订。
+
+本地 Loom 通过 `http://127.0.0.1:4319/v1` 提供 `kimi`、`glm`、`minimax` 和 `deepseek`。独立 Rust Harness 支持 Codex 风格的工具调用、按需加载技能正文、组合提示词，以及通过 stdio 或 HTTP 连接 MCP 服务。每个 Harness 数据目录（默认 `.anxinya-harness/`）保存独立的 Hermes 风格持久记忆和 SQLite FTS5 对话索引。自进化会检查拟议修改，以只追加的日志保存修订，并在回滚前核验 SHA-256。桌面管理台可配置模型、技能、MCP、提示词、记忆和自进化。[Rust Harness](./harness)
 
 ### 记录生长测量
 
@@ -51,8 +71,10 @@ npm run verify
 | 命令 | 说明 |
 | --- | --- |
 | `npm run verify` | 依次执行 `npm run check:mp` 与 `npm test` 全量校验 |
+| `npm run harness:test` | 运行 Rust 单元测试与集成测试 |
+| `npm run harness:serve` | 构建发布版可执行文件并启动本地 API 和管理台 |
 | `npm run check:mp` | 通过 [scripts/check-mp.mjs](./scripts/check-mp.mjs) 校验小程序与云函数结构、页面与组件注册、WXML/WXSS 语法、事件绑定、`< 2 MiB` 主包体积红线，并调用官方 `wcc`/`wcsc` 编译器实测编译 |
-| `npm test` | 使用 `node --test` 运行交互、CloudBase PostgreSQL 与 `wx.cloud` 权限隔离、双人并发合并、京东解析与异常恢复测试 |
+| `npm test` | 使用 `node --test` 运行助手对话与手记卡片、页面交互、CloudBase PostgreSQL 与 `wx.cloud` 权限隔离、双人并发合并、京东解析与异常恢复测试 |
 | `npm run devtools:open` | 通过 CLI 自动在微信开发者工具中打开本项目（[scripts/devtools.mjs](./scripts/devtools.mjs)） |
 | `npm run devtools:e2e` | 通过 `miniprogram-automator` 连接模拟器，验证微信静默登录和 CloudBase PG 实时同步，再实测四个主页签、七个记录抽屉、亲喂子页的分侧计时与两种字号布局、家庭邀请与偏好配置、示例转新生儿档案、京东剪贴板导入、字号切换定位及滚动后底栏边界 |
 | `npm run cloud:deploy -- <环境ID>` | 将云函数 `cloudfunctions/anxinya-sync` 一键上传部署（云端安装依赖）至指定微信 `wx.cloud` 云开发环境 |
@@ -61,6 +83,7 @@ npm run verify
 | --- | --- | --- |
 | `WECHAT_DEVTOOLS_CLI` | `/Applications/wechatwebdevtools.app/Contents/MacOS/cli` | 自定义微信开发者工具 `cli` 可执行文件路径 |
 | `WECHAT_DEVTOOLS_AUTO_PORT` | `9421` | `npm run devtools:e2e` 连接模拟器所使用的自动化 WebSocket 端口 |
+| `ANXINYA_LAN_TOKEN` | *（未设置）* | 局域网设备访问助手 API 时使用的 Bearer 令牌 |
 | `WECHAT_CLOUD_ENV` | *（空）* | 运行 `npm run cloud:deploy` 时默认使用的微信 `wx.cloud` 环境 ID（未通过命令行参数传入时生效） |
 
 ## 目录结构
@@ -80,6 +103,7 @@ npm run verify
 │   └── migrations/                # CloudBase PostgreSQL 版本化建表与 SECURITY DEFINER RPC 迁移脚本
 ├── cloudfunctions/
 │   └── anxinya-sync/              # 微信原生云函数：OPENID 鉴权、8位家庭码隔离、并发合并与京东短链解析
+├── harness/                       # 独立 Rust 程序、领域数据、内置技能与 API 测试
 ├── miniprogram/                   # 小程序客户端发布源码目录（小于 2 MiB）
 │   ├── app.js                     # 应用生命周期、分享家庭码捕获与云存储启动引导
 │   ├── app.json                   # WebView 渲染器、页面路由、全局组件与自定义 tabBar 配置
@@ -87,7 +111,7 @@ npm run verify
 │   ├── custom-tab-bar/            # 四页签 + 居中凸起「+」速记按钮自定义导航栏
 │   ├── assets/                    # 本地矢量插画与示例 WebP 图片资源
 │   ├── components/                # baby-header、bottom-sheet、logger-form、number-control、choice-group、quick-entry、record-list
-│   ├── pages/                     # home、trends、meals、inventory 四个页签及 nursing 亲喂子页面
+│   ├── pages/                     # home、trends、meals、inventory 四个页签及 nursing、agent 子页面
 │   ├── templates/                 # 共享 WXML 模板（手记、家庭与日期切换）
 │   └── utils/                     # 领域模块（family、family-page、workspace、cloud、store、storage、inventory、records、who）
 ├── scripts/

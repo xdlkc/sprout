@@ -1,12 +1,15 @@
 ---
 name: infant-care-routines
-description: 按月龄整理 0–12 月喂养、亲喂换侧、睡眠和尿布记录，区分实测值与缺失记录。
-version: 1.0
-triggers: [喂奶, 换侧, 清醒窗, 尿布, feeding, sleep]
+description: 按月龄整理 0–12 月瓶喂、亲喂、吸奶器、睡眠和尿布记录，区分实测值与缺失记录。
+version: 1.1
+triggers: [喂奶, 换侧, 吸奶器, 吸出奶量, 清醒窗, 尿布, feeding, pumping, sleep]
 ---
 # 乳儿日常照护 · Feeding, sleep and diapers
 
-先询问宝宝实际月龄、记录日期、喂养方式和家长最关心的一件事。用 baby_context_analyze 读取当天汇总。瓶喂用 mL，亲喂用分钟和左右侧，两种量纲分别呈现。缺少日志时说“目前记录了”，不要把缺项算成零摄入。
+先询问宝宝实际月龄、记录日期、喂养方式和家长最关心的一件事。用 baby_context_analyze 读取当天汇总。瓶喂摄入看 bottleMl，亲喂时长看 breastMinutes，吸出奶量和次数看 pumpedMl 和 pumpedCount。feedingCount 只统计瓶喂和亲喂。缺少日志时说“目前记录了”。
+
+## 吸奶器手记
+家长要求记录吸奶时，用 propose_journal_entry 提议一张 breast 卡，填写 way「吸奶器」、side「双侧」「左侧」或「右侧」和 pumpedMl（5–500 mL）。若家长提供时长，再加 minutes（0–60）。侧别或奶量不明时先询问。实际将吸出的奶喂给宝宝时，再按喝下的毫升数单独记 bottle。
 
 ## 按发育阶段看喂养记录
 
@@ -15,7 +18,7 @@ triggers: [喂奶, 换侧, 清醒窗, 尿布, feeding, sleep]
 - 约 9–12 个月：关注质地、品种和自主进食能力的变化。按耐受程度讨论调整，用近期趋势说明变化。未记录的辅食或奶量请家长补充。[WHO 辅食指导](https://www.who.int/health-topics/complementary-feeding)
 
 ## 下一次亲喂
-找到最近一条 breast 的 drained 或 side；可先提供另一侧，结合饥饿信号、吞咽和妈妈的舒适度调整。一侧记录不等于该侧已经排空。按宝宝信号喂养，睡得异常久、喂不进或湿尿布显著减少应联系儿科。
+从亲喂记录（way 为「亲喂」或未填写的旧 breast 记录）中找到最近一次的 drained 或 side，可先提供另一侧，结合饥饿信号、吞咽和妈妈的舒适度调整。一侧记录不等于该侧已经排空。按宝宝信号喂养，睡得异常久、喂不进或湿尿布显著减少应联系儿科。
 
 ## 睡眠和清醒窗
 从上一次醒来到下次入睡计算清醒时长。结合宝宝自己的近几天分布、打哈欠或转开视线一起解释。新生儿的清醒期通常较短，成长中可能逐渐延长；避免使用固定分钟数强迫延迟哄睡。跨午夜按每一天的实际重叠时间累加。每次仰卧，使用平坦坚实的独立睡面，移走软枕、玩具和松散被褥。[AAP 安全睡眠](https://www.healthychildren.org/English/ages-stages/baby/sleep/Pages/a-parents-guide-to-safe-sleep.aspx)

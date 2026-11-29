@@ -288,7 +288,11 @@ pub async fn chat(app: &App, req: Chat, sink: Option<&Sink>) -> Result<Value> {
             };
             secrets::scrub(&mut v, &keys);
             let content = clipped(&v.to_string(), 20000);
-            trace(&mut events,sink,"tool.result",json!({"step":step,"name":call.name,"id":call.id,"isError":failed,"summary":clipped(&content,320)})).await?;
+            let mut event = json!({"step":step,"name":call.name,"id":call.id,"isError":failed,"summary":clipped(&content,320)});
+            if call.name == "skill_view" && !failed {
+                event["skill"] = v["name"].clone();
+            }
+            trace(&mut events, sink, "tool.result", event).await?;
             match route.protocol{Protocol::Openai=>messages.push(json!({"role":"tool","tool_call_id":call.id,"content":content})),Protocol::Anthropic=>results.push(json!({"type":"tool_result","tool_use_id":call.id,"content":content,"is_error":failed}))}
         }
         if !results.is_empty() {

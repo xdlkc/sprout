@@ -246,6 +246,15 @@ button[disabled] {
   color: #fffef2;
   border-color: var(--green);
 }
+.agent-entry {
+  color: var(--green);
+  background: #edf3e8;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.agent-entry:active {
+  transform: none;
+}
 .soft.on {
   background: #e6ede0;
   color: #306650;

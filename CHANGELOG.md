@@ -6,6 +6,15 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- The QBB-style meal picker includes 100 individually illustrated SVG foods in eight categories. Search by name, alias or pinyin initials, open frequently eaten foods, enter custom foods, or copy yesterday’s foods into an empty matching meal slot.
+  六餐手记新增 QBB 风格食物目录，八类共 100 项，每项都有独立 SVG 插画。支持名称、别名、拼音首字母搜索、「最近常吃」、自定义食物，以及在空餐位点「沿用昨日」复制同餐位食物。
+- Breast-pump sessions (`way: "吸奶器"`) record both, left or right sides, 5–500 ml and optional timing up to 60 minutes. The journal and Harness report expressed volume and count separately from direct nursing minutes, feeding count and bottle intake.
+  吸奶器可选双侧、左侧或右侧，记录 5–500 ml，支持计时、手动补记最长 60 分钟或单记奶量。手记与 Harness 分别汇总吸出奶量和次数、亲喂分钟数、喂养次数与瓶喂摄入。
+- The dedicated Rust service `anxinya-harness` in `harness/` connects to local Loom on port `4319` for `kimi`, `glm`, `minimax` and `deepseek`. Its loopback API on port `4399` includes `/health` and the `/admin` console. It supports multimodal vision routing, Codex-style tools, on-demand `SKILL.md`, composable prompts, stdio/HTTP MCP, Hermes-style `USER.md` and `MEMORY.md`, SQLite FTS5 recall and guarded self-evolution with SHA-256-verified rollback.
+  独立 Rust 服务 `harness/`（`anxinya-harness`）连接本地 Loom 的 `4319` 端口，支持 `kimi`、`glm`、`minimax`、`deepseek`。本机 `4399` 端口提供 API、`/health` 与 `/admin` 控制台。支持多模态视觉路由、Codex 风格工具、按需读取 `SKILL.md`、提示词组合、stdio／HTTP MCP、Hermes 风格 `USER.md` 与 `MEMORY.md`、SQLite FTS5 检索，以及带护栏和 SHA-256 回滚校验的自进化。
+- The assistant (`pages/agent/index`) opens from Daily Care, Meals and the WHO chart. Send the selected baby’s journal context and up to three photos, inspect tool and skill traces, and confirm individual meal, growth, feeding, diaper, sleep, care, health or inventory cards. The settings drawer switches, syncs and tests models, browses skills, searches memory and rolls back revisions. DevTools can connect on loopback or over LAN with `ANXINYA_LAN_TOKEN`. Use `npm run harness:serve` and `npm run harness:test` to run and test the service.
+  「芽芽智能助手」（`pages/agent/index`）可从日常记录、六餐手记和 WHO 曲线进入。提问时可附上当前宝宝的手记上下文和最多三张照片，查看工具与技能轨迹，并逐张确认餐食、生长、喂哺、便尿、睡眠、护理、健康或库存卡片。设置抽屉可切换、同步和测试模型，查看技能、检索记忆、回滚修订。开发者工具支持本机连接，也支持携带 `ANXINYA_LAN_TOKEN` 通过局域网连接。可用 `npm run harness:serve` 启动服务，`npm run harness:test` 运行测试。
+
 - Growth entries can include any combination of weight, length and head circumference. Caregivers can choose weight only, log directly from a WHO curve, or dictate several measurements together, including weights in jin. Curves and clinic summaries show the measurements taken, and diaper size reminders use the latest recorded weight.
 - The default PostgreSQL environment signs in silently with `wx.login()` and the official `WX_MICRO_APP` provider. Family sync and private media use a renewable CloudBase Auth JWT. Family Space shows when WeChat is signed in.
 - A dedicated Nursing page (`pages/nursing/index`) shows the active side, today’s nursing records and per-side totals in both text sizes. Manual and voice drafts, timeline edits and daily-stat edits open on this page.
@@ -31,6 +40,9 @@ All notable changes to this project will be documented in this file.
 - Press feedback stays anchored while switching text size and tabs. Sliders preview locally during a drag, and navigation and draft choices use silent feedback.
 
 ### Fixed
+
+- Kimi accepts the Harness tool schemas during multi-step chat, including skill reads and journal proposals.
+  Kimi 已可在多步对话中接受 Harness 的工具参数定义，支持读取技能和生成手记确认卡。
 
 - Direct JD links, short links and SKUs now resolve product titles in both cloud modes. Imports remove tracking parameters, infer the brand and appropriate pack size, and report partial matches. Pressing Done or Save also processes pasted text.
 - Converting a demo to a newborn clears its sample records before birth-date validation and removes untouched sample siblings. Existing care records retain their birth-date protection and identify the earliest conflicting day. Concurrent deletions from two devices preserve the last committed family journal.

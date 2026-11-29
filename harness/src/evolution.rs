@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{sync::LazyLock, time::Duration};
 
-fn hash(s: Option<&str>) -> String {
+pub(crate) fn hash(s: Option<&str>) -> String {
     Sha256::digest(s.unwrap_or("").as_bytes())
         .iter()
         .map(|byte| format!("{byte:02x}"))

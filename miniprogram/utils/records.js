@@ -124,8 +124,12 @@ function sleepInterval(d, old) {
   const same = old &&
     d.startDay === dateKey(old.at) && d.startTime === timeKey(old.at) &&
     d.endDay === dateKey(old.end) && d.endTime === timeKey(old.end)
-  const at = same ? old.at : epoch(d.startDay, d.startTime)
-  const end = same ? old.end : epoch(d.endDay, d.endTime)
+  // Timestamped imports retain measured seconds, including sleeps shorter than a minute.
+  const exact = !old && Number.isFinite(d.at) && Number.isFinite(d.end) &&
+    d.startDay === dateKey(d.at) && d.startTime === timeKey(d.at) &&
+    d.endDay === dateKey(d.end) && d.endTime === timeKey(d.end)
+  const at = same ? old.at : exact ? d.at : epoch(d.startDay, d.startTime)
+  const end = same ? old.end : exact ? d.end : epoch(d.endDay, d.endTime)
   if (!Number.isFinite(end - at) || end <= at) throw Error('醒来时间须晚于入睡时间，请检查日期')
   if (d.endDay > dateKey()) throw Error('醒来日期不能晚于今天')
   return { at, end, duration: same ? old.duration : end - at, segments: same ? old.segments : [[at, end]] }
@@ -178,7 +182,8 @@ function prepare(b, d, old) {
       break
     case 'care':
       if (!d.care.length) throw Error('请至少选择一个护理项目')
-      Object.assign(r, { care: d.care, bathTemp: number(d.bathTemp, 36, 40, '水温') })
+      r.care = d.care
+      if (d.bathTemp != null) r.bathTemp = number(d.bathTemp, 36, 40, '水温')
       break
     case 'sleep':
       Object.assign(r, sleepInterval(d, old), { method: d.method })
@@ -289,7 +294,7 @@ function describe(r) {
       break
     case 'care':
       value = r.care[0]
-      tags = r.care.slice(1).concat(r.care.includes('洗澡') ? [r.bathTemp + '℃'] : [])
+      tags = r.care.slice(1).concat(r.care.includes('洗澡') && r.bathTemp != null ? [r.bathTemp + '℃'] : [])
       break
     case 'sleep':
       value = round(r.duration / 3600000) + ' 小时'

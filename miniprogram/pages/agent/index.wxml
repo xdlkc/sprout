@@ -1,0 +1,131 @@
+<view class="screen agent-screen {{large ? 'elder' : ''}}">
+  <view class="assistant-head">
+    <view class="between wrap">
+      <view>
+        <text class="field-label">{{babyName}}的手记</text>
+        <text class="muted digit">{{day}}</text>
+      </view>
+      <button class="connection" bindtap="openSettings" aria-label="模型与 Harness 配置">
+        <text class="model-name">{{providerLabel}}</text>
+        <text class="connection-line"><text class="light {{connected ? 'online' : ''}}"></text>{{connecting ? '正在连接…' : connected ? '已连接 Rust Harness' : '未连接 · 点击配置'}}</text>
+      </button>
+    </view>
+  </view>
+  <scroll-view class="conversation" scroll-y scroll-into-view="{{scrollTo}}">
+    <view class="thread">
+      <view wx:if="{{!messages.length}}" class="starters">
+        <image class="sprout" src="/assets/sprout.svg" mode="aspectFit" />
+        <text class="h1">想聊聊哪条手记？</text>
+        <view class="starter-list">
+          <button wx:for="{{prompts}}" wx:key="*this" class="starter" data-prompt="{{item}}" bindtap="starter"
+            disabled="{{sending || picking || contextError}}">
+            <text>{{item}}</text><text class="arrow">›</text>
+          </button>
+        </view>
+      </view>
+      <view wx:for="{{messages}}" wx:key="id" wx:for-item="msg" wx:for-index="mi" id="{{msg.id}}" class="message {{msg.role}}">
+        <text class="speaker">{{msg.role === 'assistant' ? '芽芽' : '我'}}</text>
+        <text wx:if="{{msg.text}}" class="message-text" user-select>{{msg.text}}</text>
+        <view wx:if="{{msg.photos && msg.photos.length}}" class="photos">
+          <image wx:for="{{msg.photos}}" wx:key="*this" class="thumb" src="{{item}}" mode="aspectFill" data-path="{{item}}" bindtap="previewPhoto" />
+        </view>
+        <view wx:if="{{msg.badges && msg.badges.length}}" class="tags traces">
+          <text wx:for="{{msg.badges}}" wx:key="*this" class="badge">{{item}}</text>
+        </view>
+        <view wx:for="{{msg.actions}}" wx:key="id" wx:for-item="action" wx:for-index="ai" class="journal-card">
+          <text class="h3">{{action.title}}</text>
+          <text class="muted">{{action.day}}{{action.type === 'meal' || action.type === 'inventory' ? '' : ' · ' + action.time}}</text>
+          <text>{{action.detail}}</text>
+          <button class="pill soft on" disabled="{{action.committed}}" bindtap="commitCard" data-message="{{mi}}" data-card="{{ai}}">{{action.committed ? '已记入 ✓' : '一键记入手记'}}</button>
+        </view>
+      </view>
+    </view>
+  </scroll-view>
+  <view class="composer">
+    <view wx:if="{{contextError || chatError}}" class="alert">{{contextError || chatError}}</view>
+    <view wx:if="{{photos.length}}" class="photos">
+      <view wx:for="{{photos}}" wx:key="*this" class="attachment">
+        <image class="thumb" src="{{item}}" mode="aspectFill" data-path="{{item}}" bindtap="previewPhoto" />
+        <button class="remove" aria-label="移除照片" disabled="{{sending}}" data-path="{{item}}" bindtap="removePhoto">×</button>
+      </view>
+    </view>
+    <textarea class="question" placeholder="问芽芽，或说说想记下的事…" value="{{draft}}" maxlength="8000"
+      auto-height disabled="{{sending}}" bindinput="editDraft" cursor-spacing="18" />
+    <view class="between">
+      <button class="tool" bindtap="addPhotos" disabled="{{sending || picking || photos.length >= 3}}">＋ 照片 {{photos.length}}/3</button>
+      <button class="pill solid" disabled="{{contextError || sending || picking || configBusy || (!draft && !photos.length)}}" bindtap="send">{{sending ? '正在回复…' : '发送'}}</button>
+    </view>
+  </view>
+
+  <bottom-sheet visible="{{settings}}" title="模型与 Harness 配置" large="{{large}}" bind:dismiss="closeSettings">
+    <view class="sheet-end settings">
+      <view class="segment">
+        <button wx:for="{{tabs}}" wx:key="id" class="{{pane === item.id ? 'on' : ''}}" data-pane="{{item.id}}" bindtap="selectPane">{{item.name}}</button>
+      </view>
+      <view wx:if="{{pane === 'models'}}">
+        <text class="field-label">Harness 地址</text>
+        <input class="field" value="{{endpointDraft}}" data-field="endpointDraft" bindinput="editConnection" placeholder="http://127.0.0.1:4399" />
+        <text class="field-label">LAN 令牌（可选）</text>
+        <input class="field" password value="{{tokenDraft}}" data-field="tokenDraft" bindinput="editConnection" placeholder="局域网连接用 Bearer 令牌" />
+        <view class="between wrap group">
+          <button class="secondary" disabled="{{sending || configBusy || (connecting && !dirty)}}" bindtap="saveEndpoint">保存并连接</button>
+          <text class="muted">{{connected ? '已连接 Rust Harness' : connecting ? '正在连接…' : '未连接'}}</text>
+        </view>
+        <text class="field-label">Loom 服务</text>
+        <view class="actions">
+          <button wx:for="{{providers}}" wx:key="id" class="pill {{provider === item.id ? 'on' : ''}}"
+            disabled="{{dirty || sending || configBusy || !item.enabled || !item.model}}"
+            data-provider="{{item.id}}" data-model="{{item.model}}" bindtap="selectModel">{{item.name}}</button>
+        </view>
+        <view wx:if="{{models.length}}" class="actions group">
+          <button wx:for="{{models}}" wx:key="id" class="pill soft {{model === item.id ? 'on' : ''}}"
+            disabled="{{dirty || sending || configBusy || !item.available}}"
+            data-provider="{{provider}}" data-model="{{item.id}}" bindtap="selectModel">{{item.name}}</button>
+        </view>
+        <view class="actions group">
+          <button class="tool" disabled="{{dirty || sending || configBusy}}" bindtap="syncModels">同步 Loom 模型</button>
+          <button class="tool" disabled="{{dirty || sending || configBusy}}" bindtap="pingModel">连通测试</button>
+        </view>
+        <view wx:if="{{configBusy || feedback}}" class="muted group">{{configBusy ? '正在请求模型服务…' : feedback}}</view>
+        <view wx:if="{{connectionError}}" class="alert">{{connectionError}}</view>
+        <view class="muted group">在电脑上打开 <text user-select>http://127.0.0.1:4399/admin</text> 可管理 Skill、MCP、提示词与自进化。</view>
+      </view>
+      <view wx:elif="{{pane === 'skills'}}">
+        <view wx:if="{{skillDoc}}" class="group">
+          <button class="tool" bindtap="closeSkill">‹ 全部 Skills</button>
+          <text class="field-label">{{skillDoc.name}} / SKILL.md</text>
+          <text class="document" user-select>{{skillDoc.content}}</text>
+        </view>
+        <block wx:else>
+          <button wx:for="{{skills}}" wx:key="name" class="resource" data-name="{{item.name}}" bindtap="viewSkill">
+            <text class="field-label">{{item.name}} · {{item.version}}</text>
+            <text class="muted">{{item.description}}</text>
+          </button>
+          <view wx:if="{{!skills.length && !panelBusy && !panelError}}" class="empty">暂无 Skills</view>
+        </block>
+      </view>
+      <view wx:elif="{{pane === 'memory'}}">
+        <view class="row group">
+          <input class="field fill" value="{{query}}" placeholder="搜索 Hermes 记忆" bindinput="editQuery" confirm-type="search" bindconfirm="searchMemory" />
+          <button class="tool" disabled="{{!query || panelBusy}}" bindtap="searchMemory">搜索</button>
+        </view>
+        <view wx:if="{{searched && !hits.length}}" class="empty">没有找到相关记忆</view>
+        <view wx:for="{{hits}}" wx:key="id" class="resource"><text user-select>{{item.summary}}</text></view>
+        <view wx:for="{{memoryDocs}}" wx:key="name" class="resource">
+          <text class="field-label">{{item.name}}</text><text class="document" user-select>{{item.content}}</text>
+        </view>
+      </view>
+      <view wx:else>
+        <view wx:for="{{revisions}}" wx:key="id" class="resource">
+          <text class="field-label">{{item.target}}</text>
+          <text class="muted">{{item.date}} UTC · {{item.status}}</text>
+          <view class="group">{{item.reason}}</view>
+          <button wx:if="{{item.canRollback}}" class="tool group" disabled="{{panelBusy}}" data-id="{{item.id}}" bindtap="rollback">回滚</button>
+        </view>
+        <view wx:if="{{!revisions.length && !panelBusy && !panelError}}" class="empty">暂无自进化记录</view>
+      </view>
+      <view wx:if="{{panelBusy}}" class="muted group">读取中…</view>
+      <view wx:if="{{panelError}}" class="alert">{{panelError}}</view>
+    </view>
+  </bottom-sheet>
+</view>

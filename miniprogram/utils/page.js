@@ -244,6 +244,10 @@ function create(tab, page) {
     openVoice() {
       this.showSheet('quick', '语音速记')
     },
+    openAgent(e) {
+      const scene = e.currentTarget.dataset.scene
+      wx.navigateTo({ url: route('agent') + (scene ? '?scene=' + scene : '') })
+    },
     fromQuick(e) {
       const d = e.detail
       if (d.type === 'breast') this.openLog('breast', { ...d, way: d.way || '亲喂', mode: 'manual' })

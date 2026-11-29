@@ -20,6 +20,11 @@ struct Catalog {
 }
 static CATALOG: LazyLock<Catalog> =
     LazyLock::new(|| serde_json::from_str(include_str!("../data/nutrients.json")).unwrap());
+pub fn catalog_food_names() -> Vec<&'static str> {
+    let mut names: Vec<_> = CATALOG.foods.keys().map(String::as_str).collect();
+    names.sort_unstable();
+    names
+}
 const HOUR: i64 = 3_600_000;
 fn object<'a>(v: &'a Value, keys: &[&str]) -> &'a Value {
     keys.iter()
@@ -284,6 +289,8 @@ pub fn analyze(ctx: &Value) -> Result<Value> {
     let mut bottle = 0.;
     let mut feeds = 0;
     let mut breast = 0.;
+    let mut pumped_ml = 0.;
+    let mut pumped_count = 0;
     let mut sleep = 0;
     let mut pee = 0;
     let mut poop = 0;
@@ -314,6 +321,10 @@ pub fn analyze(ctx: &Value) -> Result<Value> {
                 "bottle" => {
                     bottle += num(r, &["ml", "volumeMl"]).unwrap_or(0.).max(0.);
                     feeds += 1;
+                }
+                "breast" if r["way"] == "吸奶器" => {
+                    pumped_ml += num(r, &["pumpedMl"]).unwrap_or(0.).max(0.);
+                    pumped_count += 1;
                 }
                 "breast" => {
                     breast += num(r, &["minutes"])
@@ -429,7 +440,7 @@ pub fn analyze(ctx: &Value) -> Result<Value> {
     growths.sort_by(|a, b| a["date"].as_str().cmp(&b["date"].as_str()));
     let [protein, iron, calcium, fiber] = macros.map(|v| (v * 100.).round() / 100.);
     Ok(
-        json!({"day":day,"utcOffsetMinutes":offset,"profile":profile_digest(p),"daily":{"bottleMl":bottle,"feedingCount":feeds,"breastMinutes":breast,"sleepMinutes":sleep as f64/60000.,"pee":pee,"poop":poop},
+        json!({"day":day,"utcOffsetMinutes":offset,"profile":profile_digest(p),"daily":{"bottleMl":bottle,"feedingCount":feeds,"breastMinutes":breast,"pumpedMl":pumped_ml,"pumpedCount":pumped_count,"sleepMinutes":sleep as f64/60000.,"pee":pee,"poop":poop},
         "growth":growths,"alerts":alerts,"maternalIntake":{"protein":protein,"iron":iron,"calcium":calcium,"fiber":fiber,"units":{"protein":"g","iron":"mg","calcium":"mg","fiber":"g"},"unknownFoods":unknown},"correlations":correlations,"correlationWindowHours":48}),
     )
 }
@@ -455,7 +466,7 @@ pub fn action(args: &Value) -> Result<Value> {
         "meal" => &["foods", "slot", "status", "water"],
         "growth" => &["weight", "length", "head"],
         "bottle" => &["ml", "milk", "flags", "itemId"],
-        "breast" => &["side", "drained", "minutes"],
+        "breast" => &["way", "side", "drained", "minutes", "pumpedMl"],
         "poop" => &["color", "texture", "amount", "private"],
         "pee" => &["urine", "weight", "red"],
         "sleep" => &["minutes", "end", "method"],
@@ -498,9 +509,15 @@ pub fn action(args: &Value) -> Result<Value> {
                 })
             }
             "eczema" | "rash" | "red" | "private" => value.is_boolean(),
-            "slot" => value.is_string() || value.as_u64().is_some_and(|n| n < 6),
-            "ml" | "minutes" | "weight" | "length" | "head" | "temp" | "bathTemp" | "qty"
-            | "size" | "remaining" | "water" | "maxWeight" | "ratio" | "scoop" | "price"
+            "slot" => {
+                matches!(
+                    value.as_str(),
+                    Some("早餐" | "早点" | "午餐" | "午点" | "晚餐" | "夜宵")
+                ) || value.as_u64().is_some_and(|n| n < 6)
+            }
+            "ml" | "pumpedMl" | "minutes" | "weight" | "length" | "head" | "temp" | "bathTemp"
+            | "qty" | "size" | "remaining" | "water" | "maxWeight" | "ratio" | "scoop"
+            | "price"
                 if !(kind == "pee" && name == "weight") =>
             {
                 value.is_number()
@@ -522,7 +539,11 @@ pub fn action(args: &Value) -> Result<Value> {
     let range =
         |k: &str, min: f64, max: f64| e[k].as_f64().is_some_and(|n| (min..=max).contains(&n));
     let valid = match kind {
-        "meal" => strings("foods"),
+        "meal" => {
+            strings("foods")
+                && e.get("water")
+                    .is_none_or(|w| w.as_f64().is_some_and(|ml| ml >= 0.))
+        }
         "bottle" => range("ml", 10., 240.),
         "growth" => {
             let limits = [
@@ -535,16 +556,24 @@ pub fn action(args: &Value) -> Result<Value> {
                     .iter()
                     .all(|(k, lo, hi)| e.get(*k).is_none() || range(k, *lo, *hi))
         }
+        "breast" if e["way"] == "吸奶器" => {
+            matches!(e["side"].as_str(), Some("双侧" | "左侧" | "右侧"))
+                && range("pumpedMl", 5., 500.)
+                && e.get("minutes").is_none_or(|_| range("minutes", 0., 60.))
+                && e.get("drained").is_none()
+        }
         "breast" => {
-            range("minutes", 1., 45.)
+            e.get("way").is_none_or(|w| w == "亲喂")
+                && e.get("pumpedMl").is_none()
+                && range("minutes", 1., 45.)
                 && matches!(e["side"].as_str(), Some("左侧" | "右侧" | "left" | "right"))
         }
         "poop" => nonempty("color"),
         "pee" => nonempty("urine") || nonempty("weight"),
-        "sleep" => {
-            range("minutes", 0.01, 1440.)
-                || matches!((millis(&e["at"]),millis(&e["end"])),(Some(a),Some(b)) if b>a && b-a<=24*HOUR)
-        }
+        "sleep" => match (millis(&e["at"]), millis(&e["end"])) {
+            (Some(a), Some(b)) => b > a && b - a <= 24 * HOUR,
+            _ => range("minutes", 0.01, 1440.),
+        },
         "care" => {
             strings("care")
                 && e.get("bathTemp")
@@ -630,6 +659,8 @@ mod tests {
               {"type":"growth","day":"2026-02-28","length":53,"head":35},
               {"type":"bottle","day":"2026-02-26","ml":70},
               {"type":"breast","day":"2026-02-26","duration":600000},
+              {"type":"breast","way":"吸奶器","day":"2026-02-26","pumpedMl":130,"duration":900000},
+              {"type":"breast","way":"吸奶器","day":"2026-02-26","pumpedMl":50},
               {"type":"sleep","at":"2026-02-25T23:50:00Z","end":"2026-02-26T00:40:00Z"},
               {"type":"poop","day":"2026-02-26","color":"灰白陶土色"},
               {"type":"poop","day":"2026-02-26","color":"暗红果冻色"},
@@ -648,7 +679,7 @@ mod tests {
         assert_eq!(v["profile"]["id"], "chosen");
         assert_eq!(
             v["daily"],
-            json!({"bottleMl":70.0,"feedingCount":2,"breastMinutes":10.0,"sleepMinutes":40.0,"pee":1,"poop":2})
+            json!({"bottleMl":70.0,"feedingCount":2,"breastMinutes":10.0,"pumpedMl":180.0,"pumpedCount":2,"sleepMinutes":40.0,"pee":1,"poop":2})
         );
         assert_eq!(v["alerts"].as_array().unwrap().len(), 3);
         assert_eq!(
@@ -710,10 +741,23 @@ mod tests {
     #[test]
     fn journal_cards_accept_each_supported_kind_and_reject_invalid_fields() {
         for (kind, fields) in [
-            ("meal", json!({"foods":["苹果"]})),
+            ("meal", json!({"slot":"午餐","foods":["菠菜","自制南瓜饼"]})),
             ("growth", json!({"weight":4.5})),
             ("bottle", json!({"ml":100})),
             ("breast", json!({"minutes":10,"side":"左侧"})),
+            ("breast", json!({"way":"亲喂","minutes":10,"side":"右侧"})),
+            (
+                "breast",
+                json!({"way":"吸奶器","side":"双侧","pumpedMl":130}),
+            ),
+            (
+                "breast",
+                json!({"way":"吸奶器","side":"左侧","pumpedMl":5,"minutes":0}),
+            ),
+            (
+                "breast",
+                json!({"way":"吸奶器","side":"右侧","pumpedMl":500,"minutes":60}),
+            ),
             ("poop", json!({"color":"黄金色"})),
             ("pee", json!({"urine":"清亮"})),
             ("sleep", json!({"minutes":20})),
@@ -732,6 +776,28 @@ mod tests {
         for (kind, fields) in [
             ("growth", json!({"weight":4.5,"length":-3})),
             ("meal", json!({"foods":[]})),
+            ("breast", json!({"way":"吸奶器","side":"双侧"})),
+            ("breast", json!({"way":"吸奶器","side":"双侧","pumpedMl":4})),
+            (
+                "breast",
+                json!({"way":"吸奶器","side":"双侧","pumpedMl":501}),
+            ),
+            (
+                "breast",
+                json!({"way":"吸奶器","side":"双侧","pumpedMl":130,"minutes":61}),
+            ),
+            (
+                "breast",
+                json!({"way":"吸奶器","side":"双侧","pumpedMl":130,"minutes":-1}),
+            ),
+            (
+                "breast",
+                json!({"way":"吸奶器","side":"未知","pumpedMl":130}),
+            ),
+            (
+                "breast",
+                json!({"way":"亲喂","side":"左侧","minutes":10,"pumpedMl":130}),
+            ),
             ("health", json!({"sub":"量体温","temp":44})),
             ("inventory", json!({"name":"盒"})),
             ("other", json!({})),

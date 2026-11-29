@@ -85,10 +85,13 @@
       <view class="section">
         <view class="section-head">
           <text class="h2">快速记录</text>
-          <button class="tool" bindtap="openVoice">
-            <image class="icon sm" src="{{ui.wave}}" />
-            语音速记
-          </button>
+          <view class="actions">
+            <button class="tool agent-entry" bindtap="openAgent">芽芽AI</button>
+            <button class="tool" bindtap="openVoice">
+              <image class="icon sm" src="{{ui.wave}}" />
+              语音速记
+            </button>
+          </view>
         </view>
         <view class="tiles">
           <view wx:for="{{tiles}}" wx:key="type" class="tile" style="background:{{item.tone}}">

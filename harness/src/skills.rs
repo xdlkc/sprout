@@ -101,7 +101,14 @@ pub fn metadata(name: &str, content: &str) -> Result<Skill> {
 pub fn seed(app: &App, tx: &Transaction<'_>) -> Result<()> {
     for &(name, body) in BUILTINS {
         let p = path(name)?;
-        if !app.dir.join(&p).exists() {
+        let file = app.dir.join(&p);
+        // Upgrade the original packaged care guide on existing installations. A family
+        // may have edited (or rolled back) its local copy through the evolution ledger.
+        let original_care = name == "infant-care-routines" && file.exists()
+            && crate::evolution::hash(Some(&fs::read_to_string(&file)?))
+                == "1e87f6c3d9db3d22e9e75c751ff96915c42071d6b7c066203596a9e6b63f1696"
+            && !tx.query_row("SELECT EXISTS(SELECT 1 FROM evolution_ledger WHERE target=? AND status != 'rejected')", [&p], |r| r.get::<_,bool>(0))?;
+        if !file.exists() || original_care {
             metadata(name, body)?;
             stage(tx, &p, Some(body))?;
         }

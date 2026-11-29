@@ -155,6 +155,7 @@ export function audit(project = root) {
   const mainTabs = ['home', 'trends', 'meals', 'inventory'].map((n) => 'pages/' + n + '/index')
   expect(mainTabs.every((p) => app.pages.includes(p)), '缺少主页签')
   expect(app.pages.includes('pages/nursing/index'), '缺少亲喂子页面')
+  expect(app.pages.includes('pages/agent/index'), '缺少芽芽智能助手子页面')
   expect(
     app.tabBar?.custom === true && Array.isArray(app.tabBar.list) && app.tabBar.list.length === 4,
     'custom-tab-bar 配置无效'
