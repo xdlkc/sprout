@@ -41,7 +41,12 @@ const paths = {
   download: 'M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4',
   photo: 'M3 4h18v16H3zM4 16l5-5 4 4 3-3 4 4m-5-8h.1',
   list: 'M8 6h13M8 12h13M8 18h13M3 6h.5M3 12h.5M3 18h.5',
-  leaf: 'M3 17C2 8 9 4 21 3c-1 10-5 17-16 15m0 0 10-9'
+  leaf: 'M3 17C2 8 9 4 21 3c-1 10-5 17-16 15m0 0 10-9',
+  up: 'm7 14 5-5 5 5',
+  clothes: 'M8 4h8l4 4-3 3-2-2v11H9V9L7 11 4 8l4-4Zm2 0a2 2 0 0 0 4 0',
+  stroller: 'M4 6h3l2 9h8l3-6H8m1-3a6 6 0 0 1 11 3M10 19a2 2 0 1 0 0 .1Zm7 0a2 2 0 1 0 0 .1Z',
+  bath: 'M3 12h18l-2 6a4 4 0 0 1-4 3H9a4 4 0 0 1-4-3l-2-6Zm3 9-1 2m13-2 1 2M7 8a2 2 0 0 1 4 0v4',
+  toy: 'M12 4a5 5 0 1 0 0 10 5 5 0 1 0 0-10Zm0 10v4m-2 2a2 2 0 1 0 4 0 2 2 0 1 0-4 0Z'
 }
 
 const shapes = {
@@ -57,7 +62,11 @@ const shapes = {
   growth: `<g transform="rotate(35 25 21)"><rect x="19.4" y="3.7" width="11" height="31" rx="2" fill="#ecd490"/><path d="M20 9h5m-5 5h3m-3 5h5m-5 5h3m-3 5h5" fill="none"/></g><path d="M10 28.4c-.2-5.4 4.2-8.6 9.8-8.1 5.4.4 8.5 4.4 8 8.6l-.7 6c5.3-.6 8.1-4 11.1-4.2l1.1 6.4c-4.3 3.1-12.7 5.1-20.8 3.4-4.9-1-7.4-4.1-8.1-7.7Z" fill="#b0c59b"/><ellipse cx="18.8" cy="28.2" rx="8.6" ry="7.1" fill="#d3dfbd"/><ellipse cx="18.8" cy="28.2" rx="3.4" ry="2.8" fill="#a0b88f"/><path d="m30 36 .6 2.8m3.4-4 .8 2.7" fill="none"/>`,
   tin: `<rect x="10" y="9" width="28" height="32" rx="4" fill="#e9d4a3"/><rect x="9" y="6" width="30" height="7" rx="2.5" fill="#9eae9a"/><path d="M11 20h26v13H11Z" fill="#f7ebcf"/><path d="M21 29q-1-6 7-7-1 7-7 7Z" fill="#9bb68e"/>`,
   pack: `<rect x="5" y="9" width="38" height="30" rx="5" fill="#bad1ce"/><path d="M8 14h32m-32 20h32" fill="none"/><path d="M14 20h20q0 10-10 13-10-3-10-13Z" fill="#eee6c9"/><path d="M16 25q5 0 7 7m9-7q-5 0-7 7" fill="none"/>`,
-  lotion: `<path d="M21 8h7v7h-7zm-5-3h18v3H16Z" fill="#9bb9a4"/><path d="M16 15h16l3 7v16q0 3-3 3H16q-3 0-3-3V22Z" fill="#e5d6bc"/><rect x="16" y="24" width="16" height="10" rx="3" fill="#c3d3ac"/>`
+  lotion: `<path d="M21 8h7v7h-7zm-5-3h18v3H16Z" fill="#9bb9a4"/><path d="M16 15h16l3 7v16q0 3-3 3H16q-3 0-3-3V22Z" fill="#e5d6bc"/><rect x="16" y="24" width="16" height="10" rx="3" fill="#c3d3ac"/>`,
+  clothes: `<path d="M16 9h16l9 8-4.5 5.5-4.5-3.2V36q0 5-5 5h-6q-5 0-5-5V19.3l-4.5 3.2L7 17Z" fill="#f5ead2"/><path d="M18 9q6 5 12 0l2 3q-8 6-16 0Z" fill="#b8ccb5"/><path d="M20.5 41q3.5-4 7 0" fill="none"/><path d="M24 27l-2.8-2.8c-1.5-1.6.8-3.6 2.3-1.9l.5.6.5-.6c1.5-1.7 3.8.3 2.3 1.9Z" fill="#e2a88c"/>`,
+  stroller: `<path d="M22 19V8a12 12 0 0 1 16 11Z" fill="#a6bfa8"/><path d="M12 19h26l-3.2 9.5a5 5 0 0 1-4.7 3.5H18.5a5 5 0 0 1-4.8-3.7Z" fill="#eed9b5"/><path d="M7 11h4l3.5 19m8.5-11 7-7" fill="none"/><circle cx="17" cy="38" r="4.2" fill="#d9c5a0"/><circle cx="32" cy="38" r="4.2" fill="#d9c5a0"/><circle cx="17" cy="38" r="1.3" fill="#505446"/><circle cx="32" cy="38" r="1.3" fill="#505446"/>`,
+  bath: `<path d="M7 24h34l-3.2 9.5a7 7 0 0 1-6.6 4.8H16.8a7 7 0 0 1-6.6-4.8Z" fill="#b7d3cc"/><rect x="5.5" y="21.5" width="37" height="4.5" rx="2.2" fill="#dcebe6"/><path d="m14 38.3-1.4 2.7m22.4-2.7 1.4 2.7" fill="none"/><path d="M23 17.5c-.4-3.4 2.2-5.8 5.2-4.8 1.5.5 2.4 1.8 2.6 3.3l2.4 1-2.1 1.6.7 2.9H20.5c-.6-2.1.7-4 2.5-4Z" fill="#eed07c"/><circle cx="15" cy="14" r="2.8" fill="#e3f1ed"/><circle cx="20.5" cy="9.5" r="2" fill="#e3f1ed"/>`,
+  toy: `<g transform="rotate(-24 24 24)"><rect x="21.5" y="21" width="5" height="14" rx="2.5" fill="#e5d4b3"/><circle cx="24" cy="14.5" r="8.5" fill="#e7b094"/><path d="M16 14.5h16" fill="none"/><circle cx="24" cy="38" r="4.2" fill="#b2c8a9"/><circle cx="20.5" cy="11.5" r="1.6" fill="#fff4dd" stroke="none"/></g><circle cx="36.5" cy="14" r="2.5" fill="#ebd28e"/><circle cx="11.5" cy="31" r="2.2" fill="#bad1ce"/>`
 }
 
 const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'

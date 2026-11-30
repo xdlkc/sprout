@@ -16,8 +16,21 @@
   min-height: 50rpx;
   font-size: var(--text);
 }
+.search-clear {
+  min-width: 44rpx;
+  min-height: 44rpx;
+  opacity: 0.65;
+}
 .categories {
-  margin: 20rpx 0 2rpx;
+  margin: 20rpx 0 4rpx;
+}
+.cat-count {
+  font-size: var(--tiny);
+  opacity: 0.78;
+  font-variant-numeric: tabular-nums;
+}
+.pill.on .cat-count {
+  opacity: 0.92;
 }
 .product-art {
   flex: none;
@@ -37,15 +50,42 @@
 .cat-lotion {
   background: #e9f0e5;
 }
+.cat-clothes {
+  background: #f5eee2;
+}
+.cat-stroller {
+  background: #e8efe8;
+}
+.cat-bath {
+  background: #e7f2f0;
+}
+.cat-toy {
+  background: #f6ebe3;
+}
 .item-name {
   text-align: left;
+  overflow-wrap: anywhere;
 }
 .item-name .muted {
   font-weight: 450;
 }
+.item-meta {
+  gap: 8rpx;
+  margin-bottom: 2rpx;
+}
+.size-badge {
+  color: #3f5d4e;
+  background: #e8efe6;
+  font-weight: 600;
+}
 .quantity {
   margin: 16rpx 0 7rpx;
   font-size: var(--small);
+}
+.durable-meta {
+  margin: 14rpx 0 2rpx;
+  padding-top: 10rpx;
+  border-top: 1px dashed #e6ecdf;
 }
 .quantity .digit {
   font-size: var(--text);
@@ -60,8 +100,36 @@
 .item-actions .icon-btn {
   min-width: 43rpx;
 }
-.upgrade {
+.upgrade,
+.low-stock {
   margin-top: 12rpx;
+}
+.preset-box {
+  padding: 16rpx 18rpx;
+  background: #f4f6ee;
+  border: 1px solid #e1e8da;
+  border-radius: 20rpx;
+}
+.preset-chips {
+  gap: 10rpx;
+}
+.preset-chip.on {
+  background: #e5eee2;
+  color: #2f644d;
+  border-color: #8aa58e;
+}
+.picker-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10rpx;
+}
+.icon-chevron {
+  width: 26rpx;
+  height: 26rpx;
+  flex-shrink: 0;
+  opacity: 0.65;
+  display: block;
 }
 .link-text {
   margin-top: 12rpx;
@@ -71,6 +139,11 @@
 .elder .item-top {
   flex-wrap: wrap;
 }
-.jd-badge { color: #994733; background: #f7e6dc; font-weight: 700; }
-.more-fields { margin-top: 16rpx; }
-.item-name { overflow-wrap: anywhere; }
+.jd-badge {
+  color: #994733;
+  background: #f7e6dc;
+  font-weight: 700;
+}
+.more-fields {
+  margin-top: 16rpx;
+}

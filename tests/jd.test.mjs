@@ -273,3 +273,119 @@ test('bare JD links resolve through the cloud when available and remain usable l
   await late
   assert.equal(p.data.itemDraft.name, '')
 })
+
+test('parseProduct auto-classifies strollers, bath gear, clothes with sizes, feeding gear, toys, brands and multi-packs', async (t) => {
+  const h = runtime(t),
+    s = personal(h),
+    p = h.show('inventory'),
+    { parseProduct: parse } = h.util('inventory')
+
+  const cases = [
+    [
+      '【京东】https://3.cn/st1 「好孩子（gb）高景观婴儿推车 双向可坐可躺折叠婴儿车」 ¥1299',
+      { brand: '好孩子', cat: '出行大件', unit: '辆', total: 1, price: 1299 }
+    ],
+    [
+      '【京东】https://3.cn/st2 「Bugaboo Fox5 高景观推车」 ¥8999',
+      { brand: 'Bugaboo', cat: '出行大件', unit: '辆', total: 1, price: 8999 }
+    ],
+    [
+      '【淘宝】https://m.tb.cn/h.1 「Cybex 儿童安全座椅 0-4岁旋转提篮」 ¥3680',
+      { brand: 'Cybex', cat: '出行大件', unit: '辆', total: 1, price: 3680 }
+    ],
+    [
+      '【京东】https://3.cn/st3 「昆塔斯（Qtus）轻便溜娃神器手推车」',
+      { brand: '昆塔斯', cat: '出行大件', unit: '辆', total: 1 }
+    ],
+    [
+      '【京东】https://3.cn/st4 「逸乐途（elittle）婴儿背带腰凳 四季透气」',
+      { brand: '逸乐途', cat: '出行大件', unit: '辆', total: 1 }
+    ],
+    [
+      '【京东】https://3.cn/st5 「丸丫 多功能宝宝餐椅 折叠儿童吃饭椅」',
+      { brand: '丸丫', cat: '出行大件', unit: '辆', total: 1 }
+    ],
+    [
+      '【京东】https://3.cn/ba1 「babycare 婴儿折叠澡盆 新生儿大号浴盆带浴网」 ¥169',
+      { brand: 'Babycare', cat: '洗浴日用', unit: '个', total: 1, price: 169 }
+    ],
+    [
+      '【京东】https://3.cn/ba2 「全棉时代（Purcotton）纯棉纱布浴巾 2条装」 ¥118',
+      { brand: '全棉时代', cat: '洗浴日用', size: 2, unit: '条', total: 2, price: 118 }
+    ],
+    [
+      '【京东】https://3.cn/ba3 「贝亲（Pigeon）婴儿专用洗衣液 1000ml」 ¥49',
+      { brand: '贝亲', cat: '洗浴日用', size: 1000, unit: 'ml', total: 1000, price: 49 }
+    ],
+    [
+      '【京东】https://3.cn/cl1 「英氏（YeeHoO）婴儿纯棉连体衣 春秋哈衣 59码 2件装」 ¥158',
+      { brand: '英氏', cat: '衣物床品', clothSize: '59码', size: 2, unit: '件', total: 2, price: 158 }
+    ],
+    [
+      '【京东】https://3.cn/cl2 「童泰 新生儿和尚服蝴蝶衣 52码」 ¥45',
+      { brand: '童泰', cat: '衣物床品', clothSize: '52码', unit: '件', total: 1, price: 45 }
+    ],
+    [
+      '【京东】https://3.cn/cl3 「嫚熙（EMXEE）恒温分腿睡袋 80cm」 ¥239',
+      { brand: '嫚熙', cat: '衣物床品', clothSize: '80码', unit: '件', total: 1, price: 239 }
+    ],
+    [
+      '【京东】https://3.cn/cl4 「良良 婴儿定型枕头 隔尿垫套装 2条」',
+      { brand: '良良', cat: '衣物床品', size: 2, unit: '条', total: 2 }
+    ],
+    [
+      '【京东】https://3.cn/cl5 「可优比（KUB）实木婴儿床 拼接大床」',
+      { brand: '可优比', cat: '衣物床品', unit: '件', total: 1 }
+    ],
+    [
+      '【京东】https://3.cn/fd1 「布朗博士 防胀气玻璃奶瓶 240ml」',
+      { brand: '布朗博士', cat: '喂养器具', size: 240, unit: 'ml', total: 240 }
+    ],
+    [
+      '【京东】https://3.cn/fd2 「美德乐（Medela）双边电动吸奶器」',
+      { brand: '美德乐', cat: '喂养器具', unit: '个', total: 1 }
+    ],
+    [
+      '【京东】https://3.cn/fd3 「波咯咯 恒温调奶器温奶器消毒锅」',
+      { brand: '波咯咯', cat: '喂养器具', unit: '个', total: 1 }
+    ],
+    [
+      '【京东】https://3.cn/ty1 「新安怡（Avent）超软硅胶安抚奶嘴 2个装」',
+      { brand: '新安怡', cat: '玩具早教', size: 2, unit: '个', total: 2 }
+    ],
+    [
+      '【京东】https://3.cn/ty2 「蒂乐 新生儿黑白卡早教视觉激发卡 4盒」',
+      { brand: '蒂乐', cat: '玩具早教', size: 4, unit: '盒', total: 4 }
+    ],
+    [
+      '【京东】https://3.cn/ty3 「曼龙 婴儿XPE加厚爬行垫 1件」',
+      { brand: '曼龙', cat: '玩具早教', size: 1, unit: '件', total: 1 }
+    ],
+    [
+      '【京东】https://3.cn/ty4 「火火兔 早教故事机硅胶牙胶手摇铃绘本套装」',
+      { brand: '火火兔', cat: '玩具早教', unit: '件', total: 1 }
+    ],
+    [
+      '【京东】https://3.cn/mc1 「全棉时代 婴儿纯棉柔巾 100抽*6包」 ¥69.9',
+      { brand: '全棉时代', cat: '洗护医药', size: 100, unit: '片', qty: 6, total: 600, price: 69.9 }
+    ]
+  ]
+
+  for (const [raw, expected] of cases) {
+    const actual = parse(raw)
+    for (const [k, v] of Object.entries(expected)) {
+      assert.equal(actual[k], v, `${raw} -> ${k}`)
+    }
+  }
+
+  // Verify smart paste into inventory modal populates clothSize, qty & durable status cleanly
+  p.itemEdit(tap({}))
+  await p.parseText('【京东】https://3.cn/cl1 「英氏（YeeHoO）婴儿纯棉连体衣 春秋哈衣 59码 2件装」 ¥158')
+  assert.deepEqual(
+    [p.data.itemDraft.cat, p.data.itemDraft.brand, p.data.itemDraft.clothSize, p.data.itemDraft.size, p.data.itemDraft.unit, p.data.itemDraftConsumable],
+    ['衣物床品', '英氏', '59码', 2, '件', false]
+  )
+  await p.saveItem()
+  assert.equal(s.baby().items[0].clothSize, '59码')
+  assert.equal(p.data.items[0].lowStock, false)
+})
