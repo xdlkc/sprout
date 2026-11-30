@@ -193,3 +193,9 @@ Before the first successful WeChat sign-in, a device can sync under a provisiona
    - Declare album/camera (`wx.chooseMedia`), microphone (`wx.getRecorderManager`), and clipboard (`wx.getClipboardData` / `wx.setClipboardData`) usage in the WeChat Mini-Program console privacy settings.
 
 </details>
+
+---
+
+## License
+
+Released under the [MIT License](./LICENSE).

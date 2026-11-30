@@ -2,7 +2,8 @@
   "name": "anxinya",
   "version": "1.0.0",
   "private": true,
-  "description": "安心芽 · 原生微信宝宝照护手记",
+  "license": "MIT",
+  "description": "Sprout (安芽记) · 原生微信宝宝照护手记",
   "scripts": {
     "prepare": "node scripts/prepare-config.mjs",
     "check:mp": "node scripts/check-mp.mjs",

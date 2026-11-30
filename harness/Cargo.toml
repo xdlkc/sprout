@@ -2,7 +2,8 @@
 name = "anxinya-harness"
 version = "0.1.0"
 edition = "2024"
-description = "安心芽 CloudBase care journal agent and MCP host"
+license = "MIT"
+description = "Sprout (安芽记) CloudBase care journal agent and MCP host"
 
 [dependencies]
 axum = "0.8"

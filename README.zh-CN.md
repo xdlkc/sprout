@@ -193,3 +193,9 @@ QBB 风格的食物目录分为八类，共 100 项，每项都有独立 SVG 矢
    - 正式提审前，请在公众平台后台「设置 -> 服务内容声明 -> 用户隐私保护指引」中声明相册/相机（`wx.chooseMedia`）、麦克风（`wx.getRecorderManager`）及剪贴板（`wx.getClipboardData` / `wx.setClipboardData`）用途。
 
 </details>
+
+---
+
+## 开源协议
+
+基于 [MIT License](./LICENSE) 开源发布。
