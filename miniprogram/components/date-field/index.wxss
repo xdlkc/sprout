@@ -15,5 +15,5 @@
   font-weight: 550;
 }
 .date-trigger.open { border-color: #5c8a67; }
-.field-icon { width: 16px; height: 16px; flex: none; }
+.field-icon { width: 16px; height: 16px; flex: none; display: block; }
 .trailing .date-trigger { border-radius: 24px; font-size: var(--tiny); color: #40664e; background: #f3f6ed; }

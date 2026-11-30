@@ -19,7 +19,7 @@
         <text class="field-label">入睡时间</text>
         <date-field layout="pair" journal start="{{birth}}" end="{{today}}" value="{{d.startDay}}" data-field="startDay" bind:change="picker">
           <picker mode="time" value="{{d.startTime}}" data-field="startTime" bindchange="picker">
-            <view class="field">{{d.startTime}}</view>
+            <view class="field picker-field"><text class="date-label">{{d.startTime}}</text><image class="date-chevron" src="{{ui.down}}" mode="aspectFit" /></view>
           </picker>
         </date-field>
       </view>
@@ -27,7 +27,7 @@
         <text class="field-label">醒来时间</text>
         <date-field layout="pair" journal start="{{birth}}" end="{{today}}" value="{{d.endDay}}" data-field="endDay" bind:change="picker">
           <picker mode="time" value="{{d.endTime}}" data-field="endTime" bindchange="picker">
-            <view class="field">{{d.endTime}}</view>
+            <view class="field picker-field"><text class="date-label">{{d.endTime}}</text><image class="date-chevron" src="{{ui.down}}" mode="aspectFit" /></view>
           </picker>
         </date-field>
       </view>
@@ -58,7 +58,7 @@
         value="{{formulaIndex}}"
         bindchange="formula"
       >
-        <view class="field">{{formulas[formulaIndex].label}} ﹀</view>
+        <view class="field picker-field"><text class="date-label picker-ellipsis">{{formulas[formulaIndex].label}}</text><image class="date-chevron" src="{{ui.down}}" mode="aspectFit" /></view>
       </picker>
       <button wx:else class="secondary full" bindtap="newFormula">＋ 登记奶粉</button>
       <view wx:if="{{hint}}" class="hint badge">{{hint}}</view>
@@ -211,7 +211,7 @@
         value="{{doseIndex}}"
         bindchange="dose"
       >
-        <view class="field">接种剂次 · {{doseChoices[doseIndex].label}}</view>
+        <view class="field picker-field"><text class="date-label picker-ellipsis">接种剂次 · {{doseChoices[doseIndex].label}}</text><image class="date-chevron" src="{{ui.down}}" mode="aspectFit" /></view>
       </picker>
       <choice-group
         field="site"
@@ -323,7 +323,7 @@
         <text class="field-label">记录时间</text>
         <date-field layout="pair" journal start="{{birth}}" end="{{today}}" value="{{d.day}}" data-field="day" bind:change="picker">
           <picker mode="time" value="{{d.time}}" data-field="time" bindchange="picker">
-            <view class="field">{{d.time}}</view>
+            <view class="field picker-field"><text class="date-label">{{d.time}}</text><image class="date-chevron" src="{{ui.down}}" mode="aspectFit" /></view>
           </picker>
         </date-field>
       </view>

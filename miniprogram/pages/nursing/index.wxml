@@ -61,7 +61,7 @@
             <text class="field-label">记录时间</text>
             <date-field layout="pair" journal start="{{birth}}" end="{{today}}" value="{{draft.day}}" data-field="day" bind:change="field">
               <picker mode="time" value="{{draft.time}}" data-field="time" bindchange="field">
-                <view class="field">{{draft.time}}</view>
+                <view class="field picker-field"><text class="date-label">{{draft.time}}</text><image class="date-chevron" src="{{downIcon}}" mode="aspectFit" /></view>
               </picker>
             </date-field>
           </view>

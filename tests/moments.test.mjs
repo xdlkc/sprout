@@ -299,3 +299,61 @@ test('moment confirmation cards show text and tags and only send recent observat
   s.saveProfile({ name: '妹妹', birth: target.day, gest: 40 })
   assert.throws(() => journal.commitAction(card), /宝宝档案已切换/)
 })
+
+test('moment detail and edit sheets render resolved thumbnails with view cells while saving raw cloud:// paths', async (t) => {
+  const h = runtime(t), s = personal(h), family = h.util('family'), view = renderer(h)
+  connectPg(h, service().client('mother'))
+  assert.equal(await family.sync(), true)
+  const code = family.code(), env = testCloudConfig.envId
+  const rawA = 'cloud://' + env + '/anxinya/' + code + '/anxinya-first.jpg'
+  const rawB = 'cloud://' + env + '/anxinya/' + code + '/anxinya-second.jpg'
+  const signedA = testCloudConfig.baseUrl + '/signed/' + code + '/anxinya-first.jpg'
+  const signedB = testCloudConfig.baseUrl + '/signed/' + code + '/anxinya-second.jpg'
+  const id = s.saveRecord({
+    type: 'moment',
+    day: h.util('date').dateKey(),
+    time: '14:20',
+    text: '点开详情也能看缩略图',
+    tags: ['第一次笑'],
+    photos: [rawA, rawB]
+  })
+
+  // Opening moments while cloud:// photos are unsigned triggers sync and updates open detail/edit sheets live.
+  const moments = h.show('moments')
+  const cells = view.render(moments).filter((n) => n.props.class === 'photo-cell')
+  assert.equal(cells.length, 2)
+  assert.ok(cells.every((n) => n.tag === 'view'))
+
+  // Wait for auto-triggered sync on onShow to resolve signed URLs.
+  await family.sync()
+  assert.deepEqual(moments.data.rows[0].photos, [signedA, signedB])
+
+  // Tap moment card to open detail sheet and preview thumbnail inside detail sheet.
+  view.find(moments, (n) => n.props.class === 'moment-card' && n.dataset.id === id).fire()
+  assert.equal(moments.data.sheet, 'detail')
+  assert.deepEqual(moments.data.detailMoment.photos, [signedA, signedB])
+  let previewed
+  wx.previewImage = (o) => { previewed = o }
+  view.find(moments, (n) => n.props.class === 'photo-cell' && n.events.tap && n.dataset.index === 1).fire()
+  assert.deepEqual(previewed, { current: signedB, urls: [signedA, signedB] })
+
+  // Switch from detail sheet into edit sheet: picked shows signed URLs while draft.photos keeps raw cloud:// paths.
+  view.find(moments, (n) => n.tag === 'button' && n.text === '编辑记录').fire()
+  assert.equal(moments.data.sheet, 'compose')
+  assert.deepEqual(moments.data.picked.map((p) => p.src), [signedA, signedB])
+  assert.deepEqual(moments.data.draft.photos, [rawA, rawB])
+
+  // Preview inside edit sheet works too.
+  view.find(moments, (n) => n.props.class === 'picked-cell' && n.dataset.index === 0).fire()
+  assert.deepEqual(previewed, { current: signedA, urls: [signedA, signedB] })
+
+  // Even if setPhotos were passed signed URLs, raw cloud:// paths are recovered and saved cleanly.
+  moments.setPhotos([signedA, signedB])
+  assert.deepEqual(moments.data.draft.photos, [rawA, rawB])
+  moments.field(change('修改文字但保留云端原路径', { field: 'text' }))
+  moments.save()
+
+  const saved = s.baby().records.find((r) => r.id === id)
+  assert.equal(saved.text, '修改文字但保留云端原路径')
+  assert.deepEqual(saved.photos, [rawA, rawB])
+})

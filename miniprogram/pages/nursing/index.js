@@ -5,6 +5,7 @@ const timers = require('../../utils/timers')
 const media = require('../../utils/media')
 const { dateKey, validDay, clamp } = require('../../utils/date')
 const { options } = require('../../utils/catalog')
+const { icon } = require('../../utils/icons')
 const { headerTop } = require('../../utils/layout')
 const { openNursing, runTimer } = require('../../utils/timer-page')
 
@@ -60,6 +61,7 @@ function newDraft(b, day, now, way, query) {
 Page({
   data: {
     top: 0, large: false, editing: false, pumping: false, mode: 'live', day: '', today: '', birth: '',
+    downIcon: icon('down', '#617168'),
     ways: options.breastWays, sides: options.sides, pumpSides: options.pumpSides, volumes: options.volumes,
     nursingModes: [{ id: 'live', label: '实时计时' }, { id: 'manual', label: '手动补记' }],
     pumpModes: [{ id: 'manual', label: '手动记录' }, { id: 'live', label: '吸奶计时' }],

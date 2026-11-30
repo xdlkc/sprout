@@ -10,14 +10,41 @@ const models = [
   { id: 'kimi-k3.1-pro', provider: 'kimi', model: 'kimi-k3.1-pro', label: 'Kimi K3.1 Pro', tag: '深度视觉', desc: '擅长多图观察与长文深度分析' },
   { id: 'minimax-m3.1-flash', provider: 'minimax', model: 'MiniMax-M3.1-Flash', label: 'MiniMax M3.1 Flash', tag: '敏捷快答', desc: '轻量快答与日常记录整理' }
 ]
+const thinkingEfforts = [
+  { id: 'off', label: '关闭', short: '关', desc: '直接作答，响应最快' },
+  { id: 'low', label: '轻度', short: '低', desc: '简短推演，兼顾速度' },
+  { id: 'medium', label: '标准', short: '中', desc: '均衡思考，日常推荐' },
+  { id: 'high', label: '深度', short: '高', desc: '充分推演复杂问题' }
+]
 const prefsKey = 'anxinya.agent.prefs.v1'
+function normalizeThinkingEffort(input) {
+  if (typeof input === 'string') {
+    if (['off', 'none', 'disabled'].includes(input)) return 'off'
+    return ['low', 'medium', 'high'].includes(input) ? input : 'medium'
+  }
+  if (typeof input === 'boolean') return input === false ? 'off' : 'medium'
+  if (input && typeof input === 'object') {
+    if (typeof input.thinkingEffort === 'string' && thinkingEfforts.some((e) => e.id === input.thinkingEffort))
+      return input.thinkingEffort
+    if (input.thinking === false) return 'off'
+  }
+  return 'medium'
+}
 function preferences() {
   let saved
   try { saved = wx.getStorageSync(prefsKey) } catch (_) { /* Use the defaults when storage is unavailable. */ }
-  return { currentModel: models.find((m) => m.id === saved?.modelId) || models[0], thinking: saved?.thinking !== false }
+  const thinkingEffort = normalizeThinkingEffort(saved)
+  const currentEffort = thinkingEfforts.find((e) => e.id === thinkingEffort) || thinkingEfforts[2]
+  return {
+    currentModel: models.find((m) => m.id === saved?.modelId) || models[0],
+    thinkingEffort,
+    currentEffort,
+    thinking: thinkingEffort !== 'off'
+  }
 }
-function savePreferences(modelId, thinking) {
-  wx.setStorageSync(prefsKey, { modelId, thinking })
+function savePreferences(modelId, effortOrThinking) {
+  const thinkingEffort = normalizeThinkingEffort(effortOrThinking)
+  wx.setStorageSync(prefsKey, { modelId, thinkingEffort, thinking: thinkingEffort !== 'off' })
 }
 
 const scenes = {
@@ -66,4 +93,15 @@ function followUps(supplied, question, actions, scene) {
   const items = Array.isArray(supplied) ? supplied.filter((s) => typeof s === 'string' && s.trim() && s.length <= 40).map((s) => s.trim()) : []
   return [...new Set([...items, ...suggestions, '下一次要补记什么？', '帮我列个观察清单'])].filter((s) => s !== question).slice(0, items.length >= 3 ? 3 : 2)
 }
-module.exports = { models, preferences, savePreferences, scenes, scenarios, age, context, followUps }
+module.exports = {
+  models,
+  thinkingEfforts,
+  normalizeThinkingEffort,
+  preferences,
+  savePreferences,
+  scenes,
+  scenarios,
+  age,
+  context,
+  followUps
+}

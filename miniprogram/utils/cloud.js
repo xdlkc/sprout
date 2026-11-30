@@ -278,11 +278,29 @@ async function callHarness(path, { method = 'POST', data = {}, operation } = {})
       await new Promise((resolve) => setTimeout(resolve, 1200))
     }
   }
+  let payloadData = { ...data, familyCode: selected.familyCode }
+  if ((path === '/api/v1/chat' || path === '/api/v1/chat/stream') &&
+      (data.thinkingEffort !== undefined || data.thinking !== undefined)) {
+    const effort = ['off', 'none', 'disabled'].includes(data.thinkingEffort) ||
+      (data.thinkingEffort === undefined && data.thinking === false)
+      ? 'off'
+      : ['low', 'medium', 'high'].includes(data.thinkingEffort) ? data.thinkingEffort : 'medium'
+    payloadData = { ...payloadData, thinking: effort !== 'off', thinkingEffort: effort }
+  }
   const reply = await pgRequest({
-    url: config.harnessUrl + path, method, data: { ...data, familyCode: selected.familyCode }
+    url: config.harnessUrl + path, method, data: payloadData
   }, subject || undefined, 120000, send, true)
   checkFamily()
   if (reply.statusCode === 401) throw Error('请先完成微信登录验证')
+  const aiDenied = reply.data?.code === 'AI_NOT_ENABLED' ||
+    (reply.statusCode === 403 && typeof reply.data?.error === 'string' &&
+      /AI_NOT_ENABLED|尚未开通.*AI|尚未开启.*AI/.test(reply.data.error))
+  if (aiDenied) {
+    family.setAiEnabled?.(false, selected.familyCode)
+    const err = Error(reply.data?.error || '当前家庭尚未开启芽芽 AI 助手，请联系管理员在后台开启')
+    err.code = 'AI_NOT_ENABLED'
+    throw err
+  }
   if (reply.statusCode === 403) throw Error('请确认已加入当前家庭')
   if (reply.statusCode !== 200) throw Error('芽芽暂时没能回复，请稍后再试')
   return reply.data
@@ -308,26 +326,29 @@ function streamHarness(data, handlers = {}) {
 async function pgSignMedia(mediaFiles, openid) {
   const urls = {}
   if (!Array.isArray(mediaFiles) || !mediaFiles.length || !pgConfig) return urls
-  const paths = mediaFiles.map((fileID) => {
-    const parts = String(fileID).split('/')
-    return parts[4] + '/' + parts[5]
-  })
-  try {
-    const res = await pgRequest({
-      url: `${pgConfig.baseUrl}/v1/storages/object/sign/${pgConfig.bucket}`,
-      method: 'POST',
-      data: { expiresIn: MEDIA_URL_TTL_SECONDS, paths }
-    }, openid)
-    if (res.statusCode === 200 && Array.isArray(res.data)) {
-      res.data.forEach((item, index) => {
-        const signed = item && (item.fullSignedURL || item.signedURL)
-        if (signed) {
-          urls[mediaFiles[index]] = signed.startsWith('http') ? signed : pgConfig.baseUrl + signed
-        }
-      })
+  for (let offset = 0; offset < mediaFiles.length; offset += 50) {
+    const batch = mediaFiles.slice(offset, offset + 50)
+    const paths = batch.map((fileID) => {
+      const parts = String(fileID).split('/')
+      return parts[4] + '/' + parts[5]
+    })
+    try {
+      const res = await pgRequest({
+        url: `${pgConfig.baseUrl}/v1/storages/object/sign/${pgConfig.bucket}`,
+        method: 'POST',
+        data: { expiresIn: MEDIA_URL_TTL_SECONDS, paths }
+      }, openid)
+      if (res.statusCode === 200 && Array.isArray(res.data)) {
+        res.data.forEach((item, index) => {
+          const signed = item && (item.fullSignedURL || item.signedURL)
+          if (signed) {
+            urls[batch[index]] = signed.startsWith('http') ? signed : pgConfig.baseUrl + signed
+          }
+        })
+      }
+    } catch (_) {
+      /* A temporarily unavailable file must not block the journal. */
     }
-  } catch (_) {
-    /* A temporarily unavailable file must not block the journal. */
   }
   return urls
 }
@@ -492,6 +513,20 @@ async function uploadMedia(code, snapshot, openid) {
   return { snapshot: copy, files, incomplete }
 }
 
+function askFamilyAgent(data = {}) {
+  const effort = data.thinkingEffort !== undefined || data.thinking !== undefined
+    ? data
+    : { ...data, thinkingEffort: 'medium', thinking: true }
+  return callHarness('/api/v1/chat', { data: effort })
+}
+
+function askFamilyAgentStream(data = {}, handlers = {}) {
+  const effort = data.thinkingEffort !== undefined || data.thinking !== undefined
+    ? data
+    : { ...data, thinkingEffort: 'medium', thinking: true }
+  return streamHarness(effort, handlers)
+}
+
 module.exports = {
   configure,
   init,
@@ -502,6 +537,8 @@ module.exports = {
   call,
   callHarness,
   streamHarness,
+  askFamilyAgent,
+  askFamilyAgentStream,
   warmHarness,
   resolveJdProduct,
   uploadMedia

@@ -50,6 +50,7 @@ Page(
     },
     shown() {
       this.hidden()
+      if (family.needsMediaSync()) family.sync()
       this._interval = setInterval(() => {
         const now = dateKey()
         if (now !== this.data.today && !this.data.sheet) {

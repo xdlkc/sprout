@@ -143,6 +143,37 @@ button[disabled] {
   padding: 0 9rpx;
   font-size: calc(var(--small) + 8rpx);
 }
+.date-center {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8rpx;
+}
+.date-label {
+  line-height: 1.2;
+}
+.date-cal-icon,
+.date-chevron {
+  display: block;
+  flex-shrink: 0;
+}
+.date-chevron {
+  width: 24rpx;
+  height: 24rpx;
+  opacity: 0.58;
+}
+.field.picker-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10rpx;
+}
+.picker-ellipsis {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .h1,
 .hero-title {
   font-family: "Songti SC", "STSong", serif;

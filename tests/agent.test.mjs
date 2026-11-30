@@ -77,8 +77,8 @@ test('the family assistant opens with journal conversation controls and warms th
   assert.equal(mock.calls.length, 2)
   const sent = mock.calls.at(-1)
   assert.equal(sent.url.href, harnessBase + '/api/v1/chat/stream')
-  assert.deepEqual(Object.keys(sent.data).sort(), ['activeBabyId', 'babyContext', 'day', 'familyCode', 'images', 'message', 'model', 'provider', 'sessionId', 'thinking'])
-  assert.deepEqual([sent.data.provider, sent.data.model, sent.data.thinking], ['deepseek', 'deepseek-v4.1-flash', true])
+  assert.deepEqual(Object.keys(sent.data).sort(), ['activeBabyId', 'babyContext', 'day', 'familyCode', 'images', 'message', 'model', 'provider', 'sessionId', 'thinking', 'thinkingEffort'])
+  assert.deepEqual([sent.data.provider, sent.data.model, sent.data.thinking, sent.data.thinkingEffort], ['deepseek', 'deepseek-v4.1-flash', true, 'medium'])
   assert.equal(sent.header.Authorization, 'Bearer fixture-access')
   assert.equal(sent.data.familyCode, h.util('family').info().familyCode)
   assert.equal(sent.data.activeBabyId, store.baby().id)
@@ -453,4 +453,71 @@ test('chat never replays a timeout or an ambiguous server failure', async (t) =>
     await assert.rejects(cloud.callHarness('/api/v1/chat'), /稍后再试/)
     assert.equal(wx.request.mock.callCount(), 1)
   }
+})
+
+test('family AI gate card shows copyable familyCode when aiEnabled is false, handles 403 AI_NOT_ENABLED, and unlocks on refresh', async (t) => {
+  const h = runtime(t), family = h.util('family'), cloud = h.util('cloud')
+  personal(h)
+  const api = service(), client = api.client('openid-a')
+  let serverAiEnabled = false
+  connectPg(h, {
+    ...client,
+    async rpc(action, payload) {
+      const reply = await client.rpc(action, payload)
+      return { ...reply, aiEnabled: serverAiEnabled }
+    }
+  })
+  assert.equal(await family.sync(), true)
+  const code = family.code()
+  assert.equal(family.isAiEnabled(), false)
+  assert.equal(wx.getStorageSync('anxinya.family.ai.' + code), false)
+
+  const page = await enter(h, 'home', '芽芽AI'), ui = controls(h, page)
+  assert.equal(page.data.aiEnabled, false)
+  assert.equal(page.data.familyCode, code)
+  assert.ok(ui.all().some((n) => n.text === '芽芽 AI 待开通'))
+  assert.ok(ui.all().some((n) => n.text === '当前家庭尚未开启芽芽 AI 助手'))
+  assert.ok(ui.all().some((n) => n.text === code))
+
+  ui.button('复制家庭码').fire()
+  assert.equal(h.calls.clipboard.at(-1), code)
+
+  await page.send()
+  assert.equal(page.data.messages.length, 0)
+  assert.match(h.calls.toast.at(-1), /尚未开启/)
+
+  serverAiEnabled = true
+  await ui.button('我已开通，刷新状态').fire()
+  assert.equal(family.isAiEnabled(), true)
+  assert.equal(page.data.aiEnabled, true)
+  assert.equal(wx.getStorageSync('anxinya.family.ai.' + code), true)
+  assert.ok(!ui.all().some((n) => n.text === '芽芽 AI 待开通'))
+
+  // Server-side 403 AI_NOT_ENABLED revokes cached AI state immediately and re-shows the gate card.
+  const baseRequest = wx.request
+  wx.request = (o) => {
+    if (o.url === harnessBase + '/health') return o.success({ statusCode: 200, data: { ok: true } })
+    if (o.url === harnessBase + '/api/v1/chat/stream' || o.url === harnessBase + '/api/v1/chat') {
+      const payload = JSON.stringify({ code: 'AI_NOT_ENABLED', error: '当前家庭尚未开通芽芽 AI 权限，请联系管理员在后台开启' })
+      return o.success({
+        statusCode: 403,
+        data: o.responseType === 'arraybuffer' ? new TextEncoder().encode(payload).buffer : JSON.parse(payload)
+      })
+    }
+    return baseRequest(o)
+  }
+  await assert.rejects(
+    cloud.askFamilyAgent({ question: '测试' }),
+    (err) => err.code === 'AI_NOT_ENABLED' && /尚未开通/.test(err.message)
+  )
+  assert.equal(family.isAiEnabled(), false)
+
+  family.setAiEnabled(true, code)
+  assert.equal(page.data.aiEnabled, true)
+  page.editDraft(change('帮我看看今天奶量'))
+  await page.send()
+  assert.equal(family.isAiEnabled(), false)
+  assert.equal(page.data.aiEnabled, false)
+  assert.equal(page.data.messages[1].state, 'failed')
+  assert.ok(ui.all().some((n) => n.text === '芽芽 AI 待开通'))
 })

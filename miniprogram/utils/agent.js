@@ -1,16 +1,23 @@
 const media = require('./media')
 const journal = require('./agent-journal')
 const cloud = require('./cloud')
+const { normalizeThinkingEffort } = require('./agent-workbench')
 const imageLimit = 5 * 1024 * 1024
 const encodedImageBudget = 18 * 1024 * 1024
 
+function withThinkingPayload(data = {}) {
+  if (data.thinkingEffort === undefined && data.thinking === undefined) return data
+  const effort = normalizeThinkingEffort(data)
+  return { ...data, thinking: effort !== 'off', thinkingEffort: effort }
+}
+
 async function chat(data) {
-  const reply = await cloud.callHarness('/api/v1/chat', { data })
+  const reply = await cloud.callHarness('/api/v1/chat', { data: withThinkingPayload(data) })
   if (typeof reply?.message !== 'string') throw Error('芽芽暂时没能回复，请稍后再试')
   return reply
 }
 function startChat(data, handlers) {
-  return cloud.streamHarness(data, handlers)
+  return cloud.streamHarness(withThinkingPayload(data), handlers)
 }
 async function choosePhotos(count) {
   const files = await media.choosePhotoFiles(count)
