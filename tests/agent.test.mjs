@@ -2,10 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { runtime, personal, change } from './runtime.mjs'
 import { renderer } from './templates.mjs'
-import { service, connectPg } from './cloud-runtime.mjs'
+import { service, connectPg, testCloudConfig, testHarnessUrl as harnessBase } from './cloud-runtime.mjs'
 
-const gateway = 'https://<your-env-id>.api.tcloudbasegateway.com'
-const harnessBase = gateway + '/v1/cloudrun/anxinya-harness'
+const gateway = testCloudConfig.baseUrl
 
 async function connectedCloud(h) {
   const family = h.util('family')

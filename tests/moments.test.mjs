@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { runtime, personal, tap, change } from './runtime.mjs'
 import { renderer } from './templates.mjs'
-import { service, connectPg } from './cloud-runtime.mjs'
+import { service, connectPg, testCloudConfig } from './cloud-runtime.mjs'
 
 const assets = Array.from({ length: 9 }, (_, i) => '/assets/pic-' + i + '.jpg')
 
@@ -183,12 +183,12 @@ test('synced thumbnails resolve before cold-start sync, stay inside their family
   let h = runtime(t), s = personal(h), family = h.util('family')
   connectPg(h, service().client('mother'))
   assert.ok(await family.sync())
-  const code = family.info().familyCode, env = h.util('cloud').defaultEnv()
+  const code = family.info().familyCode, env = testCloudConfig.envId
   const path = 'cloud://' + env + '/anxinya/' + code + '/anxinya-shared.jpg'
   s.saveRecord({ type: 'moment', day: h.util('date').dateKey(), time: '09:00', photos: [path] })
   assert.ok(await family.sync())
   const signed = family.mediaSource(path)
-  assert.ok(signed.startsWith('https://') && signed.endsWith('/signed/' + code + '/anxinya-shared.jpg'))
+  assert.equal(signed, testCloudConfig.baseUrl + '/signed/' + code + '/anxinya-shared.jpg')
   h = h.reboot()
   family = h.util('family')
   const home = h.show('home')
@@ -236,7 +236,7 @@ test('a partial gallery upload survives restart, retries only missing photos and
   h = h.reboot()
   s = h.util('store')
   family = h.util('family')
-  const folder = 'cloud://' + h.util('cloud').defaultEnv() + '/anxinya/' + family.info().familyCode + '/'
+  const folder = 'cloud://' + testCloudConfig.envId + '/anxinya/' + family.info().familyCode + '/'
   const fileId = (p) => folder + p.split('/').pop()
   assert.deepEqual(row().photos, [fileId(a), b, fileId(c)])
   connectPg(h, { ...client, upload() {

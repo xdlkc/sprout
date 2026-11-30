@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
-import { service } from './cloud-runtime.mjs'
+import { service, testCloudConfig } from './cloud-runtime.mjs'
 const require = createRequire(import.meta.url)
 const ws = require('../cloudfunctions/anxinya-sync/workspace')
 const fresh = () =>
@@ -24,7 +24,7 @@ const fresh = () =>
 const prefs = { large: true, haptic: false, defaultBottleMl: 150, defaultFilter: '喝奶' }
 test('moment galleries sign only distinct family files and reject malformed or oversized galleries atomically', async () => {
   const api = service(), familyCode = 'ABCD2345'
-  const file = (n) => 'cloud://family-env/anxinya/' + familyCode + '/anxinya-' + n + '.jpg'
+  const file = (n) => 'cloud://' + testCloudConfig.envId + '/anxinya/' + familyCode + '/anxinya-' + n + '.jpg'
   const base = fresh(), photo = '/assets/meal-1.webp'
   const photos = [photo, file(1), file(1), ...Array.from({ length: 6 }, (_, i) => file(i + 2))]
   base.babies[0].records.push({ type: 'moment', id: 'gallery', text: '', photos, tags: [], updatedAt: 1 })
@@ -34,7 +34,7 @@ test('moment galleries sign only distinct family files and reject malformed or o
   assert.deepEqual(Object.keys(created.mediaUrls), allowed)
   assert.ok(allowed.every((id) => created.mediaUrls[id].startsWith('https://')))
   for (const invalid of [file(1), [...photos, photo], [''], [null], [{}], ['/assets/../x.jpg'],
-    ['wxfile://usr/anxinya-local.jpg'], [file(1).replace('family-env', 'invalid:env')], [file(1).replace(familyCode, 'EFGH6789')]]) {
+    ['wxfile://usr/anxinya-local.jpg'], [file(1).replace(testCloudConfig.envId, 'invalid:env')], [file(1).replace(familyCode, 'EFGH6789')]]) {
     const next = structuredClone(base)
     Object.assign(next.babies[0].records[0], { photos: invalid, updatedAt: 2 })
     const reply = await api.call('mother', 'syncFamily', { familyCode, snapshot: next })

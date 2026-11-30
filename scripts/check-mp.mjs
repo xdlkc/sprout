@@ -7,6 +7,8 @@ import { parse as parseJS } from 'acorn'
 import { parseDocument } from 'htmlparser2'
 import postcss from 'postcss'
 import { TmplGroup } from 'glass-easel-template-compiler'
+import { prepareConfig } from './prepare-config.mjs'
+import { findDevToolsCli, isWechatAppId } from './wechat-project.mjs'
 
 const require = createRequire(import.meta.url)
 export const root = fileURLToPath(new URL('../', import.meta.url))
@@ -87,8 +89,10 @@ function checkMarkup(sourceFile, methods, components, resolve, chain = []) {
   }
   siblings(doc.children)
 }
-function compileWithDevTools(mp, files) {
-  const cli = process.env.WECHAT_DEVTOOLS_CLI || '/Applications/wechatwebdevtools.app/Contents/MacOS/cli'
+function compileWithNativeTools(mp, files) {
+  // WCC and WCSC are standalone compilers inside the installation.
+  const cli = findDevToolsCli()
+  if (!cli) return false
   const bin = path.resolve(path.dirname(cli), '../Resources/app.asar.unpacked/node_modules/wcc-exec')
   if (!['wcc', 'wcsc'].every((name) => fs.existsSync(path.join(bin, name)))) return false
   for (const [name, ext] of [
@@ -106,24 +110,27 @@ function compileWithDevTools(mp, files) {
   return true
 }
 export function audit(project = root) {
+  prepareConfig(project)
   const p = json(path.join(project, 'project.config.json'))
-  const privateConfig = json(path.join(project, 'project.private.config.json'))
+  const validAppId = (id) => id === 'touristappid' || isWechatAppId(id)
+  expect(validAppId(p.appid), 'project.config.json AppID 无效')
+  const privatePath = path.join(project, 'project.private.config.json')
+  let privateConfig = {}
+  if (fs.existsSync(privatePath)) {
+    privateConfig = json(privatePath)
+    expect(validAppId(privateConfig?.appid), 'project.private.config.json AppID 无效')
+  }
   const cfg = { ...p, ...privateConfig, setting: { ...p.setting, ...privateConfig.setting } }
   expect(
     p.miniprogramRoot === 'miniprogram/' && cfg.miniprogramRoot === p.miniprogramRoot,
     'miniprogramRoot 应为 miniprogram/'
   )
-  expect(
-    cfg.compileType === 'miniprogram' && /^(touristappid|wx[\da-z]{16})$/i.test(cfg.appid),
-    '无效的项目类型或 AppID'
-  )
+  expect(cfg.compileType === 'miniprogram', '无效的项目类型')
   for (const key of ['es6', 'enhance', 'postcss', 'minified'])
     expect(cfg.setting[key] === true, 'project.setting.' + key)
-  expect(/^(touristappid|wx[\da-z]{16})$/i.test(p.appid), 'project.config.json AppID 无效')
   expect(typeof cfg.setting.urlCheck === 'boolean', 'project.setting.urlCheck')
   expect(p.cloudfunctionRoot === 'cloudfunctions/' && cfg.cloudfunctionRoot === p.cloudfunctionRoot,
     'cloudfunctionRoot 应为 cloudfunctions/')
-  expect(p.appid === '<your-wechat-appid>' && cfg.appid === p.appid, '安心芽 AppID 不匹配')
   const fn = path.join(project, p.cloudfunctionRoot, 'anxinya-sync')
   const manifest = json(path.join(fn, 'package.json'))
   expect(manifest.name === 'anxinya-sync' && manifest.main === 'index.js' && manifest.dependencies?.['wx-server-sdk'],
@@ -237,7 +244,7 @@ export function audit(project = root) {
   for (const v of Object.values(app.usingComponents || {})) unit(resolve(appFile, v), 'Component')
   unit(path.join(mp, 'custom-tab-bar/index'), 'Component')
   return {
-    native: compileWithDevTools(mp, all),
+    native: compileWithNativeTools(mp, all),
     size,
     files: all.length,
     pages: app.pages.length,

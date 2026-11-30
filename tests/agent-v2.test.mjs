@@ -2,9 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { runtime, personal, tap, change } from './runtime.mjs'
 import { renderer } from './templates.mjs'
-import { service, connectPg } from './cloud-runtime.mjs'
+import { service, connectPg, testHarnessUrl as endpoint } from './cloud-runtime.mjs'
 
-const endpoint = 'https://<your-env-id>.api.tcloudbasegateway.com/v1/cloudrun/anxinya-harness'
 const flush = () => new Promise(setImmediate)
 const frame = (kind, data) => 'event: ' + kind + '\r\ndata: ' + JSON.stringify(data) + '\r\n\r\n'
 const bytes = (s) => new TextEncoder().encode(s)

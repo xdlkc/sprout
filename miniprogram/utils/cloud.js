@@ -4,18 +4,8 @@ const { dateKey } = require('./date')
 const jd = require('./jd-html')
 const stream = require('./agent-stream')
 
-const DEFAULT_PG_ENV = '<your-env-id>'
-const HARNESS_PATH = '/v1/cloudrun/anxinya-harness'
-const PG_ENVIRONMENTS = {
-  [DEFAULT_PG_ENV]: {
-    envId: DEFAULT_PG_ENV,
-    wxProviderId: '<your-wechat-appid>',
-    baseUrl: 'https://<your-env-id>.api.tcloudbasegateway.com',
-    bucket: 'anxinya',
-    publishableKey:
-      '<your-publishable-key>'
-  }
-}
+const { getConfig, hasCloudConfig } = require('../config')
+
 const CLIENT_TOKEN_KEY = 'anxinya.cloud.client_token.v1'
 const DEVICE_ID_KEY = 'anxinya.cloud.device_id.v1'
 const PG_SESSION_PREFIX = 'anxinya.cloud.pg_session.v1.'
@@ -36,16 +26,27 @@ const MIME_BY_EXT = {
 }
 
 let pgConfig = null
+let configOverride
 let nextHarnessWarmAt = 0
 let observedChunking
 
+function configure(overrides) {
+  // Explicit settings replace the local file, including any per-channel overrides.
+  configOverride = overrides
+  pgConfig = null
+  nextHarnessWarmAt = 0
+  observedChunking = undefined
+}
+
 function init(env) {
   const requested = String(env || '').trim()
+  const config = getConfig(configOverride)
   pgConfig = null
-  if ((requested && requested !== DEFAULT_PG_ENV) || typeof wx === 'undefined' || typeof wx.request !== 'function') return
-  const targetPg = PG_ENVIRONMENTS[DEFAULT_PG_ENV]
-  const sessionKey = PG_SESSION_PREFIX + targetPg.envId
-  pgConfig = { ...targetPg, sessionKey, session: wx.getStorageSync(sessionKey) || null, authPending: null }
+  if (!hasCloudConfig(config) || (requested && requested !== config.envId)) return
+  if (typeof wx === 'undefined' || typeof wx.request !== 'function') return
+  const sessionKey = PG_SESSION_PREFIX + config.envId
+  const harnessUrl = config.baseUrl + '/v1/cloudrun/' + encodeURIComponent(config.cloudRunService)
+  pgConfig = { ...config, harnessUrl, sessionKey, session: wx.getStorageSync(sessionKey) || null, authPending: null }
 }
 
 function clientToken() {
@@ -203,7 +204,7 @@ function warmHarness() {
   const now = Date.now()
   if (!pgConfig || now < nextHarnessWarmAt) return
   nextHarnessWarmAt = now + 45000
-  pgRequest({ url: pgConfig.baseUrl + HARNESS_PATH + '/health', method: 'GET' },
+  pgRequest({ url: pgConfig.harnessUrl + '/health', method: 'GET' },
     undefined, 15000, httpRequest, false).catch(() => {})
 }
 
@@ -232,7 +233,7 @@ async function callHarness(path, { method = 'POST', data = {}, operation } = {})
       checkFamily()
       const events = stream.reader(operation?.handlers)
       const request = { ...options }
-      if (operation && !chunked) request.url = config.baseUrl + HARNESS_PATH + '/api/v1/chat'
+      if (operation && !chunked) request.url = config.harnessUrl + '/api/v1/chat'
       if (chunked) Object.assign(request, { enableChunked: true, dataType: 'text', responseType: 'arraybuffer',
         header: { ...request.header, Accept: 'text/event-stream, application/json' } })
       let reply
@@ -278,7 +279,7 @@ async function callHarness(path, { method = 'POST', data = {}, operation } = {})
     }
   }
   const reply = await pgRequest({
-    url: config.baseUrl + HARNESS_PATH + path, method, data: { ...data, familyCode: selected.familyCode }
+    url: config.harnessUrl + path, method, data: { ...data, familyCode: selected.familyCode }
   }, subject || undefined, 120000, send, true)
   checkFamily()
   if (reply.statusCode === 401) throw Error('请先完成微信登录验证')
@@ -444,6 +445,7 @@ async function uploadSingleFile(code, name, path, openid) {
     openid, 30000
   )
   if (res.statusCode < 200 || res.statusCode >= 300) throw Error('待上传')
+  // The journal's SQL validator uses this logical namespace for every storage bucket.
   return { fileID: `cloud://${pgConfig.envId}/anxinya/${code}/${name}` }
 }
 
@@ -491,10 +493,11 @@ async function uploadMedia(code, snapshot, openid) {
 }
 
 module.exports = {
+  configure,
   init,
   available: () => Boolean(pgConfig),
   isPg: () => Boolean(pgConfig),
-  defaultEnv: () => DEFAULT_PG_ENV,
+  defaultEnv: () => pgConfig?.envId || getConfig(configOverride).envId,
   activeEnv: () => pgConfig?.envId || '',
   call,
   callHarness,

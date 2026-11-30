@@ -4,6 +4,7 @@
   "private": true,
   "description": "安心芽 · 原生微信宝宝照护手记",
   "scripts": {
+    "prepare": "node scripts/prepare-config.mjs",
     "check:mp": "node scripts/check-mp.mjs",
     "test": "node --test tests/*.test.mjs",
     "verify": "npm run check:mp && npm test",
@@ -11,7 +12,8 @@
     "harness:serve": "cargo run --release --manifest-path harness/Cargo.toml -- serve",
     "devtools:open": "node scripts/devtools.mjs open",
     "devtools:e2e": "node scripts/devtools.mjs e2e",
-    "cloud:deploy": "node scripts/devtools.mjs deploy"
+    "cloud:deploy": "node scripts/devtools.mjs deploy",
+    "upload:mp": "node scripts/upload-mp.mjs"
   },
   "engines": {
     "node": ">=20"

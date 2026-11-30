@@ -3,14 +3,41 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { createRequire } from 'node:module'
 import { root, audit } from '../scripts/check-mp.mjs'
+import { prepareConfig } from '../scripts/prepare-config.mjs'
 
 test('structural checks reject broken native project fixtures', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'anxinya-audit-'))
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
-  for (const file of ['project.config.json', 'project.private.config.json', 'miniprogram', 'cloudfunctions'])
-    fs.cpSync(path.join(root, file), path.join(dir, file), { recursive: true, filter: (file) => path.basename(file) !== 'node_modules' })
+  for (const file of ['project.config.json', 'miniprogram', 'cloudfunctions'])
+    fs.cpSync(path.join(root, file), path.join(dir, file), {
+      recursive: true, filter: (file) => !['node_modules', 'config.local.js'].includes(path.basename(file))
+    })
+  await t.test('a fresh checkout compiles and later preparations preserve local settings', () => {
+    const local = path.join(dir, 'miniprogram/config.local.js')
+    const require = createRequire(import.meta.url)
+    const { getConfig, hasCloudConfig } = require(path.join(dir, 'miniprogram/config.js'))
+    assert.equal(fs.existsSync(local), false)
+    assert.equal(hasCloudConfig(getConfig()), false)
+    audit(dir)
+    assert.equal(fs.readFileSync(local, 'utf8'), fs.readFileSync(path.join(dir, 'miniprogram/config.example.js'), 'utf8'))
+    const customized = "module.exports = { envId: 'custom-test-env', envVersions: { trial: { bucket: 'trial-bucket' } } }\n"
+    fs.writeFileSync(local, customized)
+    prepareConfig(dir)
+    assert.equal(fs.readFileSync(local, 'utf8'), customized)
+    const trial = getConfig(undefined, { envVersion: 'trial', appId: 'wx0000000000000001' })
+    assert.equal(trial.envId, 'custom-test-env')
+    assert.equal(trial.bucket, 'trial-bucket')
+    assert.equal(trial.wxProviderId, 'wx0000000000000001')
+    assert.equal(getConfig(undefined, { envVersion: 'release' }).bucket, 'anxinya')
+  })
+  fs.copyFileSync(path.join(root, 'project.private.config.example.json'), path.join(dir, 'project.private.config.json'))
   const cases = [
+    ['validate the public AppID even with a valid private override', 'project.config.json',
+      (x) => JSON.stringify({ ...JSON.parse(x), appid: 'touristappid-extra' }), /project\.config\.json AppID/],
+    ['reject non-hexadecimal private AppIDs', 'project.private.config.json',
+      (x) => JSON.stringify({ ...JSON.parse(x), appid: 'wx000000000000000g' }), /project\.private\.config\.json AppID/],
     ['check isolated cloud root', 'project.config.json', (x) => x.replace('cloudfunctions/', 'miniprogram/'), /cloudfunctionRoot/],
     ['require CloudBase SDK', 'cloudfunctions/anxinya-sync/package.json', (x) => x.replace('wx-server-sdk', 'other'), /wx-server-sdk/],
     ['syntax check the function', 'cloudfunctions/anxinya-sync/index.js', (x) => x + '\nconst =', /Unexpected token/],

@@ -3,7 +3,7 @@
   "cloudfunctionRoot": "cloudfunctions/",
   "miniprogramRoot": "miniprogram/",
   "compileType": "miniprogram",
-  "appid": "<your-wechat-appid>",
+  "appid": "touristappid",
   "projectname": "anxinya",
   "setting": {
     "es6": true,

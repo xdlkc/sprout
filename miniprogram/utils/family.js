@@ -466,10 +466,7 @@ function sync() {
     init()
     cloud.init(settings.env)
   }
-  if (!cloud.available()) {
-    schedule(delay)
-    return Promise.resolve(false)
-  }
+  if (!cloud.available()) return Promise.resolve(false)
   if (running) return running
   clearTimeout(retry)
   retry = null
@@ -492,7 +489,7 @@ function sync() {
   return running
 }
 function schedule(ms = 250) {
-  if (typeof wx.request !== 'function' || !foreground || settings?.env && settings.env !== cloud.defaultEnv()) return
+  if (!foreground || !cloud.available() || settings?.env && settings.env !== cloud.activeEnv()) return
   clearTimeout(retry)
   retry = setTimeout(() => {
     retry = null

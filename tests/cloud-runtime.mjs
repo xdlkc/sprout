@@ -2,6 +2,16 @@ import Module, { createRequire } from 'node:module'
 import { AsyncLocalStorage } from 'node:async_hooks'
 const require = createRequire(import.meta.url)
 const copy = structuredClone
+export const testCloudConfig = Object.freeze({
+  envId: 'env-sprout-test',
+  baseUrl: 'https://env-sprout-test.api.tcloudbasegateway.com',
+  bucket: 'anxinya',
+  cloudRunService: 'anxinya-harness',
+  wxProviderId: 'wx0000000000000001',
+  publishableKey: 'pk_test_sprout_anonymous_client_key'
+})
+export const testHarnessUrl = testCloudConfig.baseUrl + '/v1/cloudrun/' + testCloudConfig.cloudRunService
+
 // A snapshot transaction retries if another caller committed while its callback was suspended.
 export function service() {
   let tables = {},
@@ -144,8 +154,9 @@ export function connectPg(device, client) {
   const fs = wx.getFileSystemManager()
   wx.getFileSystemManager = () => ({ ...fs, readFileSync: () => new Uint8Array([1]).buffer })
   wx.request = (request) => {
-    const path = new URL(request.url).pathname
+    const { origin, pathname: path } = new URL(request.url)
     async function dispatch() {
+      if (origin !== testCloudConfig.baseUrl) throw Error('Unexpected fixture gateway')
       if (path.includes('/object/sign/')) return request.data.paths.map((p) => ({ signedURL: '/signed/' + p }))
       if (path.includes('/storages/object/')) return client.upload()
       if (!path.endsWith('/rpc/anxinya_rpc') || request.header.Authorization !== 'Bearer fixture-access')

@@ -19,6 +19,7 @@ Repository operating contract distilled from product, architecture, UX, and engi
   - Keep CloudBase Run `MinNum >= 1` in production/testing so real-device chat and RPC calls do not stall on scale-to-zero container cold starts.
 - **WeChat Whitelisted Gateway Routing**:
   - Route Mini-Program HTTP/SSE traffic through the whitelisted CloudBase gateway (`https://<your-env-id>.api.tcloudbasegateway.com`, including `/v1/cloudrun/anxinya-harness/...`, `/v1/rdb/rest/rpc/...`, `/v1/storages/...`, `/auth/v1/...`).
+  - Keep client deployment settings in the ignored `miniprogram/config.local.js` and the WeChat AppID in the ignored `project.private.config.json`. Track placeholders in their example files. An unconfigured checkout starts in offline journal mode.
   - Do **not** rely on `wx.cloud.callContainer` (fails with `-501000 INVALID_HOST` on TCB-native envs) or unwhitelisted `.app.tcloudbase.com` domains from inside the Mini-Program.
 - **Direct Vendor LLM Connectivity & Admin-Managed Config**:
   - Vendor API keys, endpoints, default chat/vision routes, operator prompts, and skill overrides live in PostgreSQL (keys encrypted with AES-256-GCM) and are managed via the CloudRun `/admin` console—never hardcoded in Mini-Program code or environment files, and never routed through local relays.
@@ -55,15 +56,15 @@ Repository operating contract distilled from product, architecture, UX, and engi
 ## 5. Development, On-Demand Testing & Release Governance
 
 - **Delegation & Worktree Cleanliness**:
-  - Keep primary `.` clean on `main`. Perform feature edits in linked git worktrees and remove worktrees after landing.
+  - Keep the primary checkout (`.`) clean on `main`. Perform feature edits in linked Git worktrees and remove worktrees after landing.
   - Set `CARGO_TARGET_DIR` outside the repository (e.g., `/tmp/sprout-cargo-target`) and remove any CLI-generated `harness/cloudbaserc.json` so build/deploy artifacts never dirty git.
   - Never print or commit raw vendor API keys, admin passwords, or service tokens.
-- **Fast On-Demand Verification (Test Only What Changed)**:
-  - During feature work, run **only** targeted unit tests (`node --test tests/<touched>.test.mjs`), fast static/WCC/WCSC validation (`npm run check:mp`, `<1s`), and the targeted DevTools check (`node scripts/devtools.mjs <feature>`, `<10s`, e.g., `calendar` or `agent`).
+- **Routine verification must run silently in a headless CLI.**
+  - Use `npm test` for the Node suite or `node --test tests/<touched>.test.mjs` for a focused check. Run `npm run check:mp` for static and standalone WCC/WCSC compilation, and `python3 ~/.agents/skills/docs-sync/scripts/verify_docs.py . --strict-bilingual` for documentation.
+  - Invoke `scripts/devtools.mjs`, the WeChat DevTools CLI or the simulator GUI only when the user explicitly requests it, including at release time. Temporary worktrees require `ALLOW_TMP_DEVTOOLS=1` for an explicitly requested simulator run.
   - Run `cargo test --manifest-path harness/Cargo.toml` only when `harness/` is modified.
-  - Reserve full `npm run verify` and `npm run devtools:e2e` for release cuts or cross-cutting refactors.
 - **Versioning Rule (Patch-Only by Default)**:
-  - Unless the user explicitly specifies a version number, **always increment only the 3rd (patch) digit** (`1.5.0` -> `1.5.1` -> `1.5.2`) when uploading Mini-Program experience builds (`cli upload -v`) or cutting versions.
+  - Unless the user explicitly specifies a version number, **always increment only the 3rd (patch) digit** (`1.5.0` -> `1.5.1` -> `1.5.2`) when uploading Mini-Program experience builds (`npm run upload:mp -- -v <version>`) or cutting versions.
 - **Bilingual Docs & Changelog Sync**:
   - Whenever user-visible behavior, CLI subcommands, config schemas, or architecture change, update `README.md`, `README.zh-CN.md`, and `CHANGELOG.md` (`## [Unreleased]`) together and verify with:
     `python3 ~/.agents/skills/docs-sync/scripts/verify_docs.py . --strict-bilingual`

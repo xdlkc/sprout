@@ -4,35 +4,37 @@ English | [简体中文](./README.zh-CN.md)
 
 Sprout is a native WeChat journal for a baby’s first year. Caregivers share daily records, photo memories, WHO growth charts, postpartum meals and supplies, and can ask a photo-aware assistant about the selected baby’s journal.
 
-The Mini-Program keeps an editable offline journal and syncs through CloudBase PostgreSQL 17 and private Storage. The stateless Rust assistant runs in CloudBase Run in the same Shanghai environment, `<your-env-id>`. PostgreSQL verifies the caller and family membership. Each family has an eight-character invitation code containing both uppercase letters and digits.
+A fresh checkout keeps the journal on the device. Configure your CloudBase environment to sync through PostgreSQL 17 and private Storage and to run the Rust assistant on CloudBase Run. PostgreSQL verifies the caller and family membership. Each family has an eight-character invitation code containing both uppercase letters and digits.
 
 ## Quick Start
 
-### 1. Open in WeChat DevTools & Sync Across Devices
+### 1. Open the journal
 
-1. Launch **WeChat DevTools** (`/Applications/wechatwebdevtools.app`) and import the root of your `xdlkc/sprout` checkout.
+1. With Node.js 20 or newer, run `npm ci` from the repository root. The `prepare` hook creates `miniprogram/config.local.js` on first install. To open the journal, import the repository root in WeChat DevTools. The public project uses `touristappid` for offline development.
 2. On the Daily Care sample banner, choose **录入我的宝宝** (Enter my baby) to set a nickname, birth date, sex, gestational age and delivery mode. Saving clears the selected sample journal and removes untouched sample siblings. Turn off the clear-samples switch to keep the example. The profile list also supports adding a separate baby and confirming profile deletion.
-3. Open **Family Space** at the top left. The badge confirms when WeChat has signed in silently and cloud sync is connected. Open the Mini-Program with the same WeChat account on another device to find your synced families.
+3. Once cloud sync is configured, open **Family Space** at the top left. The badge confirms when WeChat has signed in silently and cloud sync is connected. Open the Mini-Program with the same WeChat account on another device to find your synced families.
    - The drawer shows your 8-character Family Code and lets you share an invite card (`?familyCode=XXXXXXXX`) with another caregiver.
    - To join, open an invite or enter the code, check the family preview and choose your role. Add a display name if you like, then tap **确认加入家庭** (Join family). After joining, open **Family Space → Edit my identity and preferences** to change your settings.
    - Family Space keeps journals from earlier custom environments in local archives. Open the family cloud space to use the shared service. Previously linked journals retain their original local scope.
 
 When WeChat asks for privacy consent to use the clipboard, choose a photo or record audio, the privacy guide opens above the current drawer. Tap its title to read it. Agreeing continues the action you started. If you decline, tap the same action whenever you want to try again. If the device blocks a copy, a dialog displays the full text. You can also long-press the family code, purchase link, visit-summary lines or assistant replies to select text.
 
-### 2. Run a focused feature check
+### 2. Configure cloud sync and uploads
 
-Use Node.js `>=20`. For calendar changes, enable the DevTools service port and choose a 390 px simulator.
+1. **Mini-Program client.** In the ignored `miniprogram/config.local.js`, set `envId`, the whitelisted gateway origin `baseUrl` (`https://<your-env-id>.api.tcloudbasegateway.com`), and the anonymous `publishableKey` from CloudBase. The storage bucket defaults to `anxinya` and `cloudRunService` defaults to `anxinya-harness`. An empty `wxProviderId` uses the running Mini-Program’s AppID. To override individual fields by channel, add, for example, `module.exports.envVersions = { trial: { cloudRunService: 'sprout-trial' } }`. The resolver selects `develop`, `trial` or `release` from `wx.getAccountInfoSync().miniProgram.envVersion`. [Client template](./miniprogram/config.example.js)
+2. **WeChat project.** Copy `project.private.config.example.json` to the ignored `project.private.config.json` if you do not already have it. Set its `appid` to `<your-wechat-appid>`. For an experience upload, run `npm run upload:mp -- -v <version> -d "<description>"`. The wrapper accepts a `WECHAT_APPID` override, checks the effective trial cloud settings, and restores the original `project.config.json` when the CLI exits. [Private project template](./project.private.config.example.json)
+3. **CloudRun server.** Set `CLOUDBASE_GATEWAY_URL`, `CLOUDBASE_PUBLISHABLE_KEY`, `CLOUDBASE_APIKEY`, `ANXINYA_MASTER_KEY` and `ANXINYA_ADMIN_PASSWORD` on the service. Sign in to `https://<your-cloudrun-domain>/admin` to configure vendor keys, endpoints and model routes. The service-role key, master key, admin password and vendor credentials belong on the server.
+
+### 3. Run the headless checks
 
 ```bash
-npm install
-node --test tests/calendar.test.mjs
+npm test
 npm run check:mp
-node scripts/devtools.mjs calendar
 ```
 
-For other features, run the affected module tests and the corresponding DevTools check. Reserve full verification and end-to-end runs for releases or cross-cutting refactors. [Repository workflow](./AGENTS.md)
+The Node tests use a synthetic gateway. The static check also runs the standalone WCC/WCSC binaries when installed. For a focused check, run, for example, `node --test tests/calendar.test.mjs`. Contributors using docs-sync verify both READMEs with `python3 ~/.agents/skills/docs-sync/scripts/verify_docs.py . --strict-bilingual`. Simulator commands are opt-in and can open a window. [Repository workflow](./AGENTS.md)
 
-### 3. Ask Yaya
+### 4. Ask Yaya
 
 1. Open **Yaya AI** on Daily Care to resume the active conversation. The Trends and Meals buttons open fresh growth and food conversations. The baby strip shows exact age and today's logged bottle milk, nursing, sleep and diapers. Tap the name to switch babies.
 2. Tap the model name above the input to choose DeepSeek V4.1 Flash, GLM-5.3-Flash, GLM-5.4, Kimi K3, Kimi K3.1 Pro or MiniMax M3.1 Flash. The device remembers your choice and the **Deep thinking** switch. The first chat uses DeepSeek V4.1 Flash with thinking on.
@@ -108,6 +110,8 @@ In **Trends → WHO growth curve**, choose 1 week, 1 month, 3 months, 6 months o
 | `npm run harness:serve` | Builds and starts the release binary using the CloudBase runtime variables. Use `-- --bind 127.0.0.1:9000 --data-dir <dir>` for isolated local development |
 | `npm run check:mp` | Validates Mini-Program & Cloud Function structure, page/component registration, WXML/WXSS syntax, handler bindings, `< 2 MiB` client bundle budget, and WeChat `wcc`/`wcsc` compilation via [scripts/check-mp.mjs](./scripts/check-mp.mjs) |
 | `npm test` | Executes the assistant chat and journal-card tests, behavioral tests, CloudBase PostgreSQL and family isolation, concurrent merge, JD parser, and compiler-fixture tests via `node --test` |
+| `npm run prepare` | Copies the client template on first use and preserves existing local settings |
+| `npm run upload:mp -- -v <version> [-d <description>]` | Uploads an experience build using the local AppID and client settings |
 | `npm run devtools:open` | Opens this project in WeChat DevTools via CLI ([scripts/devtools.mjs](./scripts/devtools.mjs)) |
 | `node scripts/devtools.mjs calendar` | Checks month navigation, activity dots, daily and monthly summaries, and 390 px layout in both text sizes with an in-memory journal. Returns to today. |
 | `node scripts/devtools.mjs growth-moments` | Checks growth point selection after scrolling, photo sizes on Daily Care, the timeline and the album, and horizontal overflow at 390 px in both text sizes using an in-memory journal. |
@@ -119,6 +123,8 @@ In **Trends → WHO growth curve**, choose 1 week, 1 month, 3 months, 6 months o
 | --- | --- | --- |
 | `WECHAT_DEVTOOLS_CLI` | `/Applications/wechatwebdevtools.app/Contents/MacOS/cli` | Custom path to the WeChat DevTools `cli` binary |
 | `WECHAT_DEVTOOLS_AUTO_PORT` | Local port selected per calendar build, `9421` for the full suite | Overrides the DevTools automation WebSocket port. Calendar checks reuse a running simulator when its checkout, Mini-Program files and project configuration match. |
+| `ALLOW_TMP_DEVTOOLS` | unset | Set to `1` to explicitly allow simulator commands from a checkout under `/tmp` or `/private/tmp` |
+| `WECHAT_APPID` | Local private project AppID | Overrides the AppID for `npm run upload:mp` |
 | `PORT` | `9000` | HTTP listener on all interfaces. Override with `serve --bind <address:port>` |
 | `CLOUDBASE_GATEWAY_URL` | required | PostgreSQL gateway origin, `https://<your-env-id>.api.tcloudbasegateway.com` |
 | `CLOUDBASE_PUBLISHABLE_KEY` | required | Public gateway key for caller-scoped RPCs |
@@ -129,7 +135,7 @@ In **Trends → WHO growth curve**, choose 1 week, 1 month, 3 months, 6 months o
 
 ### Deploy and administer CloudBase Run
 
-1. Use the shared PostgreSQL 17 instance in `<your-env-id>` (`ap-shanghai`). Keep the applied family/platform RPC migration. Apply the subsequent serialization migration before serving traffic. It rejects anonymous JWTs and protects concurrent writes to sessions, reflection queues, memory, skills and platform credentials. [Base migration](./cloudbase/migrations/20261129191200_create_anxinya_cloud_harness.sql) · [Concurrency migration](./cloudbase/migrations/20261129194500_serialize_cloud_harness_writes.sql)
+1. Use PostgreSQL 17 in your CloudBase environment. For a fresh database, apply the SQL migrations in filename order. For an existing deployment, apply only outstanding migrations and retain the deployed token-hash prefix so provisional family identities still resolve. [SQL migrations](./cloudbase/migrations)
 2. Build with `docker build -t anxinya-harness harness`. Deploy as CloudBase Run service `anxinya-harness` with the variables above and container port `9000`. Enable CloudRun OpenAPI access for the Mini-Program. Route the environment HTTPS domain’s `/admin`, `/api/v1/*` and `/health` paths to the same service for browser access. The health response is exactly `{"ok":true,"service":"anxinya-harness","runtime":"rust"}`. [Dockerfile](./harness/Dockerfile)
 3. Open `https://<your-cloudrun-domain>/admin`, sign in and enter the API key issued by each vendor you use. The platform defaults for chat and vision are Kimi `k3.1-pro`. All six models in the consumer picker accept images in the stock configuration. The harness sends the public ID `deepseek-v4.1-flash` as `deepseek-v4-flash` on `api.deepseek.com`. Older saved factory catalogs on the original endpoints gain the new presets automatically. For a customized model list, add and enable the IDs you want to offer. The console also supports custom HTTPS OpenAI/Anthropic endpoints, HTTP(S) outbound proxies and an eight-token connectivity probe. Vendor keys are encrypted in PostgreSQL. Preserve the master key with backups.
 4. Edit prompts and global skills, roll back skill revisions, configure stdio/HTTP MCP, or select a family for memory inspection, recall and revision rollback. The multimodal playground uses temporary conversation state. External MCP servers run in the operator playground and offline CLI. Consumer tools receive the verified family’s data.
@@ -141,14 +147,14 @@ Consumer calls go to `anxinya_family_agent_rpc` with the publishable key and the
 
 ### Family identity and offline sync
 
-The default PostgreSQL environment uses the official WeChat Mini-Program provider (`WX_MICRO_APP`, app ID `<your-wechat-appid>`). The client exchanges a one-time `wx.login()` code through CloudBase Auth (`/auth/v1`) for an access JWT and a refresh token. Family RPC calls, media uploads and signed URL requests use the JWT. The client caches the session per environment and refreshes it silently within two minutes of expiry. The family agent RPC accepts a signed WeChat JWT even when it omits `app_metadata.provider`. [CloudBase PostgreSQL authentication](https://docs.cloudbase.net/en/authentication-v2/auth/auth-pg)
+Enable the official WeChat Mini-Program provider (`WX_MICRO_APP`, AppID `<your-wechat-appid>`) in your CloudBase environment. The client exchanges a one-time `wx.login()` code through CloudBase Auth (`/auth/v1`) for an access JWT and a refresh token. Family RPC calls, media uploads and signed URL requests use the JWT. The client caches the session per environment and refreshes it silently within two minutes of expiry. The family agent RPC accepts a signed WeChat JWT even when it omits `app_metadata.provider`. [CloudBase PostgreSQL authentication](https://docs.cloudbase.net/en/authentication-v2/auth/auth-pg)
 
 Before the first successful WeChat sign-in, a device can sync under a provisional `tcb_` identity when the gateway is reachable. On verified sign-in, the RPC uses the existing `clientToken` to migrate family memberships and creation receipts to the WeChat `OPENID`. The app keeps the selected family, unsynced records and pending member preferences. If authentication later becomes unavailable, the journal stays editable locally and retries sync under the bound account.
 
 ```text
 .
 ├── project.config.json            # Mini-Program & CloudBase config (miniprogramRoot + cloudfunctionRoot)
-├── project.private.config.json    # Local IDE compile settings
+├── project.private.config.example.json  # Template for the ignored private WeChat project settings
 ├── package.json                   # Verification, DevTools E2E & cloud deploy scripts
 ├── cloudbase/
 │   └── migrations/                # Versioned CloudBase PostgreSQL schema & SECURITY DEFINER RPC migrations
@@ -176,7 +182,7 @@ Before the first successful WeChat sign-in, a device can sync under a provisiona
 <details>
 <summary>Enabling Live WeChat DevTools Automation, Domain Allowlist & Privacy Declarations</summary>
 
-1. **Enable the IDE service port for targeted checks, full end-to-end tests and CLI operations.**
+1. **Enable the IDE service port for an explicitly requested simulator run or upload.**
    - Open WeChat DevTools (`/Applications/wechatwebdevtools.app`) and sign in via WeChat QR code.
    - Open **Settings -> Security Settings** and turn **Service Port** **On**.
    - Use a 390 px simulator. The calendar check exercises the calendar on Daily Care. The full end-to-end runner sends a greeting to the deployed CloudRun assistant, checks the rendered reply, reopens its history, confirms two fixture cards, and saves and deletes a 120 ml pump record in a disposable fixture. In both text sizes it creates, edits and deletes a multi-photo moment and measures all three gallery layouts. It also checks that dismissing the live meal picker preserves the selected foods.

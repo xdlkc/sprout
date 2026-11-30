@@ -4,35 +4,37 @@
 
 安芽记是面向宝宝第一年的原生微信手记。照护人可以共享日常记录、成长相册、WHO 生长曲线、月子餐与物资记录，也可以带着照片，就当前宝宝的手记向芽芽提问。
 
-小程序保留可离线编辑的手记，通过 CloudBase PostgreSQL 17 和私有云存储同步。无状态 Rust 助手部署在同一上海环境 `<your-env-id>` 的云托管服务中。数据库验证调用者身份与家庭成员关系，每个家庭均有一个同时包含大写字母和数字的八位邀请码。
+首次检出时，手记保存在本机。配置自己的 CloudBase 环境后，可通过 PostgreSQL 17 和私有云存储同步，并在云托管中运行 Rust 助手。数据库验证调用者身份与家庭成员关系，每个家庭均有一个同时包含大写字母和数字的八位邀请码。
 
 ## 快速开始
 
-### 1. 在微信开发者工具中打开并多端同步
+### 1. 打开手记
 
-1. 打开 **微信开发者工具**（`/Applications/wechatwebdevtools.app`），导入本机 `xdlkc/sprout` 仓库的根目录。
+1. 使用 Node.js 20 或更高版本，在仓库根目录运行 `npm ci`。`prepare` 脚本会在首次安装时创建 `miniprogram/config.local.js`。要打开手记，请在微信开发者工具中导入仓库根目录。公开项目使用 `touristappid` 进行离线开发。
 2. 在日常页的示例提示中点「录入我的宝宝」，填写昵称、出生日期、性别、出生孕周和分娩方式。默认保存时会清空当前档案的示例内容，同时移除未动过的其他示例宝宝。关闭清空开关可保留示例。档案列表也支持单独添加宝宝，或确认后删除档案。
-3. 点开左上角的「家庭空间」。微信会自动静默登录，同步成功后显示「☁️ 微信已登录 · 云同步已连接」。在另一台设备上用同一微信账号打开小程序，就能看到已同步的家庭。
+3. 配好云同步后，点开左上角的「家庭空间」。微信会自动静默登录，同步成功后显示「☁️ 微信已登录 · 云同步已连接」。在另一台设备上用同一微信账号打开小程序，就能看到已同步的家庭。
    - 在这里可以查看并复制 **8 位家庭码**，也可以转发微信邀请卡片（`?familyCode=XXXXXXXX`）让其他照护人加入。
    - 打开邀请卡片或输入家庭码，核对家庭预览，再选择自己的家庭身份。显示称呼可以留空，点「确认加入家庭」即可。加入后可在「家庭空间」的「修改我的身份与偏好」中调整个人设置。
    - 家庭空间可打开旧版自定义环境的本机手记。点「打开家庭云空间」即可使用统一云服务。已绑定过旧环境的手记仍保存在原本的本机空间。
 
 使用剪贴板、选照片或录音时，如果微信需要隐私授权，当前抽屉上方会弹出隐私保护指引。点指引名称可阅读全文，点「同意并继续」会接着完成刚才的操作。选择「暂不同意」后，随时可以再点原来的按钮。如果设备阻止复制，弹窗会显示完整内容。也可以直接长按家庭码、购买链接、问诊摘要中的各行文字或助手回复来选取文字。
 
-### 2. 按功能验证
+### 2. 配置云同步与上传
 
-使用 Node.js `>=20`。验证日历时，先开启开发者工具服务端口，选择宽度为 390 px 的模拟器。
+1. **小程序客户端。** 在 Git 忽略的 `miniprogram/config.local.js` 中填写 `envId`、已加入微信合法域名的网关地址 `baseUrl`（`https://<your-env-id>.api.tcloudbasegateway.com`）及 CloudBase 匿名公开密钥 `publishableKey`。存储桶默认为 `anxinya`，`cloudRunService` 默认为 `anxinya-harness`。留空 `wxProviderId` 会自动使用当前小程序的 AppID。可按版本覆盖部分字段，例如 `module.exports.envVersions = { trial: { cloudRunService: 'sprout-trial' } }`。客户端根据 `wx.getAccountInfoSync().miniProgram.envVersion` 选择开发版 `develop`、体验版 `trial` 或正式版 `release`。[客户端配置模板](./miniprogram/config.example.js)
+2. **微信项目。** 若本机还没有私有项目配置，请将 `project.private.config.example.json` 复制为 Git 忽略的 `project.private.config.json`，将其中的 `appid` 填为自己的 `<your-wechat-appid>`。运行 `npm run upload:mp -- -v <版本号> -d "<版本说明>"` 可上传体验版。上传时可用 `WECHAT_APPID` 覆盖本机 AppID。脚本会检查体验版实际使用的云配置，并在 CLI 退出后恢复原始的 `project.config.json`。[微信私有项目模板](./project.private.config.example.json)
+3. **云托管服务端。** 在服务中设置 `CLOUDBASE_GATEWAY_URL`、`CLOUDBASE_PUBLISHABLE_KEY`、`CLOUDBASE_APIKEY`、`ANXINYA_MASTER_KEY` 和 `ANXINYA_ADMIN_PASSWORD`。登录 `https://<your-cloudrun-domain>/admin` 配置模型供应商密钥、端点及路由。服务角色密钥、主密钥、管理密码和供应商凭据只保存在服务端。
+
+### 3. 在命令行静默验证
 
 ```bash
-npm install
-node --test tests/calendar.test.mjs
+npm test
 npm run check:mp
-node scripts/devtools.mjs calendar
 ```
 
-开发其他功能时，运行受影响模块的单测和对应的开发者工具定向检查。发布或跨模块重构时再运行全量校验与端到端测试。[仓库开发约定](./AGENTS.md)
+Node 测试使用模拟网关。静态校验会在已安装独立 WCC/WCSC 编译器时调用它们。也可定向检查单个功能，例如 `node --test tests/calendar.test.mjs`。安装了 docs-sync 的贡献者可用 `python3 ~/.agents/skills/docs-sync/scripts/verify_docs.py . --strict-bilingual` 校验中英文说明。模拟器命令仅供显式调用，运行时可能打开窗口。[仓库开发约定](./AGENTS.md)
 
-### 3. 使用芽芽智能助手
+### 4. 使用芽芽智能助手
 
 1. 从日常记录的「芽芽AI」继续当前对话。「芽芽解读」和「AI识餐」分别打开生长和饮食主题的新对话。宝宝胶囊显示实足月龄、今日已记的瓶喂奶量、亲喂时长、睡眠和便尿次数，多宝宝家庭可点名字切换。
 2. 点输入框上方的模型名称，可选 DeepSeek V4.1 Flash、GLM-5.3-Flash、GLM-5.4、Kimi K3、Kimi K3.1 Pro 或 MiniMax M3.1 Flash。本机会记住模型和「深度思考」开关。首次使用默认选择 DeepSeek V4.1 Flash，并开启深度思考。
@@ -108,6 +110,8 @@ QBB 风格的食物目录分为八类，共 100 项，每项都有独立 SVG 矢
 | `npm run harness:serve` | 构建并按 CloudBase 环境变量启动发布版。使用 `-- --bind 127.0.0.1:9000 --data-dir <dir>` 可在本机独立调试 |
 | `npm run check:mp` | 通过 [scripts/check-mp.mjs](./scripts/check-mp.mjs) 校验小程序与云函数结构、页面与组件注册、WXML/WXSS 语法、事件绑定、`< 2 MiB` 主包体积红线，并调用官方 `wcc`/`wcsc` 编译器实测编译 |
 | `npm test` | 使用 `node --test` 运行助手对话与手记卡片、页面交互、CloudBase PostgreSQL 与家庭权限隔离、双人并发合并、京东解析与异常恢复测试 |
+| `npm run prepare` | 首次使用时从模板生成客户端配置，保留已有的本机设置 |
+| `npm run upload:mp -- -v <版本号> [-d <版本说明>]` | 使用本机 AppID 和客户端配置上传体验版 |
 | `npm run devtools:open` | 通过 CLI 自动在微信开发者工具中打开本项目（[scripts/devtools.mjs](./scripts/devtools.mjs)） |
 | `node scripts/devtools.mjs calendar` | 使用内存手记，在 390 px 模拟器下用标准与长辈字号检查翻月、活动圆点、每日与每月摘要和布局，结束时回到今天。 |
 | `node scripts/devtools.mjs growth-moments` | 使用内存手记，在 390 px 模拟器下用两种字号检查滚动后选中测量点、首页卡片、时间线与相册的照片尺寸，以及页面横向溢出。 |
@@ -119,6 +123,8 @@ QBB 风格的食物目录分为八类，共 100 项，每项都有独立 SVG 矢
 | --- | --- | --- |
 | `WECHAT_DEVTOOLS_CLI` | `/Applications/wechatwebdevtools.app/Contents/MacOS/cli` | 自定义微信开发者工具 `cli` 可执行文件路径 |
 | `WECHAT_DEVTOOLS_AUTO_PORT` | 日历按构建选择本机端口，全量端到端测试使用 `9421` | 指定开发者工具自动化 WebSocket 端口。工作树、小程序文件和项目配置均匹配时，日历检查复用已运行的模拟器。 |
+| `ALLOW_TMP_DEVTOOLS` | 未设置 | 显式设为 `1` 后，可在 `/tmp` 或 `/private/tmp` 下的工作树中运行模拟器命令 |
+| `WECHAT_APPID` | 本机私有项目 AppID | 为 `npm run upload:mp` 指定本次上传使用的 AppID |
 | `PORT` | `9000` | 在所有网卡监听 HTTP，通过 `serve --bind <address:port>` 可覆盖 |
 | `CLOUDBASE_GATEWAY_URL` | 必填 | PostgreSQL 网关地址 `https://<your-env-id>.api.tcloudbasegateway.com` |
 | `CLOUDBASE_PUBLISHABLE_KEY` | 必填 | 家庭 RPC 使用的公开网关密钥 |
@@ -129,7 +135,7 @@ QBB 风格的食物目录分为八类，共 100 项，每项都有独立 SVG 矢
 
 ### 部署与管理云托管服务
 
-1. 使用上海环境 `<your-env-id>`（`ap-shanghai`）中的共享 PostgreSQL 17 实例。保留已应用的家庭与平台 RPC 迁移，在接入请求前执行后续迁移。该迁移会拒绝匿名令牌，并保护会话、待反思队列、记忆、技能和平台凭据的并发写入。[基础迁移](./cloudbase/migrations/20261129191200_create_anxinya_cloud_harness.sql) · [并发迁移](./cloudbase/migrations/20261129194500_serialize_cloud_harness_writes.sql)
+1. 在自己的 CloudBase 环境中使用 PostgreSQL 17。新数据库按文件名顺序执行 SQL 迁移。已有部署只执行尚未应用的迁移，并保留线上函数原有的令牌哈希前缀，以便继续识别临时家庭身份。[SQL 迁移](./cloudbase/migrations)
 2. 执行 `docker build -t anxinya-harness harness` 构建镜像。按上表设置环境变量，部署云托管服务 `anxinya-harness`，容器端口设为 `9000`，为小程序启用云托管 OpenAPI 访问。将环境 HTTPS 域名的 `/admin`、`/api/v1/*` 和 `/health` 路由至同一服务，供浏览器访问。健康检查固定返回 `{"ok":true,"service":"anxinya-harness","runtime":"rust"}`。[Dockerfile](./harness/Dockerfile)
 3. 打开 `https://<your-cloudrun-domain>/admin`，登录并填写所用供应商签发的 API 密钥。平台对话和视觉模型均默认使用 Kimi `k3.1-pro`。出厂配置中，用户端可选的六种模型都可直接接收图片。服务端访问 `api.deepseek.com` 时，将对外标识 `deepseek-v4.1-flash` 映射为 `deepseek-v4-flash`。使用原始端点且保留出厂模型列表的旧配置会自动获得新预设。已自定义列表的运营者可按需添加并启用模型 ID。控制台也支持自定义 HTTPS OpenAI／Anthropic 端点、HTTP(S) 出站代理和八个 token 的连通测试。供应商密钥加密保存在 PostgreSQL 中，应妥善备份主密钥。
 4. 在控制台编辑提示词、全局技能，回滚技能修订，配置 stdio／HTTP MCP，或选择家庭查看记忆、搜索历史与回滚修订。多模态试验区使用临时会话。外部 MCP 供运营试验区或离线 CLI 使用，消费者工具使用已验证的家庭数据。
@@ -141,14 +147,14 @@ QBB 风格的食物目录分为八类，共 100 项，每项都有独立 SVG 矢
 
 ### 家庭身份与离线同步
 
-默认 PostgreSQL 环境使用官方微信小程序登录方式（`WX_MICRO_APP`，小程序 AppID 为 `<your-wechat-appid>`）。客户端通过 CloudBase Auth（`/auth/v1`），用 `wx.login()` 的一次性登录凭证换取访问令牌（JWT）和刷新令牌。家庭 RPC、媒体上传和获取签名链接都使用该 JWT。客户端按云环境缓存会话，并在令牌到期前两分钟内自动刷新。即使签名的微信 JWT 缺少 `app_metadata.provider`，家庭助手 RPC 也会接受该令牌。[CloudBase PostgreSQL 身份认证](https://docs.cloudbase.net/authentication-v2/auth/auth-pg)
+在自己的 CloudBase 环境中启用官方微信小程序登录方式（`WX_MICRO_APP`，小程序 AppID 为 `<your-wechat-appid>`）。客户端通过 CloudBase Auth（`/auth/v1`），用 `wx.login()` 的一次性登录凭证换取访问令牌（JWT）和刷新令牌。家庭 RPC、媒体上传和获取签名链接都使用该 JWT。客户端按云环境缓存会话，并在令牌到期前两分钟内自动刷新。即使签名的微信 JWT 缺少 `app_metadata.provider`，家庭助手 RPC 也会接受该令牌。[CloudBase PostgreSQL 身份认证](https://docs.cloudbase.net/authentication-v2/auth/auth-pg)
 
 首次微信登录成功前，只要能连上网关，设备就能以 `tcb_` 临时身份同步。微信身份验证成功后，RPC 使用原有的 `clientToken` 将家庭成员关系和创建凭据迁移到微信 `OPENID`。当前选中的家庭、尚未同步的记录和待保存的成员偏好都会保留。此后如果登录服务暂时不可用，仍可在本机编辑手记，恢复后会以已绑定的微信账号重试同步。
 
 ```text
 .
 ├── project.config.json            # 小程序与云函数目录配置（miniprogramRoot + cloudfunctionRoot）
-├── project.private.config.json    # 本地开发者工具编译设置
+├── project.private.config.example.json  # 本机私有微信项目配置的模板
 ├── package.json                   # 验证、模拟器自动化与云函数部署脚本
 ├── cloudbase/
 │   └── migrations/                # CloudBase PostgreSQL 版本化建表与 SECURITY DEFINER RPC 迁移脚本
@@ -176,7 +182,7 @@ QBB 风格的食物目录分为八类，共 100 项，每项都有独立 SVG 矢
 <details>
 <summary>开启微信开发者工具服务端口、正式版服务器域名配置与隐私指引声明</summary>
 
-1. **开启服务端口（用于开发者工具定向检查、全量端到端测试及 CLI 操作）**
+1. **显式运行模拟器检查或上传体验版时，开启开发者工具服务端口。**
    - 打开 `微信开发者工具`（`/Applications/wechatwebdevtools.app`）并扫码登录。
    - 进入 **设置 -> 安全设置**，将 **服务端口** 设为 **开启**。
    - 选择宽度为 390 px 的模拟器。日历定向检查只操作首页日历。全量端到端测试向已部署的云托管助手发送问候语，并检查回复排版、重开历史，并在临时手记中确认两张建议卡片、保存并删除 120 ml 吸奶记录，还会在两种字号下创建、编辑、删除多图成长记录，实测三种相册列数，并检查关闭真实手记的餐食选择器后原选择仍然保留。

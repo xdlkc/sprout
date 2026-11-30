@@ -2,6 +2,7 @@ import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import { EventEmitter } from 'node:events'
+import { testCloudConfig } from './cloud-runtime.mjs'
 const require = createRequire(import.meta.url)
 export const mp = fileURLToPath(new URL('../miniprogram/', import.meta.url))
 const copy = (v) => (v === undefined ? undefined : structuredClone(v))
@@ -136,6 +137,7 @@ export function runtime(t, options = {}) {
   globalThis.getApp = () => app
   globalThis.getCurrentPages = () => stack.slice()
   options.setupWx?.(wx)
+  require(path.join(mp, 'utils/cloud')).configure(options.cloudConfig ?? testCloudConfig)
   function definition(base) {
     if (!defs.has(base)) {
       last = null
@@ -256,7 +258,7 @@ export function runtime(t, options = {}) {
     tick: (ms) => t.mock.timers.tick(ms),
     reboot() {
       stop()
-      return runtime(t, { disk, files, reboot: true })
+      return runtime(t, { disk, files, reboot: true, cloudConfig: options.cloudConfig })
     }
   }
 }

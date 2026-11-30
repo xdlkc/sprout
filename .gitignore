@@ -2,7 +2,10 @@ node_modules/
 .DS_Store
 coverage/
 *.log
-/.cloudbase/project.json
+/project.private.config.json
+/miniprogram/config.local.js
+/.cloudbase/
+/harness/cloudbaserc.json
 
 /harness/target/
 .anxinya-harness/

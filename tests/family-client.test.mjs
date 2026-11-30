@@ -1,14 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { runtime, personal, tap, change, choice } from './runtime.mjs'
-import { service, connectPg as setCloud } from './cloud-runtime.mjs'
+import { service, connectPg as setCloud, testCloudConfig } from './cloud-runtime.mjs'
 import { renderer } from './templates.mjs'
 const grandma = {
   role: '奶奶',
   nickname: '阿婆',
   prefs: { large: true, haptic: false, defaultBottleMl: 180, defaultFilter: '喝奶' }
 }
-const wechatOpenid = 'ote0Lxg1cBSTVOT7hoaKHxsuLKzA'
+const wechatOpenid = 'openid-sprout-test-caregiver'
 const providerPath = '/auth/v1/provider/token'
 const signinPath = '/auth/v1/signin/with/provider'
 const refreshPath = '/auth/v1/token'
@@ -51,6 +51,51 @@ function memberChoiceFields(view, page) {
   return view.render(page)
     .filter((n) => n.owner === page && (n.tag === 'choice-group' || n.tag === 'switch'))
     .map((n) => n.props.field || n.dataset.field)
+}
+
+test('an unconfigured client can edit its offline journal without making cloud requests', async (t) => {
+  const request = t.mock.fn()
+  const h = runtime(t, { cloudConfig: {}, setupWx(wx) { wx.request = request } })
+  const cloud = h.util('cloud'), family = h.util('family')
+  assert.equal(cloud.defaultEnv(), '')
+  assert.equal(cloud.available(), false)
+  const store = personal(h, '本机手记')
+  for (const field of ['envId', 'baseUrl', 'publishableKey']) {
+    cloud.configure({ ...testCloudConfig, [field]: '  ' })
+    cloud.init()
+    assert.equal(cloud.activeEnv(), '')
+    assert.equal(await family.sync(), false)
+    cloud.warmHarness()
+  }
+  h.tick(60000)
+  assert.equal(request.mock.callCount(), 0)
+  assert.equal(store.baby().name, '本机手记')
+  assert.deepEqual(h.calls.modals, [])
+})
+
+for (const envVersion of ['develop', 'trial', 'release']) {
+  test('the ' + envVersion + ' client uses its channel gateway, service and WeChat AppID', async (t) => {
+    const appId = 'wx0000000000000002', envId = testCloudConfig.envId + '-' + envVersion
+    const baseUrl = 'https://' + envVersion + '.example.test', cloudRunService = 'harness-' + envVersion
+    const h = runtime(t, {
+      cloudConfig: { ...testCloudConfig, wxProviderId: '', envVersions: {
+        [envVersion]: { envId, baseUrl: baseUrl + '/', cloudRunService }
+      } },
+      setupWx(wx) { wx.getAccountInfoSync = () => ({ miniProgram: { envVersion, appId } }) }
+    })
+    const healthPath = '/v1/cloudrun/' + cloudRunService + '/health'
+    const { requests } = mockPg({ [healthPath]: () => ({ data: {} }) })
+    const cloud = h.util('cloud')
+    cloud.init(testCloudConfig.envId)
+    assert.equal(cloud.available(), false)
+    cloud.init(envId)
+    assert.equal(cloud.activeEnv(), envId)
+    cloud.warmHarness()
+    await new Promise(setImmediate)
+    assert.deepEqual(requests.map((r) => r.url), [providerPath, signinPath, healthPath].map((p) => baseUrl + p))
+    assert.equal(requests[0].data.provider_id, appId)
+    assert.equal(requests[0].header.Authorization, 'Bearer ' + testCloudConfig.publishableKey)
+  })
 }
 
 test('uploadMedia uploads each local gallery file once to its family bucket with stable ordering', async (t) => {
@@ -97,16 +142,16 @@ test('concurrent PostgreSQL RPC and private media share a silent WeChat session 
   assert.deepEqual(codes, ['wx-code-1'])
   const auth = requests.filter((r) => r.path.startsWith('/auth/'))
   assert.deepEqual(auth.map((r) => r.path), [providerPath, signinPath])
-  assert.deepEqual(auth[0].data, { provider_id: '<your-wechat-appid>', provider_code: codes[0] })
+  assert.deepEqual(auth[0].data, { provider_id: testCloudConfig.wxProviderId, provider_code: codes[0] })
   assert.deepEqual(auth[1].data, { provider_token: 'provider-ticket', force_disable_sign_up: false, sync_profile: false })
-  const baseUrl = 'https://' + cloud.defaultEnv() + '.api.tcloudbasegateway.com'
+  const { baseUrl } = testCloudConfig
   for (const r of auth) {
     assert.equal(r.url, baseUrl + r.path)
     assert.equal(r.method, 'POST')
     assert.equal(r.header['Content-Type'], 'application/json')
     assert.ok(r.header['x-device-id'])
     assert.deepEqual(r.header, auth[0].header)
-    assert.match(r.header.Authorization, /^Bearer ey/)
+    assert.equal(r.header.Authorization, 'Bearer ' + testCloudConfig.publishableKey)
   }
   assert.equal(boot.mediaUrls[fileID], baseUrl + '/signed/photo')
   assert.equal(upload.snapshot.babies[0].records[0].photo, fileID)
@@ -849,7 +894,7 @@ test('CloudBase PostgreSQL gateway transport syncs family snapshots, resolves re
     const u = String(opts.url)
     if (u.includes('/v1/storages/object/sign/anxinya')) {
       const out = (opts.data.paths || []).map((objectPath) => ({
-        fullSignedURL: 'https://<your-env-id>.api.tcloudbasegateway.com/signed/' + objectPath
+        fullSignedURL: testCloudConfig.baseUrl + '/signed/' + objectPath
       }))
       opts.success({ statusCode: 200, data: out })
       return
@@ -976,6 +1021,6 @@ test('CloudBase PostgreSQL gateway transport syncs family snapshots, resolves re
   assert.equal(f.info().connected, true)
   assert.equal(pgState.uploads.length, 1)
   assert.equal(pgState.injectedConflict, true)
-  assert.match(s.baby().records[0].photo, /^cloud:\/\/<your-env-id>\/anxinya\//)
-  assert.equal(await f.setEnv('<your-env-id>'), true)
+  assert.ok(s.baby().records[0].photo.startsWith('cloud://' + testCloudConfig.envId + '/anxinya/'))
+  assert.equal(await f.setEnv(testCloudConfig.envId), true)
 })

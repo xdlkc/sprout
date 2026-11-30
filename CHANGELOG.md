@@ -10,12 +10,12 @@ All notable changes to this project will be documented in this file.
   WHO 生长曲线新增周视图和月视图。点选或逐条切换测量点，可查看测量时间、较上次的变化及插值得到的同龄 WHO 参考值。
 - The Daily Care Growth Moments card shows the latest entry and up to four recent photo thumbnails. Tap a thumbnail to preview that entry’s gallery.
   首页成长记录卡片展示最新一条记录和最多四张近期照片，点缩略图即可预览该条记录的整组照片。
-- The Apple Calendar-style journal picker shows monthly totals, activity dots and a selected-day agenda. Caregivers can open a day from the date stepper or timeline and pick dates inline when filling out forms. Run `node scripts/devtools.mjs calendar` for the calendar’s 390 px simulator check in both text sizes.
-  新增 Apple 日历风格的手记日期选择器，可查看月汇总、活动圆点和选中日期的明细。从日期栏或时间线可打开当天手记，填写表单时可就地选日。运行 `node scripts/devtools.mjs calendar` 可在 390 px 模拟器上定向检查两种字号。
+- The Apple Calendar-style journal picker shows monthly totals, activity dots and a selected-day agenda. Caregivers can open a day from the date stepper or timeline and pick dates inline when filling out forms.
+  新增 Apple 日历风格的手记日期选择器，可查看月汇总、活动圆点和选中日期的明细。从日期栏或时间线可打开当天手记，填写表单时可就地选日。
 - Yaya Assistant shows the baby’s exact age and today’s journal totals, offers four photo and routine scenarios, and streams formatted replies with Stop, Retry, Copy and follow-up questions. Caregivers can resume and delete local threads per family and baby, and confirm several journal cards together. Trends and Meals now open their AI scenes directly from the page title.
   芽芽智能助手展示宝宝实足月龄和今日手记，提供拍照识便、拍餐盘入账、一句话记手记和作息复盘。流式排版回复支持停止、重试、复制和追问。本机按家庭与宝宝恢复、删除对话，可批量确认手记卡。趋势与月子餐页标题旁新增对应场景入口。
-- The page title is now Yaya Assistant. Caregivers can choose from six models and toggle live thinking above the message input. The device remembers both choices. Reasoning appears in a collapsible card and completed replies identify the answering model. Run `node scripts/devtools.mjs agent` for the 390 px check in both text sizes.
-  页面标题统一为「芽芽智能助手」。输入框上方可选择六种模型、开关深度思考，本机会记住两项偏好。思考内容在可折叠的卡片中逐步显示，答复下方标明本轮模型。运行 `node scripts/devtools.mjs agent` 可在 390 px 模拟器上检查两种字号。
+- The page title is now Yaya Assistant. Caregivers can choose from six models and toggle live thinking above the message input. The device remembers both choices. Reasoning appears in a collapsible card and completed replies identify the answering model.
+  页面标题统一为「芽芽智能助手」。输入框上方可选择六种模型、开关深度思考，本机会记住两项偏好。思考内容在可折叠的卡片中逐步显示，答复下方标明本轮模型。
 - The consumer stream adds safe progress stages and optional follow-up questions to the final reply. Older streams and JSON clients remain compatible. JD product-page lookups use the same whitelisted gateway as chat.
   用户端流式接口新增安全进度阶段，最终回复可携带追问。兼容旧版流和 JSON 客户端。京东商品页查询也经过同一白名单网关。
 
@@ -32,8 +32,8 @@ All notable changes to this project will be documented in this file.
 
 - Growth entries can include any combination of weight, length and head circumference. Caregivers can choose weight only, log directly from a WHO curve, or dictate several measurements together, including weights in jin. Curves and clinic summaries show the measurements taken, and diaper size reminders use the latest recorded weight.
   生长记录可任选体重、身长和头围，也可从 WHO 曲线直接登记，或语音一次输入多项测量（支持斤）。曲线与儿保摘要只显示实际测量值，纸尿裤升码提醒采用最近体重。
-- The default PostgreSQL environment signs in silently with `wx.login()` and the official `WX_MICRO_APP` provider. Family sync and private media use a renewable CloudBase Auth JWT. Family Space shows when WeChat is signed in.
-  默认 PostgreSQL 环境使用 `wx.login()` 和官方 `WX_MICRO_APP` 身份源静默登录。家庭同步和私有媒体使用可刷新的 CloudBase Auth JWT，家庭空间显示微信登录状态。
+- A configured PostgreSQL environment signs in silently with `wx.login()` and the official `WX_MICRO_APP` provider. Family sync and private media use a renewable CloudBase Auth JWT. Family Space shows when WeChat is signed in.
+  配好 PostgreSQL 环境后，小程序使用 `wx.login()` 和官方 `WX_MICRO_APP` 身份源静默登录。家庭同步和私有媒体使用可刷新的 CloudBase Auth JWT，家庭空间显示微信登录状态。
 - A dedicated Nursing page (`pages/nursing/index`) shows the active side, today’s nursing records and per-side totals in both text sizes. Manual and voice drafts, timeline edits and daily-stat edits open on this page.
   独立喂哺页（`pages/nursing/index`）在两种字号下均显示当前侧、今日记录和分侧合计。手动或语音草稿、时间线和日统计的编辑操作均可进入此页。
 
@@ -41,8 +41,8 @@ All notable changes to this project will be documented in this file.
   首次使用可将示例档案改为真实宝宝，并选择是否清空示例。档案支持分娩方式、16 字昵称和删除确认，新宝宝按月龄设置产后阶段。
 - Shared date arrows and a return-to-today action on Daily Care, Trends and Meals. Manual sleep entries show their duration and offer four presets.
   日常、趋势和六餐页共用日期箭头及「回到今天」。手动睡眠记录显示时长并提供四种预设。
-- Bound Tencent CloudBase PostgreSQL environment (`<your-env-id>`) out of the box via versioned SQL migrations (`cloudbase/migrations/`), `SECURITY DEFINER` atomic RPC (`public.anxinya_rpc`), RLS-protected tables (`anxinya_families`, `anxinya_members`, `anxinya_creation_receipts`) and private PG Storage (`anxinya` bucket).
-  项目预绑定 CloudBase PostgreSQL 环境 `<your-env-id>`。`cloudbase/migrations/` 提供版本化迁移，`public.anxinya_rpc` 提供原子同步，RLS 保护家庭、成员与创建凭据表，私有 `anxinya` 存储桶保存媒体。
+- Versioned SQL migrations in `cloudbase/migrations/` set up a CloudBase PostgreSQL environment with the atomic `public.anxinya_rpc` function, RLS-protected family tables and private media in the `anxinya` bucket.
+  `cloudbase/migrations/` 提供 CloudBase PostgreSQL 的版本化迁移。`public.anxinya_rpc` 提供原子同步，RLS 保护家庭、成员与创建凭据表，私有 `anxinya` 存储桶保存媒体。
 - Family isolation using random 8-character uppercase alphanumeric Family Codes (`[A-Z0-9]{8}` with both letters and digits), server-side `OPENID` membership checks, WeChat share-card invites (`?familyCode=XXXXXXXX`), member identity onboarding (`妈妈`/`爸爸`/`奶奶`/`外婆`/`月嫂` + custom nicknames), per-member UI preferences (font size, haptics, quick bottle `ml`, default timeline filter), timeline recorder attribution, and offline-resilient optimistic concurrent merge sync.
   家庭使用同时含大写字母和数字的八位家庭码，由服务端核验 `OPENID` 成员关系。支持微信邀请卡、照护人身份与昵称、个人字号与触感设置、快捷奶量和时间线筛选。时间线显示记录人，离线修改在联网后合并。
 - First-class JD.com (`京东`) support in Supply Inventory (`pages/inventory/index`): one-tap clipboard import (`读取剪贴板`), smart parsing for `【京东】` share text, `3.cn`/`u.jd.com`/`item.jd.com` URLs, SKUs, and tokens, short-link redirect SKU resolution (`resolveJdProduct`), `京东` platform badges, and one-tap jump to the official JD WeChat Mini-Program (`wx91d27dbf599dff74`) with copy-link fallback.
@@ -62,6 +62,10 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- **Breaking** for checkouts that used the bundled cloud settings. Run `npm run prepare`, fill in `miniprogram/config.local.js` and set the AppID in `project.private.config.json` to reconnect. Fresh checkouts start with an offline journal. The client supports separate development, trial and release settings. `npm run upload:mp` uses the local AppID for the duration of an upload.
+  **原先使用内置云配置的工作区需要迁移。** 运行 `npm run prepare`，填写 `miniprogram/config.local.js`，并在 `project.private.config.json` 中设置 AppID，即可恢复云连接。新检出默认使用离线手记，可分别配置开发版、体验版和正式版。`npm run upload:mp` 仅在上传期间使用本机 AppID。
+- Routine verification runs headlessly with `npm test` and `npm run check:mp`. Simulator automation is opt-in and requires `ALLOW_TMP_DEVTOOLS=1` in temporary worktrees.
+  日常验证通过 `npm test` 和 `npm run check:mp` 在命令行静默运行。模拟器自动化需显式调用，临时工作树还需设置 `ALLOW_TMP_DEVTOOLS=1`。
 - Daily Care’s hero now opens the baby’s profile from the age badge. The adjacent D3 toggle has been removed. Vitamin D3 can be logged under Health.
   首页保留日龄标签作为宝宝档案入口，移除旁边的 D3 开关。维生素 D3 可在健康记录中登记。
 - Both GitHub READMEs now use the Sprout (安芽记) name and document the on-demand verification workflow.

@@ -2,17 +2,17 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { runtime, personal, tap, change } from './runtime.mjs'
 import { renderer } from './templates.mjs'
-import { connectPg, service } from './cloud-runtime.mjs'
+import { connectPg, service, testHarnessUrl } from './cloud-runtime.mjs'
 import serverJd from '../cloudfunctions/anxinya-sync/jd.js'
 
 const sku = '100215958532'
 const canonical = 'https://item.jd.com/' + sku + '.html'
 const mobile = 'https://item.m.jd.com/product/' + sku + '.html'
-const tracked = canonical + '?pcdk=YJqSOyWgWQTAzCJiIvqXDpdcDUEmhagI7OCsEhhnT8aSNvnUehH1C2wvPvdDMEGU.qliT.8Idm'
+const tracked = canonical + '?pcdk=synthetic-share-tracking-token'
 const title = '新贝奶瓶消毒烘干一体机 蒸汽消毒机消毒柜婴儿奶瓶消毒器带烘干8035'
 const html = '<title>' + title + '【图片 价格 品牌 评论】-京东</title><meta name="keywords" content="' + title + ', 京东"/>'
 
-const gatewayPage = 'https://<your-env-id>.api.tcloudbasegateway.com/v1/cloudrun/anxinya-harness/api/v1/inventory/jd-page'
+const gatewayPage = testHarnessUrl + '/api/v1/inventory/jd-page'
 async function gateway(h, receive) {
   h.util('family').setForeground(false)
   connectPg(h, service().client('openid-a'))

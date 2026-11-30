@@ -1,23 +1,18 @@
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { createServer } from 'node:net'
 import { setTimeout as delay } from 'node:timers/promises'
 import { execFile, execFileSync } from 'node:child_process'
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 import automator from 'miniprogram-automator'
 import foodCatalog from '../miniprogram/utils/food-catalog.js'
+import { findDevToolsCli } from './wechat-project.mjs'
+import { prepareConfig } from './prepare-config.mjs'
 
-const projectPath = fileURLToPath(new URL('../', import.meta.url))
-const candidates = [
-  process.env.WECHAT_DEVTOOLS_CLI,
-  '/Applications/wechatwebdevtools.app/Contents/MacOS/cli',
-  path.join(os.homedir(), 'Applications/wechatwebdevtools.app/Contents/MacOS/cli'),
-  '/Applications/微信开发者工具.app/Contents/MacOS/cli'
-].filter(Boolean)
-const cliPath = candidates.find((f) => fs.existsSync(f))
+const projectPath = fs.realpathSync(fileURLToPath(new URL('../', import.meta.url)))
+const cliPath = findDevToolsCli()
 const autoPort = Number(process.env.WECHAT_DEVTOOLS_AUTO_PORT || 9421)
 const help =
   '请安装微信开发者工具稳定版，打开工具并扫码登录。进入「设置 → 安全设置 → 服务端口」并开启，然后重新运行命令。自定义安装路径可用 WECHAT_DEVTOOLS_CLI 指定 cli。'
@@ -26,12 +21,12 @@ const automationArgs = (port) => ['auto', '--project', projectPath, '--auto-port
 const connectPort = (port) => automator.connect({ wsEndpoint: `ws://127.0.0.1:${port}` })
 
 async function connectMini(port = autoPort, timeout = 45000) {
-  // A listening automation port can still be serving the previous compilation.
-  execFileSync(cliPath, automationArgs(port), {
-    stdio: 'pipe',
-    timeout
-  })
-  return connectPort(port)
+  try {
+    return await connectPort(port)
+  } catch {
+    execFileSync(cliPath, automationArgs(port), { stdio: 'pipe', timeout })
+    return connectPort(port)
+  }
 }
 
 async function launchPage(mini, path) {
@@ -827,7 +822,9 @@ function simulatorBuild() {
       hash.update(relative).update('\0').update(fs.readFileSync(file)).update('\0')
     }
   }
-  for (const source of ['project.config.json', 'project.private.config.json', 'miniprogram']) include(source)
+  include('project.config.json')
+  if (fs.existsSync(path.join(projectPath, 'project.private.config.json'))) include('project.private.config.json')
+  include('miniprogram')
   return hash.digest('hex')
 }
 
@@ -839,23 +836,8 @@ async function connectSimulator(build) {
   if (existing) {
     const previous = await existing.evaluate(() => getApp()?.simulatorBuild).catch(() => '')
     if (previous === build) return existing
-    if (fixed) {
-      // DevTools can report success while another project still owns an explicitly pinned port.
-      const token = randomUUID()
-      try { await existing.evaluate((token) => { if (getApp()) getApp().simulatorReconnect = token }, token) }
-      finally { await existing.disconnect() }
-      const mini = await connectMini(port, 8000)
-      const stale = await mini.evaluate((token) => {
-        const app = getApp()
-        if (app?.simulatorReconnect !== token) return false
-        delete app.simulatorReconnect
-        return true
-      }, token)
-      if (!stale) return mini
-      await mini.disconnect()
-      throw Error('指定的自动化端口仍连接旧的项目窗口，请选择空闲端口或取消 WECHAT_DEVTOOLS_AUTO_PORT')
-    }
     await existing.disconnect()
+    if (fixed) throw Error('指定的自动化端口仍连接旧的项目窗口，请选择空闲端口或取消 WECHAT_DEVTOOLS_AUTO_PORT')
     port = await freePort()
   }
   // The simulator starts accepting connections before the CLI finishes opening the project window.
@@ -1316,7 +1298,11 @@ async function e2e() {
     'px · 两种字号 · 4 页签 · 成长记录与多图相册 · 亲喂与吸奶 · 芽芽智能助手云端回复与手记卡片 · 语音速记 · 百项餐食图鉴 · 新生儿档案 · 家庭邀请与偏好 · 京东剪贴板 · 底栏与横向布局')
 }
 try {
+  const temporary = ['/tmp', '/private/tmp'].some((dir) => projectPath === dir || projectPath.startsWith(dir + path.sep))
+  if (temporary && process.env.ALLOW_TMP_DEVTOOLS !== '1')
+    throw Error('临时工作树默认禁止启动微信开发者工具。如需打开模拟器，请显式设置 ALLOW_TMP_DEVTOOLS=1。')
   if (!cliPath) throw Error('未找到微信开发者工具 CLI。')
+  prepareConfig(projectPath)
   if (process.argv[2] === 'open')
     execFileSync(cliPath, ['open', '--project', projectPath], { stdio: 'inherit', timeout: 45000 })
   else if (process.argv[2] === 'calendar') await calendar()
