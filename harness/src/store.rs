@@ -212,6 +212,7 @@ impl Gateway {
 
 pub enum StoreBackend {
     Cloud(Gateway),
+    SelfHost(Box<crate::selfhost::SelfHost>),
     File(PathBuf),
 }
 #[derive(Clone)]
@@ -234,8 +235,12 @@ fn setting(key: &str) -> String {
 }
 impl App {
     pub fn from_env(dir: Option<PathBuf>) -> Result<Self> {
+        let admin_password = setting("ANXINYA_ADMIN_PASSWORD");
         let backend = match dir {
             Some(d) => StoreBackend::File(d),
+            None if !setting("DATABASE_URL").trim().is_empty() => StoreBackend::SelfHost(Box::new(
+                crate::selfhost::SelfHost::from_env(&admin_password)?,
+            )),
             None => StoreBackend::Cloud(Gateway::new(
                 &setting("CLOUDBASE_GATEWAY_URL"),
                 setting("CLOUDBASE_PUBLISHABLE_KEY"),
@@ -244,10 +249,7 @@ impl App {
         };
         Self::with_security(
             backend,
-            Security::new(
-                setting("ANXINYA_MASTER_KEY"),
-                setting("ANXINYA_ADMIN_PASSWORD"),
-            ),
+            Security::new(setting("ANXINYA_MASTER_KEY"), admin_password),
             crate::network::system_roots(),
         )
     }
@@ -272,10 +274,18 @@ impl App {
             locks: std::array::from_fn(|_| Arc::default()),
         })))
     }
+    pub fn selfhost(&self) -> Option<&crate::selfhost::SelfHost> {
+        match &self.backend {
+            StoreBackend::SelfHost(s) => Some(s),
+            _ => None,
+        }
+    }
     pub(crate) fn secrets(&self) -> Vec<String> {
         let mut keys: Vec<_> = self.security.secrets().cloned().collect();
-        if let StoreBackend::Cloud(g) = &self.backend {
-            keys.push(g.service.clone());
+        match &self.backend {
+            StoreBackend::Cloud(g) => keys.push(g.service.clone()),
+            StoreBackend::SelfHost(s) => s.extend_secrets(&mut keys),
+            StoreBackend::File(_) => {}
         }
         keys
     }
@@ -324,6 +334,7 @@ impl App {
                 )
                 .await
             }
+            StoreBackend::SelfHost(s) => s.platform_rpc(p).await,
             StoreBackend::File(d) => LocalStore::transact(d, |s| s.platform(action, &p)),
         }
     }
@@ -334,16 +345,25 @@ impl App {
         self.admin_family("OFFLINE1")
     }
     pub(crate) fn caller(&self, code: &str, bearer: &str) -> Result<Family> {
-        let StoreBackend::Cloud(g) = &self.backend else {
-            return Err(Error::wechat());
-        };
-        if bearer.is_empty()
-            || crate::security::constant_match(bearer, &g.service)
-            || bearer == g.publishable
-        {
-            return Err(Error::wechat());
+        match &self.backend {
+            StoreBackend::Cloud(g) => {
+                if bearer.is_empty()
+                    || crate::security::constant_match(bearer, &g.service)
+                    || bearer == g.publishable
+                {
+                    return Err(Error::wechat());
+                }
+                Family::new(self, code, FamilyAccess::Caller(bearer.into()))
+            }
+            StoreBackend::SelfHost(s) => {
+                if bearer.is_empty() || self.security.password_matches(bearer) {
+                    return Err(Error::wechat());
+                }
+                s.verify_access_jwt(bearer, chrono::Utc::now().timestamp())?;
+                Family::new(self, code, FamilyAccess::Caller(bearer.into()))
+            }
+            StoreBackend::File(_) => Err(Error::wechat()),
         }
-        Family::new(self, code, FamilyAccess::Caller(bearer.into()))
     }
     pub(crate) fn admin_family(&self, code: &str) -> Result<Family> {
         Family::new(self, code, FamilyAccess::Admin)
@@ -414,6 +434,14 @@ impl Family {
                     p,
                 )
                 .await
+            }
+            (StoreBackend::SelfHost(s), FamilyAccess::Caller(jwt)) => {
+                p.as_object_mut().unwrap().remove("adminOverride");
+                s.family_caller_rpc(jwt, p).await
+            }
+            (StoreBackend::SelfHost(s), FamilyAccess::Admin) => {
+                p["adminOverride"] = json!("true");
+                s.family_admin_rpc(p).await
             }
             _ => Err(Error::wechat()),
         }

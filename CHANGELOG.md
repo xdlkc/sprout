@@ -6,6 +6,8 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- Single-server self-hosted mode in `anxinya-harness` (`DATABASE_URL`) and `deploy/selfhost/`: direct PostgreSQL 17 connectivity with transactional `SET LOCAL ROLE` and `request.jwt.claims` RLS enforcement, built-in WeChat Mini-Program `/auth/v1/*` `jscode2session` JWT issuance and refresh rotation, `/v1/rdb/rest/rpc/anxinya_rpc` gateway endpoint, family-scoped HMAC-signed local media storage (`/v1/storages/*`) with `Cache-Control: private, max-age=3600`, nested `/v1/cloudrun/anxinya-harness/*` routes for zero-rewrite Mini-Program configuration, and a turnkey Docker Compose + Caddy + `init-db.sh` deployment bundle.
+  `anxinya-harness`（`DATABASE_URL`）与 `deploy/selfhost/` 新增单服务器自托管模式：支持通过事务内 `SET LOCAL ROLE` 与 `request.jwt.claims` 强制执行行级安全策略的 PostgreSQL 17 直连、内置微信小程序 `/auth/v1/*` `jscode2session` 登录换票与令牌刷新、`/v1/rdb/rest/rpc/anxinya_rpc` 接口、按家庭鉴权并带 HMAC 签名及 `Cache-Control: private, max-age=3600` 的本地媒体存储（`/v1/storages/*`）、兼容小程序零改动的 `/v1/cloudrun/anxinya-harness/*` 路由，以及开箱即用的 Docker Compose、Caddy 与 `init-db.sh` 部署套件。
 - WHO growth curves now include week and month views. Tap a point or step between readings to see the measurement time, previous-reading change and interpolated WHO reference values.
   WHO 生长曲线新增周视图和月视图。点选或逐条切换测量点，可查看测量时间、较上次的变化及插值得到的同龄 WHO 参考值。
 - The Daily Care Growth Moments card shows the latest entry and up to four recent photo thumbnails. Tap a thumbnail to preview that entry’s gallery.

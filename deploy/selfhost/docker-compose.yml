@@ -1,0 +1,91 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-sprout}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      DATABASE_APP_ROLE: ${DATABASE_APP_ROLE:-anxinya_app}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - ${SPROUT_DB_DIR:-./data/db}:/var/lib/postgresql/data
+      - ./init-db.sh:/docker-entrypoint-initdb.d/10-sprout-init.sh:ro
+      - ../../cloudbase/migrations:/opt/sprout-migrations:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-postgres} -d $${POSTGRES_DB:-sprout}"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  db-init:
+    image: postgres:17-alpine
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGUSER: ${POSTGRES_USER:-postgres}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      PGDATABASE: ${POSTGRES_DB:-sprout}
+      DATABASE_APP_ROLE: ${DATABASE_APP_ROLE:-anxinya_app}
+      MIGRATIONS_DIR: /opt/sprout-migrations
+    volumes:
+      - ./init-db.sh:/usr/local/bin/init-db.sh:ro
+      - ../../cloudbase/migrations:/opt/sprout-migrations:ro
+      - ${SPROUT_MEDIA_DIR:-./data/media}:/var/lib/sprout/media
+    entrypoint:
+      - /bin/sh
+      - -ceu
+      - |
+        mkdir -p /var/lib/sprout/media
+        chown 65532:65532 /var/lib/sprout/media
+        chmod 0700 /var/lib/sprout/media
+        /usr/local/bin/init-db.sh
+
+  anxinya-harness:
+    build:
+      context: ../../harness
+      dockerfile: Dockerfile
+    image: anxinya-harness:local
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      db-init:
+        condition: service_completed_successfully
+    environment:
+      PORT: "9000"
+      DATABASE_URL: ${DATABASE_URL:-postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-sprout}}
+      DATABASE_APP_ROLE: ${DATABASE_APP_ROLE:-anxinya_app}
+      SPROUT_PUBLISHABLE_KEY: ${SPROUT_PUBLISHABLE_KEY:?Set SPROUT_PUBLISHABLE_KEY in .env}
+      SPROUT_JWT_SECRET: ${SPROUT_JWT_SECRET:?Set SPROUT_JWT_SECRET in .env}
+      SPROUT_MEDIA_DIR: /var/lib/sprout/media
+      SPROUT_PUBLIC_BASE_URL: ${SPROUT_PUBLIC_BASE_URL:-}
+      WECHAT_APPID: ${WECHAT_APPID:-}
+      WECHAT_SECRET: ${WECHAT_SECRET:-}
+      ANXINYA_MASTER_KEY: ${ANXINYA_MASTER_KEY:?Set ANXINYA_MASTER_KEY in .env}
+      ANXINYA_ADMIN_PASSWORD: ${ANXINYA_ADMIN_PASSWORD:?Set ANXINYA_ADMIN_PASSWORD in .env}
+    expose:
+      - "9000"
+    volumes:
+      - ${SPROUT_MEDIA_DIR:-./data/media}:/var/lib/sprout/media
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - anxinya-harness
+    environment:
+      SPROUT_DOMAIN: ${SPROUT_DOMAIN:-:80}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${SPROUT_CADDY_DATA_DIR:-./data/caddy/data}:/data
+      - ${SPROUT_CADDY_CONFIG_DIR:-./data/caddy/config}:/config

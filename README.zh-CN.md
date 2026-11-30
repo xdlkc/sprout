@@ -4,7 +4,7 @@
 
 安芽记是面向宝宝第一年的原生微信手记。照护人可以共享日常记录、成长相册、WHO 生长曲线、月子餐与物资记录，也可以带着照片，就当前宝宝的手记向芽芽提问。
 
-首次检出时，手记保存在本机。配置自己的 CloudBase 环境后，可通过 PostgreSQL 17 和私有云存储同步，并在云托管中运行 Rust 助手。数据库验证调用者身份与家庭成员关系，每个家庭均有一个同时包含大写字母和数字的八位邀请码。
+首次检出时，手记保存在本机。可配置单台自托管 Linux 服务器（[`deploy/selfhost/`](./deploy/selfhost)）或腾讯云 CloudBase 环境，通过 PostgreSQL 17 和私有媒体存储同步，并运行 Rust 助手（`anxinya-harness`）。数据库验证调用者身份与家庭成员关系，每个家庭均有一个同时包含大写字母和数字的八位邀请码。
 
 ## 快速开始
 
@@ -126,12 +126,32 @@ QBB 风格的食物目录分为八类，共 100 项，每项都有独立 SVG 矢
 | `ALLOW_TMP_DEVTOOLS` | 未设置 | 显式设为 `1` 后，可在 `/tmp` 或 `/private/tmp` 下的工作树中运行模拟器命令 |
 | `WECHAT_APPID` | 本机私有项目 AppID | 为 `npm run upload:mp` 指定本次上传使用的 AppID |
 | `PORT` | `9000` | 在所有网卡监听 HTTP，通过 `serve --bind <address:port>` 可覆盖 |
-| `CLOUDBASE_GATEWAY_URL` | 必填 | PostgreSQL 网关地址 `https://<your-env-id>.api.tcloudbasegateway.com` |
-| `CLOUDBASE_PUBLISHABLE_KEY` | 必填 | 家庭 RPC 使用的公开网关密钥 |
-| `CLOUDBASE_APIKEY` | 服务端密钥 | 管理平台配置及查看指定家庭时使用的 service-role 密钥 |
+| `DATABASE_URL` | *（未设置）* | 启用单机自托管模式，通过 TCP 直连 PostgreSQL 17（`postgres://...`），替代 `CLOUDBASE_GATEWAY_URL` 与 `CLOUDBASE_APIKEY` |
+| `DATABASE_APP_ROLE` | `anxinya_app` | 自托管事务内通过 `SET LOCAL ROLE` 切换的非超级用户 `NOBYPASSRLS` 数据库角色 |
+| `SPROUT_PUBLISHABLE_KEY` | 自托管必填 | 用于 `/auth/v1/*` 登录换票及临时匿名 `anxinya_rpc` 请求的公开客户端密钥 |
+| `SPROUT_JWT_SECRET` | 服务端密钥（`>= 32` 字节） | 自托管模式下签发访问／刷新 JWT 与本地媒体下载链接的独立 HMAC-SHA256 密钥 |
+| `SPROUT_MEDIA_DIR` | `/var/lib/sprout/media` | 自托管模式下按家庭隔离存储媒体附件（`<familyCode>/<name>`）的本机目录 |
+| `SPROUT_PUBLIC_BASE_URL` | *（取自 `Host`）* | 生成 `fullSignedURL` 时可选指定的对外基准域名（如 `https://sprout.example.com`） |
+| `WECHAT_SECRET` | 服务端密钥 | 与 `WECHAT_APPID` 配套的微信小程序 AppSecret，供 `/auth/v1/provider/token` 调用官方 `jscode2session` |
+| `CLOUDBASE_GATEWAY_URL` | CloudBase 模式必填 | PostgreSQL 网关地址 `https://<your-env-id>.api.tcloudbasegateway.com` |
+| `CLOUDBASE_PUBLISHABLE_KEY` | CloudBase 模式必填 | 家庭 RPC 使用的公开网关密钥 |
+| `CLOUDBASE_APIKEY` | 服务端密钥 | CloudBase 模式下管理平台配置及查看指定家庭时使用的 service-role 密钥 |
 | `ANXINYA_MASTER_KEY` | 服务端密钥 | 用于派生 AES-256-GCM 加密密钥，须高熵且稳定 |
 | `ANXINYA_ADMIN_PASSWORD` | 服务端密钥 | 控制台密码、管理 API 的 Bearer 凭据及会话签名密钥 |
 | `WECHAT_CLOUD_ENV` | *（空）* | 运行 `npm run cloud:deploy` 时默认使用的微信 `wx.cloud` 环境 ID（未通过命令行参数传入时生效） |
+
+### 单台 Linux 服务器自托管部署
+
+无需改动小程序客户端代码，即可在单台 Linux 服务器上运行 PostgreSQL 17、`anxinya-harness` 与 Caddy：
+
+1. 将 [`deploy/selfhost/.env.example`](./deploy/selfhost/.env.example) 复制为 `deploy/selfhost/.env`，执行 `chmod 600 deploy/selfhost/.env`，填写高强度密钥（`POSTGRES_PASSWORD`、`SPROUT_PUBLISHABLE_KEY`、`SPROUT_JWT_SECRET`、`ANXINYA_MASTER_KEY`、`ANXINYA_ADMIN_PASSWORD`）以及小程序 `WECHAT_APPID` 和 `WECHAT_SECRET`。
+2. 启动自托管服务栈：
+   ```bash
+   docker compose -f deploy/selfhost/docker-compose.yml up -d --build
+   ```
+   [`init-db.sh`](./deploy/selfhost/init-db.sh) 会自动启用 `pgcrypto`，创建非超级用户 `NOBYPASSRLS` 角色（`anxinya_app`、`anxinya_owner`、`anon`、`authenticated`、`service_role`），按文件名顺序执行 [`cloudbase/migrations/*.sql`](./cloudbase/migrations)，并强制开启 `FORCE ROW LEVEL SECURITY`。PostgreSQL 仅监听本机回环地址 `127.0.0.1:5432`。
+3. 域名备案完成前可保留 `SPROUT_DOMAIN=:80` 通过公网 IP 先行验证；域名解析生效后，改为 `SPROUT_DOMAIN=sprout.example.com` 与 `SPROUT_PUBLIC_BASE_URL=https://sprout.example.com`，[`Caddyfile`](./deploy/selfhost/Caddyfile) 会自动申请并续期 Let's Encrypt HTTPS 证书，并以 `flush_interval -1` 无缓冲转发 SSE 流式响应。
+4. 在 `miniprogram/config.local.js` 中设置 `envId: 'sprout-selfhost'`、`baseUrl: 'https://sprout.example.com'` 及与 `SPROUT_PUBLISHABLE_KEY` 一致的 `publishableKey`，并在微信公众平台将 `https://sprout.example.com` 加入 `request` 和 `downloadFile` 合法域名。浏览器打开 `https://sprout.example.com/admin` 即可配置大模型供应商密钥。
 
 ### 部署与管理云托管服务
 
@@ -157,7 +177,9 @@ QBB 风格的食物目录分为八类，共 100 项，每项都有独立 SVG 矢
 ├── project.private.config.example.json  # 本机私有微信项目配置的模板
 ├── package.json                   # 验证、模拟器自动化与云函数部署脚本
 ├── cloudbase/
-│   └── migrations/                # CloudBase PostgreSQL 版本化建表与 SECURITY DEFINER RPC 迁移脚本
+│   └── migrations/                # PostgreSQL 17 版本化建表与 SECURITY DEFINER RPC 迁移脚本
+├── deploy/
+│   └── selfhost/                  # 单机自托管 Docker Compose、Caddyfile、.env.example 与 init-db.sh
 ├── cloudfunctions/
 │   └── anxinya-sync/              # 旧版手记云函数，保留供历史部署维护与回归测试
 ├── harness/                       # 云托管 Dockerfile、Rust 服务、领域数据、内置技能与 API 测试

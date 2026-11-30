@@ -9,3 +9,5 @@ coverage/
 
 /harness/target/
 .anxinya-harness/
+/deploy/selfhost/.env
+/deploy/selfhost/data/

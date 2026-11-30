@@ -4,7 +4,7 @@ English | [简体中文](./README.zh-CN.md)
 
 Sprout is a native WeChat journal for a baby’s first year. Caregivers share daily records, photo memories, WHO growth charts, postpartum meals and supplies, and can ask a photo-aware assistant about the selected baby’s journal.
 
-A fresh checkout keeps the journal on the device. Configure your CloudBase environment to sync through PostgreSQL 17 and private Storage and to run the Rust assistant on CloudBase Run. PostgreSQL verifies the caller and family membership. Each family has an eight-character invitation code containing both uppercase letters and digits.
+A fresh checkout keeps the journal on the device. Configure either a single self-hosted Linux server ([`deploy/selfhost/`](./deploy/selfhost)) or a Tencent CloudBase environment to sync through PostgreSQL 17 and private media storage and to run the Rust assistant (`anxinya-harness`). PostgreSQL verifies the caller and family membership. Each family has an eight-character invitation code containing both uppercase letters and digits.
 
 ## Quick Start
 
@@ -126,12 +126,32 @@ In **Trends → WHO growth curve**, choose 1 week, 1 month, 3 months, 6 months o
 | `ALLOW_TMP_DEVTOOLS` | unset | Set to `1` to explicitly allow simulator commands from a checkout under `/tmp` or `/private/tmp` |
 | `WECHAT_APPID` | Local private project AppID | Overrides the AppID for `npm run upload:mp` |
 | `PORT` | `9000` | HTTP listener on all interfaces. Override with `serve --bind <address:port>` |
-| `CLOUDBASE_GATEWAY_URL` | required | PostgreSQL gateway origin, `https://<your-env-id>.api.tcloudbasegateway.com` |
-| `CLOUDBASE_PUBLISHABLE_KEY` | required | Public gateway key for caller-scoped RPCs |
-| `CLOUDBASE_APIKEY` | server secret | Service-role key for platform settings and selected-family admin operations |
+| `DATABASE_URL` | *(unset)* | Enables single-server self-hosted mode via direct PostgreSQL 17 TCP (`postgres://...`), replacing `CLOUDBASE_GATEWAY_URL` and `CLOUDBASE_APIKEY` |
+| `DATABASE_APP_ROLE` | `anxinya_app` | Non-superuser `NOBYPASSRLS` PostgreSQL role assumed via `SET LOCAL ROLE` inside every self-hosted transaction |
+| `SPROUT_PUBLISHABLE_KEY` | required in self-hosted mode | Public client bearer token for `/auth/v1/*` and provisional anonymous `anxinya_rpc` calls |
+| `SPROUT_JWT_SECRET` | server secret (`>= 32` bytes) | Distinct HMAC-SHA256 secret signing access/refresh JWTs and local media download URLs in self-hosted mode |
+| `SPROUT_MEDIA_DIR` | `/var/lib/sprout/media` | Local directory storing per-family attachments (`<familyCode>/<name>`) in self-hosted mode |
+| `SPROUT_PUBLIC_BASE_URL` | *(derived from `Host`)* | Optional canonical external origin (e.g. `https://sprout.example.com`) for `fullSignedURL` responses |
+| `WECHAT_SECRET` | server secret | Official WeChat Mini-Program AppSecret paired with `WECHAT_APPID` for `/auth/v1/provider/token` `jscode2session` exchange |
+| `CLOUDBASE_GATEWAY_URL` | required in CloudBase mode | PostgreSQL gateway origin, `https://<your-env-id>.api.tcloudbasegateway.com` |
+| `CLOUDBASE_PUBLISHABLE_KEY` | required in CloudBase mode | Public gateway key for caller-scoped RPCs |
+| `CLOUDBASE_APIKEY` | server secret | Service-role key for platform settings and selected-family admin operations in CloudBase mode |
 | `ANXINYA_MASTER_KEY` | server secret | Stable, high-entropy secret used to derive the AES-256-GCM key for vendor credentials |
 | `ANXINYA_ADMIN_PASSWORD` | server secret | Console password, admin API Bearer credential and session signing secret |
 | `WECHAT_CLOUD_ENV` | *(empty)* | Default `wx.cloud` environment ID used by `npm run cloud:deploy` when not passed as a CLI argument |
+
+### Self-Host on a Single Linux Server
+
+Run PostgreSQL 17, `anxinya-harness` and Caddy on one server with zero Mini-Program code changes:
+
+1. Copy [`deploy/selfhost/.env.example`](./deploy/selfhost/.env.example) to `deploy/selfhost/.env`, run `chmod 600 deploy/selfhost/.env`, and set strong secrets (`POSTGRES_PASSWORD`, `SPROUT_PUBLISHABLE_KEY`, `SPROUT_JWT_SECRET`, `ANXINYA_MASTER_KEY`, `ANXINYA_ADMIN_PASSWORD`), plus `WECHAT_APPID` and `WECHAT_SECRET`.
+2. Start the stack from `deploy/selfhost/`:
+   ```bash
+   docker compose -f deploy/selfhost/docker-compose.yml up -d --build
+   ```
+   [`init-db.sh`](./deploy/selfhost/init-db.sh) enables `pgcrypto`, creates non-superuser `NOBYPASSRLS` roles (`anxinya_app`, `anxinya_owner`, `anon`, `authenticated`, `service_role`), applies [`cloudbase/migrations/*.sql`](./cloudbase/migrations) in order, and enforces `FORCE ROW LEVEL SECURITY`. PostgreSQL binds strictly to `127.0.0.1:5432`.
+3. Leave `SPROUT_DOMAIN=:80` during initial IP bootstrap before ICP filing finishes; once DNS resolves to your server, set `SPROUT_DOMAIN=sprout.example.com` and `SPROUT_PUBLIC_BASE_URL=https://sprout.example.com` so [`Caddyfile`](./deploy/selfhost/Caddyfile) enables automatic Let's Encrypt HTTPS with unbuffered SSE (`flush_interval -1`).
+4. In `miniprogram/config.local.js`, set `envId: 'sprout-selfhost'`, `baseUrl: 'https://sprout.example.com'` and `publishableKey` matching `SPROUT_PUBLISHABLE_KEY`, then add `https://sprout.example.com` to WeChat `request` and `downloadFile` legal domains (`mp.weixin.qq.com`). Open `https://sprout.example.com/admin` to configure LLM vendor keys.
 
 ### Deploy and administer CloudBase Run
 
@@ -157,7 +177,9 @@ Before the first successful WeChat sign-in, a device can sync under a provisiona
 ├── project.private.config.example.json  # Template for the ignored private WeChat project settings
 ├── package.json                   # Verification, DevTools E2E & cloud deploy scripts
 ├── cloudbase/
-│   └── migrations/                # Versioned CloudBase PostgreSQL schema & SECURITY DEFINER RPC migrations
+│   └── migrations/                # Versioned PostgreSQL 17 schema & SECURITY DEFINER RPC migrations
+├── deploy/
+│   └── selfhost/                  # Turnkey single-server Docker Compose, Caddyfile, .env.example & init-db.sh
 ├── cloudfunctions/
 │   └── anxinya-sync/              # Archived journal function for older deployments and regression fixtures
 ├── harness/                       # CloudRun Dockerfile, Rust service, domain data, built-in skills and API tests

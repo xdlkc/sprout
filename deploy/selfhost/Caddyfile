@@ -1,0 +1,17 @@
+# Sprout Self-Hosted Reverse Proxy (Caddy v2)
+#
+# - Before DNS / ICP filing is ready: leave SPROUT_DOMAIN=":80" to serve HTTP on port 80.
+# - Once DNS A/AAAA points to this server: set SPROUT_DOMAIN="sprout.example.com" in .env
+#   and Caddy automatically provisions and renews Let's Encrypt HTTPS certificates on 443.
+
+{$SPROUT_DOMAIN::80} {
+	request_body {
+		max_size 22MB
+	}
+
+	reverse_proxy anxinya-harness:9000 {
+		# Disable response buffering so /api/v1/chat/stream and
+		# /v1/cloudrun/anxinya-harness/api/v1/chat/stream flush SSE chunks immediately.
+		flush_interval -1
+	}
+}

@@ -14,6 +14,7 @@ pub mod prompts;
 pub mod providers;
 pub mod secrets;
 pub mod security;
+pub mod selfhost;
 pub mod server;
 pub mod tools;
 pub mod wire;

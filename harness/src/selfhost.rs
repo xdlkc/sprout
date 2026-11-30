@@ -1,0 +1,977 @@
+use crate::{
+    App, Error, Result,
+    security::{constant_match, random_id},
+    store::{atomic_write, field, private_dir},
+};
+use axum::{
+    Json,
+    body::Bytes,
+    extract::{Path as AxumPath, Query, State},
+    http::{HeaderMap, HeaderValue, StatusCode, Uri, header},
+    response::{IntoResponse, Response},
+};
+use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD as B64};
+use ring::hmac;
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::{
+    collections::{BTreeSet, HashMap},
+    fs, io,
+    path::{Path, PathBuf},
+    sync::Mutex,
+    time::Duration,
+};
+use subtle::ConstantTimeEq;
+use tokio::sync::{Mutex as AsyncMutex, Semaphore};
+use tokio_postgres::{Client as PgClient, Config as PgConfig, NoTls};
+
+const ACCESS_TTL_SECS: i64 = 7200;
+const REFRESH_TTL_SECS: i64 = 30 * 24 * 60 * 60;
+const PROVIDER_TICKET_TTL_SECS: i64 = 300;
+const DEFAULT_MEDIA_TTL_SECS: i64 = 3600;
+const MAX_MEDIA_BYTES: usize = 20 * 1024 * 1024;
+const POOL_SIZE: usize = 16;
+const DEFAULT_WECHAT_URL: &str = "https://api.weixin.qq.com/sns/jscode2session";
+
+#[derive(Clone, Debug)]
+pub struct SelfHostConfig {
+    pub database_url: String,
+    pub app_role: String,
+    pub publishable_key: String,
+    pub jwt_secret: String,
+    pub media_dir: PathBuf,
+    pub public_base_url: String,
+    pub wechat_appid: String,
+    pub wechat_secret: String,
+    pub wechat_api_url: String,
+}
+
+impl SelfHostConfig {
+    pub fn from_env() -> Result<Self> {
+        let get = |k: &str| std::env::var(k).unwrap_or_default();
+        let publishable_key = {
+            let s = get("SPROUT_PUBLISHABLE_KEY");
+            if s.trim().is_empty() {
+                get("CLOUDBASE_PUBLISHABLE_KEY")
+            } else {
+                s
+            }
+        };
+        let wechat_api_url = {
+            let raw = get("WECHAT_JSCODE2SESSION_URL");
+            if !raw.trim().is_empty() {
+                raw
+            } else {
+                let base = get("WECHAT_API_BASE_URL");
+                if base.trim().is_empty() {
+                    DEFAULT_WECHAT_URL.into()
+                } else {
+                    base
+                }
+            }
+        };
+        let media_dir = {
+            let s = get("SPROUT_MEDIA_DIR");
+            if s.trim().is_empty() {
+                PathBuf::from("/var/lib/sprout/media")
+            } else {
+                PathBuf::from(s.trim())
+            }
+        };
+        let app_role = {
+            let s = get("DATABASE_APP_ROLE");
+            if s.trim().is_empty() {
+                "anxinya_app".into()
+            } else {
+                s.trim().into()
+            }
+        };
+        Self {
+            database_url: get("DATABASE_URL").trim().into(),
+            app_role,
+            publishable_key: publishable_key.trim().into(),
+            jwt_secret: get("SPROUT_JWT_SECRET"),
+            media_dir,
+            public_base_url: get("SPROUT_PUBLIC_BASE_URL").trim().into(),
+            wechat_appid: get("WECHAT_APPID").trim().into(),
+            wechat_secret: get("WECHAT_SECRET").trim().into(),
+            wechat_api_url: wechat_api_url.trim().into(),
+        }
+        .validated(&get("ANXINYA_ADMIN_PASSWORD"))
+    }
+
+    pub fn validated(mut self, admin_password: &str) -> Result<Self> {
+        if self.database_url.is_empty() {
+            return Err(Error::bad("DATABASE_URL is required in self-hosted mode"));
+        }
+        if !valid_pg_role(&self.app_role) {
+            return Err(Error::bad(
+                "DATABASE_APP_ROLE must be a valid non-superuser PostgreSQL identifier",
+            ));
+        }
+        if self.publishable_key.len() < 12 {
+            return Err(Error::bad(
+                "SPROUT_PUBLISHABLE_KEY must be at least 12 bytes",
+            ));
+        }
+        if self.jwt_secret.len() < 32 {
+            return Err(Error::bad("SPROUT_JWT_SECRET must be at least 32 bytes"));
+        }
+        if constant_match(&self.jwt_secret, &self.publishable_key)
+            || (!admin_password.is_empty() && constant_match(&self.jwt_secret, admin_password))
+        {
+            return Err(Error::bad(
+                "SPROUT_JWT_SECRET must be distinct from publishable key and admin password",
+            ));
+        }
+        if !self.public_base_url.is_empty() {
+            let parsed = crate::network::endpoint(&self.public_base_url)?;
+            if parsed.path() != "/" {
+                return Err(Error::bad(
+                    "SPROUT_PUBLIC_BASE_URL must be an origin without path",
+                ));
+            }
+            self.public_base_url = self.public_base_url.trim_end_matches('/').into();
+        }
+        self.wechat_api_url = normalize_wechat_url(&self.wechat_api_url)?;
+        Ok(self)
+    }
+}
+
+fn valid_pg_role(role: &str) -> bool {
+    let mut bytes = role.bytes();
+    let Some(first) = bytes.next() else {
+        return false;
+    };
+    role.len() <= 63
+        && !matches!(
+            role,
+            "postgres" | "root" | "rds_superuser" | "supabase_admin"
+        )
+        && (first.is_ascii_lowercase() || first == b'_')
+        && bytes.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_')
+}
+
+fn normalize_wechat_url(raw: &str) -> Result<String> {
+    let mut url = crate::network::endpoint(raw)?;
+    if url.scheme() != "https" && !crate::network::local_host(&url) {
+        return Err(Error::bad(
+            "WeChat login endpoint must use HTTPS unless loopback",
+        ));
+    }
+    if url.path() == "/" {
+        url.set_path("/sns/jscode2session");
+    }
+    Ok(url.to_string())
+}
+
+#[derive(Clone, Copy)]
+enum PgRpc {
+    Journal,
+    FamilyAgent,
+    PlatformAdmin,
+}
+
+impl PgRpc {
+    fn sql(self) -> &'static str {
+        match self {
+            Self::Journal => "SELECT public.anxinya_rpc($1::text::jsonb)::text",
+            Self::FamilyAgent => "SELECT public.anxinya_family_agent_rpc($1::text::jsonb)::text",
+            Self::PlatformAdmin => {
+                "SELECT public.anxinya_platform_admin_rpc($1::text::jsonb)::text"
+            }
+        }
+    }
+}
+
+pub struct SelfHost {
+    pg_config: PgConfig,
+    pg_password: Option<String>,
+    set_role_sql: String,
+    pool: AsyncMutex<Vec<PgClient>>,
+    permits: Semaphore,
+    pub publishable_key: String,
+    jwt_secret: String,
+    jwt_key: hmac::Key,
+    media_dir: PathBuf,
+    public_base_url: String,
+    wechat_appid: String,
+    wechat_secret: String,
+    wechat_api_url: String,
+    used_provider_tokens: Mutex<HashMap<String, i64>>,
+}
+
+impl SelfHost {
+    pub fn from_env(admin_password: &str) -> Result<Self> {
+        Self::new(SelfHostConfig::from_env()?.validated(admin_password)?)
+    }
+
+    pub fn new(cfg: SelfHostConfig) -> Result<Self> {
+        let mut pg_config: PgConfig = cfg
+            .database_url
+            .parse()
+            .map_err(|_| Error::bad("Invalid DATABASE_URL"))?;
+        pg_config.connect_timeout(Duration::from_secs(10));
+        let pg_password = pg_config
+            .get_password()
+            .and_then(|b| std::str::from_utf8(b).ok())
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned);
+
+        if let Ok(meta) = fs::symlink_metadata(&cfg.media_dir)
+            && meta.file_type().is_symlink()
+        {
+            return Err(Error::bad("SPROUT_MEDIA_DIR must not be a symlink"));
+        }
+        private_dir(&cfg.media_dir)?;
+        let media_dir = fs::canonicalize(&cfg.media_dir)?;
+
+        let jwt_key = hmac::Key::new(hmac::HMAC_SHA256, cfg.jwt_secret.as_bytes());
+        Ok(Self {
+            pg_config,
+            pg_password,
+            set_role_sql: format!("SET LOCAL ROLE {}", cfg.app_role),
+            pool: AsyncMutex::new(Vec::with_capacity(POOL_SIZE)),
+            permits: Semaphore::new(POOL_SIZE),
+            publishable_key: cfg.publishable_key,
+            jwt_secret: cfg.jwt_secret,
+            jwt_key,
+            media_dir,
+            public_base_url: cfg.public_base_url,
+            wechat_appid: cfg.wechat_appid,
+            wechat_secret: cfg.wechat_secret,
+            wechat_api_url: cfg.wechat_api_url,
+            used_provider_tokens: Mutex::new(HashMap::new()),
+        })
+    }
+
+    pub(crate) fn extend_secrets(&self, keys: &mut Vec<String>) {
+        keys.push(self.jwt_secret.clone());
+        if !self.wechat_secret.is_empty() {
+            keys.push(self.wechat_secret.clone());
+        }
+        if let Some(pw) = &self.pg_password {
+            keys.push(pw.clone());
+        }
+    }
+
+    async fn connect(&self) -> Result<PgClient> {
+        let (client, conn) = self
+            .pg_config
+            .connect(NoTls)
+            .await
+            .map_err(|_| Error::upstream("PostgreSQL connection unavailable"))?;
+        tokio::spawn(async move {
+            let _ = conn.await;
+        });
+        Ok(client)
+    }
+
+    async fn acquire(&self) -> Result<(PgClient, bool)> {
+        let mut idle = self.pool.lock().await;
+        while let Some(client) = idle.pop() {
+            if !client.is_closed() {
+                return Ok((client, true));
+            }
+        }
+        drop(idle);
+        Ok((self.connect().await?, false))
+    }
+
+    async fn release(&self, client: PgClient) {
+        if client.is_closed() {
+            return;
+        }
+        let mut idle = self.pool.lock().await;
+        if idle.len() < POOL_SIZE {
+            idle.push(client);
+        }
+    }
+
+    async fn exec_rpc(&self, rpc: PgRpc, claims: &Value, payload: &Value) -> Result<Value> {
+        let _permit = self
+            .permits
+            .acquire()
+            .await
+            .map_err(|_| Error::upstream("Database pool closed"))?;
+        let claims_json = serde_json::to_string(claims)?;
+        let payload_json = serde_json::to_string(payload)?;
+
+        let (mut client, reused) = self.acquire().await?;
+        let raw = match run_rpc_tx(
+            &mut client,
+            &self.set_role_sql,
+            rpc,
+            &claims_json,
+            &payload_json,
+        )
+        .await
+        {
+            Ok(raw) => raw,
+            Err(_) if reused && client.is_closed() => {
+                client = self.connect().await?;
+                run_rpc_tx(
+                    &mut client,
+                    &self.set_role_sql,
+                    rpc,
+                    &claims_json,
+                    &payload_json,
+                )
+                .await
+                .map_err(map_pg_err)?
+            }
+            Err(e) => return Err(map_pg_err(e)),
+        };
+        self.release(client).await;
+
+        let value: Value = serde_json::from_str(&raw)
+            .map_err(|_| Error::upstream("Invalid JSON returned by PostgreSQL RPC"))?;
+        if !value.is_object() {
+            return Err(Error::upstream("Invalid PostgreSQL RPC response"));
+        }
+        Ok(value)
+    }
+
+    pub async fn journal_rpc(&self, claims: &Value, payload: &Value) -> Result<Value> {
+        self.exec_rpc(PgRpc::Journal, claims, payload).await
+    }
+
+    pub async fn platform_rpc(&self, payload: Value) -> Result<Value> {
+        let claims = json!({"role": "service_role", "sub": "__service_role__"});
+        let v = self
+            .exec_rpc(PgRpc::PlatformAdmin, &claims, &payload)
+            .await?;
+        map_rpc_error(v)
+    }
+
+    pub async fn family_admin_rpc(&self, payload: Value) -> Result<Value> {
+        let claims = json!({"role": "service_role", "sub": "__service_role__"});
+        let v = self.exec_rpc(PgRpc::FamilyAgent, &claims, &payload).await?;
+        map_rpc_error(v)
+    }
+
+    pub async fn family_caller_rpc(&self, bearer: &str, payload: Value) -> Result<Value> {
+        let now = chrono::Utc::now().timestamp();
+        let jwt = self.verify_access_jwt(bearer, now)?;
+        let sub = jwt["sub"].as_str().ok_or_else(Error::wechat)?;
+        let claims = json!({
+            "role": "authenticated",
+            "sub": sub,
+            "app_metadata": {"provider": "wx_micro_app"}
+        });
+        let v = self.exec_rpc(PgRpc::FamilyAgent, &claims, &payload).await?;
+        map_rpc_error(v)
+    }
+
+    pub fn sign_jwt(&self, claims: &Value) -> Result<String> {
+        let header = B64.encode(br#"{"alg":"HS256","typ":"JWT"}"#);
+        let payload = B64.encode(serde_json::to_vec(claims)?);
+        let signing_input = format!("{header}.{payload}");
+        let sig = B64.encode(hmac::sign(&self.jwt_key, signing_input.as_bytes()));
+        Ok(format!("{signing_input}.{sig}"))
+    }
+
+    pub fn verify_jwt(&self, token: &str, expected_use: &str, now: i64) -> Result<Value> {
+        if token.is_empty() || token.len() > 4096 {
+            return Err(Error::wechat());
+        }
+        let mut parts = token.split('.');
+        let (Some(header_b64), Some(payload_b64), Some(sig_b64), None) =
+            (parts.next(), parts.next(), parts.next(), parts.next())
+        else {
+            return Err(Error::wechat());
+        };
+        let Ok(sig) = B64.decode(sig_b64) else {
+            return Err(Error::wechat());
+        };
+        let signing_input = format!("{header_b64}.{payload_b64}");
+        let expected = hmac::sign(&self.jwt_key, signing_input.as_bytes());
+        if !bool::from(expected.as_ref().ct_eq(&sig)) {
+            return Err(Error::wechat());
+        }
+        let header: Value = B64
+            .decode(header_b64)
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .ok_or_else(Error::wechat)?;
+        if header["alg"] != "HS256" || header["typ"] != "JWT" {
+            return Err(Error::wechat());
+        }
+        let claims: Value = B64
+            .decode(payload_b64)
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .ok_or_else(Error::wechat)?;
+        if claims["iss"] != "sprout-selfhost"
+            || claims["token_use"] != expected_use
+            || !claims["exp"].as_i64().is_some_and(|exp| exp > now)
+        {
+            return Err(Error::wechat());
+        }
+        let Some(sub) = claims["sub"].as_str() else {
+            return Err(Error::wechat());
+        };
+        if !valid_openid(sub) {
+            return Err(Error::wechat());
+        }
+        if expected_use == "access" && claims["role"] != "authenticated" {
+            return Err(Error::wechat());
+        }
+        Ok(claims)
+    }
+
+    pub fn verify_access_jwt(&self, token: &str, now: i64) -> Result<Value> {
+        if constant_match(token, &self.publishable_key) {
+            return Err(Error::wechat());
+        }
+        self.verify_jwt(token, "access", now)
+    }
+
+    pub fn issue_session_tokens(&self, openid: &str, now: i64) -> Result<Value> {
+        if !valid_openid(openid) {
+            return Err(Error::wechat());
+        }
+        let access_token = self.sign_jwt(&json!({
+            "iss": "sprout-selfhost",
+            "token_use": "access",
+            "role": "authenticated",
+            "sub": openid,
+            "app_metadata": {"provider": "wx_micro_app"},
+            "iat": now,
+            "exp": now + ACCESS_TTL_SECS,
+            "jti": random_id()?,
+        }))?;
+        let refresh_token = self.sign_jwt(&json!({
+            "iss": "sprout-selfhost",
+            "token_use": "refresh",
+            "sub": openid,
+            "iat": now,
+            "exp": now + REFRESH_TTL_SECS,
+            "jti": random_id()?,
+        }))?;
+        Ok(json!({
+            "token_type": "Bearer",
+            "access_token": access_token,
+            "refresh_token": refresh_token,
+            "expires_in": ACCESS_TTL_SECS,
+            "sub": openid,
+        }))
+    }
+
+    fn sign_media(&self, bucket: &str, code: &str, name: &str, exp: i64) -> String {
+        let msg = format!("sprout-media-v1\0{bucket}\0{code}/{name}\0{exp}");
+        B64.encode(hmac::sign(&self.jwt_key, msg.as_bytes()))
+    }
+
+    fn verify_media_sig(
+        &self,
+        bucket: &str,
+        code: &str,
+        name: &str,
+        exp: i64,
+        sig_b64: &str,
+        now: i64,
+    ) -> bool {
+        if exp <= now || sig_b64.is_empty() || sig_b64.len() > 128 {
+            return false;
+        }
+        let Ok(supplied) = B64.decode(sig_b64) else {
+            return false;
+        };
+        let msg = format!("sprout-media-v1\0{bucket}\0{code}/{name}\0{exp}");
+        let expected = hmac::sign(&self.jwt_key, msg.as_bytes());
+        bool::from(expected.as_ref().ct_eq(&supplied))
+    }
+
+    fn validate_object_target(
+        &self,
+        bucket: &str,
+        code: &str,
+        name: &str,
+    ) -> Result<(PathBuf, PathBuf)> {
+        if bucket != "anxinya" || !valid_family_code(code) || !valid_media_name(name) {
+            return Err(Error::bad("Invalid storage path"));
+        }
+        let family_dir = self.media_dir.join(code);
+        let file_path = family_dir.join(name);
+        reject_symlink_or_unexpected(&family_dir, true)?;
+        reject_symlink_or_unexpected(&file_path, false)?;
+        Ok((family_dir, file_path))
+    }
+
+    fn resolve_origin(&self, uri: &Uri, headers: &HeaderMap) -> String {
+        if !self.public_base_url.is_empty() {
+            return self.public_base_url.clone();
+        }
+        let scheme = headers
+            .get("x-forwarded-proto")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|s| s.split(',').next())
+            .map(str::trim)
+            .filter(|s| s.eq_ignore_ascii_case("https") || s.eq_ignore_ascii_case("http"))
+            .or_else(|| uri.scheme_str())
+            .unwrap_or("http")
+            .to_ascii_lowercase();
+        let host = headers
+            .get("x-forwarded-host")
+            .or_else(|| headers.get(header::HOST))
+            .and_then(|v| v.to_str().ok())
+            .and_then(|s| s.split(',').next())
+            .map(str::trim)
+            .or_else(|| uri.authority().map(|a| a.as_str()))
+            .filter(|h| valid_host_header(h));
+        match host {
+            Some(h) => format!("{scheme}://{h}"),
+            None => String::new(),
+        }
+    }
+}
+
+fn reject_symlink_or_unexpected(path: &Path, expect_dir: bool) -> Result<()> {
+    match fs::symlink_metadata(path) {
+        Ok(meta) => {
+            let ft = meta.file_type();
+            if ft.is_symlink() || (expect_dir && !ft.is_dir()) || (!expect_dir && !ft.is_file()) {
+                return Err(Error::bad("Invalid storage path"));
+            }
+            Ok(())
+        }
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e.into()),
+    }
+}
+
+fn valid_host_header(host: &str) -> bool {
+    !host.is_empty()
+        && host.len() <= 255
+        && host
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'-' | b':' | b'[' | b']'))
+}
+
+fn valid_openid(sub: &str) -> bool {
+    let trimmed = sub.trim();
+    !trimmed.is_empty()
+        && trimmed == sub
+        && sub.len() <= 128
+        && !matches!(sub, "anon" | "__admin__" | "__service_role__")
+        && !sub.starts_with("tcb_")
+        && sub.chars().all(|c| !c.is_control())
+}
+
+pub fn valid_family_code(code: &str) -> bool {
+    code.len() == 8
+        && code
+            .bytes()
+            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+        && code.bytes().any(|c| c.is_ascii_uppercase())
+        && code.bytes().any(|c| c.is_ascii_digit())
+}
+
+pub fn valid_media_name(name: &str) -> bool {
+    let Some(rest) = name.strip_prefix("anxinya-") else {
+        return false;
+    };
+    let Some((stem, ext)) = rest.split_once('.') else {
+        return false;
+    };
+    !stem.is_empty()
+        && !ext.is_empty()
+        && ext.len() <= 10
+        && name.len() <= 128
+        && stem
+            .bytes()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
+        && ext
+            .bytes()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+}
+
+fn valid_provider_code(code: &str) -> bool {
+    !code.is_empty()
+        && code.len() <= 256
+        && code
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_' | b'.'))
+}
+
+fn mime_for_name(name: &str) -> &'static str {
+    match name.rsplit_once('.').map(|(_, ext)| ext).unwrap_or("") {
+        "jpg" | "jpeg" => "image/jpeg",
+        "png" => "image/png",
+        "webp" => "image/webp",
+        "gif" => "image/gif",
+        "heic" => "image/heic",
+        "heif" => "image/heif",
+        "mp3" => "audio/mpeg",
+        "m4a" | "mp4" => "audio/mp4",
+        "aac" => "audio/aac",
+        "wav" => "audio/wav",
+        _ => "application/octet-stream",
+    }
+}
+
+async fn run_rpc_tx(
+    client: &mut PgClient,
+    set_role_sql: &str,
+    rpc: PgRpc,
+    claims_json: &str,
+    payload_json: &str,
+) -> std::result::Result<String, tokio_postgres::Error> {
+    let tx = client.transaction().await?;
+    tx.batch_execute(set_role_sql).await?;
+    tx.query_one(
+        "SELECT set_config('request.jwt.claims', $1, true)",
+        &[&claims_json],
+    )
+    .await?;
+    let row = tx.query_one(rpc.sql(), &[&payload_json]).await?;
+    let raw: String = row.try_get(0)?;
+    tx.commit().await?;
+    Ok(raw)
+}
+
+fn map_pg_err(err: tokio_postgres::Error) -> Error {
+    if let Some(db) = err.as_db_error()
+        && db.message().contains("ADMIN_FORBIDDEN")
+    {
+        return Error::forbidden();
+    }
+    Error::upstream("PostgreSQL RPC unavailable")
+}
+
+fn map_rpc_error(v: Value) -> Result<Value> {
+    if let Some(error) = v.get("error") {
+        return Err(match error["code"].as_str() {
+            Some("WECHAT_AUTH_REQUIRED") => Error::wechat(),
+            Some("FAMILY_FORBIDDEN") => Error::forbidden(),
+            Some("WRITE_CONFLICT") => Error::conflict("Concurrent change; reload and retry"),
+            Some("HASH_MISMATCH" | "INVALID_LEDGER") => {
+                Error::conflict("Revision cannot be rolled back")
+            }
+            Some("INVALID_FAMILY") => Error::bad("INVALID_FAMILY"),
+            _ => Error::bad("PostgreSQL rejected the operation"),
+        });
+    }
+    Ok(v)
+}
+
+fn bearer_header(headers: &HeaderMap) -> Option<&str> {
+    headers
+        .get(header::AUTHORIZATION)?
+        .to_str()
+        .ok()?
+        .strip_prefix("Bearer ")
+        .filter(|s| !s.is_empty())
+}
+
+fn require_publishable<'a>(app: &'a App, headers: &HeaderMap) -> Result<&'a SelfHost> {
+    let sh = app
+        .selfhost()
+        .ok_or_else(|| Error::missing("NOT_SELFHOSTED"))?;
+    let supplied = bearer_header(headers).ok_or_else(Error::wechat)?;
+    if !constant_match(supplied, &sh.publishable_key) {
+        return Err(Error::wechat());
+    }
+    Ok(sh)
+}
+
+pub async fn auth_provider_token(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Json(v): Json<Value>,
+) -> Result<Json<Value>> {
+    let sh = require_publishable(&app, &headers)?;
+    let code = field(&v, "provider_code")?;
+    if !valid_provider_code(code) {
+        return Err(Error::bad("Invalid provider_code"));
+    }
+    if let Some(provider_id) = v["provider_id"].as_str().map(str::trim)
+        && !provider_id.is_empty()
+        && !sh.wechat_appid.is_empty()
+        && provider_id != sh.wechat_appid
+    {
+        return Err(Error::bad("Mismatched WeChat AppID"));
+    }
+    if sh.wechat_appid.is_empty() || sh.wechat_secret.is_empty() {
+        return Err(Error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "WeChat login credentials are not configured".into(),
+        ));
+    }
+
+    let res = app
+        .http
+        .get(&sh.wechat_api_url)
+        .timeout(Duration::from_secs(10))
+        .query(&[
+            ("appid", sh.wechat_appid.as_str()),
+            ("secret", sh.wechat_secret.as_str()),
+            ("js_code", code),
+            ("grant_type", "authorization_code"),
+        ])
+        .send()
+        .await?;
+    if !res.status().is_success() {
+        return Err(Error::upstream("WeChat jscode2session unavailable"));
+    }
+    let bytes = res.bytes().await?;
+    let wx: Value = serde_json::from_slice(&bytes)
+        .map_err(|_| Error::upstream("Invalid WeChat jscode2session response"))?;
+    if wx["errcode"].as_i64().unwrap_or(0) != 0 {
+        return Err(Error::wechat());
+    }
+    let openid = wx["openid"].as_str().unwrap_or("").trim();
+    if !valid_openid(openid) {
+        return Err(Error::wechat());
+    }
+
+    let now = chrono::Utc::now().timestamp();
+    let provider_token = sh.sign_jwt(&json!({
+        "iss": "sprout-selfhost",
+        "token_use": "provider_token",
+        "sub": openid,
+        "iat": now,
+        "exp": now + PROVIDER_TICKET_TTL_SECS,
+        "jti": random_id()?,
+    }))?;
+    Ok(Json(json!({
+        "provider_token": provider_token,
+        "provider_profile": {"sub": openid},
+    })))
+}
+
+pub async fn auth_signin_with_provider(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Json(v): Json<Value>,
+) -> Result<Json<Value>> {
+    let sh = require_publishable(&app, &headers)?;
+    let ticket = field(&v, "provider_token")?;
+    let now = chrono::Utc::now().timestamp();
+    let claims = sh.verify_jwt(ticket, "provider_token", now)?;
+    let jti = claims["jti"].as_str().ok_or_else(Error::wechat)?;
+    let exp = claims["exp"].as_i64().ok_or_else(Error::wechat)?;
+    {
+        let mut used = sh
+            .used_provider_tokens
+            .lock()
+            .map_err(|_| Error::wechat())?;
+        used.retain(|_, &mut e| e > now);
+        if used.len() >= 10_000 || used.contains_key(jti) {
+            return Err(Error::wechat());
+        }
+        used.insert(jti.to_owned(), exp);
+    }
+    let openid = claims["sub"].as_str().ok_or_else(Error::wechat)?;
+    Ok(Json(sh.issue_session_tokens(openid, now)?))
+}
+
+pub async fn auth_refresh_token(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Json(v): Json<Value>,
+) -> Result<Json<Value>> {
+    let sh = require_publishable(&app, &headers)?;
+    if field(&v, "grant_type")? != "refresh_token" {
+        return Err(Error::bad("Unsupported grant_type"));
+    }
+    let refresh_token = field(&v, "refresh_token")?;
+    let now = chrono::Utc::now().timestamp();
+    let claims = sh.verify_jwt(refresh_token, "refresh", now)?;
+    let openid = claims["sub"].as_str().ok_or_else(Error::wechat)?;
+    Ok(Json(sh.issue_session_tokens(openid, now)?))
+}
+
+pub async fn rdb_anxinya_rpc(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Json(v): Json<Value>,
+) -> Result<Json<Value>> {
+    let sh = app
+        .selfhost()
+        .ok_or_else(|| Error::missing("NOT_SELFHOSTED"))?;
+    let token = bearer_header(&headers).ok_or_else(Error::wechat)?;
+    let payload = v
+        .get("payload")
+        .filter(|p| p.is_object())
+        .ok_or_else(|| Error::bad("Expected object payload"))?;
+
+    let claims = if constant_match(token, &sh.publishable_key) {
+        json!({"role": "anon"})
+    } else {
+        let now = chrono::Utc::now().timestamp();
+        let jwt = sh.verify_access_jwt(token, now)?;
+        let sub = jwt["sub"].as_str().ok_or_else(Error::wechat)?;
+        json!({
+            "role": "authenticated",
+            "sub": sub,
+            "app_metadata": {"provider": "wx_micro_app"}
+        })
+    };
+
+    Ok(Json(sh.journal_rpc(&claims, payload).await?))
+}
+
+pub async fn storage_upload(
+    State(app): State<App>,
+    AxumPath((bucket, code, name)): AxumPath<(String, String, String)>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Json<Value>> {
+    let sh = app
+        .selfhost()
+        .ok_or_else(|| Error::missing("NOT_SELFHOSTED"))?;
+    let (family_dir, file_path) = sh.validate_object_target(&bucket, &code, &name)?;
+    if body.is_empty() || body.len() > MAX_MEDIA_BYTES {
+        return Err(Error::bad("Invalid media payload"));
+    }
+    let jwt = bearer_header(&headers).ok_or_else(Error::wechat)?;
+    app.caller(&code, jwt)?.rpc("readMemory", json!({})).await?;
+
+    reject_symlink_or_unexpected(&family_dir, true)?;
+    private_dir(&family_dir)?;
+    let canonical_family = fs::canonicalize(&family_dir)?;
+    if canonical_family.parent() != Some(sh.media_dir.as_path()) {
+        return Err(Error::bad("Invalid storage path"));
+    }
+    reject_symlink_or_unexpected(&file_path, false)?;
+    atomic_write(&file_path, &body)?;
+    Ok(Json(json!({
+        "bucket": bucket,
+        "key": format!("{code}/{name}"),
+    })))
+}
+
+pub async fn storage_sign(
+    State(app): State<App>,
+    AxumPath(bucket): AxumPath<String>,
+    uri: Uri,
+    headers: HeaderMap,
+    Json(v): Json<Value>,
+) -> Result<Json<Value>> {
+    let sh = app
+        .selfhost()
+        .ok_or_else(|| Error::missing("NOT_SELFHOSTED"))?;
+    if bucket != "anxinya" {
+        return Err(Error::bad("Invalid storage bucket"));
+    }
+    let raw_paths = v["paths"]
+        .as_array()
+        .ok_or_else(|| Error::bad("Expected paths array"))?;
+    if raw_paths.len() > 100 {
+        return Err(Error::bad("Too many paths in sign request"));
+    }
+    let mut parsed_paths = Vec::with_capacity(raw_paths.len());
+    let mut codes = BTreeSet::new();
+    for item in raw_paths {
+        let raw = item
+            .as_str()
+            .ok_or_else(|| Error::bad("Invalid storage path"))?;
+        let Some((code, name)) = raw.split_once('/') else {
+            return Err(Error::bad("Invalid storage path"));
+        };
+        sh.validate_object_target(&bucket, code, name)?;
+        codes.insert(code.to_owned());
+        parsed_paths.push((code.to_owned(), name.to_owned()));
+    }
+
+    let jwt = bearer_header(&headers).ok_or_else(Error::wechat)?;
+    let now = chrono::Utc::now().timestamp();
+    sh.verify_access_jwt(jwt, now)?;
+    for code in &codes {
+        app.caller(code, jwt)?.rpc("readMemory", json!({})).await?;
+    }
+
+    let ttl = v["expiresIn"]
+        .as_i64()
+        .unwrap_or(DEFAULT_MEDIA_TTL_SECS)
+        .clamp(60, 86400);
+    let exp = now + ttl;
+    let origin = sh.resolve_origin(&uri, &headers);
+    let signed: Vec<Value> = parsed_paths
+        .into_iter()
+        .map(|(code, name)| {
+            let sig = sh.sign_media(&bucket, &code, &name, exp);
+            let rel = format!("/v1/storages/signed/{bucket}/{code}/{name}?exp={exp}&sig={sig}");
+            let full = if origin.is_empty() {
+                rel.clone()
+            } else {
+                format!("{origin}{rel}")
+            };
+            json!({
+                "signedURL": rel,
+                "fullSignedURL": full,
+            })
+        })
+        .collect();
+    Ok(Json(json!(signed)))
+}
+
+#[derive(Deserialize)]
+pub struct SignedQuery {
+    exp: Option<i64>,
+    sig: Option<String>,
+}
+
+pub async fn storage_signed_get(
+    State(app): State<App>,
+    AxumPath((bucket, code, name)): AxumPath<(String, String, String)>,
+    Query(q): Query<SignedQuery>,
+) -> Result<Response> {
+    let sh = app
+        .selfhost()
+        .ok_or_else(|| Error::missing("NOT_SELFHOSTED"))?;
+    let (family_dir, file_path) = sh.validate_object_target(&bucket, &code, &name)?;
+    let (Some(exp), Some(sig)) = (q.exp, q.sig.as_deref()) else {
+        return Err(Error::forbidden());
+    };
+    let now = chrono::Utc::now().timestamp();
+    if !sh.verify_media_sig(&bucket, &code, &name, exp, sig, now) {
+        return Err(Error::forbidden());
+    }
+
+    let meta = match fs::symlink_metadata(&file_path) {
+        Ok(m) => m,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            return Err(Error::missing("OBJECT_NOT_FOUND"));
+        }
+        Err(e) => return Err(e.into()),
+    };
+    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+        return Err(Error::bad("Invalid storage path"));
+    }
+    let canonical_family = match fs::canonicalize(&family_dir) {
+        Ok(p) => p,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            return Err(Error::missing("OBJECT_NOT_FOUND"));
+        }
+        Err(e) => return Err(e.into()),
+    };
+    let canonical_file = fs::canonicalize(&file_path)?;
+    if canonical_family.parent() != Some(sh.media_dir.as_path())
+        || canonical_file.parent() != Some(canonical_family.as_path())
+    {
+        return Err(Error::bad("Invalid storage path"));
+    }
+
+    let bytes = tokio::fs::read(&canonical_file).await?;
+    Ok((
+        [
+            (
+                header::CONTENT_TYPE,
+                HeaderValue::from_static(mime_for_name(&name)),
+            ),
+            (
+                header::CACHE_CONTROL,
+                HeaderValue::from_static("private, max-age=3600"),
+            ),
+        ],
+        bytes,
+    )
+        .into_response())
+}
+
+pub async fn storage_invalid_path() -> Result<Response> {
+    Err(Error::bad("Invalid storage path"))
+}

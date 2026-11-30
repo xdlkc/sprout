@@ -5,6 +5,7 @@ use crate::{
     platform::{self, Platform},
     prompts, providers,
     security::{COOKIE, SESSION_TTL},
+    selfhost,
     store::field,
     wire::Sink,
 };
@@ -70,7 +71,9 @@ async fn protect(State(app): State<App>, req: Request, next: Next) -> Result<Res
 async fn headers(req: Request, next: Next) -> Response {
     let mut res = next.run(req).await;
     let h = res.headers_mut();
-    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    if !h.contains_key(header::CACHE_CONTROL) {
+        h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    }
     h.insert(
         header::X_CONTENT_TYPE_OPTIONS,
         HeaderValue::from_static("nosniff"),
@@ -106,10 +109,7 @@ pub fn router(app: App) -> Router {
         .nest("/api/v1", management)
         .nest("/api/v1/admin", admin)
         .route_layer(middleware::from_fn_with_state(app.clone(), protect));
-    Router::new()
-        .merge(protected)
-        .route("/", get(|| async { Redirect::temporary("/admin") }))
-        .route("/admin", get(console))
+    let consumer_routes = Router::new()
         .route(
             "/health",
             get(|| async {
@@ -119,13 +119,47 @@ pub fn router(app: App) -> Router {
                 )
             }),
         )
-        .route("/api/v1/admin/login", post(login))
-        .route("/api/v1/admin/logout", post(logout))
-        .route("/api/v1/admin/session", get(session))
         .route("/api/v1/inventory/jd-page", post(jd_page))
         .route("/api/v1/chat", post(chat))
-        .route("/api/v1/chat/stream", post(stream))
-        .layer(DefaultBodyLimit::max(22 * 1024 * 1024))
+        .route("/api/v1/chat/stream", post(stream));
+    let mut root = Router::new()
+        .merge(protected)
+        .merge(consumer_routes.clone())
+        .nest("/v1/cloudrun/anxinya-harness", consumer_routes)
+        .route("/", get(|| async { Redirect::temporary("/admin") }))
+        .route("/admin", get(console))
+        .route("/api/v1/admin/login", post(login))
+        .route("/api/v1/admin/logout", post(logout))
+        .route("/api/v1/admin/session", get(session));
+    if app.selfhost().is_some() {
+        let storages = Router::new()
+            .route(
+                "/object/{bucket}/{code}/{name}",
+                post(selfhost::storage_upload),
+            )
+            .route("/object/sign/{bucket}", post(selfhost::storage_sign))
+            .route(
+                "/signed/{bucket}/{code}/{name}",
+                get(selfhost::storage_signed_get),
+            )
+            .fallback(selfhost::storage_invalid_path);
+        root = root
+            .route(
+                "/auth/v1/provider/token",
+                post(selfhost::auth_provider_token),
+            )
+            .route(
+                "/auth/v1/signin/with/provider",
+                post(selfhost::auth_signin_with_provider),
+            )
+            .route("/auth/v1/token", post(selfhost::auth_refresh_token))
+            .route(
+                "/v1/rdb/rest/rpc/anxinya_rpc",
+                post(selfhost::rdb_anxinya_rpc),
+            )
+            .nest("/v1/storages", storages);
+    }
+    root.layer(DefaultBodyLimit::max(22 * 1024 * 1024))
         .layer(middleware::from_fn(headers))
         .with_state(app)
 }
