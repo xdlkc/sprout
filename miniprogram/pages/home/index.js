@@ -25,7 +25,14 @@ Page(
       for (const moment of moments) {
         const photos = moment.photos || []
         for (let i = 0; i < photos.length && momentThumbs.length < 4; i++) {
-          momentThumbs.push({ key: moment.id + '/' + i, id: moment.id, index: i, src: family.mediaSource(photos[i]) })
+          const src = family.mediaSource(photos[i])
+          momentThumbs.push({
+            key: moment.id + '/' + i,
+            id: moment.id,
+            index: i,
+            src,
+            unresolved: Boolean(src && src.startsWith('cloud://'))
+          })
         }
         if (momentThumbs.length === 4) break
       }
@@ -72,7 +79,13 @@ Page(
     previewHomeMoment(e) {
       const target = e.currentTarget.dataset
       const row = store.baby().records.find((r) => r.id === target.id && r.type === 'moment')
-      if (row) previewPhotos([rec.describe(row)], target)
+      if (!row) return
+      const described = rec.describe(row)
+      if (described.unresolved?.[Number(target.index)]) {
+        wx.navigateTo({ url: '/pages/moments/index?edit=' + encodeURIComponent(row.id) })
+        return
+      }
+      previewPhotos([described], target)
     },
     filterTap(e) {
       this.setData({ filter: Number(e.currentTarget.dataset.index) })

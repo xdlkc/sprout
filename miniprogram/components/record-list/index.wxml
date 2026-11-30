@@ -53,7 +53,8 @@
       <view wx:if="{{item.photos && item.photos.length}}" class="moment-thumbs">
         <view wx:for="{{item.photoIndexes}}" wx:for-item="i" wx:key="*this" class="moment-thumb"
           data-id="{{item.id}}" data-index="{{i}}" catchtap="preview" aria-role="button" aria-label="预览第 {{i + 1}} 张照片">
-          <image class="moment-photo" src="{{item.photos[i]}}" mode="aspectFill" />
+          <view wx:if="{{item.unresolved[i]}}" class="photo-missing photo-missing-sm"><text>点此补选照片</text></view>
+          <image wx:else class="moment-photo" src="{{item.photos[i]}}" mode="aspectFill" />
         </view>
       </view>
     </view>

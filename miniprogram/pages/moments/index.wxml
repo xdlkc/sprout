@@ -35,7 +35,8 @@
         <view wx:if="{{item.photos.length}}" class="photo-grid cols-{{item.columns}}">
           <view wx:for="{{item.photoIndexes}}" wx:for-item="i" wx:key="*this" class="photo-cell"
             data-id="{{item.id}}" data-index="{{i}}" catchtap="preview" aria-role="button" aria-label="预览第 {{i + 1}} 张照片">
-            <image class="moment-photo" mode="aspectFill" src="{{item.photos[i]}}" />
+            <view wx:if="{{item.unresolved[i]}}" class="photo-missing"><text>旧云端原图未迁入</text><text class="photo-missing-sub">点此编辑可从相册补选</text></view>
+            <image wx:else class="moment-photo" mode="aspectFill" src="{{item.photos[i]}}" />
           </view>
         </view>
         <view wx:if="{{item.tags.length}}" class="tags">
@@ -64,7 +65,8 @@
         <view wx:if="{{detailMoment.photos.length}}" class="photo-grid cols-{{detailMoment.columns}} detail-photo-grid">
           <view wx:for="{{detailMoment.photoIndexes}}" wx:for-item="i" wx:key="*this" class="photo-cell"
             data-id="{{detailMoment.id}}" data-index="{{i}}" bindtap="previewDetail" aria-role="button" aria-label="预览第 {{i + 1}} 张照片">
-            <image class="moment-photo" mode="aspectFill" src="{{detailMoment.photos[i]}}" />
+            <view wx:if="{{detailMoment.unresolved[i]}}" class="photo-missing"><text>旧云端原图未迁入</text><text class="photo-missing-sub">点此从相册重新补选</text></view>
+            <image wx:else class="moment-photo" mode="aspectFill" src="{{detailMoment.photos[i]}}" />
           </view>
         </view>
         <view wx:if="{{detailMoment.tags.length}}" class="tags detail-tags">
@@ -86,7 +88,8 @@
       <text class="field-label photo-label">照片</text>
       <view class="picker-grid">
         <view wx:for="{{picked}}" wx:key="index" class="picked-cell" data-index="{{index}}" bindtap="previewPicked" aria-role="button" aria-label="预览第 {{index + 1}} 张已选照片">
-          <image class="moment-photo" src="{{item.src}}" mode="aspectFill" />
+          <view wx:if="{{item.unresolved}}" class="photo-missing photo-missing-sm"><text>待补选</text><text class="photo-missing-sub">点右上×移除后重选</text></view>
+          <image wx:else class="moment-photo" src="{{item.src}}" mode="aspectFill" />
           <button class="remove-photo" data-index="{{index}}" catchtap="removePhoto" aria-label="移除第 {{index + 1}} 张照片">×</button>
         </view>
         <button wx:if="{{picked.length < 9}}" class="add-photos" bindtap="addPhotos" disabled="{{picking}}">

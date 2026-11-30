@@ -125,3 +125,17 @@
   background: #f1eee5;
 }
 .moment-thumb image { display: block; width: 100%; height: 100%; }
+.photo-missing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 10rpx;
+  box-sizing: border-box;
+  text-align: center;
+  color: #7b6a58;
+  font-size: var(--tiny);
+  background: #f5efe4;
+}

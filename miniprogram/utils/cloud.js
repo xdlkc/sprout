@@ -323,6 +323,35 @@ function streamHarness(data, handlers = {}) {
   } }
 }
 
+async function cacheCleartextMedia(fileID, fullUrl) {
+  if (!fullUrl || !fullUrl.startsWith('http://')) return fullUrl
+  const fs = typeof wx !== 'undefined' && wx.getFileSystemManager?.()
+  const dir = typeof wx !== 'undefined' && wx.env?.USER_DATA_PATH
+  const name = String(fileID || '').split('/').pop()
+  if (!fs || !dir || !name || !/^anxinya-[a-z0-9-]+\.[a-z0-9]+$/i.test(name)) return fullUrl
+  const dest = dir + '/' + name
+  try {
+    if (typeof fs.accessSync === 'function') {
+      fs.accessSync(dest)
+      return dest
+    }
+  } catch (_) {
+    /* Not cached locally yet; download over wx.request so iOS WKWebView ATS never blocks http:// <image>. */
+  }
+  try {
+    const dl = await httpRequest({ url: fullUrl, method: 'GET', responseType: 'arraybuffer' }, 20000)
+    const size = dl?.data?.byteLength ?? dl?.data?.length ?? 0
+    if (dl.statusCode === 200 && size > 0 && typeof fs.writeFileSync === 'function') {
+      fs.writeFileSync(dest, dl.data)
+      return dest
+    }
+    if (dl.statusCode === 404 || dl.statusCode === 403) return ''
+  } catch (_) {
+    return ''
+  }
+  return fullUrl
+}
+
 async function pgSignMedia(mediaFiles, openid) {
   const urls = {}
   if (!Array.isArray(mediaFiles) || !mediaFiles.length || !pgConfig) return urls
@@ -339,12 +368,13 @@ async function pgSignMedia(mediaFiles, openid) {
         data: { expiresIn: MEDIA_URL_TTL_SECONDS, paths }
       }, openid)
       if (res.statusCode === 200 && Array.isArray(res.data)) {
-        res.data.forEach((item, index) => {
+        await Promise.all(res.data.map(async (item, index) => {
           const signed = item && (item.fullSignedURL || item.signedURL)
-          if (signed) {
-            urls[batch[index]] = signed.startsWith('http') ? signed : pgConfig.baseUrl + signed
-          }
-        })
+          if (!signed) return
+          const full = signed.startsWith('http') ? signed : pgConfig.baseUrl + signed
+          const resolved = await cacheCleartextMedia(batch[index], full)
+          if (resolved) urls[batch[index]] = resolved
+        }))
       }
     } catch (_) {
       /* A temporarily unavailable file must not block the journal. */

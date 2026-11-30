@@ -1099,3 +1099,61 @@ test('switching default gateway to sprout-selfhost migrates linked family and re
   assert.match(migratedPhoto, new RegExp('^cloud://sprout-selfhost/anxinya/' + newCode + '/'))
   assert.equal(f.mediaSource(migratedPhoto), localSaved)
 })
+
+test('cleartext http:// signed photos download into USER_DATA_PATH for iOS ATS and skip 404 legacy objects', async (t) => {
+  const httpConfig = {
+    envId: 'sprout-selfhost',
+    baseUrl: 'http://127.0.0.1:19080',
+    bucket: 'anxinya',
+    cloudRunService: 'anxinya-harness',
+    wxProviderId: 'wx0000000000000001',
+    publishableKey: 'sprout_pub_unit_test_key_123456'
+  }
+  const h = runtime(t, { cloudConfig: httpConfig }), s = personal(h, '晨晨'), f = h.util('family')
+  const api = service(), client = api.client('mother')
+  const cloud = h.util('cloud')
+  wx.setStorageSync('anxinya.cloud.pg_session.v1.sprout-selfhost', {
+    accessToken: 'fixture-access', refreshToken: 'fixture-refresh', sub: 'mother', expiresAt: Date.now() + 3600000
+  })
+  wx.login = ({ success }) => success({ code: 'fixture-code' })
+  const baseFs = wx.getFileSystemManager()
+  const written = new Map()
+  wx.getFileSystemManager = () => ({
+    ...baseFs,
+    accessSync(p) {
+      if (!written.has(p)) throw Error('ENOENT')
+    },
+    writeFileSync(p, data) {
+      written.set(p, data)
+    }
+  })
+  wx.request = (request) => {
+    const { pathname: path } = new URL(request.url)
+    async function dispatch() {
+      if (path.includes('/object/sign/')) {
+        return {
+          statusCode: 200,
+          data: request.data.paths.map((p) => ({ fullSignedURL: httpConfig.baseUrl + '/v1/storages/signed/anxinya/' + p }))
+        }
+      }
+      if (path.includes('/v1/storages/signed/anxinya/')) {
+        if (path.endsWith('anxinya-missing01.jpg')) return { statusCode: 404, data: new ArrayBuffer(0) }
+        return { statusCode: 200, data: new Uint8Array([0xff, 0xd8, 0xff, 0xd9]).buffer }
+      }
+      const payload = request.data.payload
+      const action = ['getFamilyState', 'saveFamilySnapshot'].includes(payload.action) ? 'syncFamily' : payload.action
+      const reply = await client.rpc(action, payload)
+      return { statusCode: 200, data: { ...reply, mediaFiles: Object.keys(reply.mediaUrls || {}) } }
+    }
+    dispatch().then(request.success, request.fail)
+  }
+  cloud.init()
+  assert.equal(await f.sync({ force: true }), true)
+  const code = f.code()
+  const liveId = 'cloud://sprout-selfhost/anxinya/' + code + '/anxinya-live01.jpg'
+  const missingId = 'cloud://old-env/anxinya/' + code + '/anxinya-missing01.jpg'
+  s.saveRecord({ type: 'moment', day: h.util('date').dateKey(), time: '12:00', photos: [liveId, missingId] })
+  assert.equal(await f.sync({ force: true }), true)
+  assert.equal(f.mediaSource(liveId), wx.env.USER_DATA_PATH + '/anxinya-live01.jpg')
+  assert.equal(f.mediaSource(missingId), missingId)
+})

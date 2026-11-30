@@ -10,9 +10,10 @@ const { headerTop } = require('../../utils/layout')
 function card(r, birth) {
   const day = dateKey(r.at), { time, momentText, photos, photoIndexes } = records.describe(r)
   const columns = photos.length === 1 ? 1 : [2, 4].includes(photos.length) ? 2 : 3
+  const unresolved = photos.map((src) => Boolean(src && src.startsWith('cloud://')))
   return {
     id: r.id, day, time, age: days(birth, day) + 1, by: r.by || '',
-    text: momentText, tags: r.tags || [], photos, photoIndexes, columns
+    text: momentText, tags: r.tags || [], photos, photoIndexes, unresolved, columns
   }
 }
 
@@ -63,11 +64,10 @@ Page({
         rows: all.filter((r) => !filter || r.tags?.includes(filter)).map((r) => card(r, b.birth))
       }
       if (this.data.sheet === 'compose' && this.data.draft?.photos) {
-        patch.picked = this.data.draft.photos.map((raw, index) => ({
-          raw,
-          src: family.mediaSource(raw),
-          index
-        }))
+        patch.picked = this.data.draft.photos.map((raw, index) => {
+          const src = family.mediaSource(raw)
+          return { raw, src, unresolved: Boolean(src && src.startsWith('cloud://')), index }
+        })
       }
       if (this.data.sheet === 'detail' && this.data.detailId) {
         const detailRow = all.find((r) => r.id === this.data.detailId)
@@ -152,7 +152,10 @@ Page({
     const rawPhotos = (photos || []).map((p) => family.rawMediaPath(p))
     this.setData({
       'draft.photos': rawPhotos,
-      picked: rawPhotos.map((raw, index) => ({ raw, src: family.mediaSource(raw), index }))
+      picked: rawPhotos.map((raw, index) => {
+        const src = family.mediaSource(raw)
+        return { raw, src, unresolved: Boolean(src && src.startsWith('cloud://')), index }
+      })
     })
   },
   async addPhotos() {
@@ -172,9 +175,17 @@ Page({
     const index = Number(e.currentTarget.dataset.index)
     this.setPhotos(this.data.draft.photos.filter((_, i) => i !== index))
   },
-  preview(e) { media.previewPhotos(this.data.rows, e.currentTarget.dataset) },
+  preview(e) {
+    const ds = e.currentTarget.dataset
+    const row = (this.data.rows || []).find((r) => r.id === ds.id)
+    if (row?.unresolved?.[Number(ds.index)]) return this.openForm(ds.id)
+    media.previewPhotos(this.data.rows, ds)
+  },
   previewDetail(e) {
-    if (this.data.detailMoment) media.previewPhotos([this.data.detailMoment], e.currentTarget.dataset)
+    if (!this.data.detailMoment) return
+    const ds = e.currentTarget.dataset
+    if (this.data.detailMoment.unresolved?.[Number(ds.index)]) return this.editDetail()
+    media.previewPhotos([this.data.detailMoment], ds)
   },
   previewPicked(e) {
     const index = Number(e.currentTarget.dataset.index)

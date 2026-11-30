@@ -299,7 +299,8 @@ function describe(r) {
   switch (r.type) {
     case 'moment': {
       const photos = (r.photos || []).map(mediaSource).filter(Boolean)
-      gallery = { momentText: r.text || '', photos, photoIndexes: photos.map((_, i) => i) }
+      const unresolved = photos.map((src) => Boolean(src && src.startsWith('cloud://')))
+      gallery = { momentText: r.text || '', photos, photoIndexes: photos.map((_, i) => i), unresolved }
       value = r.photos?.length ? r.photos.length + ' 张照片' : ''
       tags = r.tags || []
       break
