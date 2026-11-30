@@ -1024,3 +1024,44 @@ test('CloudBase PostgreSQL gateway transport syncs family snapshots, resolves re
   assert.ok(s.baby().records[0].photo.startsWith('cloud://' + testCloudConfig.envId + '/anxinya/'))
   assert.equal(await f.setEnv(testCloudConfig.envId), true)
 })
+
+test('mediaUrls and aiEnabled update before notify() fires and isolate per family', async (t) => {
+  const h = runtime(t), s = personal(h), f = h.util('family')
+  const api = service(), client = api.client('mother')
+  let aiFlag = false
+  setCloud(h, {
+    ...client,
+    async rpc(action, payload) {
+      const reply = await client.rpc(action, payload)
+      return { ...reply, aiEnabled: aiFlag }
+    }
+  })
+  assert.equal(await f.sync(), true)
+  const code = f.code()
+  assert.equal(f.isAiEnabled(), false)
+
+  const cloudPath = 'cloud://' + testCloudConfig.envId + '/anxinya/' + code + '/anxinya-order-check.jpg'
+  s.saveRecord({ type: 'moment', day: h.util('date').dateKey(), time: '10:00', photos: [cloudPath] })
+  assert.equal(f.needsMediaSync(), true)
+
+  const observedInNotify = []
+  const unsub = f.subscribe(() => {
+    observedInNotify.push({ src: f.mediaSource(cloudPath), ai: f.isAiEnabled() })
+  })
+  aiFlag = true
+  assert.equal(await f.sync({ force: true }), true)
+  unsub()
+
+  const expectedSigned = testCloudConfig.baseUrl + '/signed/' + code + '/anxinya-order-check.jpg'
+  assert.ok(observedInNotify.length >= 1)
+  assert.deepEqual(observedInNotify.at(-1), { src: expectedSigned, ai: true })
+  assert.equal(f.needsMediaSync(), false)
+
+  const second = f.createFamily()
+  f.setAiEnabled(false, second)
+  assert.equal(f.isAiEnabled(second), false)
+  assert.equal(f.isAiEnabled(code), true)
+  await f.switchFamily(code)
+  assert.equal(f.isAiEnabled(), true)
+  assert.equal(f.mediaSource(cloudPath), expectedSigned)
+})

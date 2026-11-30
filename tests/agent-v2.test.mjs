@@ -143,18 +143,28 @@ test('legacy and buffered runtimes finish once, and partial transport failures s
     ['/api/v1/chat/stream', '/api/v1/chat', '/api/v1/chat'])
 })
 
-test('model choices and thinking persist, each turn uses its starting settings and badges identify the responding model', async (t) => {
+test('model choices and 4-level thinkingEffort persist, migrate legacy booleans and send both thinking fields', async (t) => {
   const h = runtime(t), view = renderer(h), prefsKey = 'anxinya.agent.prefs.v1'
   personal(h)
   const requests = await live(h)
+  const wb = h.util('agent-workbench')
+  wx.setStorageSync(prefsKey, { modelId: 'glm-5.4', thinking: false })
+  assert.equal(wb.preferences().thinkingEffort, 'off')
+  assert.equal(wb.preferences().thinking, false)
+  wx.setStorageSync(prefsKey, { modelId: 'glm-5.4', thinking: true })
+  assert.equal(wb.preferences().thinkingEffort, 'medium')
+  assert.equal(wb.preferences().thinking, true)
+
   wx.setStorageSync(prefsKey, { modelId: 'unknown', thinking: 'invalid' })
   h.show('home')
   wx.navigateTo({ url: '/pages/agent/index' })
   let p = h.current()
-  const models = h.util('agent-workbench').models
+  const models = wb.models
   assert.equal(p.data.currentModel.id, 'deepseek-v4.1-flash')
+  assert.equal(p.data.thinkingEffort, 'medium')
   assert.equal(p.data.thinking, true)
   const tapClass = (name) => view.find(p, (n) => n.props.class?.split(' ').includes(name)).fire()
+  assert.equal(view.find(p, (n) => n.props.class?.split(' ').includes('thinking-pill')).text, '思考 · 中')
   tapClass('model-pill')
   assert.deepEqual(view.render(p).filter((n) => n.props.class === 'model-label').map((n) => n.text),
     ['DeepSeek V4.1 Flash', 'GLM-5.3-Flash', 'GLM-5.4', 'Kimi K3', 'Kimi K3.1 Pro', 'MiniMax M3.1 Flash'])
@@ -164,26 +174,43 @@ test('model choices and thinking persist, each turn uses its starting settings a
     assert.equal(p.data.sheet, '')
     assert.equal(p.data.currentModel.model, model.model)
   }
-  tapClass('thinking-pill')
-  assert.deepEqual(wx.getStorageSync(prefsKey), { modelId: 'minimax-m3.1-flash', thinking: false })
+  for (const [effort, short] of [['low', '低'], ['high', '高'], ['off', '关']]) {
+    tapClass('thinking-pill')
+    assert.equal(p.data.sheet, 'thinking')
+    view.find(p, (n) => n.tag === 'button' && n.dataset.effort === effort).fire()
+    assert.equal(p.data.sheet, '')
+    assert.equal(p.data.thinkingEffort, effort)
+    assert.equal(view.find(p, (n) => n.props.class?.split(' ').includes('thinking-pill')).text, '思考 · ' + short)
+  }
+  assert.deepEqual(wx.getStorageSync(prefsKey), { modelId: 'minimax-m3.1-flash', thinkingEffort: 'off', thinking: false })
   wx.navigateBack()
   wx.navigateTo({ url: '/pages/agent/index' })
   p = h.current()
   assert.equal(p.data.currentModel.id, 'minimax-m3.1-flash')
+  assert.equal(p.data.thinkingEffort, 'off')
   assert.equal(p.data.thinking, false)
   p.editDraft(change('你好'))
   const send = p.send()
   tapClass('thinking-pill')
+  view.find(p, (n) => n.tag === 'button' && n.dataset.effort === 'high').fire()
   tapClass('model-pill')
   view.find(p, (n) => n.dataset.id === 'glm-5.4').fire()
   await flush()
-  const { provider, model, thinking } = requests[0].o.data
-  assert.deepEqual([provider, model, thinking], ['minimax', 'MiniMax-M3.1-Flash', false])
+  const { provider, model, thinking, thinkingEffort } = requests[0].o.data
+  assert.deepEqual([provider, model, thinking, thinkingEffort], ['minimax', 'MiniMax-M3.1-Flash', false, 'off'])
   requests[0].emit('reasoning', { text: '不展示' })
   requests[0].finish({ message: '你好', provider: 'kimi', model: 'kimi-k3' })
   await send
   assert.equal(p.data.messages[1].reasoning, '')
   assert.equal(p.data.messages[1].badges[0], 'Kimi K3')
+
+  p.editDraft(change('深度推演这个问题'))
+  const second = p.send()
+  await flush()
+  assert.deepEqual([requests[1].o.data.provider, requests[1].o.data.thinking, requests[1].o.data.thinkingEffort],
+    ['glm', true, 'high'])
+  requests[1].finish({ message: '深度回复' })
+  await second
 })
 
 test('reasoning expands live, respects taps across repaints and collapses for the answer, history, stop and error', async (t) => {
@@ -440,4 +467,59 @@ test('a valid completion wins over an empty transport body and an oversized sing
   assert.ok(Buffer.byteLength(JSON.stringify(book)) <= 256 * 1024)
   assert.equal(book.threads[0].messages[0].text, '我的问题')
   assert.match(book.threads[0].messages[1].notice, /部分/)
+})
+
+test('agent textarea disables iOS viewport push-up, tracks keyboardHeight smoothly, scrolls to msg-bottom and dismisses on conversation tap', async (t) => {
+  const h = runtime(t), view = renderer(h)
+  personal(h)
+  const requests = await live(h)
+  let hiddenCount = 0
+  wx.hideKeyboard = () => { hiddenCount++ }
+  const p = h.show('agent')
+  p.editDraft(change('第一条提问'))
+  const send = p.send()
+  await flush()
+  requests[0].finish({ message: '第一条回复' })
+  await send
+
+  const textarea = () => view.find(p, (n) => n.tag === 'textarea' && n.props.class === 'question')
+  assert.equal(textarea().props['adjust-position'], false)
+  assert.equal(textarea().props['show-confirm-bar'], false)
+  assert.equal(textarea().props['hold-keyboard'], false)
+  assert.equal(textarea().props['cursor-spacing'], '16')
+
+  const composer = () => view.find(p, (n) => n.props.class === 'composer')
+  assert.equal(composer().props.style, 'padding-bottom:calc(16rpx + env(safe-area-inset-bottom))')
+
+  p.setData({ scrollTo: 'thread-end-a', away: true })
+  p._follow = false
+  p.focusInput()
+  assert.equal(p.data.inputFocused, true)
+  assert.ok(view.find(p, (n) => n.props.class?.includes('composer-box-focused')))
+
+  p.onKeyboardHeightChange({ detail: { height: 312 } })
+  assert.equal(p.data.keyboardHeight, 312)
+  assert.equal(composer().props.style, 'padding-bottom:calc(312px + 12rpx)')
+  assert.equal(p.data.scrollTo, 'msg-bottom')
+  assert.equal(p.data.away, false)
+
+  // Tapping the conversation area hides the keyboard cleanly.
+  view.find(p, (n) => n.props.class === 'conversation').fire('tap')
+  assert.equal(hiddenCount, 1)
+  assert.equal(p.data.keyboardHeight, 0)
+  assert.equal(p.data.inputFocused, false)
+  assert.equal(composer().props.style, 'padding-bottom:calc(16rpx + env(safe-area-inset-bottom))')
+
+  // Global wx.onKeyboardHeightChange listener also updates and cleans up on hide.
+  p.onHide()
+  p.onShow()
+  h.keyboard(286)
+  assert.equal(p.data.keyboardHeight, 286)
+  p.blurDraft()
+  assert.equal(p.data.keyboardHeight, 0)
+  p.onKeyboardHeightChange({ detail: { height: 240 } })
+  p.onHide()
+  assert.equal(p.data.keyboardHeight, 0)
+  h.keyboard(300)
+  assert.equal(p.data.keyboardHeight, 0)
 })

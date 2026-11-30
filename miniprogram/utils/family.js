@@ -13,15 +13,31 @@ let settings,
   foreground = true
 const cache = new Map(),
   mediaUrls = new Map(),
+  aiChecked = new Set(),
   listeners = new Set()
 const clone = (v) => JSON.parse(JSON.stringify(v))
 const account = () => dir.accounts[dir.identity]
 const isWechatOpenid = (id) => Boolean(id && !id.startsWith('tcb_') && !id.startsWith('local-'))
 const key = (code) => 'anxinya.family.' + scope + '.' + code
+const mediaCacheKey = (code) => 'anxinya.family.media.' + scope + '.' + code
+const aiKey = (code) => 'anxinya.family.ai.' + code
 const context = () => scope + '/' + dir.identity
 const notify = () => listeners.forEach((fn) => fn())
 const displayName = (snap) => snap.babies.map((b) => b.name).join('、') || '我的家庭'
 const blank = () => ({ babies: [profile({ name: '宝宝' })] })
+function readAiFlag(code) {
+  if (!code) return undefined
+  try {
+    const val = wx.getStorageSync(aiKey(code))
+    if (typeof val === 'boolean') return val
+  } catch (_) {}
+  const s = cache.get(code)
+  return typeof s?.aiEnabled === 'boolean' ? s.aiEnabled : undefined
+}
+function writeAiFlag(code, enabled) {
+  if (!code || typeof enabled !== 'boolean') return
+  try { wx.setStorageSync(aiKey(code), enabled) } catch (_) {}
+}
 function saveDir(next) {
   wx.setStorageSync(key('directory'), next)
   dir = next
@@ -30,16 +46,21 @@ function read(code) {
   if (!cache.has(code)) {
     const data = storage.read(key(code))
     if (data) {
-      cache.set(code, data)
-      mediaUrls.set(code, data.mediaUrls || {})
+      let persistedUrls = {}
+      try { persistedUrls = wx.getStorageSync(mediaCacheKey(code)) || {} } catch (_) {}
+      const mergedUrls = { ...persistedUrls, ...(data.mediaUrls || {}) }
+      mediaUrls.set(code, mergedUrls)
+      cache.set(code, { ...data, mediaUrls: mergedUrls })
     }
   }
   return cache.get(code)
 }
 function write(code, data) {
+  const urls = data.mediaUrls || {}
   storage.write(data, key(code))
+  mediaUrls.set(code, urls)
   cache.set(code, data)
-  mediaUrls.set(code, data.mediaUrls || {})
+  try { wx.setStorageSync(mediaCacheKey(code), urls) } catch (_) {}
 }
 function remember(code, name, select = false, previousCode = '') {
   const next = clone(dir),
@@ -81,6 +102,7 @@ function openDirectory(migrate) {
   scope = settings.scopes['env:' + settings.env]
   cache.clear()
   mediaUrls.clear()
+  aiChecked.clear()
   dir = wx.getStorageSync(key('directory')) || {
     identity: settings.device,
     accounts: { [settings.device]: { active: '', joined: {} } }
@@ -134,6 +156,7 @@ function info() {
         : familyName
     })),
     connected: connected && space.linked,
+    aiEnabled: isAiEnabled(code),
     wechatAuth: !local && isWechatOpenid(dir.identity),
     env: settings.env === cloud.defaultEnv() ? '' : settings.env,
     archives: Object.keys(settings.scopes).filter((key) => key !== 'env:' && key.slice(4) !== cloud.defaultEnv()).map((key) => key.slice(4))
@@ -229,13 +252,22 @@ function accept(reply, localCode, sent, acknowledged) {
   // Upload paths in unchanged rows have the same version as their local file. Prefer the cloud copy.
   if (sent && local) local = withUploadedPaths(local, sent.files)
   const snapshot = local ? ws.mergeFamily(reply.snapshot, local) : reply.snapshot
+  const expiresAt = reply.mediaUrlsExpireAt || Date.now() + 50 * 60 * 1000
   const urls = { ...space.mediaUrls }
   for (const [path, url] of Object.entries(reply.mediaUrls || {})) {
-    urls[path] = { url, expiresAt: reply.mediaUrlsExpireAt }
+    if (url) urls[path] = { url, expiresAt }
   }
+  const keptMediaUrls = referencedFiles(snapshot, urls)
+  mediaUrls.set(code, keptMediaUrls)
+  const aiEnabled = typeof reply.aiEnabled === 'boolean'
+    ? reply.aiEnabled
+    : readAiFlag(code) ?? readAiFlag(localCode)
+  if (typeof aiEnabled === 'boolean') writeAiFlag(code, aiEnabled)
+  aiChecked.add(code)
   write(code, {
     files: referencedFiles(snapshot, { ...space.files, ...sent?.files }),
-    mediaUrls: referencedFiles(snapshot, urls),
+    mediaUrls: keptMediaUrls,
+    ...(typeof aiEnabled === 'boolean' ? { aiEnabled } : {}),
     snapshot,
     generation: space.generation || 1,
     linked: true,
@@ -259,6 +291,8 @@ function accept(reply, localCode, sent, acknowledged) {
     cache.delete(localCode)
     mediaUrls.delete(localCode)
     storage.remove(key(localCode))
+    try { wx.removeStorageSync(mediaCacheKey(localCode)) } catch (_) {}
+    try { wx.removeStorageSync(aiKey(localCode)) } catch (_) {}
   }
 }
 function samePrefs(a, b) {
@@ -345,6 +379,7 @@ async function switchFamily(input) {
     accept(reply, code)
   }
   remember(code, account().joined[code], true)
+  notify()
   schedule()
 }
 function identify(openid) {
@@ -376,9 +411,9 @@ function identify(openid) {
 }
 async function synchronize() {
   init()
-  const currentScope = scope
+  const currentScope = scope, currentWx = typeof wx !== 'undefined' ? wx : null
   const boot = await cloud.call('bootstrap', { preferredFamilyCode: account().active })
-  if (scope !== currentScope) return false
+  if (scope !== currentScope || (currentWx && wx !== currentWx)) return false
   identify(boot.openid)
   const memberCall = (action, data) => cloud.call(action, data, boot.openid)
   const ctx = context(),
@@ -461,13 +496,13 @@ async function synchronize() {
   delay = 1200
   return true
 }
-function sync() {
+function sync(options = {}) {
   if (!cloud.available()) {
     init()
     cloud.init(settings.env)
   }
   if (!cloud.available()) return Promise.resolve(false)
-  if (running) return running
+  if (running) return options?.force ? running.then(() => sync()) : running
   clearTimeout(retry)
   retry = null
   running = synchronize()
@@ -538,17 +573,82 @@ function setForeground(value) {
   retry = null
   if (value && dir && account().active) schedule(0)
 }
+function currentCode() {
+  try {
+    return active().code || ''
+  } catch (_) {
+    return ''
+  }
+}
+function hasAiStatus(targetCode) {
+  const c = targetCode ? validate(targetCode) : currentCode()
+  return Boolean(c && (aiChecked.has(c) || typeof readAiFlag(c) === 'boolean'))
+}
+function isLinked(targetCode) {
+  const c = targetCode ? validate(targetCode) : currentCode()
+  return Boolean(c && read(c)?.linked)
+}
+function isAiEnabled(targetCode) {
+  const c = targetCode ? validate(targetCode) : currentCode()
+  if (!c) return false
+  return readAiFlag(c) !== false
+}
+function setAiEnabled(enabled, targetCode) {
+  const c = targetCode ? validate(targetCode) : currentCode()
+  if (!c) return
+  const val = Boolean(enabled)
+  writeAiFlag(c, val)
+  const s = read(c)
+  if (s && s.aiEnabled !== val) cache.set(c, { ...s, aiEnabled: val })
+  notify()
+}
 function mediaSource(path) {
   if (!path || !path.startsWith('cloud://')) return path || ''
   const { code, space } = active()
   const signed = mediaUrls.get(code)?.[path]
   return space.files?.[path] || (signed && signed.expiresAt > Date.now() ? signed.url : path)
 }
+function rawMediaPath(value) {
+  if (!value || typeof value !== 'string' || value.startsWith('cloud://')) return value || ''
+  try {
+    const { code } = active()
+    const entries = Object.entries(mediaUrls.get(code) || {})
+    const found = entries.find(([, entry]) => entry?.url === value)
+    return found ? found[0] : value
+  } catch (_) {
+    return value
+  }
+}
+function needsMediaSync() {
+  try {
+    const { code, space } = active()
+    if (!code || !space?.snapshot) return false
+    const now = Date.now()
+    const signedMap = mediaUrls.get(code) || {}
+    let missing = false
+    visitMedia(space.snapshot, (row, field) => {
+      const val = row[field]
+      if (typeof val !== 'string' || !val.startsWith('cloud://')) return
+      if (val.split('/')[4] !== code) return
+      if (space.files?.[val]) return
+      const entry = signedMap[val]
+      if (!entry?.url || !(entry.expiresAt > now)) missing = true
+    })
+    return missing
+  } catch (_) {
+    return false
+  }
+}
 module.exports = {
   init,
   start,
   load,
   info,
+  code: currentCode,
+  isLinked,
+  hasAiStatus,
+  isAiEnabled,
+  setAiEnabled,
   wechatSubject() {
     init()
     return isWechatOpenid(dir.identity) ? dir.identity : ''
@@ -566,6 +666,8 @@ module.exports = {
   setEnv,
   setForeground,
   mediaSource,
+  rawMediaPath,
+  needsMediaSync,
   visitMedia,
   subscribe(fn) {
     listeners.add(fn)

@@ -4,21 +4,25 @@ const records = require('../../utils/records')
 const media = require('../../utils/media')
 const { dateKey, days } = require('../../utils/date')
 const { options } = require('../../utils/catalog')
-const { art } = require('../../utils/icons')
+const { art, icon } = require('../../utils/icons')
 const { headerTop } = require('../../utils/layout')
 
 function card(r, birth) {
   const day = dateKey(r.at), { time, momentText, photos, photoIndexes } = records.describe(r)
   const columns = photos.length === 1 ? 1 : [2, 4].includes(photos.length) ? 2 : 3
-  return { id: r.id, day, time, age: days(birth, day) + 1, by: r.by || '',
-    text: momentText, tags: r.tags || [], photos, photoIndexes, columns }
+  return {
+    id: r.id, day, time, age: days(birth, day) + 1, by: r.by || '',
+    text: momentText, tags: r.tags || [], photos, photoIndexes, columns
+  }
 }
 
 Page({
   data: {
     top: 0, babyName: '', birth: '', today: '', large: false, momentArt: art('moment'),
+    downIcon: icon('down', '#617168'),
     momentCount: 0, photoCount: 0, tags: [], filter: '', rows: [], error: '',
-    sheet: '', editId: '', draft: null, picked: [], picking: false, tagChoices: [], textLength: 0
+    sheet: '', editId: '', detailId: '', detailMoment: null,
+    draft: null, picked: [], picking: false, tagChoices: [], textLength: 0
   },
   onLoad(query = {}) {
     this._query = query
@@ -26,6 +30,7 @@ Page({
   },
   onShow() {
     this.refresh()
+    if (family.needsMediaSync()) family.sync()
     if (!this._unsubscribe) this._unsubscribe = family.subscribe(() => this.refresh())
   },
   onHide() {
@@ -52,14 +57,30 @@ Page({
       const all = records.recentMoments(b.records)
       const tags = [...new Set(all.flatMap((r) => r.tags || []))]
       const filter = tags.includes(this.data.filter) ? this.data.filter : ''
-      this.setData({
+      const patch = {
         babyName: b.name, birth: b.birth, today: dateKey(), large: state.large, error: '',
         ...records.momentCounts(all), tags, filter,
         rows: all.filter((r) => !filter || r.tags?.includes(filter)).map((r) => card(r, b.birth))
-      })
+      }
+      if (this.data.sheet === 'compose' && this.data.draft?.photos) {
+        patch.picked = this.data.draft.photos.map((raw, index) => ({
+          raw,
+          src: family.mediaSource(raw),
+          index
+        }))
+      }
+      if (this.data.sheet === 'detail' && this.data.detailId) {
+        const detailRow = all.find((r) => r.id === this.data.detailId)
+        if (detailRow) patch.detailMoment = card(detailRow, b.birth)
+        else {
+          this.closeSheet()
+        }
+      }
+      this.setData(patch)
       const query = this._query
       this._query = null
       if (query?.edit) this.openForm(query.edit)
+      else if (query?.detail || query?.focus) this.openDetail(query.detail || query.focus)
       else if (query?.compose === '1') this.openForm()
     } catch (e) {
       this.closeSheet()
@@ -72,6 +93,28 @@ Page({
   },
   compose() { this.openForm() },
   edit(e) { this.openForm(e.currentTarget.dataset.id) },
+  openDetail(idOrEvent) {
+    const id = typeof idOrEvent === 'string' ? idOrEvent : idOrEvent?.currentTarget?.dataset?.id
+    if (!id) return
+    const b = store.baby(), row = b.records.find((r) => r.id === id && r.type === 'moment')
+    if (!row) return media.toast('这条成长记录已不存在')
+    this._form = null
+    this.setData({
+      sheet: 'detail',
+      detailId: id,
+      detailMoment: card(row, b.birth),
+      editId: '',
+      draft: null,
+      picked: [],
+      picking: false
+    })
+  },
+  editDetail() {
+    if (this.data.detailId) this.openForm(this.data.detailId)
+  },
+  deleteDetail() {
+    if (this.data.detailId) this.setData({ sheet: 'delete', editId: this.data.detailId })
+  },
   openForm(id = '') {
     const b = store.baby(), row = b.records.find((r) => r.id === id && r.type === 'moment')
     if (id && !row) return media.toast('这条成长记录已不存在')
@@ -79,19 +122,26 @@ Page({
     const d = row ? records.editable(b, row) :
       records.draft(b, 'moment', day >= b.birth && day <= today ? day : today)
     this._form = {}
-    this.setData({ sheet: 'compose', editId: id, draft: d, picking: false,
+    this.setData({
+      sheet: 'compose', editId: id, detailId: '', detailMoment: null, draft: d, picking: false,
       textLength: Array.from(d.text).length,
-      tagChoices: [...new Set([...options.momentTags, ...d.tags])] })
+      tagChoices: [...new Set([...options.momentTags, ...d.tags])]
+    })
     this.setPhotos(d.photos)
   },
   closeSheet() {
     this._form = null
-    this.setData({ sheet: '', editId: '', draft: null, picked: [], picking: false })
+    this.setData({
+      sheet: '', editId: '', detailId: '', detailMoment: null,
+      draft: null, picked: [], picking: false
+    })
   },
   field(e) {
     const field = e.currentTarget.dataset.field, value = e.detail.value
-    this.setData({ ['draft.' + field]: value,
-      ...(field === 'text' ? { textLength: Array.from(value).length } : {}) })
+    this.setData({
+      ['draft.' + field]: value,
+      ...(field === 'text' ? { textLength: Array.from(value).length } : {})
+    })
   },
   toggleTag(e) {
     const { tags } = this.data.draft, tag = e.detail.value
@@ -99,7 +149,11 @@ Page({
     this.setData({ 'draft.tags': tags.includes(tag) ? tags.filter((v) => v !== tag) : [...tags, tag] })
   },
   setPhotos(photos) {
-    this.setData({ 'draft.photos': photos, picked: photos.map((p, index) => ({ src: family.mediaSource(p), index })) })
+    const rawPhotos = (photos || []).map((p) => family.rawMediaPath(p))
+    this.setData({
+      'draft.photos': rawPhotos,
+      picked: rawPhotos.map((raw, index) => ({ raw, src: family.mediaSource(raw), index }))
+    })
   },
   async addPhotos() {
     const form = this._form
@@ -119,6 +173,14 @@ Page({
     this.setPhotos(this.data.draft.photos.filter((_, i) => i !== index))
   },
   preview(e) { media.previewPhotos(this.data.rows, e.currentTarget.dataset) },
+  previewDetail(e) {
+    if (this.data.detailMoment) media.previewPhotos([this.data.detailMoment], e.currentTarget.dataset)
+  },
+  previewPicked(e) {
+    const index = Number(e.currentTarget.dataset.index)
+    const urls = (this.data.picked || []).map((p) => p.src).filter(Boolean)
+    if (urls[index]) wx.previewImage({ current: urls[index], urls })
+  },
   checkTarget() {
     if (this._scope === family.info().familyCode + '/' + store.baby().id) return true
     this.refresh()
@@ -128,7 +190,11 @@ Page({
   save() {
     if (!this._form || this.data.picking || !this.checkTarget()) return
     try {
-      store.saveRecord(this.data.draft, this.data.editId)
+      const cleanDraft = {
+        ...this.data.draft,
+        photos: (this.data.draft.photos || []).map((p) => family.rawMediaPath(p))
+      }
+      store.saveRecord(cleanDraft, this.data.editId)
       this.closeSheet()
       this.setData({ filter: '' })
       this.refresh()

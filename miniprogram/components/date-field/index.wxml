@@ -2,7 +2,7 @@
   <view class="date-control">
     <text wx:if="{{label}}" class="field-label">{{label}}</text>
     <button class="field date-trigger {{expanded ? 'open' : ''}}" bindtap="toggle" aria-expanded="{{expanded}}" aria-label="{{label || '选择日期'}} {{display || value}}">
-      <text>{{display || value || '选择日期'}}</text><image class="field-icon" src="{{icon}}" />
+      <text class="date-label">{{display || value || '选择日期'}}</text><image class="field-icon" src="{{icon}}" mode="aspectFit" />
     </button>
   </view>
   <view wx:if="{{layout}}" class="date-peer"><slot></slot></view>

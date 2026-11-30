@@ -94,11 +94,11 @@
           <view class="moments-meta">{{latestMoment.day}}{{latestMoment.tag ? ' · ' + latestMoment.tag : ''}}</view>
         </block>
         <view wx:if="{{momentThumbs.length}}" class="moments-strip">
-          <button wx:for="{{momentThumbs}}" wx:key="key" class="home-moment-thumb"
-            data-id="{{item.id}}" data-index="{{item.index}}" catchtap="previewHomeMoment" aria-label="预览这条成长记录的第 {{item.index + 1}} 张照片">
+          <view wx:for="{{momentThumbs}}" wx:key="key" class="home-moment-thumb"
+            data-id="{{item.id}}" data-index="{{item.index}}" catchtap="previewHomeMoment" aria-role="button" aria-label="预览这条成长记录的第 {{item.index + 1}} 张照片">
             <image class="moment-photo" src="{{item.src}}" mode="aspectFill" />
             <text wx:if="{{index === 3 && photoCount > 4}}" class="moments-more">+{{photoCount - 4}}</text>
-          </button>
+          </view>
         </view>
       </view>
       <view class="section">
@@ -132,8 +132,10 @@
       <view class="section">
         <view class="section-head">
           <text class="h2">{{day === today ? '今日' : '当日'}}时间线</text>
-          <button class="date muted timeline-calendar" aria-label="打开手记日历，{{count}} 条记录" bindtap="openCalendar">
-            <image class="icon sm" src="{{ui.cal}}" />{{count}} 条记录 ﹀
+          <button class="date muted timeline-calendar date-center" aria-label="打开手记日历，{{count}} 条记录" bindtap="openCalendar">
+            <image class="icon sm date-cal-icon" src="{{ui.cal}}" mode="aspectFit" />
+            <text class="date-label">{{count}} 条记录</text>
+            <image class="date-chevron" src="{{ui.down}}" mode="aspectFit" />
           </button>
         </view>
         <scroll-view class="scroll-row" scroll-x>

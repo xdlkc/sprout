@@ -25,7 +25,7 @@
         <text class="muted">留下一句话，或选几张照片。</text>
         <button class="primary" bindtap="compose">写成长记录</button>
       </view>
-      <view wx:for="{{rows}}" wx:key="id" class="moment-card">
+      <view wx:for="{{rows}}" wx:key="id" class="moment-card" data-id="{{item.id}}" bindtap="openDetail">
         <view class="moment-date">
           <text class="date digit">{{item.day}}</text>
           <text class="muted digit">{{item.time}}</text>
@@ -33,10 +33,10 @@
         </view>
         <text wx:if="{{item.text}}" class="moment-text">{{item.text}}</text>
         <view wx:if="{{item.photos.length}}" class="photo-grid cols-{{item.columns}}">
-          <button wx:for="{{item.photoIndexes}}" wx:for-item="i" wx:key="*this" class="photo-cell"
-            data-id="{{item.id}}" data-index="{{i}}" bindtap="preview" aria-label="预览第 {{i + 1}} 张照片">
+          <view wx:for="{{item.photoIndexes}}" wx:for-item="i" wx:key="*this" class="photo-cell"
+            data-id="{{item.id}}" data-index="{{i}}" catchtap="preview" aria-role="button" aria-label="预览第 {{i + 1}} 张照片">
             <image class="moment-photo" mode="aspectFill" src="{{item.photos[i]}}" />
-          </button>
+          </view>
         </view>
         <view wx:if="{{item.tags.length}}" class="tags">
           <text wx:for="{{item.tags}}" wx:for-item="tag" wx:key="*this" class="milestone">{{tag}}</text>
@@ -44,15 +44,39 @@
         <view class="card-footer">
           <text wx:if="{{item.by}}" class="caregiver">{{item.by}}</text>
           <view class="card-actions">
-            <button class="edit-moment" data-id="{{item.id}}" bindtap="edit">编辑</button>
-            <button class="delete-moment" data-id="{{item.id}}" bindtap="confirmDelete">删除</button>
+            <button class="edit-moment" data-id="{{item.id}}" catchtap="edit">编辑</button>
+            <button class="delete-moment" data-id="{{item.id}}" catchtap="confirmDelete">删除</button>
           </view>
         </view>
       </view>
     </block>
   </view>
-  <bottom-sheet visible="{{!!sheet}}" title="{{sheet === 'delete' ? '删除这条成长记录？' : editId ? '编辑成长记录' : '写成长记录'}}" large="{{large}}" bind:dismiss="closeSheet">
-    <block wx:if="{{sheet === 'compose'}}">
+  <bottom-sheet visible="{{!!sheet}}" title="{{sheet === 'delete' ? '删除这条成长记录？' : sheet === 'detail' ? '成长记录详情' : editId ? '编辑成长记录' : '写成长记录'}}" large="{{large}}" bind:dismiss="closeSheet">
+    <block wx:if="{{sheet === 'detail' && detailMoment}}">
+      <view class="moment-detail">
+        <view class="moment-date">
+          <text class="date digit">{{detailMoment.day}}</text>
+          <text class="muted digit">{{detailMoment.time}}</text>
+          <text class="age-badge">出生第 {{detailMoment.age}} 天</text>
+          <text wx:if="{{detailMoment.by}}" class="caregiver">{{detailMoment.by}}</text>
+        </view>
+        <text wx:if="{{detailMoment.text}}" class="moment-detail-text" user-select>{{detailMoment.text}}</text>
+        <view wx:if="{{detailMoment.photos.length}}" class="photo-grid cols-{{detailMoment.columns}} detail-photo-grid">
+          <view wx:for="{{detailMoment.photoIndexes}}" wx:for-item="i" wx:key="*this" class="photo-cell"
+            data-id="{{detailMoment.id}}" data-index="{{i}}" bindtap="previewDetail" aria-role="button" aria-label="预览第 {{i + 1}} 张照片">
+            <image class="moment-photo" mode="aspectFill" src="{{detailMoment.photos[i]}}" />
+          </view>
+        </view>
+        <view wx:if="{{detailMoment.tags.length}}" class="tags detail-tags">
+          <text wx:for="{{detailMoment.tags}}" wx:for-item="tag" wx:key="*this" class="milestone">{{tag}}</text>
+        </view>
+      </view>
+      <view class="footer">
+        <button class="danger" bindtap="deleteDetail">删除</button>
+        <button class="primary" bindtap="editDetail">编辑记录</button>
+      </view>
+    </block>
+    <block wx:elif="{{sheet === 'compose'}}">
       <view class="between">
         <text class="field-label">成长文字</text>
         <text class="counter digit">{{textLength}} / 1000</text>
@@ -61,7 +85,7 @@
         adjust-position="{{false}}" data-field="text" bindinput="field" />
       <text class="field-label photo-label">照片</text>
       <view class="picker-grid">
-        <view wx:for="{{picked}}" wx:key="index" class="picked-cell">
+        <view wx:for="{{picked}}" wx:key="index" class="picked-cell" data-index="{{index}}" bindtap="previewPicked" aria-role="button" aria-label="预览第 {{index + 1}} 张已选照片">
           <image class="moment-photo" src="{{item.src}}" mode="aspectFill" />
           <button class="remove-photo" data-index="{{index}}" catchtap="removePhoto" aria-label="移除第 {{index + 1}} 张照片">×</button>
         </view>
@@ -73,7 +97,8 @@
       <view class="moment-pickers">
         <date-field layout="pair" label="日期" journal start="{{birth}}" end="{{today}}" value="{{draft.day}}" data-field="day" bind:change="field">
           <picker mode="time" value="{{draft.time}}" data-field="time" bindchange="field">
-            <text class="field-label">时间</text><view class="field">{{draft.time}} ﹀</view>
+            <text class="field-label">时间</text>
+            <view class="field picker-field"><text class="date-label">{{draft.time}}</text><image class="date-chevron" src="{{downIcon}}" mode="aspectFit" /></view>
           </picker>
         </date-field>
       </view>

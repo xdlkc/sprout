@@ -1,7 +1,9 @@
 <view class="date-stepper">
   <button class="tool day-step" data-by="-1" disabled="{{day <= birth}}" aria-label="前一天" bindtap="stepDay">‹</button>
-  <button class="tool open-calendar" aria-label="打开手记日历，{{dateFull || dateLabel}}" bindtap="openCalendar">
-    <image class="icon sm" src="{{ui.cal}}" />{{dateFull || dateLabel}} ﹀
+  <button class="tool open-calendar date-center" aria-label="打开手记日历，{{dateFull || dateLabel}}" bindtap="openCalendar">
+    <image class="icon sm date-cal-icon" src="{{ui.cal}}" mode="aspectFit" />
+    <text class="date-label">{{dateFull || dateLabel}}</text>
+    <image class="date-chevron" src="{{ui.down}}" mode="aspectFit" />
   </button>
   <button class="tool day-step" data-by="1" disabled="{{day >= today}}" aria-label="后一天" bindtap="stepDay">›</button>
   <button wx:if="{{day !== today}}" class="tool day-today" bindtap="goToday">回今天</button>
