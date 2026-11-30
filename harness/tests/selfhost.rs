@@ -264,6 +264,17 @@ fn selfhost_config_enforces_secret_separation_length_and_non_superuser_role() {
         cfg.app_role = bad_role.into();
         assert!(cfg.validated(ADMIN_PASS).is_err(), "role {bad_role}");
     }
+
+    // Both libpq key-value format and raw base64 passwords containing '/' or '+' parse cleanly
+    let mut kv_cfg = base();
+    kv_cfg.database_url = "host=127.0.0.1 port=5432 user=postgres dbname=sprout".into();
+    assert!(kv_cfg.validated(ADMIN_PASS).is_ok());
+
+    let mut b64_pw_cfg = base();
+    b64_pw_cfg.database_url = "postgres://postgres:ab/cd+ef==@127.0.0.1:5432/sprout".into();
+    let validated_b64 = b64_pw_cfg.validated(ADMIN_PASS).unwrap();
+    let parsed = anxinya_harness::selfhost::parse_pg_config(&validated_b64.database_url).unwrap();
+    assert_eq!(parsed.get_password(), Some(b"ab/cd+ef==".as_slice()));
 }
 
 #[tokio::test]
@@ -568,15 +579,16 @@ async fn media_storage_upload_sign_download_cross_family_403_and_traversal_400()
             .exists()
     );
 
-    // Path traversal, wrong bucket, uppercase/dotdot filenames -> 400
+    // Path traversal, wrong bucket, multi-dot/dotdot/unprefixed filenames -> 400
     for bad_uri in [
         "/v1/storages/object/wrong/ALPHA001/anxinya-photo-1.jpg",
         "/v1/storages/object/anxinya/..%2Fetc/anxinya-photo-1.jpg",
         "/v1/storages/object/anxinya/ALPHA001/..",
         "/v1/storages/object/anxinya/ALPHA001/../../etc/passwd",
         "/v1/storages/object/anxinya/ALPHA001/anxinya-..jpg",
+        "/v1/storages/object/anxinya/ALPHA001/anxinya-two.dots.jpg",
         "/v1/storages/object/anxinya/ALPHA001/not-prefixed.jpg",
-        "/v1/storages/object/anxinya/ALPHA001/anxinya-UPPER.jpg",
+        "/v1/storages/object/anxinya/ALPHA001/ANXINYA-wrong-prefix.jpg",
     ] {
         let (st, _, _) = f
             .raw_req(
@@ -590,17 +602,23 @@ async fn media_storage_upload_sign_download_cross_family_403_and_traversal_400()
         assert_eq!(st, StatusCode::BAD_REQUEST, "expected 400 for {bad_uri}");
     }
 
-    // Verified family member uploads photo -> 200
-    let (st, _, _) = f
-        .raw_req(
-            "POST",
-            "/v1/storages/object/anxinya/ALPHA001/anxinya-photo-1.jpg",
-            Some(mother_jwt),
-            Some("image/jpeg"),
-            img_bytes.clone(),
-        )
-        .await;
-    assert_eq!(st, StatusCode::OK);
+    // Verified family member uploads lowercase and real-device iOS uppercase (.JPG, .HEIC) photos -> 200
+    for (name, ct) in [
+        ("anxinya-photo-1.jpg", "image/jpeg"),
+        ("anxinya-IOS-2.JPG", "image/jpeg"),
+        ("anxinya-IOS-3.HEIC", "image/heic"),
+    ] {
+        let (st, _, _) = f
+            .raw_req(
+                "POST",
+                &format!("/v1/storages/object/anxinya/ALPHA001/{name}"),
+                Some(mother_jwt),
+                Some(ct),
+                img_bytes.clone(),
+            )
+            .await;
+        assert_eq!(st, StatusCode::OK, "upload {name}");
+    }
 
     // Cross-family sign is rejected with 403
     let (st, _, _) = f
@@ -645,7 +663,14 @@ async fn media_storage_upload_sign_download_cross_family_403_and_traversal_400()
                 ("host", "sprout.example.test"),
                 ("x-forwarded-proto", "https"),
             ],
-            Some(json!({"expiresIn": 3600, "paths": ["ALPHA001/anxinya-photo-1.jpg"]})),
+            Some(json!({
+                "expiresIn": 3600,
+                "paths": [
+                    "ALPHA001/anxinya-photo-1.jpg",
+                    "ALPHA001/anxinya-IOS-2.JPG",
+                    "ALPHA001/anxinya-IOS-3.HEIC"
+                ]
+            })),
         )
         .await;
     assert_eq!(st, StatusCode::OK, "{signed}");
@@ -659,11 +684,18 @@ async fn media_storage_upload_sign_download_cross_family_403_and_traversal_400()
     let rel_url = signed[0]["signedURL"].as_str().unwrap();
 
     // Download via signed URL succeeds without Authorization header and returns private Cache-Control
-    let (st, dl_headers, downloaded) = f.raw_req("GET", rel_url, None, None, vec![]).await;
-    assert_eq!(st, StatusCode::OK);
-    assert_eq!(downloaded, img_bytes);
-    assert_eq!(dl_headers[header::CONTENT_TYPE], "image/jpeg");
-    assert_eq!(dl_headers[header::CACHE_CONTROL], "private, max-age=3600");
+    for (idx, expected_mime) in [
+        (0usize, "image/jpeg"),
+        (1usize, "image/jpeg"),
+        (2usize, "image/heic"),
+    ] {
+        let item_rel = signed[idx]["signedURL"].as_str().unwrap();
+        let (st, dl_headers, downloaded) = f.raw_req("GET", item_rel, None, None, vec![]).await;
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(downloaded, img_bytes);
+        assert_eq!(dl_headers[header::CONTENT_TYPE], expected_mime);
+        assert_eq!(dl_headers[header::CACHE_CONTROL], "private, max-age=3600");
+    }
 
     // Tampered signature, tampered expiry, and cross-file signature reuse -> 403
     let tampered_sig = format!("{rel_url}a");

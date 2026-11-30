@@ -165,8 +165,47 @@ BEGIN
   LOOP
     EXECUTE format('ALTER FUNCTION %I.%I(%s) OWNER TO anxinya_owner', r.schema_name, r.func_name, r.args);
   END LOOP;
+
+  -- Clean up any ad-hoc policies on the 3 journal tables from earlier manual/Phase-1 provisioning
+  FOR r IN
+    SELECT policyname, tablename
+    FROM pg_policies
+    WHERE schemaname = 'public'
+      AND tablename IN ('anxinya_families', 'anxinya_members', 'anxinya_creation_receipts')
+  LOOP
+    EXECUTE format('DROP POLICY IF EXISTS %I ON public.%I', r.policyname, r.tablename);
+  END LOOP;
 END
 \$\$;
+
+-- Journal tables: ENABLE RLS (blocking direct access by ${APP_ROLE}/anon/authenticated) +
+-- NO FORCE RLS so SECURITY DEFINER anxinya_rpc (owned by non-superuser anxinya_owner) can
+-- execute createFamily / joinFamily / multi-member anxinya_build_result without RLS recursion.
+DROP POLICY IF EXISTS anxinya_members_self_select_policy ON public.anxinya_members;
+ALTER TABLE public.anxinya_families ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.anxinya_families NO FORCE ROW LEVEL SECURITY;
+ALTER TABLE public.anxinya_members ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.anxinya_members NO FORCE ROW LEVEL SECURITY;
+ALTER TABLE public.anxinya_creation_receipts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.anxinya_creation_receipts NO FORCE ROW LEVEL SECURITY;
+
+-- Harness & platform tables: explicitly enforce both ENABLE + FORCE ROW LEVEL SECURITY.
+ALTER TABLE public.anxinya_family_memories ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.anxinya_family_memories FORCE ROW LEVEL SECURITY;
+ALTER TABLE public.anxinya_agent_sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.anxinya_agent_sessions FORCE ROW LEVEL SECURITY;
+ALTER TABLE public.anxinya_agent_recall ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.anxinya_agent_recall FORCE ROW LEVEL SECURITY;
+ALTER TABLE public.anxinya_family_evolution ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.anxinya_family_evolution FORCE ROW LEVEL SECURITY;
+ALTER TABLE public.anxinya_platform_config ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.anxinya_platform_config FORCE ROW LEVEL SECURITY;
+ALTER TABLE public.anxinya_platform_skills ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.anxinya_platform_skills FORCE ROW LEVEL SECURITY;
+ALTER TABLE public.anxinya_platform_evolution ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.anxinya_platform_evolution FORCE ROW LEVEL SECURITY;
+ALTER TABLE anxinya_agent_private.pending_turns ENABLE ROW LEVEL SECURITY;
+ALTER TABLE anxinya_agent_private.pending_turns FORCE ROW LEVEL SECURITY;
 
 -- Tighten FORCE RLS policies so authenticated vs service_role is checked against auth.role()
 -- even when SECURITY DEFINER runs as non-superuser anxinya_owner (NOBYPASSRLS).

@@ -104,6 +104,7 @@ impl SelfHostConfig {
         if self.database_url.is_empty() {
             return Err(Error::bad("DATABASE_URL is required in self-hosted mode"));
         }
+        parse_pg_config(&self.database_url)?;
         if !valid_pg_role(&self.app_role) {
             return Err(Error::bad(
                 "DATABASE_APP_ROLE must be a valid non-superuser PostgreSQL identifier",
@@ -165,6 +166,30 @@ fn normalize_wechat_url(raw: &str) -> Result<String> {
     Ok(url.to_string())
 }
 
+pub fn parse_pg_config(raw: &str) -> Result<PgConfig> {
+    if let Ok(cfg) = raw.parse::<PgConfig>() {
+        return Ok(cfg);
+    }
+    // Recover cleanly when a raw base64 password in postgres://user:pa/ss@host/db contains '/' or '@'.
+    for scheme in ["postgres://", "postgresql://"] {
+        if let Some(rest) = raw.strip_prefix(scheme)
+            && let Some((userinfo, host_and_db)) = rest.rsplit_once('@')
+            && let Some((user, password)) = userinfo.split_once(':')
+            && !user.is_empty()
+            && user
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-' | b'.'))
+        {
+            let sanitized = format!("{scheme}{user}@{host_and_db}");
+            if let Ok(mut cfg) = sanitized.parse::<PgConfig>() {
+                cfg.password(password);
+                return Ok(cfg);
+            }
+        }
+    }
+    Err(Error::bad("Invalid DATABASE_URL"))
+}
+
 #[derive(Clone, Copy)]
 enum PgRpc {
     Journal,
@@ -207,10 +232,13 @@ impl SelfHost {
     }
 
     pub fn new(cfg: SelfHostConfig) -> Result<Self> {
-        let mut pg_config: PgConfig = cfg
-            .database_url
-            .parse()
-            .map_err(|_| Error::bad("Invalid DATABASE_URL"))?;
+        let mut pg_config = parse_pg_config(&cfg.database_url)?;
+        if pg_config.get_password().is_none()
+            && let Ok(pw) = std::env::var("POSTGRES_PASSWORD")
+            && !pw.is_empty()
+        {
+            pg_config.password(&pw);
+        }
         pg_config.connect_timeout(Duration::from_secs(10));
         let pg_password = pg_config
             .get_password()
@@ -579,12 +607,8 @@ pub fn valid_media_name(name: &str) -> bool {
         && !ext.is_empty()
         && ext.len() <= 10
         && name.len() <= 128
-        && stem
-            .bytes()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
-        && ext
-            .bytes()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+        && stem.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')
+        && ext.bytes().all(|c| c.is_ascii_alphanumeric())
 }
 
 fn valid_provider_code(code: &str) -> bool {
@@ -596,7 +620,11 @@ fn valid_provider_code(code: &str) -> bool {
 }
 
 fn mime_for_name(name: &str) -> &'static str {
-    match name.rsplit_once('.').map(|(_, ext)| ext).unwrap_or("") {
+    let ext = name
+        .rsplit_once('.')
+        .map(|(_, ext)| ext.to_ascii_lowercase())
+        .unwrap_or_default();
+    match ext.as_str() {
         "jpg" | "jpeg" => "image/jpeg",
         "png" => "image/png",
         "webp" => "image/webp",

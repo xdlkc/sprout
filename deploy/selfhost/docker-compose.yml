@@ -59,7 +59,8 @@ services:
         condition: service_completed_successfully
     environment:
       PORT: "9000"
-      DATABASE_URL: ${DATABASE_URL:-postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-sprout}}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      DATABASE_URL: ${DATABASE_URL:-host=postgres port=5432 user=${POSTGRES_USER:-postgres} dbname=${POSTGRES_DB:-sprout}}
       DATABASE_APP_ROLE: ${DATABASE_APP_ROLE:-anxinya_app}
       SPROUT_PUBLISHABLE_KEY: ${SPROUT_PUBLISHABLE_KEY:?Set SPROUT_PUBLISHABLE_KEY in .env}
       SPROUT_JWT_SECRET: ${SPROUT_JWT_SECRET:?Set SPROUT_JWT_SECRET in .env}
