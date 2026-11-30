@@ -11,12 +11,28 @@ function foodTile(name) {
   const preset = catalog.getFood(name)
   if (!preset) return { name, art: catalog.foods.length, allergen: catalog.hasAllergen(name) }
   return {
-    name, art: preset.index, caution: preset.caution, allergen: preset.allergens.length > 0
+    name,
+    art: preset.index,
+    tag: preset.caution ? '' : preset.tag,
+    caution: preset.caution,
+    allergen: preset.allergens.length > 0
   }
 }
-function selection(foods, recent) {
+
+function decorateCombos(combos, selectedSet) {
+  return (combos || []).map((c, index) => ({
+    index,
+    label: c.label,
+    detail: c.foods.slice(0, 3).join('·'),
+    foods: c.foods,
+    done: c.foods.every((f) => selectedSet.has(f))
+  }))
+}
+
+function selection(foods, recent, rawCombos) {
   const counts = { all: foods.length, recent: 0 }
   const selected = {}
+  const selectedSet = new Set(foods)
   for (const name of foods) {
     const preset = catalog.getFood(name)
     if (preset) counts[preset.category] = (counts[preset.category] || 0) + 1
@@ -24,8 +40,14 @@ function selection(foods, recent) {
     // Prefix free-text keys so custom names such as "constructor" are ordinary entries.
     selected[':' + name] = true
   }
-  return { selectedFoods: selected, selectedChips: foods.map(foodTile), foodCounts: counts }
+  return {
+    selectedFoods: selected,
+    selectedChips: foods.map(foodTile),
+    foodCounts: counts,
+    mealCombos: decorateCombos(rawCombos, selectedSet)
+  }
 }
+
 function glass(ml) {
   const y = 64 - clamp(ml / 2200, 0, 1) * 42
   return svgURI(
@@ -34,14 +56,17 @@ function glass(ml) {
       'q11-4 20 0t23-1v49H11Z" clip-path="url(#cup)" fill="#96c0c7" stroke="none"/><path d="M12 15h40l-4 46q-.5 4-6 4H23q-5 0-5.5-4Z" fill="none"/><path d="m23 27 2 24" stroke="#fff8da"/><ellipse cx="32" cy="14" rx="21" ry="4" fill="#d7e7d7"/></g></svg>'
   )
 }
+
 Page(
   create(2, {
     data: {
       stages: food.stages,
       momStatus: ['恶露正常', '涨奶', '通畅', '情绪好'],
+      quickTags: food.quickTags,
       // Cards, tabs, search results and selections share one image table across the view bridge.
       foodIcons: catalog.foods.map((preset) => preset.icon).concat(catalog.iconFor('')),
-      foodQuery: ''
+      foodQuery: '',
+      mealCombos: []
     },
     view(b, day) {
       const d = store.dayData(b, day)
@@ -49,8 +74,12 @@ Page(
       const meals = d.meals.map((meal, i) => {
         const empty = !food.hasMeal(meal)
         return {
-          ...meal, photo: family.mediaSource(meal.photo), name: food.slots[i],
-          chips: meal.foods.map(foodTile), empty, canRepeat: empty && yesterday.meals[i].foods.length > 0
+          ...meal,
+          photo: family.mediaSource(meal.photo),
+          name: food.slots[i],
+          chips: meal.foods.map(foodTile),
+          empty,
+          canRepeat: empty && yesterday.meals[i].foods.length > 0
         }
       })
       return {
@@ -62,6 +91,7 @@ Page(
         glass: glass(d.water),
         meals,
         macros: food.macros(d),
+        diversity: food.diversity(d),
         matches: food
           .associations(b, day)
           .map((r) => ({ ...r, key: r.date + r.slot + r.id, when: dateKey(r.at) + ' ' + timeKey(r.at) }))
@@ -105,6 +135,7 @@ Page(
       const meal = store.dayData(baby, this.data.day).meals[i]
       const recent = catalog.recentFoods(baby.days)
       this._recent = new Set(recent)
+      this._rawCombos = food.mealCombos(i)
       this._allNames = catalog.foods.map((f) => f.name).concat(recent.filter((name) => !catalog.getFood(name)))
       const tabs = [{ id: 'all', label: '全部', icon: this.data.ui.list }]
       if (recent.length) tabs.unshift({ id: 'recent', label: '最近常吃', icon: this.data.ui.clock })
@@ -116,7 +147,7 @@ Page(
         mealDraft: { ...meal, foods: meal.foods.slice(), status: (meal.status || []).slice() },
         mealPhotoSrc: family.mediaSource(meal.photo),
         foodTabs: tabs,
-        ...selection(meal.foods, this._recent),
+        ...selection(meal.foods, this._recent, this._rawCombos),
         ...this.foodResults('', tabs[0].id)
       })
     },
@@ -147,8 +178,11 @@ Page(
       else if (category === 'all') names = this._allNames
       else names = catalog.foods.filter((f) => f.category === category).map((f) => f.name)
       return {
-        foodQuery: query, queryName: query.trim(), foodCategory: category,
-        activeFoodTab: term ? 'all' : category, foodTiles: names.map(foodTile),
+        foodQuery: query,
+        queryName: query.trim(),
+        foodCategory: category,
+        activeFoodTab: term ? 'all' : category,
+        foodTiles: names.map(foodTile),
         // A new scroll target brings the first result back into view after changing the filter.
         foodListStart: this.data.foodListStart === 'food-top-a' ? 'food-top-b' : 'food-top-a',
         canQuickAdd: Boolean(term) && !names.some((name) => name.toLowerCase() === term)
@@ -157,6 +191,11 @@ Page(
     searchFood(e) {
       this.setData(this.foodResults(e.detail.value, this.data.foodCategory))
     },
+    tapQuickTag(e) {
+      const tag = e.currentTarget.dataset.tag
+      const next = this.data.queryName === tag ? '' : tag
+      this.setData(this.foodResults(next, this.data.foodCategory))
+    },
     clearSearch() {
       this.setData(this.foodResults('', this.data.foodCategory))
     },
@@ -164,7 +203,21 @@ Page(
       this.setData(this.foodResults('', e.currentTarget.dataset.category))
     },
     setFoods(foods, patch = {}) {
-      this.setData({ 'mealDraft.foods': foods, ...selection(foods, this._recent), ...patch })
+      this.setData({
+        'mealDraft.foods': foods,
+        ...selection(foods, this._recent, this._rawCombos),
+        ...patch
+      })
+    },
+    applyCombo(e) {
+      const combo = this._rawCombos && this._rawCombos[Number(e.currentTarget.dataset.index)]
+      if (!combo) return
+      const current = this.data.mealDraft.foods
+      const allSelected = combo.foods.every((f) => current.includes(f))
+      const next = allSelected
+        ? current.filter((f) => !combo.foods.includes(f))
+        : [...new Set([...current, ...combo.foods])]
+      this.setFoods(next)
     },
     toggleFood(e) {
       const name = e.currentTarget.dataset.name
@@ -177,8 +230,10 @@ Page(
     addQueryFood() {
       if (!this.data.canQuickAdd) return
       const name = this.data.queryName
-      this._allNames.push(name)
-      this.setFoods(this.data.mealDraft.foods.concat(name), this.foodResults('', this.data.foodCategory))
+      if (!this._allNames.includes(name)) this._allNames.push(name)
+      const current = this.data.mealDraft.foods
+      const next = current.includes(name) ? current : current.concat(name)
+      this.setFoods(next, this.foodResults('', this.data.foodCategory))
     },
     pickStatus(e) {
       const value = e.detail.value, status = this.data.mealDraft.status

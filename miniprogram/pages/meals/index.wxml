@@ -118,7 +118,12 @@
       <view class="panel">
         <view class="between">
           <text class="h3">今日营养</text>
-          <text class="badge">每份估算</text>
+          <text class="badge">每份估算 · 膳食 {{diversity.coveredCount}}/{{diversity.totalGroups}} 类</text>
+        </view>
+        <view class="diversity-row" aria-label="今日五大膳食类别覆盖">
+          <view wx:for="{{diversity.groups}}" wx:key="id" class="diversity-pill {{item.covered ? 'on' : ''}}">
+            <text>{{item.short}}</text>
+          </view>
         </view>
         <view class="nutrition">
           <button wx:for="{{macros}}" wx:key="name" data-index="{{index}}" bindtap="macroTap">
@@ -150,7 +155,7 @@
         </view>
         <scroll-view scroll-x class="tray-scroll" aria-label="已选食物">
           <view class="tray-row">
-            <text wx:if="{{!selectedChips.length}}" class="tray-empty">轻点下方食物，可多选</text>
+            <text wx:if="{{!selectedChips.length}}" class="tray-empty">轻点食物可多选，也可一键套用月子搭配</text>
             <button wx:for="{{selectedChips}}" wx:key="name" class="tray-chip" data-name="{{item.name}}"
               aria-label="移除{{item.name}}" bindtap="toggleFood" hover-class="none">
               <image class="chip-art" src="{{foodIcons[item.art]}}" mode="aspectFit" />
@@ -158,13 +163,32 @@
             </button>
           </view>
         </scroll-view>
+        <scroll-view wx:if="{{mealCombos.length}}" scroll-x class="combo-scroll" aria-label="快捷月子搭配">
+          <view class="combo-row">
+            <button wx:for="{{mealCombos}}" wx:key="label" class="combo-chip {{item.done ? 'on' : ''}}"
+              data-index="{{item.index}}" bindtap="applyCombo" hover-class="none"
+              aria-label="快捷月子搭配：{{item.label}}（{{item.detail}}）">
+              <text class="combo-title">{{item.done ? '✓ ' : '＋ '}}{{item.label}}</text>
+              <text class="combo-sub">{{item.detail}}</text>
+            </button>
+          </view>
+        </scroll-view>
         <view class="food-search">
           <view class="search-lens" aria-hidden="true"></view>
           <input class="food-input" maxlength="24" adjust-position="{{false}}" confirm-type="search"
-            placeholder="搜索蔬菜、水果、肉类、饮品…" placeholder-class="food-placeholder" aria-label="搜索或添加食物"
+            placeholder="搜食材、月子汤、别名或功效（如补铁/催乳）" placeholder-class="food-placeholder" aria-label="搜索或添加食物"
             value="{{foodQuery}}" bindinput="searchFood" />
           <button wx:if="{{foodQuery}}" class="search-clear" aria-label="清除搜索" bindtap="clearSearch">×</button>
         </view>
+        <scroll-view scroll-x class="tag-scroll" aria-label="功效快捷筛选">
+          <view class="tag-filter-row">
+            <button wx:for="{{quickTags}}" wx:key="*this"
+              class="tag-filter {{queryName === item ? 'active' : ''}}"
+              data-tag="{{item}}" bindtap="tapQuickTag" hover-class="none">
+              {{item}}
+            </button>
+          </view>
+        </scroll-view>
         <scroll-view scroll-x class="food-tab-scroll" scroll-into-view="tab-{{activeFoodTab}}" aria-label="食物分类">
           <view class="food-tabs">
             <button wx:for="{{foodTabs}}" wx:key="id" id="tab-{{item.id}}" class="food-tab {{activeFoodTab === item.id ? 'active' : ''}}"
@@ -176,7 +200,7 @@
             </button>
           </view>
         </scroll-view>
-        <button wx:if="{{canQuickAdd}}" class="quick-add" bindtap="addQueryFood">＋ 直接添加「{{queryName}}」</button>
+        <button wx:if="{{canQuickAdd}}" class="quick-add" bindtap="addQueryFood">没找到？直接添加「{{queryName}}」</button>
         <scroll-view wx:if="{{foodTiles.length}}" scroll-y scroll-into-view="{{foodListStart}}"
           class="food-results {{foodTiles.length <= (large ? 3 : 4) ? 'one-row' : ''}}" aria-label="可选食物">
           <view class="food-grid" id="{{foodListStart}}">
@@ -186,8 +210,9 @@
               aria-label="{{item.name}}{{item.caution ? '，' + item.caution : ''}}{{item.allergen ? '，敏源' : ''}}">
               <image class="food-art" src="{{foodIcons[item.art]}}" mode="aspectFit" />
               <text class="food-name">{{item.name}}</text>
-              <view wx:if="{{item.caution || item.allergen}}" class="food-badges">
+              <view wx:if="{{item.caution || item.tag || item.allergen}}" class="food-badges">
                 <text wx:if="{{item.caution}}" class="food-badge caution">{{item.caution}}</text>
+                <text wx:elif="{{item.tag}}" class="food-badge benefit">{{item.tag}}</text>
                 <text wx:if="{{item.allergen}}" class="food-badge">敏源</text>
               </view>
               <text wx:if="{{selectedFoods[':' + item.name]}}" class="food-check" aria-hidden="true">✓</text>
