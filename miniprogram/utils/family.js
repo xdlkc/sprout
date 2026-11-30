@@ -264,10 +264,12 @@ function accept(reply, localCode, sent, acknowledged) {
     : readAiFlag(code) ?? readAiFlag(localCode)
   if (typeof aiEnabled === 'boolean') writeAiFlag(code, aiEnabled)
   aiChecked.add(code)
+  const cloudEnv = cloud.defaultEnv()
   write(code, {
     files: referencedFiles(snapshot, { ...space.files, ...sent?.files }),
     mediaUrls: keptMediaUrls,
     ...(typeof aiEnabled === 'boolean' ? { aiEnabled } : {}),
+    ...(cloudEnv ? { cloudEnv } : {}),
     snapshot,
     generation: space.generation || 1,
     linked: true,
@@ -417,12 +419,28 @@ async function synchronize() {
   identify(boot.openid)
   const memberCall = (action, data) => cloud.call(action, data, boot.openid)
   const ctx = context(),
+    currentEnv = cloud.defaultEnv(),
     remote = new Set(boot.families.map((f) => f.familyCode))
   const next = clone(dir),
     a = next.accounts[next.identity]
   for (const code of Object.keys(a.joined)) {
     if (remote.has(code)) continue
     const s = read(code)
+    const migratingEnv = Boolean(
+      s?.linked &&
+      currentEnv &&
+      (s.cloudEnv ? s.cloudEnv !== currentEnv : currentEnv === 'sprout-selfhost')
+    )
+    if (migratingEnv) {
+      write(code, {
+        ...s,
+        linked: false,
+        dirty: true,
+        cloudEnv: currentEnv,
+        creationId: s.creationId || uid()
+      })
+      continue
+    }
     const keepLocal = s && (s.linked ? s.profiles[dir.identity]?.localJoin : !s.pristine || !remote.size)
     if (!keepLocal) delete a.joined[code]
   }
@@ -482,7 +500,7 @@ async function synchronize() {
     s = read(target)
     let sent = null
     if (s.dirty) {
-      sent = { generation: s.generation, ...(await cloud.uploadMedia(target, s.snapshot, boot.openid)) }
+      sent = { generation: s.generation, ...(await cloud.uploadMedia(target, s.snapshot, boot.openid, s.files)) }
     }
     if (ctx !== context()) return false
     reply = await memberCall('syncFamily', {
@@ -602,11 +620,30 @@ function setAiEnabled(enabled, targetCode) {
   if (s && s.aiEnabled !== val) cache.set(c, { ...s, aiEnabled: val })
   notify()
 }
+function existingUserDataFile(cloudPath) {
+  try {
+    const name = String(cloudPath || '').split('/').pop()
+    if (!name || !/^anxinya-[a-z0-9-]+\.[a-z0-9]+$/i.test(name)) return ''
+    if (typeof wx === 'undefined' || !wx.env?.USER_DATA_PATH) return ''
+    const fs = wx.getFileSystemManager?.()
+    if (!fs || typeof fs.accessSync !== 'function') return ''
+    const candidate = wx.env.USER_DATA_PATH + '/' + name
+    fs.accessSync(candidate)
+    return candidate
+  } catch (_) {
+    return ''
+  }
+}
 function mediaSource(path) {
   if (!path || !path.startsWith('cloud://')) return path || ''
   const { code, space } = active()
   const signed = mediaUrls.get(code)?.[path]
-  return space.files?.[path] || (signed && signed.expiresAt > Date.now() ? signed.url : path)
+  return (
+    space.files?.[path] ||
+    (signed && signed.expiresAt > Date.now() ? signed.url : '') ||
+    existingUserDataFile(path) ||
+    path
+  )
 }
 function rawMediaPath(value) {
   if (!value || typeof value !== 'string' || value.startsWith('cloud://')) return value || ''

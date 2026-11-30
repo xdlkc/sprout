@@ -470,13 +470,42 @@ async function uploadSingleFile(code, name, path, openid) {
   return { fileID: `cloud://${pgConfig.envId}/anxinya/${code}/${name}` }
 }
 
-async function uploadMedia(code, snapshot, openid) {
+function findLocalMedia(cloudPath, localFiles) {
+  const fs = typeof wx !== 'undefined' && wx.getFileSystemManager?.()
+  if (!fs || typeof fs.readFileSync !== 'function') return ''
+  const check = (candidate) => {
+    if (!candidate || typeof candidate !== 'string') return ''
+    try {
+      if (typeof fs.accessSync === 'function') fs.accessSync(candidate)
+      else fs.readFileSync(candidate)
+      return candidate
+    } catch (_) {
+      return ''
+    }
+  }
+  const mapped = check(localFiles?.[cloudPath])
+  if (mapped) return mapped
+  const name = String(cloudPath || '').split('/').pop()
+  if (name && /^anxinya-[a-z0-9-]+\.[a-z0-9]+$/i.test(name) && wx.env?.USER_DATA_PATH) {
+    return check(wx.env.USER_DATA_PATH + '/' + name)
+  }
+  return ''
+}
+
+async function uploadMedia(code, snapshot, openid, localFiles) {
   const copy = JSON.parse(JSON.stringify(snapshot))
   const uploaded = new Map(),
     files = {}
   let incomplete = false
   async function upload(path) {
-    if (path.startsWith('/assets/') || path.startsWith('cloud://')) return path
+    if (path.startsWith('/assets/')) return path
+    if (path.startsWith('cloud://')) {
+      const envOfPath = path.split('/')[2]
+      if (!pgConfig?.envId || envOfPath === pgConfig.envId) return path
+      const localPath = findLocalMedia(path, localFiles)
+      if (!localPath) return path
+      path = localPath
+    }
     if (!uploaded.has(path)) {
       const name = path.split('/').pop()
       try {

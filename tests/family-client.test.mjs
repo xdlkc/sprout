@@ -1065,3 +1065,37 @@ test('mediaUrls and aiEnabled update before notify() fires and isolate per famil
   assert.equal(f.isAiEnabled(), true)
   assert.equal(f.mediaSource(cloudPath), expectedSigned)
 })
+
+test('switching default gateway to sprout-selfhost migrates linked family and re-uploads local photos', async (t) => {
+  const h = runtime(t), s = personal(h, '小芽'), f = h.util('family')
+  const oldApi = service(), oldClient = oldApi.client('mother')
+  setCloud(h, oldClient)
+  assert.equal(await f.sync(), true)
+  const code = f.code()
+
+  const p = h.show('home')
+  p.openLog('poop')
+  const form = h.logger(p)
+  await form.photo()
+  form.save()
+  const localSaved = s.baby().records[0].photo
+  assert.equal(await f.sync(), true)
+
+  const oldPhoto = s.baby().records[0].photo
+  assert.match(oldPhoto, new RegExp('^cloud://' + testCloudConfig.envId + '/anxinya/' + code + '/'))
+
+  h.util('cloud').configure({
+    ...testCloudConfig,
+    envId: 'sprout-selfhost',
+    publishableKey: 'sprout_pub_unit_test_key_123456'
+  })
+  const newApi = service(), newClient = newApi.client('mother')
+  setCloud(h, newClient)
+  assert.equal(await f.sync({ force: true }), true)
+
+  const newCode = f.code()
+  assert.ok(newCode)
+  const migratedPhoto = s.baby().records[0].photo
+  assert.match(migratedPhoto, new RegExp('^cloud://sprout-selfhost/anxinya/' + newCode + '/'))
+  assert.equal(f.mediaSource(migratedPhoto), localSaved)
+})
