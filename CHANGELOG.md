@@ -97,6 +97,8 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- Quick Entry and Voice Entry while viewing another date now surface an explicit **Log to Today / Backfill Selected Day** toggle (defaulting to Today from the center `+` tab-bar button and honoring spoken `今天`/`刚才`/`昨天` date words), logger and nursing forms expose a one-tap **Switch to Today** bar that unlocks live timing, formula bottle entries save cleanly even before registering formula inventory, overnight cross-midnight sleep records appear on both their start and wake-up days (with birth-day midnight start clamping), and saving jumps to the target day while clearing any incompatible timeline filter so newly saved entries never disappear.
+  修复浏览其他日期时通过底部「＋ 快速添加」与「语音速记」录入记录不进今天或保存后看不到的问题：新增「记到今天／补记所选日期」切换栏（底栏中央 `＋` 默认记入今天，并识别「今天／刚才／昨天」等口述词），记录抽屉与亲喂页支持一键「改记今天」并解锁实时计时，未登记奶粉库存时可直接保存配方奶记录，跨零点睡眠在入睡日与醒来日时间线同步显示（出生日凌晨自动限制不早于出生日），且保存后自动切至目标日期并重置互斥筛选标签。
 - Growth Moments detail, edit and timeline views now render thumbnails reliably using `<view>` cells (avoiding iOS WeChat `wx-button` grid clipping), persist `mediaUrls` before notifying subscribers, refresh signed URLs live inside open sheets, and preserve raw `cloud://` paths when saving edits.
   修复成长记录详情抽屉、编辑抽屉与时间线缩略图显示问题：改用 `<view>` 容器避免 iOS 微信 `wx-button` 网格裁切，在广播状态前持久化 `mediaUrls`，抽屉打开期间实时刷新签名链接，并在编辑保存时保留原始 `cloud://` 路径。
 - Yaya Assistant input composer tracks native keyboard height (`adjust-position="{{false}}"`, `show-confirm-bar="{{false}}"`) without double safe-area spacing, auto-scrolls to the latest message on keyboard open, and dismisses the keyboard when tapping the conversation thread; all crooked `﹀` (`U+FE40`) glyphs across date and time pickers are replaced with flex-centered SVG chevrons.

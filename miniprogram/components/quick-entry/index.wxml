@@ -1,3 +1,21 @@
+<view wx:if="{{otherDay}}" class="segment quick-day-switch" aria-label="选择录入日期">
+  <button
+    class="{{targetDay === actualToday ? 'on' : ''}}"
+    data-day="{{actualToday}}"
+    aria-pressed="{{targetDay === actualToday}}"
+    bindtap="selectTargetDay"
+  >
+    记到今天 · {{todayLabel}}
+  </button>
+  <button
+    class="{{targetDay === otherDay ? 'on' : ''}}"
+    data-day="{{otherDay}}"
+    aria-pressed="{{targetDay === otherDay}}"
+    bindtap="selectTargetDay"
+  >
+    补记 {{otherLabel}}
+  </button>
+</view>
 <view class="row">
   <input
     class="field fill"

@@ -1,4 +1,8 @@
 <view wx:if="{{d.type}}" class="logger">
+  <view wx:if="{{otherDayLabel}}" class="between target-day-bar">
+    <text class="muted">当前补记 · {{otherDayLabel}}</text>
+    <button class="tool switch-today" bindtap="switchToToday">改记今天</button>
+  </view>
   <block wx:if="{{d.type === 'sleep'}}">
     <view wx:if="{{liveAvailable}}">
       <choice-group

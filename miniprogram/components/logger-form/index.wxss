@@ -1,3 +1,9 @@
+.target-day-bar {
+  margin-bottom: 16rpx;
+  padding: 12rpx 18rpx;
+  border-radius: 18rpx;
+  background: #f3f6ed;
+}
 .hint {
   margin-top: 10rpx;
 }

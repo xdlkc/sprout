@@ -1,4 +1,4 @@
-<quick-entry wx:if="{{sheet === 'quick'}}" day="{{day}}" bind:select="fromQuick" />
+<quick-entry wx:if="{{sheet === 'quick'}}" day="{{day}}" today="{{today}}" birth="{{birth}}" preferToday="{{quickPreferToday}}" bind:select="fromQuick" />
 <calendar-picker wx:elif="{{sheet === 'calendar'}}" id="journal-calendar" value="{{day}}" start="{{birth}}" end="{{today}}" bind:select="dateChange" />
 <logger-form
   wx:elif="{{sheet === 'log'}}"

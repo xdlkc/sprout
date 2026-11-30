@@ -19,7 +19,10 @@
           <text class="badge timer-status">{{timer ? (timer.running ? '正在计时 · ' : '已暂停 · ') + timer.side : '待开始 · ' + (pumping ? draft.side : '推荐' + draftSide)}}</text>
           <text class="digit nursing-clock">{{timer ? timer.total : '00:00'}}</text>
         </view>
-        <text wx:if="{{!editing && day !== today}}" class="h3">{{pumping ? '手动记录' : '手动补记'}}</text>
+        <view wx:if="{{!editing && day !== today}}" class="between target-day-bar">
+          <text class="h3">{{pumping ? '手动记录' : '手动补记'}} · {{dayLabel}}</text>
+          <button class="tool switch-today" bindtap="switchToToday">改记今天</button>
+        </view>
         <block wx:if="{{pumping}}">
           <choice-group wx:if="{{mode === 'manual' || !timer}}" label="吸奶侧别" field="side" choices="{{pumpSides}}" value="{{draft.side}}" segmented bind:choose="field" />
           <number-control label="吸出奶量" field="pumpedMl" unit="ml" min="{{10}}" max="{{360}}" step="{{10}}"

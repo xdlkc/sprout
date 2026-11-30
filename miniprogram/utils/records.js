@@ -67,6 +67,9 @@ function draft(b, type, day, now = Date.now(), way = '亲喂') {
   if (type === 'moment') return { type, at, day, time, text: '', photos: [], tags: [] }
   const items = b.items.filter((i) => i.cat === '奶粉' && !i.deleted)
   const item = items.find((i) => i.remaining > 0) || items[0]
+  const minStart = validDay(b?.birth) ? epoch(b.birth, '00:00') : -Infinity
+  const sleepEnd = at <= minStart ? minStart + 3600000 : at
+  const sleepStart = Math.max(minStart, sleepEnd - 3600000)
   const fields = {
     bottle: { milk: item ? '配方奶' : '瓶喂母乳', itemId: item ? item.id : '', ml: 120, flags: [] },
     poop: { color: '黄金色', texture: ['软糊'], amount: '中量', photo: '', private: true },
@@ -75,11 +78,11 @@ function draft(b, type, day, now = Date.now(), way = '亲喂') {
     sleep: {
       mode: day === dateKey(now) ? '实时计时' : '手动补记',
       method: '自主入睡',
-      startDay: dateKey(at - 3600000),
-      startTime: timeKey(at - 3600000),
-      endDay: day,
-      endTime: time,
-      duration: 3600000
+      startDay: dateKey(sleepStart),
+      startTime: timeKey(sleepStart),
+      endDay: dateKey(sleepEnd),
+      endTime: timeKey(sleepEnd),
+      duration: sleepEnd - sleepStart
     },
     health: {
       sub: '打针疫苗',
@@ -332,7 +335,7 @@ function describe(r) {
       break
     case 'sleep':
       value = round(r.duration / 3600000) + ' 小时'
-      tags = [r.method, timeKey(r.at) + '–' + timeKey(r.end)]
+      tags = [r.method, (dateKey(r.at) !== dateKey(r.end) ? '跨夜 ' : '') + timeKey(r.at) + '–' + timeKey(r.end)]
       break
     case 'health':
       value = r.sub === '量体温' ? r.temp + '℃' : r.sub === '喂补剂/药' ? r.med : r.vaccine
@@ -357,8 +360,9 @@ function describe(r) {
   }
 }
 function filterDay(b, day, index) {
-  return onDay(b, day)
-    .filter((r) => groups[index].includes(r.type))
+  return b.records
+    .filter((r) => groups[index].includes(r.type) && (dateKey(r.at) === day || (r.type === 'sleep' && slices(r, day).length > 0)))
+    .sort((a, c) => c.at - a.at)
     .map(describe)
 }
 module.exports = {

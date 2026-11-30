@@ -60,12 +60,16 @@ Page(
       if (family.needsMediaSync()) family.sync()
       this._interval = setInterval(() => {
         const now = dateKey()
-        if (now !== this.data.today && !this.data.sheet) {
-          if (this.data.day === this.data.today) {
-            getApp().globalData.day = now
-            this.setData({ day: now })
+        if (now !== this.data.today) {
+          if (!this.data.sheet) {
+            if (this.data.day === this.data.today) {
+              getApp().globalData.day = now
+              this.setData({ day: now })
+            }
+            this.refresh()
+          } else {
+            this.setData({ today: now })
           }
-          this.refresh()
         } else if (this.data.timers.length)
           this.setData({ timers: Object.values(store.baby().timers).map((t) => timers.display(t)) })
       }, 1000)
@@ -108,7 +112,11 @@ Page(
         d.growthKeys = rec.growthKeys.filter((key) => Number.isFinite(last[key]))
         if (!d.growthKeys.length) return this.openLog(type)
       }
-      this.run(() => store.saveRecord(d), '已记 · ' + labels[type])
+      if (this.data.filter > 0 && !groups[this.data.filter].includes(type)) {
+        this.setData({ filter: 0 })
+      }
+      const label = (day !== dateKey() ? '已补记 ' + prettyDay(day) : '已记') + ' · ' + labels[type]
+      this.run(() => store.saveRecord(d), label)
     },
     openTimer(e) {
       if (e.currentTarget.dataset.type === 'breast') openNursing()

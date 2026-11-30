@@ -3,7 +3,7 @@ const family = require('../../utils/family')
 const records = require('../../utils/records')
 const timers = require('../../utils/timers')
 const media = require('../../utils/media')
-const { dateKey, validDay, clamp } = require('../../utils/date')
+const { dateKey, timeKey, prettyDay, validDay, clamp } = require('../../utils/date')
 const { options } = require('../../utils/catalog')
 const { icon } = require('../../utils/icons')
 const { headerTop } = require('../../utils/layout')
@@ -60,7 +60,7 @@ function newDraft(b, day, now, way, query) {
 
 Page({
   data: {
-    top: 0, large: false, editing: false, pumping: false, mode: 'live', day: '', today: '', birth: '',
+    top: 0, large: false, editing: false, pumping: false, mode: 'live', day: '', dayLabel: '', today: '', birth: '',
     downIcon: icon('down', '#617168'),
     ways: options.breastWays, sides: options.sides, pumpSides: options.pumpSides, volumes: options.volumes,
     nursingModes: [{ id: 'live', label: '实时计时' }, { id: 'manual', label: '手动补记' }],
@@ -142,7 +142,7 @@ Page({
       if (mode === 'live' && activeWay === '吸奶器')
         draft = { ...draft, side: active.side, pumpedMl: active.pumpedMl }
       this.setData({
-        ...view, ...daily(b, today, draft.way), draft, day: draft.day, mode, otherTimerWay,
+        ...view, ...daily(b, today, draft.way), draft, day: draft.day, dayLabel: prettyDay(draft.day), mode, otherTimerWay,
         pumping: draft.way === '吸奶器', timer: otherTimerWay ? null : timers.display(active, now)
       })
       this.scheduleTick(active, now)
@@ -211,9 +211,26 @@ Page({
     if (field === 'pumpedMl') return this.setVolume(value)
     const patch = { ['draft.' + field]: value }
     if (field === 'side' && this.data.draft.way !== '吸奶器') patch['draft.drained'] = value
-    if (field === 'day') patch.day = value
+    if (field === 'day') {
+      patch.day = value
+      patch.dayLabel = prettyDay(value)
+    }
     if (field === 'minutes') Object.assign(patch, { controlMinutes: value, exactDuration: '' })
     this.setData(patch)
+  },
+  switchToToday() {
+    if (this.data.editing) return
+    const today = dateKey(), b = store.baby()
+    const next = { ...this.data.draft, day: today, time: timeKey() }
+    getApp().globalData.day = today
+    this.setData({
+      draft: next,
+      day: today,
+      dayLabel: prettyDay(today),
+      today,
+      mode: defaultMode(next.way, today, today, b.timers.breast)
+    })
+    this.refresh()
   },
   play() {
     media.play(this, this.data.draft.audio)
@@ -223,6 +240,9 @@ Page({
     try {
       if (store.baby().id !== this._babyId) throw Error('宝宝档案已切换，请返回重新打开')
       store.saveRecord(this.data.draft, this._query.id)
+      if (!this.data.editing && this.data.draft.day === this.data.today && getApp().globalData.day !== this.data.today) {
+        getApp().globalData.day = this.data.today
+      }
       this._saved = true
       media.tactile()
       this.back()

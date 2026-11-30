@@ -50,7 +50,7 @@ Component({
       const stack = getCurrentPages(),
         current = stack[stack.length - 1]
       if (page === 'quick') {
-        if (current) current.openQuick()
+        if (current) current.openQuick({ preferToday: true })
         return
       }
       if (!current || current.route !== 'pages/' + page + '/index')

@@ -514,3 +514,88 @@ test('one-tap buttons work on each tile and stock-neutral edits respect a manual
   s.saveItem({ ...refunded, note: '盘点后退回' })
   assert.equal(s.baby().items.find((i) => i.id === item.id).remaining, refunded.remaining)
 })
+
+test('tab-bar quick-add on another date defaults to today, saves unlinked formula, clears incompatible filters, and supports switching to today', (t) => {
+  const now = new Date(2026, 5, 15, 0, 38).getTime()
+  const h = runtime(t, { now }),
+    s = personal(h, '团团', { birth: '2026-06-10' }),
+    home = h.show('home'),
+    view = renderer(h)
+  const today = '2026-06-15',
+    other = '2026-06-14'
+
+  home.dateChange(change(other))
+  home.filterTap(tap({ index: 3 }))
+  assert.equal(home.data.day, other)
+  assert.equal(home.data.filter, 3)
+
+  // Center + button from tab bar defaults to today even while viewing another date, and saves formula without inventory
+  home.getTabBar().tap(tap({ page: 'quick' }))
+  const quick = view.find(home, (n) => n.tag === 'quick-entry').component
+  assert.equal(quick.data.targetDay, today)
+  assert.equal(quick.data.otherDay, other)
+  quick.example(tap({ v: '奶粉120ml' }))
+  quick.parse()
+  const bottleForm = view.find(home, (n) => n.tag === 'logger-form').component
+  assert.equal(bottleForm.data.d.day, today)
+  bottleForm.save()
+
+  assert.equal(home.data.day, today)
+  assert.equal(home.data.filter, 0)
+  assert.equal(home.data.rows.length, 1)
+  assert.equal(home.data.rows[0].type, 'bottle')
+  assert.equal(home.data.rows[0].value, '120 ml')
+
+  // Explicit "今天" in voice/quick phrase while on another date also targets today
+  home.dateChange(change(other))
+  home.openVoice()
+  const voiceQuick = view.find(home, (n) => n.tag === 'quick-entry').component
+  assert.equal(voiceQuick.data.targetDay, other)
+  voiceQuick.input(change('今天喝奶150ml'))
+  voiceQuick.parse()
+  const voiceBottle = view.find(home, (n) => n.tag === 'logger-form').component
+  assert.equal(voiceBottle.data.d.day, today)
+  voiceBottle.save()
+  assert.equal(home.data.day, today)
+  assert.equal(home.data.rows.length, 2)
+
+  // Early-morning (00:38) cross-midnight sleep on another date is visible on BOTH its start day and wake-up day
+  home.dateChange(change(other))
+  home.getTabBar().tap(tap({ page: 'quick' }))
+  const backQuick = view.find(home, (n) => n.tag === 'quick-entry').component
+  backQuick.selectTargetDay(tap({ day: other }))
+  backQuick.example(tap({ v: '睡了40分钟' }))
+  backQuick.parse()
+  const sleepForm = view.find(home, (n) => n.tag === 'logger-form').component
+  assert.deepEqual([sleepForm.data.d.startDay, sleepForm.data.d.endDay], ['2026-06-13', other])
+  sleepForm.save()
+  assert.equal(home.data.day, other)
+  assert.ok(home.data.rows.some((r) => r.type === 'sleep'))
+  home.dateChange(change('2026-06-13'))
+  assert.ok(home.data.rows.some((r) => r.type === 'sleep'))
+
+  // switchToToday in logger-form and nursing unlocks live timing from a historical date
+  home.openLog('sleep')
+  const pastSleep = view.find(home, (n) => n.tag === 'logger-form').component
+  assert.equal(pastSleep.data.liveAvailable, false)
+  pastSleep.switchToToday()
+  assert.equal(pastSleep.data.liveAvailable, true)
+  assert.equal(pastSleep.data.d.mode, '实时计时')
+  home.closeSheet()
+
+  home.openLog('breast')
+  const nursing = h.current()
+  assert.equal(nursing.data.mode, 'manual')
+  nursing.switchToToday()
+  assert.equal(nursing.data.day, today)
+  assert.equal(nursing.data.mode, 'live')
+  nursing.back()
+
+  // Early-morning sleep draft on the baby's birth date clamps start >= birth so save never fails
+  home.dateChange(change('2026-06-10'))
+  home.openLog('sleep')
+  const birthSleep = view.find(home, (n) => n.tag === 'logger-form').component
+  assert.equal(birthSleep.data.d.startDay, '2026-06-10')
+  birthSleep.save()
+  assert.equal(s.baby().records.filter((r) => r.type === 'sleep').length, 2)
+})

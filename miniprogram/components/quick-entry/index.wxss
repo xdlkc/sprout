@@ -1,6 +1,12 @@
 :host {
   display: block;
 }
+.quick-day-switch {
+  margin-bottom: 18rpx;
+}
+.quick-day-switch button {
+  min-height: 68rpx;
+}
 .moment-entry {
   display: flex;
   align-items: center;

@@ -4,7 +4,7 @@ const records = require('../../utils/records')
 const timers = require('../../utils/timers')
 const { options, colors, measures } = require('../../utils/catalog')
 const vaccines = require('../../utils/vaccines')
-const { dateKey, epoch, timeKey, round } = require('../../utils/date')
+const { dateKey, epoch, timeKey, round, prettyDay, validDay } = require('../../utils/date')
 const media = require('../../utils/media')
 const { ui } = require('../../utils/icons')
 Component({
@@ -84,8 +84,13 @@ Component({
           sleepPreview = '共 ' + Math.floor(minutes / 60) + ' 小时 ' + (minutes % 60) + ' 分钟'
         } catch (e) { sleepPreview = e.message }
       }
+      const today = dateKey()
+      const targetDay = d.type === 'sleep' ? d.endDay : d.day
+      const otherDayLabel = !this.data.editing && validDay(targetDay) && targetDay !== today ? prettyDay(targetDay) : ''
       this.setData({
         d,
+        today,
+        otherDayLabel,
         ...(d.type === 'growth' && {
           metrics: this.data.metrics.map((m) => {
             const value = d[m.key]
@@ -113,8 +118,30 @@ Component({
         ),
         alert: records.alerts(d, b),
         bathing: (d.care || []).includes('洗澡'),
-        liveAvailable: !this.data.editing && this.data.request.day === dateKey()
+        liveAvailable: !this.data.editing && targetDay === today
       })
+    },
+    switchToToday() {
+      if (this.data.editing) return
+      const today = dateKey(), now = Date.now(), time = timeKey(now)
+      const d = { ...this.data.d }
+      if (d.type === 'sleep') {
+        const minStart = validDay(this.data.birth) ? epoch(this.data.birth, '00:00') : -Infinity
+        const end = Math.max(minStart + 3600000, epoch(today, time))
+        const start = Math.max(minStart, end - 3600000)
+        Object.assign(d, {
+          day: today,
+          time,
+          mode: '实时计时',
+          startDay: dateKey(start),
+          startTime: timeKey(start),
+          endDay: dateKey(end),
+          endTime: timeKey(end)
+        })
+      } else {
+        d.day = today
+      }
+      this.present(d)
     },
     update(field, value, multi) {
       const d = { ...this.data.d }
@@ -170,16 +197,19 @@ Component({
       this.triggerEvent('newformula', { draft: this.data.d })
     },
     tick() {
+      const today = dateKey()
+      if (today !== this.data.today) this.setData({ today })
       const t = store.baby().timers[this.data.d.type]
       if (t || this.data.timer) this.setData({ timer: timers.display(t) })
     },
     timerAction(e) {
       const { action } = e.currentTarget.dataset
       try {
-        store.timer('sleep', action, { day: this.data.request.day, method: this.data.d.method })
+        const timerDay = action === 'start' ? dateKey() : this.data.request.day
+        store.timer('sleep', action, { day: timerDay, method: this.data.d.method })
         this.tick()
         media.tactile()
-        if (action === 'finish') this.triggerEvent('saved', { title: '计时已保存' })
+        if (action === 'finish') this.triggerEvent('saved', { title: '计时已保存', day: dateKey(), type: this.data.d.type })
         else this.triggerEvent('timing')
       } catch (error) {
         media.toast(error.message)
@@ -209,10 +239,16 @@ Component({
       if (this._saved) return
       if (store.baby().id !== this._babyId) return media.toast('宝宝档案已切换，请重新打开记录')
       try {
-        store.saveRecord(this.data.d, this.data.request.id)
+        const d = this.data.d
+        store.saveRecord(d, this.data.request.id)
         this._saved = true
         media.tactile()
-        this.triggerEvent('saved', { title: '记录已保存' })
+        const today = dateKey()
+        const savedDay = d.type === 'sleep' ? d.endDay : d.day
+        const title = !this.data.editing && validDay(savedDay) && savedDay !== today
+          ? '已记入 ' + prettyDay(savedDay)
+          : '记录已保存'
+        this.triggerEvent('saved', { title, day: savedDay, type: d.type })
       } catch (e) {
         media.toast(e.message)
       }

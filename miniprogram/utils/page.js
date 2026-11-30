@@ -1,9 +1,8 @@
 const store = require('./store')
 const family = require('./family')
 const familyPage = require('./family-page')
-const { filters } = require('./catalog')
+const { filters, labels, groups } = require('./catalog')
 const records = require('./records')
-const { labels } = require('./catalog')
 const { ui } = require('./icons')
 const { dateKey, prettyDay, shift, validDay } = require('./date')
 const media = require('./media')
@@ -22,6 +21,7 @@ function create(tab, page) {
       large: false,
       sheet: '',
       sheetTitle: '',
+      quickPreferToday: false,
       request: {},
       profileDraft: {},
       deliveries: ['顺产', '剖宫产'],
@@ -242,26 +242,35 @@ function create(tab, page) {
     deleteProfile() {
       if (this.run(() => store.deleteProfile(this.data.deleteProfileId), '档案已删除')) this.openProfiles()
     },
-    openQuick() {
-      this.showSheet('quick', '快速添加')
+    openQuick(opts = {}) {
+      const preferToday = Boolean(opts && opts.preferToday === true)
+      this.showSheet('quick', '快速添加', { quickPreferToday: preferToday })
     },
     openVoice() {
-      this.showSheet('quick', '语音速记')
+      this.showSheet('quick', '语音速记', { quickPreferToday: false })
     },
     openAgent(e) {
       const scene = e.currentTarget.dataset.scene
       wx.navigateTo({ url: route('agent') + (scene ? '?scene=' + scene : '') })
     },
     fromQuick(e) {
-      const d = e.detail
-      if (d.type === 'breast') this.openLog('breast', { ...d, way: d.way || '亲喂', mode: 'manual' })
-      else this.openLog(d.type, d)
+      const { day: pickedDay, ...d } = e.detail
+      const targetDay = validDay(pickedDay) ? pickedDay : this.data.day
+      if (d.type === 'breast') {
+        const mode = d.mode ? (d.mode === '手动补记' ? 'manual' : d.mode) : (targetDay === dateKey() ? undefined : 'manual')
+        this.openLog('breast', { ...d, way: d.way || '亲喂', ...(mode ? { mode } : {}) }, '', targetDay)
+      } else this.openLog(d.type, d, '', targetDay)
     },
     logTap(e) {
       this.openLog(e.currentTarget.dataset.type)
     },
-    openLog(type, values = {}, id = '') {
+    openLog(type, values = {}, id = '', targetDay = '') {
+      const logDay = validDay(targetDay) ? targetDay : this.data.day
       if (type === 'moment') {
+        if (validDay(logDay) && logDay !== getApp().globalData.day) {
+          getApp().globalData.day = logDay
+          this.setData({ day: logDay })
+        }
         wx.navigateTo({
           url: route('moments') + (id ? '?edit=' + encodeURIComponent(id) : '?compose=1'),
           success: () => { if (this.data.sheet) this.closeSheet() }
@@ -270,13 +279,17 @@ function create(tab, page) {
       }
       if (type === 'breast') {
         const { way, mode, side, pumpedMl, minutes, audio } = values
-        return openNursing(id ? { id } : { day: this.data.day, way, mode, side, pumpedMl, minutes, audio }, () => {
+        if (!id && validDay(logDay) && logDay === dateKey() && this.data.day !== logDay) {
+          getApp().globalData.day = logDay
+          this.setData({ day: logDay })
+        }
+        return openNursing(id ? { id } : { day: logDay, way, mode, side, pumpedMl, minutes, audio }, () => {
           if (this.data.sheet) this.closeSheet()
         })
       }
       if (type === 'bottle' && !id) values = { ml: family.info().member.prefs.defaultBottleMl, ...values }
       this.showSheet('log', (id ? '编辑' : '') + labels[type], {
-        request: { type, day: this.data.day, values, id }
+        request: { type, day: logDay, values, id }
       })
     },
     newFormula(e) {
@@ -294,9 +307,23 @@ function create(tab, page) {
       else wx.switchTab({ url: route('inventory') })
     },
     saved(e) {
+      const detail = e?.detail || {}
+      const savedDay = validDay(detail.day) ? detail.day : ''
+      const savedType = detail.type || ''
+      const patch = {}
+      if (savedDay && savedDay !== this.data.day) {
+        getApp().globalData.day = savedDay
+        patch.day = savedDay
+      }
+      if (tab === 0 && savedType && this.data.filter > 0 && !groups[this.data.filter]?.includes(savedType)) {
+        patch.filter = 0
+      }
+      if (Object.keys(patch).length) this.setData(patch)
       this.closeSheet()
       this.refresh()
-      media.toast(e.detail.title || '已保存')
+      const baseTitle = detail.title || '已保存'
+      const hint = (tab === 2 || tab === 3) && savedType ? baseTitle + ' · 日常记录可查看' : baseTitle
+      media.toast(hint)
     },
     recordAction(e) {
       const { action, id } = e.detail

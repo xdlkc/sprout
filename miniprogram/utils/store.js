@@ -79,7 +79,8 @@ function large(value) {
 function formulaStock(b, r, old, allowUnlinkedFormula = false) {
   const deltas = new Map()
   if (old && old.used) deltas.set(old.itemId, old.used)
-  if (r.type === 'bottle' && r.milk === '配方奶' && (r.itemId || !allowUnlinkedFormula)) {
+  const hasActiveFormula = b.items.some((i) => i.cat === '奶粉' && !i.deleted)
+  if (r.type === 'bottle' && r.milk === '配方奶' && (r.itemId || (!allowUnlinkedFormula && hasActiveFormula))) {
     const item = b.items.find((i) => i.id === r.itemId && i.cat === '奶粉')
     const historic = old && old.used && old.itemId === r.itemId
     if (!item || (item.deleted && !historic)) throw Error('请先登记或选择库存奶粉')

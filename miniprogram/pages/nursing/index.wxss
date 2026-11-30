@@ -134,6 +134,12 @@
 .nursing-form {
   padding: 8rpx 24rpx 24rpx;
 }
+.target-day-bar {
+  margin: 10rpx 0 6rpx;
+  padding: 12rpx 16rpx;
+  border-radius: 18rpx;
+  background: #f3f6ed;
+}
 .minute-presets {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
