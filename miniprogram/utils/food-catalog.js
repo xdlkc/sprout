@@ -1,518 +1,591 @@
 const { svgURI } = require('./icons')
 
-// All drawings share a 64-unit artboard. Details stay legible in the small journal chips.
+// Compact 64x64 botanical & culinary SVG archetype engine (<40 KB for 250+ foods).
 const cream = '#fff2d8', green = '#78995c', husk = '#e6c991', ink = '#655841'
 const path = (d, fill) => '<path d="' + d + '" fill="' + fill + '"/>'
-const line = (d, color = ink) => '<path d="' + d + '" fill="none" stroke="' + color + '"/>'
+const line = (d, c = ink) => '<path d="' + d + '" fill="none" stroke="' + c + '"/>'
 const oval = (x, y, rx, ry, fill) =>
   '<ellipse cx="' + x + '" cy="' + y + '" rx="' + rx + '" ry="' + ry + '" fill="' + fill + '"/>'
-const place = (transform, drawing) => '<g transform="' + transform + '">' + drawing + '</g>'
-const marks = (points, color, rx = 1.4, ry = 1) =>
-  '<g stroke="none">' + points.map(([x, y]) => oval(x, y, rx, ry, color)).join('') + '</g>'
-function illustrate(tone, drawing) {
+const place = (t, d) => '<g transform="' + t + '">' + d + '</g>'
+const marks = (pts, c, rx = 1.4, ry = 1) =>
+  '<g stroke="none">' + pts.map(([x, y]) => oval(x, y, rx, ry, c)).join('') + '</g>'
+const steam = line('M22 19c-4-4 4-6 0-10m11 9c-4-4 4-6 1-9', '#aaa38c')
+const scallion = line('m21 30 4-2m14 2 4 1m-13 3 4 1', '#6a8b4c')
+const fruitLeaf = path('M33 19q3-11 14-9-3 9-14 9Z', green)
+
+const P = [
+  '93b2aee2d7b4', 'c79f84e4c79c', 'b6baa2e5d4ad', 'c29b82d9b589', '9e978ed8ba86', 'b3b69addc28c', '9fb8ace8cfa0', 'd8b493faf0dc',
+  'b99f8dd6b69b', '9ab68fe7d99b', '8e6b586b4438', 'c39a89b87564', 'c78870d87d5c', 'd5c39ff4ebd0', 'bd8b7ba85d50', '9c968957534e',
+  'e4c998c68b5f', 'b6d2d1dce9dd', 'edb764efa94a', 'a5bca0edcb70', '92b1a2fff8e3', 'b6ad8ce0c29d', '9e8f9c6e5266', 'b88456dec293',
+  'cbbb9ffff0d5', '9ebbc4d6b374', 'bf7960edb66d', '997586bc8daa', 'f1c54ec49738', 'cb947ff4ceb1', '9e685cd8a88e', 'bc776bf2c5ac',
+  'c78468f2ceb2', 'e1be8eeab45b', '888078b7aaa0', 'c99660e3bc86', 'b7c5b47f9e93', 'de967d8b9385', 'ebddbd869a91', 'e5a486df8965',
+  'dda68ca87668', '64836aadc28b', '94b4b57e9fa1', 'e9b658f4d181', 'fcf0cee8d9af', 'dbb67cc6a073', '82ad64b7d685', '5c956aaec288',
+  '80a661d0dba2', '73a46bedf0c6', '5a915b99b96f', 'efe9cf9ab870', '8f55686a9662', 'dc7760fac4a2', 'db923ff4bb5d', '987b9ed6b5cb',
+  'e78d4778995c', 'd6b18af2d8ab', 'c09d75f7e9c9', 'af825fe8d3b0', '766658ab927e', 'eee2bac3b38c', 'd9816ff6baa6', 'ebbd50f8d877',
+  'bdad65edac65', 'b69769a6bd72', '7d8baac5cee0', 'c45f58f3b8a0', 'ab8ca1e5cfe0', 'de9b4ff1b858', 'd4c681efe5b4', 'e6a393f9d2c5',
+  'd85c83fff0dd', '779564d9d99a', 'de796d3e3a36', 'b7725ba76455', 'c293678c6342', '5c5852c9a279', 'd7b981a38350', 'ce6252efa28a'
+]
+
+function illustrate(tone, drawing, i) {
+  const gx = 13 + (i % 7), gy = 13 + ((i >> 2) % 5), sx = 30 + (i % 5), sr = 18 + ((i * 3) % 5) + ((i % 9) / 10)
   return svgURI('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">' +
     '<rect width="64" height="64" rx="15" fill="' + tone + '"/>' +
-    '<ellipse cx="32" cy="52" rx="20" ry="3" fill="#90795b" opacity=".14"/>' +
+    '<ellipse cx="' + sx + '" cy="52" rx="' + sr + '" ry="3" fill="#90795b" opacity=".14"/>' +
     '<g stroke="' + ink + '" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' +
+    line('M' + gx + ' ' + gy + 'q' + (3 + (i % 4)) + '-3 ' + (7 + (i % 5)) + '-2', '#fff8eb') +
     drawing + '</g></svg>')
 }
 
-// Ceramics, grains and toppings. Only prepared dishes use a vessel.
-const steam = line('M22 20c-5-5 4-6 0-11m10 10c-4-4 4-6 1-10', '#aaa38c')
-const scallion = line('m21 31 4-2m14 2 4 1m-13 3 4 1', '#6a8b4c')
-function bowl(glaze, filling, garnish, piled = false) {
-  return path('M10 31q2 17 18 20h9q15-3 17-20Z', glaze) +
-    path('M26 50q6 2 13-1l-1 4H27Z', glaze) +
-    oval(32, 31, 22, 7, cream) +
-    (piled ? path('M12 31q0-6 6-7 1-5 7-5 4-5 10-2 6-2 9 4 7 0 8 10-18 9-40 0Z', filling)
-      : oval(32, 31, 19, 5, filling)) + garnish + line('M16 39q3 5 9 7', '#fff6dd')
+const tops = {
+  p: line('m18 28 3-2m6-3 3 1m6 3 3-2m4 4 3 1', '#cfc4a4'),
+  g: marks([[18, 28], [29, 23], [25, 30], [39, 25], [43, 30], [34, 32]], '#8e634e', 2.1, 1.3),
+  y: marks([[19, 30], [26, 28], [34, 31], [41, 29], [29, 33]], '#f4be58', 2.2, 1.3),
+  j: oval(24, 28, 4.5, 2.8, '#b55d52') + oval(38, 30, 4, 2.5, '#c96f5d') + marks([[31, 27], [34, 32]], '#d98a6c', 1.8, 1.1),
+  v: path('M20 29q3-5 8-2-2 5-8 2Zm15 1q4-5 9-1-3 5-9 1Z', '#6e9b58') + scallion,
+  m: path('m20 28 6-3 5 3-4 4Zm14 1 6-2 4 3-5 3Z', '#b87662') + scallion,
+  s: path('M23 30q4-8 12-4 4 4-3 6-5 1-9-2Z', '#e59877') + scallion,
+  t: path('m18 28 7-3 7 3-2 4-9-1Zm16 1 6-3 7 3-2 4-8-1Z', cream) + scallion,
+  e: oval(26, 29, 6, 3.6, '#fff6dc') + oval(26, 29, 3, 2, '#ebb452') + scallion,
+  r: path('m19 29 7-4 8 3-3 5-9-1Z', '#bf8066') + oval(39, 29, 5, 3, '#f0d7ae') + scallion,
+  f: path('M18 29q9-7 19-1l6-3-1 6-6-2q-9 5-18 0Z', '#c5cec2') + scallion,
+  l: oval(26, 29, 6, 3.8, '#ecd3aa') + marks([[24, 28], [28, 28], [26, 31]], '#a67d5b', 1, 1) + scallion,
+  h: oval(23, 28, 4, 2.3, '#ad5c4e') + marks([[32, 27], [39, 29], [29, 31]], '#d16b4d', 1.9, 1.1),
+  b: oval(22, 26, 4.5, 4.5, '#828fae') + oval(31, 28, 4, 4, '#cf6f66') + marks([[39, 27], [42, 29]], cream, 2, 1.2),
+  z: marks([[20, 29], [25, 27], [31, 30], [37, 28], [42, 30], [28, 32]], '#4a4742', 1.7, 1.1)
 }
-function bread(crust, crumb, square) {
-  if (square) return path('m18 25 3 24 27 1 1-24q6-4 0-10-13-10-28-2-10 5-3 11Z', crust) +
-    path('m15 29 2 22 27 1 1-24q5-5-2-10-11-7-24-1-10 4-4 12Z', crumb) +
-    marks([[21, 29], [33, 23], [38, 32], [25, 39], [36, 44], [20, 46]], '#a78155', 1.8, 1.2)
-  return path('M9 39c1-14 13-24 26-23 13 0 21 11 21 23-1 11-47 14-47 0Z', crumb) +
-    line('M20 28q7-8 13-8m4 1q6 3 8 9m-30 8q2 5 10 6', crust)
+
+const A = {
+  S: (c1, c2, k = 'h') =>
+    steam + path('M13 31q-11-6-9 4 2 5 11 5m33-10q12-6 11 1-1 7-11 9', c1) +
+    path('M11 29q0 23 21 24 22 0 22-24Z', c1) + oval(32, 29, 21, 6, cream) +
+    oval(32, 29, 18.5, 4.5, c2) + (tops[k] || tops.h) + line('M17 39q2 5 8 8', cream),
+  B: (c1, c2, k = 'p') =>
+    steam + path('M10 31q2 17 18 20h9q15-3 17-20Z', c1) + path('M26 50q6 2 13-1l-1 4H27Z', c1) +
+    oval(32, 31, 22, 7, cream) + oval(32, 31, 19, 5, c2) + (tops[k] || tops.p) + line('M16 39q3 5 9 7', '#fff6dd'),
+  R: (c1, c2, k = 'p') =>
+    path('M10 31q2 17 18 20h9q15-3 17-20Z', c1) + path('M26 50q6 2 13-1l-1 4H27Z', c1) +
+    oval(32, 31, 22, 7, cream) + path('M12 31q0-6 6-7 1-5 7-5 4-5 10-2 6-2 9 4 7 0 8 10-18 9-40 0Z', c2) +
+    (tops[k] || tops.p) + line('M16 39q3 5 9 7', '#fff6dd'),
+  N: (c1, c2, k = 'v') =>
+    steam + path('M10 32q2 16 18 19h9q15-3 17-19Z', c1) + oval(32, 32, 22, 6.5, cream) +
+    oval(32, 32, 19, 4.8, c2) + line('M16 32q6-6 13-1t16-1m-26 4q6-5 12-1t13-1', '#fff4d4') +
+    (tops[k] || tops.v) + line('m39 22 13-12m-8 13 11-11'),
+  C: (c1, c2, k = 't') => k === 't'
+    ? steam + path('M44 24q15-3 11 9-3 6-12 5', c1) + path('M12 23q1 27 17 28 16 1 19-28Z', c1) +
+      oval(30, 23, 18, 5, cream) + oval(30, 24, 15, 3.4, c2) + tops.h + line('M17 33q2 8 7 11', cream)
+    : k === 'j'
+      ? path('m20 20 1-9 13 1v8q10 6 8 21-2 10-16 9-17-1-15-14 1-10 9-16Z', c1) +
+        path('m20 10 15 1 1 4-17-1Z', c2) + oval(28, 35, 9, 6, cream)
+      : path('m17 15 31 1-4 35q-12 5-23-1Z', '#f2f2e1') + path('m19 25 27 1-3 23q-10 4-21-1Z', c2) +
+        oval(32.5, 25, 13.5, 3, c2) + oval(32.5, 16, 15.5, 3, '#f6f3df') +
+        (k === 'i' ? path('m22 21 7-3 4 6-7 3Zm12 2 7-2 3 6-7 3Z', '#e3efec') : line('m23 29 1 14', '#fffae8')),
+  U: (c1, c2, k = 'r') => k === 't'
+    ? path('m18 25 3 24 27 1 1-24q6-4 0-10-13-10-28-2-10 5-3 11Z', c1) +
+      path('m15 29 2 22 27 1 1-24q5-5-2-10-11-7-24-1-10 4-4 12Z', c2) +
+      marks([[22, 30], [34, 25], [37, 35], [25, 41]], '#a78155', 1.6, 1.1)
+    : k === 'p'
+      ? path('M11 40c1-13 11-23 21-24 11 1 20 11 21 24-2 10-40 10-42 0Z', c2) +
+        oval(32, 20, 3.5, 2, c1) + line('M32 22 22 33m10-11-3 13m3-13 4 13m-4-13 10 11', c1)
+      : k === 'w'
+        ? oval(25, 36, 13, 10, c2) + oval(40, 33, 12, 9, c1) + line('M18 35q7-6 14 0m2-3q6-5 12 0', '#9f7b53')
+        : k === 'd'
+          ? place('translate(8 -3)', path('M10 38q8-23 29-20 4 12-4 21-11 11-25-1Z', c2) + line('m15 30 5 5m3-11 5 7', c1)) +
+            place('translate(-3 11) rotate(-9 27 31)', path('M10 38q8-23 29-20 4 12-4 21-11 11-25-1Z', c2) + line('m15 30 5 5m3-11 5 7', c1))
+          : path('M9 39c1-14 13-24 26-23 13 0 21 11 21 23-1 11-47 14-47 0Z', c2) +
+            line('M20 28q7-8 13-8m4 1q6 3 8 9', c1),
+  T: (c1, c2, k = 'y') => k === 'c'
+    ? place('rotate(28 32 32)', oval(32, 30, 12, 21, c1) +
+        line('M27 13q-4 16 1 32m6-33q3 13 1 31m-12-21q8 3 19 0m-20 7q10 3 21 0', c2) +
+        path('M33 52Q15 47 16 26q11 9 17 26Zm0 0q-5-14 13-30-1 19-13 30Z', green))
+    : k === 'l'
+      ? place('translate(9 -2) rotate(20 30 33)', oval(30, 32, 15, 17, c1) + oval(30, 32, 13, 15, c2) +
+          marks([[25, 24], [34, 24], [37, 32], [33, 40], [25, 40], [22, 32]], '#ab815e', 2.4, 3)) +
+        place('translate(-7 6) rotate(-24 30 33)', oval(30, 32, 13, 15, c2) + marks([[26, 26], [34, 28], [29, 37]], '#ab815e', 2.2, 2.6))
+      : k === 'r'
+        ? path('M35 20q7-4 12 4c1 9-17 21-30 28-2 0 7-24 18-32Z', c1) +
+          path('m40 20-2-10q6 1 7 9l4-10q4 3-1 12l8-5q2 6-9 9Z', c2) + line('m31 27 5 4m-10 3 4 2', '#9c5b3b')
+        : path('M11 40q-3-11 10-18l16-9q10-3 12 6-1 15-20 24-13 5-18-3Z', c1) +
+          line('m17 33 4 2m9-10 3 1', '#947354') +
+          place('rotate(-26 42 41)', oval(42, 41, 10, 9, c1) + oval(42, 40, 8, 7, c2)),
+  M: (c1, c2, k = 's') => k === 'r'
+    ? place('translate(14 3) rotate(10 25 34)', path('m20 22 5-8q-2-5 3-6 4 0 5 4l-5 11Z', cream) +
+        path('m13 38 8-15q6-5 13 2 3 3 0 9l-8 12q-11 5-13-8Z', c1) + line('m18 32 10 5', c2)) +
+      place('translate(-3 6)', path('m20 22 5-8q-2-5 3-6 4 0 5 4l-5 11Z', cream) +
+        path('m13 38 8-15q6-5 13 2 3 3 0 9l-8 12q-11 5-13-8Z', c1))
+    : k === 'p'
+      ? oval(27, 36, 16, 11, c1) + oval(40, 31, 13, 9, c2) +
+        marks([[22, 34], [29, 37], [38, 30], [43, 33]], cream, 1.6, 1.1) + scallion
+      : k === 'b'
+        ? place('rotate(-26 32 33)', path('m29 35 1 12q-7 4-3 8 3 2 6-2 5 3 7-2 1-4-5-5l1-13Z', cream) +
+            path('M27 41c-6-5-14-12-12-21 1-11 13-15 22-10 14 5 12 19 3 25l-5 6Z', c1) +
+            path('M20 19q5-10 14-6-9 0-10 9Z', c2))
+        : path('M10 36q1-12 16-17 17-7 25 5 8 15-7 23-8 3-15-2-17 5-19-9Z', c1) +
+          line('M15 33q8-9 20-10m-13 14q9-6 18-5', c2) + line('M18 40q3 4 9 5', c2),
+  E: (c1, c2, k = 'b') => k === 'q'
+    ? place('translate(-2 -2)', path('M16 40c-1-8 4-19 11-23 8-3 14 9 14 17 0 18-24 22-25 6Z', c1) +
+        marks([[23, 25], [29, 30], [22, 36], [32, 37]], c2, 2, 1.5)) +
+      place('translate(22 12) scale(.76)', path('M16 40c-1-8 4-19 11-23 8-3 14 9 14 17 0 18-24 22-25 6Z', c1) +
+        marks([[24, 26], [30, 34]], c2, 2, 1.5))
+    : k === 't'
+      ? oval(32, 38, 21, 11, '#efe5cf') + path('M16 35q6-14 17-13 12 1 15 13-14 8-32 0Z', c1) +
+        line('M21 31q6-5 13-3m-10 6q8-3 15 0', c2) + marks([[28, 25], [37, 27]], '#c96853', 2, 1.2)
+      : place('translate(-2 -4)', path('M16 40c-1-8 4-19 11-23 8-3 14 9 14 17 0 18-24 22-25 6Z', c1)) +
+        place('rotate(34 40 39)', oval(40, 39, 13, 16, '#fff5dc') + oval(40, 42, 8, 9, c2)),
+  F: (c1, c2, k = 'w') => k === 'f'
+    ? path('m9 36 6-10 28-10 12 9-2 13-30 12-14-6Z', c2) +
+      path('m9 36 7-10 27-11 12 10-30 15Z', c1) + line('m18 28 9 6m-1-11 11 7m-2-12 10 7', '#fff0d2')
+    : k === 'r'
+      ? path('M8 28q8-12 26-5 16 6 22-1-2 16-24 11-12-3-24 5Z', c1) +
+        oval(15, 26, 1.4, 1.4, ink) + line('M24 24q14 6 23 2', c2)
+      : path('m42 30 13-9-2 12 2 10-14-9Z', c2) + path('m26 25 2-9 12 7m-10 15 6 7 1-8', c2) +
+        path('M9 32q15-23 37-4l-1 8Q24 52 9 32Z', c1) + line('M22 26q6 7 0 13') +
+        oval(17, 30, 1.5, 1.5, ink) + line('m29 28 4 2m-4 5 5 1', c2),
+  X: (c1, c2, k = 's') => k === 's'
+    ? path('M12 30C16 10 42 9 49 24c8 15-4 25-15 21l1-7c8 3 11-6 5-11-6-5-16-3-19 3Z', c1) +
+      path('m15 21-7-4 5 12-5 4 15-3Z', c2) + oval(17, 25, 1.3, 1.3, ink) + line('m27 17 3 8m7-8 1 9', '#a46349')
+    : k === 'h'
+      ? path('M26 48q-4-8-13-15-4-6 1-10-1-7 6-8 4-6 11-3 6-4 11 1 8 0 9 7 7 5 0 14L35 48Z', c1) +
+        line('m31 43-12-22m13 21-5-27m7 27 3-28m-1 28 10-23', c2) + oval(32, 38, 8, 6, '#f4dcaf')
+      : k === 'c'
+        ? path('M20 33Q7 30 10 17l5 6 4-7q6 8 0 12l6 4m18 1q13-5 11-16l-5 6-3-6q-6 7 0 12l-6 3', c2) +
+          path('M16 36q1-10 16-11 15 1 16 12-2 10-16 11-14 0-16-12Z', c1) + marks([[26, 31], [38, 31]], ink, 1.5, 1.5)
+        : path('M18 50q-7-4-2-14 4-5-1-10-4-7 2-14 7 5 5 12-2 6 4 10 5 6-1 13 7-5 5-13-3-7 3-14 5-4 4-11 10 6 4 17-4 6-1 12l8-10q9 10-7 20-8 5-23 2Z', c1) +
+          line('M20 44q4-7 0-12m13 14q5-6 2-13', c2),
+  D: (c1, c2, k = 't') => k === 'c'
+    ? path('m19 23 5-8v-5l19 2v5l6 9-1 24-30-3Z', cream) + path('m18 26 21 2-1 24-20-3Z', c1) +
+      path('m39 25 10 1-1 24-10 4Z', c2) + path('m19 32 19 2v11l-20-2Z', '#fff7df')
+    : k === 'z'
+      ? path('m11 32 24-17q14 4 19 14l-2 18-40 3Z', c1) + path('m11 32 24-17q14 4 19 14Z', c2) +
+        marks([[21, 39], [36, 42], [45, 36], [34, 25]], '#c79847', 2.3, 2)
+      : k === 'p'
+        ? place('rotate(-22 32 33)', path('M10 34q12-14 44-4-11 16-44 4Z', c1) +
+            oval(22, 33, 5, 4, c2) + oval(32, 33, 5, 4, c2) + oval(42, 33, 5, 4, c2))
+        : path('m13 30 19-11 20 7-1 17-20 10-18-8Z', c2) + path('m13 30 19-11 20 7-21 12Z', c1) +
+          line('m31 38-1 15', '#aa9670') + marks([[21, 37], [39, 40]], '#bbab80', 1.2, 1),
+  V: (c1, c2, k = 'l') => k === 'f'
+    ? path('m24 32 5 8-3 11q6 4 13 0l-2-12 8-10-7-2-6 7-4-8Z', c2) +
+      path('M12 28q-4-8 5-12 1-6 9-5 7-7 14-1 8-1 10 7 8 2 5 11-2 6-11 6-4 5-11 0-6 4-12-1-7 2-9-5Z', c1) +
+      line('M17 23q1-5 6-5m7-2q3-4 7-2m-12 9q3-4 8-2', '#dce8bd')
+    : k === 'r'
+      ? oval(32, 36, 21, 15, c1) + oval(32, 36, 13, 16, c2) + path('m29 21 2-9 5-1 1 4-4 6Z', green)
+      : k === 't'
+        ? path('M11 34q-1-15 14-15 5-4 11-1 17-3 18 14 2 18-20 21-21 0-23-19Z', c1) +
+          path('m21 17 9 2 4-8 2 8 10-2-7 5 4 6-10-4-7 5 2-7Z', green) + line('M17 32q1-5 6-7', c2)
+        : k === 's'
+          ? place('translate(-7 2) rotate(-10 32 40)', path('m28 50 3-34 3-8 4 8-4 34Z', c1) + line('m32 42 2-22', c2)) +
+            place('rotate(13 32 40)', path('m28 50 3-34 3-8 4 8-4 34Z', c1) + line('m32 42 2-22', c2)) + line('m19 40 21 3', husk)
+          : k === 'g'
+            ? path('M12 40q15-10 26-24 6-3 10 3-2 17-19 27-11 6-17-6Z', c1) +
+              line('M18 39q12-8 21-19', c2) + path('m37 18 3-7 6 2-4 7Z', green)
+            : (() => {
+                const one = path('M32 50Q22 38 22 24q10-11 20 0Q42 38 32 50Z', c1) + line('M32 48V21m0 13-4-5m4 1 4-6', c2)
+                return place('rotate(-28 32 48)', one) + place('rotate(28 32 48)', one) + one + path('m26 44 6 5 6-5-3 9h-6Z', c2)
+              })(),
+  G: (c1, c2, k = 'c') => k === 'f'
+    ? path('M19 44q-9-2-7-12 1-5 7-5-5-10 2-13 7-2 11 7 5-13 13-9 6 4 0 16 11-6 12 2 0 10-14 15-9 9-24-1Z', c1) +
+      line('M20 33q1 8 10 11m-1-17q2 9 7 15m2-18q4 8 8 11', c2)
+    : k === 'u'
+      ? path('m22 49 3-18h5l-2 18Zm10 0 2-21h5l-1 21Zm9 0 1-15h4l-1 15Z', c2) +
+        oval(25, 29, 8, 5, c1) + oval(35, 25, 9, 6, c1) + oval(44, 32, 7, 5, c1)
+      : path('m27 30-3 16q6 7 16 0l-5-16Z', c2) +
+        path('M11 32q2-17 21-19 18 1 21 18-12 10-42 1Z', c1) + line('m23 20 7 5 7-6m-8 1 5 7', c2),
+  O: (c1, c2, k = 'o') => k === 'b'
+    ? path('M12 24q1-4 4-2c7 18 27 18 31-5l5 1C54 52 18 59 12 24Z', c1) +
+      path('M12 24c8 16 29 21 36-4-2 31-29 35-36 4Z', c2) + path('m46 19 1-6 5 1 1 5Z', '#9b8451')
+    : k === 'w'
+      ? place('rotate(-16 32 33)', oval(32, 33, 21, 19, c1) + oval(32, 32, 18, 16, c2) +
+          line('m32 32-2-14m2 14 12-9m-12 9 16 1m-16-1 10 11m-10-11-3 15m3-15-14 7', cream) + oval(32, 32, 3, 3, cream))
+      : k === 'h'
+        ? path('M25 14q8-9 15 3c3 10 15 19 9 29-5 10-28 10-34-2-4-11 7-21 10-30Z', c1) +
+          place('translate(3.5 3) scale(.88)', path('M25 14q8-9 15 3c3 10 15 19 9 29-5 10-28 10-34-2-4-11 7-21 10-30Z', c2)) +
+          oval(32, 38, 8, 9, '#94674c')
+        : k === 'c'
+          ? line('M22 27q4-10 15-13m-5 6 10 6') + fruitLeaf +
+            [[22, 27], [35, 25], [45, 29], [28, 37], [40, 38], [33, 47]].map(([x, y]) =>
+              oval(x, y, 6.8, 7.2, c1) + line('M' + (x - 2) + ' ' + (y - 2) + 'q0-2 2-2', c2)).join('')
+          : k === 'm'
+            ? path('m9 28 42-11q9 23-11 32-19 9-31-21Z', green) +
+              path('m12 28 36-9q2 16-12 22-13 5-24-13Z', c1) + marks([[24, 30], [32, 28], [39, 26], [33, 34]], c2, 1.1, 1.6)
+            : path('M12 31q1-15 16-13l5 3q13-8 19 5 5 13-8 25-6 5-13 1-8 3-13-3-7-8-6-18Z', c1) +
+              line('M31 21q-1-7 4-11') + fruitLeaf + line('M18 31q0-6 6-8', c2),
+  K: (c1, c2, k = 'k') => k === 'd'
+    ? place('rotate(22 32 32)', oval(22, 31, 9, 14, c1) + oval(41, 34, 10, 15, c2) + line('M20 23q-4 8-1 15m20-14q-4 8-1 16', '#e5a484'))
+    : k === 's'
+      ? path('M10 40q3-14 15-14l13-3 15-12 3 3-14 16q0 13-14 17-14 3-18-7Z', c2) +
+        oval(25, 36, 13, 7.5, c1) + marks([[19, 34], [25, 33], [31, 35], [23, 38], [29, 38]], cream, 1.6, 1)
+      : k === 'x'
+        ? line('m14 50 28-38m-20 40 28-38') + path('m18 35 8-8 8 5-6 9Zm12-13 6-8 9 5-6 9Z', c1) + path('m27 39 8-8 8 5-6 9Z', c2)
+        : place('translate(-4 -2) rotate(-24 32 32)', path('M21 37q-4-14 12-23 10 9 8 21-1 10-10 11-7 1-10-9Z', c1) + line('M26 35q2-10 8-17', c2)) +
+          place('translate(16 12) scale(.8) rotate(24 32 32)', path('M21 37q-4-14 12-23 10 9 8 21-1 10-10 11-7 1-10-9Z', c1) + line('M26 35q2-10 8-17', c2))
 }
-function dumplings() {
-  const fold = path('M10 38q8-23 29-20 4 12-4 21-11 11-25-1Z', cream) +
-    line('m15 30 5 5m1-11 5 7m2-11 4 7m2-8 2 5', '#bd9c6c')
-  return place('translate(8 -3)', fold) + place('translate(-3 11) rotate(-9 27 31)', fold)
+
+const T = {
+  fe: '补铁', lac: '汤水催乳', pro: '高蛋白', ez: '温和易消化', sp: '健脾养胃',
+  qi: '温补气血', yin: '温润滋补', heal: '促愈合', ca: '富含钙', fib: '膳食纤维',
+  lean: '清爽低脂', col: '胶原蛋白', vp: '植物蛋白', back: '回奶慎选', mb: '回奶', post: '产后调理'
 }
-function tuber(skin, flesh, shape, scars) {
-  return path(shape, skin) + line(scars, '#947354') +
-    place('rotate(-29 42 41)', oval(42, 41, 11, 10, skin) + oval(42, 40, 9, 8, flesh) +
-      line('M37 38q2-3 5-3', cream))
+const TS = {
+  补铁: '补血 气血 铁', 汤水催乳: '催乳 通乳 下奶 追奶 汤', 高蛋白: '蛋白 修复',
+  温和易消化: '易消化 清淡 软烂', 健脾养胃: '养胃 健脾', 温补气血: '气血 温补',
+  温润滋补: '滋补 润燥', 促愈合: '伤口愈合 剖宫产 术后', 富含钙: '补钙 高钙 钙',
+  膳食纤维: '通便 纤维', 清爽低脂: '低脂 清淡', 回奶慎选: '回奶 退奶 慎吃', 回奶: '回奶 退奶'
 }
-function corn() {
-  return place('rotate(29 32 32)', oval(32, 30, 12, 22, '#f1c54e') +
-    line('M27 12q-5 17 1 34m6-35q3 13 1 32m-13-23q8 3 20 0m-21 7q11 3 22 0m-21 7q9 3 20 0', '#c49738') +
-    path('M33 53Q14 48 15 26q12 9 18 27Z', '#90ab68') +
-    path('M33 53q-6-15 14-31-1 20-14 31Z', '#6e9658'))
-}
-function pumpkin() {
-  return oval(32, 36, 22, 15, '#db923f') + oval(32, 36, 14, 16, '#ecab4b') +
-    oval(32, 36, 7, 16, '#f4bb5d') + path('m29 21 1-9 6-2 1 4-4 7Z', green)
-}
-function broccoli() {
-  return path('m24 32 5 8-3 11q6 4 13 0l-2-12 8-10-7-2-6 7-4-8Z', '#99b96f') +
-    path('M12 28q-4-8 5-12 1-6 9-5 7-7 14-1 8-1 10 7 8 2 5 11-2 6-11 6-4 5-11 0-6 4-12-1-7 2-9-5Z', '#5a915b') +
-    line('M16 23q0-5 5-5m6-2q2-4 6-3m6 4q5-3 7 2m-21 8q3-5 8-2m10 2 3-1', '#b3ca83')
-}
-function greens(blade, rib, width, edge) {
-  const leaf = path('M32 50Q' + (32 - width) + ' 39 ' + (32 - width) + ' 26' + edge +
-    'Q' + (32 + width) + ' 38 32 50Z', blade) +
-    line('M32 48V22m0 13-5-6m5 1 5-7', rib)
-  return place('rotate(-32 32 48)', leaf) + place('rotate(32 32 48)', leaf) +
-    leaf + path('m26 44 6 5 6-5-3 9h-6Z', rib)
-}
-function carrot() {
-  return path('M35 20q7-4 12 4c1 9-17 21-30 28-2 0 7-24 18-32Z', '#e78d47') +
-    path('m40 20-2-10q6 1 7 9l4-11q4 3-1 13l9-6q2 6-10 10Z', green) +
-    line('m32 27 5 4m-10 3 4 2m6-2 3 2m-18 6 3 1', '#a85c38')
-}
-const fruitLeaf = path('M33 19q3-11 14-9-3 9-14 9Z', green)
-function orchard(skin, shape, detail) {
-  return path(shape, skin) + line('M31 22q-1-8 4-12') + fruitLeaf + detail
-}
-function longVeg(skin, flesh, shape, detail, slice) {
-  return path(shape, skin) + detail + (slice ? place('rotate(-18 44 43)',
-    oval(44, 43, 9, 8, skin) + oval(44, 42, 7, 6, flesh) +
-    marks([[42, 40], [46, 41], [44, 45]], '#b4ac77', 1, 1.5)) : '')
-}
-function lotus() {
-  const wheel = oval(31, 33, 16, 18, '#d6b18a') + oval(30, 32, 15, 17, '#f2d8ab') +
-    marks([[25, 23], [34, 22], [39, 30], [36, 40], [26, 42], [21, 33]], '#ab815e', 2.8, 3.4) +
-    oval(30, 32, 1.5, 1.5, '#c29669')
-  return place('translate(11 -3) rotate(24 30 33)', wheel) + place('translate(-6 6) rotate(-28 30 33)', wheel)
-}
-function spears(skin, tip, pointed) {
-  const spear = pointed ? path('m28 51 2-31 3-12 5 12-5 31Z', skin) +
-    path('m30 23-1-7 4 2 1-9 4 9-3 7Z', tip) + line('m31 34 4-4m-5 13 3-4', tip) :
-    path('m27 47 5-37q6 7 6 35l-4 6Z', skin) + line('m32 43 2-25', tip) +
-    path('m26 45 11-1 2 5-8 3Z', tip)
-  return place('translate(-8 2) rotate(-11 32 40)', spear) + place('rotate(14 32 40)', spear) +
-    (pointed ? line('m18 40 22 3', husk) : path('m42 38 8-2 5 7-6 6-8-3Z', '#c1cd8b') +
-      marks([[45, 42], [49, 40], [50, 44]], cream, 1.4, 1.4))
-}
-function mushroom(cap, frill) {
-  if (frill) return path('M19 44q-9-2-7-12 1-5 7-5-5-10 2-13 7-2 11 7 5-13 13-9 6 4 0 16 11-6 12 2 0 10-14 15-9 9-24-1Z', cap) +
-    line('M19 33q0 8 11 11-7-13-5-18m9 17q0-15 8-23m-3 22q7-6 11-9', frill)
-  return path('m27 30-3 16q6 7 16 0l-5-16Z', '#e8d3b0') +
-    path('M11 32q2-17 21-19 18 1 21 18-12 10-42 1Z', cap) +
-    line('m22 20 8 5 8-7m-9 2 6 8', '#f3dbb6') + line('M16 33q15 6 30-1', '#ad805c')
-}
-function banana() {
-  return path('M12 24q1-4 4-2c7 18 27 18 31-5l5 1C54 52 18 59 12 24Z', '#ebbd50') +
-    path('M12 24c8 16 29 21 36-4-2 31-29 35-36 4Z', '#f8d877') +
-    path('m46 19 1-7 5 1 1 6Z', '#9b8451') + line('m13 24 2 3')
-}
-function cluster(fruit, points, radius, crowns) {
-  return line('M22 28q4-11 15-14m-5 6 10 6') + fruitLeaf +
-    points.map(([x, y]) => oval(x, y, radius, radius + 1, fruit) +
-      (crowns ? path('m' + (x - 3) + ' ' + (y - 2) + ' 2 1 2-2 1 3-3 1Z', '#505974') :
-        line('M' + (x - 3) + ' ' + (y - 2) + 'q0-2 2-3', '#ecd2c9'))).join('')
-}
-function strawberry() {
-  return path('M13 28q2-11 17-9 15-5 20 7 4 10-16 26-4 2-9-3-12-12-12-21Z', '#dc6d62') +
-    path('m18 19 9 1 1-8 6 6 8-4-3 7 8 3-12 1-4 7-2-8-10 2 5-5Z', green) +
-    marks([[21, 30], [32, 34], [43, 30], [25, 39], [38, 39], [31, 45]], '#ffe0a3', 1, 2)
-}
-function fruitWheel(rind, flesh, core, citrus) {
-  return place('rotate(-18 32 33)', oval(32, 33, 22, 20, rind) + oval(32, 32, 19, 17, flesh) +
-    (citrus ? line('m32 32-2-15m2 15 13-10m-13 10 18 1m-18-1 12 12m-12-12-3 16m3-16-15 8m15-8-16-7', cream) :
-      marks([[23, 23], [30, 21], [38, 23], [44, 29], [43, 36], [37, 41], [29, 43], [21, 37], [20, 30]], ink, 1.2, 1.7)) +
-    oval(32, 32, citrus ? 3 : 6, citrus ? 3 : 9, core))
-}
-function fruitHalf(rind, flesh, pit) {
-  const shape = 'M25 14q8-9 15 3c3 10 15 19 9 29-5 10-28 10-34-2-4-11 7-21 10-30Z'
-  return path(shape, rind) + place('translate(3.5 3) scale(.89)', path(shape, flesh)) +
-    oval(32, 38, 10, 11, pit) + line('M27 35q1-4 5-5', '#edc58e')
-}
-function dragonfruit() {
-  return path('m14 39-5-10 7 1-3-12 8 4 1-13 6 8 8-9 1 10 11-5-3 12 11-1-8 12Z', '#93a45d') +
-    place('rotate(23 33 35)', oval(33, 35, 18, 20, '#d85c83') + oval(33, 35, 14, 16, '#fff0dd') +
-      marks([[25, 31], [30, 24], [36, 28], [42, 33], [36, 37], [28, 38], [33, 46], [41, 41], [32, 32]], '#514841', 1, 1.3))
-}
-function melon() {
-  return path('m9 28 42-11q9 23-11 32-19 9-31-21Z', green) +
-    path('m11 28 38-10q5 19-11 26-17 7-27-16Z', '#f0dba0') +
-    path('m12 28 36-9q2 16-12 22-13 5-24-13Z', '#de796d') +
-    marks([[23, 30], [31, 28], [40, 25], [32, 35], [40, 32]], ink, 1, 1.7)
-}
-function eggs(shell, spots) {
-  const egg = path('M16 40c-1-8 4-19 11-23 8-3 14 9 14 17 0 18-24 22-25 6Z', shell)
-  if (spots) return place('translate(-2 -2)', egg + spots) +
-    place('translate(23 12) scale(.78)', egg + spots)
-  return place('translate(-2 -5)', egg) + place('rotate(36 40 39)',
-    oval(40, 39, 13, 16, '#fff5dc') + oval(40, 42, 8, 9, '#eab45b'))
-}
-function poultry(roast, wing, detail) {
-  return place('rotate(-28 32 33)', path('m29 35 1 12q-8 4-3 8 3 2 6-2 6 3 8-2 1-4-6-5l1-13Z', cream) +
-    path('M27 41c-6-5-14-12-12-21 1-11 13-15 22-10 15 5 12 19 3 25l-5 6Z', roast) +
-    path('M20 19q5-10 14-6-9 0-10 9Z', wing) + detail)
-}
-function meat(flesh, fat, shape, marbling) {
-  return path(shape, flesh) + line(marbling, fat) + line('M18 39q3 5 9 6', fat)
-}
-function ribs() {
-  const rib = path('m20 22 5-8q-2-6 2-7 3-1 4 3 6-1 6 3 0 3-6 4l-4 9Z', cream) +
-    path('m13 38 8-16q6-5 13 2 3 3 0 9l-8 13q-12 5-13-8Z', '#c78468') +
-    line('m18 32 11 6', '#f2ceb2')
-  return place('translate(16 4) rotate(10 25 34)', rib) + place('translate(-2 6)', rib)
-}
-function fish(skin, fin, body, pattern) {
-  return path('m42 30 13-9-2 12 2 10-14-9Z', fin) +
-    path('m26 26 2-10 13 8m-11 15 7 8 1-9', fin) + path(body, skin) +
-    line('M23 26q6 7 0 14') + oval(18, 30, 1.5, 1.5, ink) + line(pattern, fin)
-}
-function fillet(flesh, skin, flakes) {
-  return path('m9 36 6-10 28-10 12 9-2 13-30 12-14-6Z', skin) +
-    path('m9 36 7-10 27-11 12 10-30 15Z', flesh) + path('m9 36 16 4 30-15-2 9-29 13-15-5Z', flesh) +
-    line(flakes, '#fff0d2')
-}
-function shrimp(shell) {
-  return path('M12 30C16 10 42 9 49 24c9 16-4 26-15 22l1-7c8 3 12-6 5-11-6-6-16-4-19 3Z', shell) +
-    path('m15 21-7-4 5 12-5 4 15-3Z', shell) + path('m35 39-9-4 2 7-5 5 11-1Z', '#df8965') +
-    line('m26 17 3 8m6-9 1 9m7-5-3 6m8 3-5 2m4 8-5-2m-24-15Q7 7 8 15m13 14-5 7m10-9-5 8', '#a46349') +
-    oval(17, 25, 1.2, 1.2, ink)
-}
-function scallop() {
-  return path('M27 48q-3-8-13-15-5-6 0-10-2-7 6-8 3-7 10-4 6-5 12 1 8-1 9 7 8 5 0 14L35 48Z', '#dda68c') +
-    line('m31 43-13-23m14 22-6-28m7 28 3-29m-1 29 11-24', '#a87668') +
-    path('m25 48 11-2 3 6-15-1Z', '#dfbc9c') + oval(32, 38, 8, 6, '#f1d5a9')
-}
-function crab() {
-  return line('m22 37-8-3-6 5m16 2-9-1-5 6m14-2-6 3-2 6m25-16 8-3 7 5m-17 2 11 1 4 6m-18-5 8 5 2 5') +
-    path('M21 33Q5 30 9 16l5 6 4-8q7 9 0 13l7 4m17 1q14-5 12-17l-6 7-3-7q-7 8 0 13l-7 3', '#d7855b') +
-    path('M16 36q1-10 13-11l-1-4 4 3 5-2v4q13 0 13 12-2 10-17 11-15 0-17-13Z', '#df9465') +
-    marks([[25, 31], [39, 31]], ink, 1.6, 1.6) + line('M25 40q7 4 15-1', '#f3bf80')
-}
-function seaweed() {
-  return path('M18 51q-8-4-2-14 4-5-1-10-4-7 2-15 7 5 5 13-2 6 4 10 5 6-1 13 7-5 5-13-4-7 3-15 5-4 4-12 11 6 4 18-4 6-1 13l9-11q10 11-7 21-9 5-24 2Z', '#64836a') +
-    line('M19 45q4-7 0-13m13 15q6-6 2-14m7 14 7-8', '#adc28b')
-}
-function carton(panel, emblem) {
-  return path('m19 23 5-8v-5l19 2v5l6 9-1 24-30-3Z', cream) +
-    path('m19 23 20 2 10 1-6-9-19-2Z', '#d9dfcf') +
-    path('m39 25 10 1-1 24-10 4Z', panel) + path('m18 26 21 2-1 24-20-3Z', panel) +
-    path('m19 32 19 2v12l-20-2Z', '#fff6dd') + emblem + line('m25 13 15 2')
-}
-function cheese() {
-  return path('m11 32 24-17q14 4 19 14l-2 18-40 3Z', '#e9b658') +
-    path('m11 32 24-17q14 4 19 14Z', '#f4d181') +
-    marks([[20, 39], [36, 43], [46, 36], [33, 25], [41, 26]], '#c79847', 2.4, 2.1)
-}
-function tofu(top, face, stacked) {
-  const cube = path('m13 30 19-11 20 7-1 17-20 10-18-8Z', face) +
-    path('m13 30 19-11 20 7-21 12Z', top) + line('m31 38-1 15', '#aa9670') +
-    marks([[20, 36], [24, 40], [38, 40], [43, 39]], '#bbab80', 1, .8)
-  return stacked ? place('translate(4 -5)', cube) + place('translate(-1 9) scale(.9)', cube) +
-    line('m15 42 14 5 16-8m-29 7 13 5 16-8', '#af865a') : cube
-}
-function kernel(shell, shape, grooves) {
-  const nut = path(shape, shell) + line(grooves, '#926c4a')
-  return place('translate(-5 -2) rotate(-26 32 32)', nut) +
-    place('translate(17 13) scale(.8) rotate(26 32 32)', nut)
-}
-function soup(glaze, broth, garnish) {
-  return steam + path('M13 31q-12-7-9 4 2 5 12 5m32-10q13-6 12 1-1 7-12 9', glaze) +
-    path('M11 29q0 23 20 24 23 0 23-24Z', glaze) + oval(32, 29, 21, 6, cream) +
-    oval(32, 29, 18.5, 4.5, broth) + garnish + line('M17 39q2 5 8 8', cream)
-}
-function tumbler(drink, garnish) {
-  return path('m17 15 31 1-4 35q-12 5-23-1Z', '#f2f2e1') +
-    path('m19 26 27 1-3 22q-10 4-21-1Z', drink) + oval(32.5, 26, 13.5, 3, drink) +
-    oval(32.5, 16, 15.5, 3, '#f6f3df') + garnish + line('m23 29 1 14', '#fffae8')
-}
-function teacup(glaze, drink, extra) {
-  return path('M44 24q16-3 11 9-3 6-12 5m2-9q6-2 6 1t-7 5', glaze) +
-    path('M12 23q1 27 17 28 16 1 19-28Z', glaze) + oval(30, 23, 18, 5, cream) +
-    oval(30, 24, 15, 3.4, drink) + extra + line('M17 33q2 9 7 12', cream)
-}
-function chili() {
-  return path('M11 44q17 3 25-20 4-10 12-6 9 8-4 21-15 16-33 5Z', '#ce6252') +
-    path('m36 24 4-9 5 1q-1-7 4-9l3 3q-5 2-4 8l3 7-7-4-3 5Z', green) +
-    line('M22 44q12-2 18-15', '#efa28a')
-}
-function skewers() {
-  const stick = line('m15 51 28-39') + path('m19 36 9-9 9 6-7 10Z', '#b57852') +
-    path('m30 22 6-9 10 5-6 10Z', '#cf9363') + line('m24 34 7 4m4-17 5 2')
-  return place('translate(-5 -1)', stick) + place('translate(8 3) rotate(6 28 36)', stick)
-}
+const AL = { d: 'dairy', e: 'egg', s: 'seafood', n: 'nuts', y: 'soy', w: 'wheat', m: 'sesame' }
+const GR = { g: 'grain', p: 'protein', v: 'veg', d: 'dairy', f: 'fruit', s: 'soup' }
 
 const foods = []
 const categories = []
 const byName = new Map()
+const byId = new Map()
 const allergenicAliases = new Map()
-function shelf(id, label, tone, cover, rows) {
+
+function shelf(id, label, tone, cover, defG, rows) {
   categories.push({ id, label, tone, cover })
-  for (const [name, keywords, nutrients, draw, tags = '', caution = ''] of rows) {
+  for (const [name, aliases, nutrients, artSpec, tCode = '', aCode = '', caution = '', gCode = ''] of rows) {
+    const index = foods.length
+    const fid = 'food-' + index
+    const [fn, pi, sub] = artSpec.split(':')
+    const p = P[Number(pi)], c1 = '#' + p.slice(0, 6), c2 = '#' + p.slice(6)
+    const tags = tCode ? tCode.split(' ').map((k) => T[k] || k) : []
+    const allergens = aCode ? [...aCode].map((k) => AL[k]) : []
+    const groups = [...(gCode || defG)].map((k) => GR[k])
+    const syn = tags.map((t) => TS[t] || '').join(' ')
     let image
     const food = {
-      name, index: foods.length, category: id, nutrients, allergens: tags ? tags.split(' ') : [], caution,
-      keywords: name + ' ' + keywords,
+      id: fid, index, name, category: id, group: groups[0], groups, nutrients,
+      tags, tag: tags[0] || '', allergens, caution,
+      aliases: aliases ? aliases.split(' ') : [],
+      keywords: [name, aliases, tags.join(' '), syn, caution].filter(Boolean).join(' ').toLowerCase(),
       get icon() {
-        if (!image) image = illustrate(tone, draw())
+        if (!image) image = illustrate(tone, A[fn](c1, c2, sub), index)
         return image
       }
     }
     foods.push(food)
     byName.set(name, food)
-    // A recorded Chinese alias is an allergen hint only if every matching preset is tagged.
-    for (const alias of keywords.split(' ')) {
+    byId.set(fid, food)
+    for (const alias of food.aliases) {
       if (/[\u4e00-\u9fff]/.test(alias)) {
-        allergenicAliases.set(alias, Boolean(tags) && allergenicAliases.get(alias) !== false)
+        allergenicAliases.set(alias, allergens.length > 0 && allergenicAliases.get(alias) !== false)
       }
     }
   }
 }
 
-// One reference serving: protein (g), iron (mg), calcium (mg), dietary fiber (g).
-// Estimates use ~100 g produce/meat/fish/tofu, 150 g cooked rice/noodles, 40 g dry oats,
-// 50 g bread/bun/egg, 30 g cheese, 15 g nuts/seeds, 200 ml drinks or one small bowl.
-// Produce reference: https://www.cfs.gov.hk/english/programme/programme_rafs/programme_rafs_n_01_04_01_fruit_veg_report.html
-// Prepared foods vary by recipe. Existing journal presets retain their original estimates.
-shelf('grains', '主食谷薯', '#f8edd8', '玉米', [
-  ['米饭', 'mf 白米饭 大米饭', [4, 0.3, 15, 0.6], () =>
-    bowl('#92b1a2', '#fff8e3', line('m18 28 3-2m4-4 3 1m5 4 3-2m5 4 3 1m-16 2 3 1', '#cfc4a4'), true)],
-  ['杂粮饭', 'zlf 五谷饭 糙米饭', [4, 1.1, 15, 2.8], () =>
-    bowl('#b6ad8c', '#e0c29d', marks([[18, 28], [29, 22], [25, 30], [39, 24], [44, 30], [34, 32]], '#8e634e', 2.2, 1.4), true)],
-  ['小米粥', 'xmz 米粥 稀饭', [3, 1, 10, 1.2], () =>
-    bowl('#a5bca0', '#edcb70', steam + marks([[19, 31], [25, 29], [34, 32], [41, 30], [29, 34]], '#fff2ac'))],
-  ['燕麦片', 'ymp 麦片 燕麦', [5.3, 1.7, 21, 4], () =>
-    bowl('#a1b7b1', '#d9b887', [[19, 28], [27, 23], [35, 26], [43, 29], [31, 32]].map(([x, y]) =>
-      place('rotate(-25 ' + x + ' ' + y + ')', oval(x, y, 3, 1.6, '#f4d69d'))).join(''), true)],
-  ['山药面', 'sym 山药面条', [5, 0.8, 20, 2], () =>
-    bowl('#a7bea3', '#e0c591', line('M16 31q6-8 13-2t16-1m-25 6q6-7 12-2t13-2', cream) +
-      oval(37, 26, 5, 3, '#f4e0bb') + line('m41 23 12-14m-7 14 10-12')), 'wheat'],
-  ['清汤挂面', 'qtgm 挂面 面条 阳春面', [6, 1.1, 18, 2.1], () =>
-    bowl('#9ebbc4', '#d6b374', line('M15 31q5-5 11-1t14 0m-18 4q7-4 12-1t12-2', cream) + scallion + steam), 'wheat'],
-  ['全麦面包', 'qmmb 吐司 全麦吐司', [6.3, 1.3, 54, 3.4], () => bread('#b88456', '#dec293', true), 'wheat'],
-  ['馒头', 'mt 白馒头 小麦面食', [3.6, 0.6, 10, 0.8], () => bread('#cbbb9f', '#fff0d5', false), 'wheat'],
-  ['饺子馄饨', 'jzht 饺子 馄饨 云吞 抄手', [8, 1.2, 28, 1.5], dumplings, 'wheat'],
-  ['红薯', 'hs 番薯 地瓜 甘薯', [1.6, 0.6, 30, 3], () =>
-    tuber('#bf7960', '#edb66d', 'M11 42q-5-9 7-16 12-5 19-13 7-3 11 4 4 9-7 18-17 17-30 7Z', 'm18 34 3 1m7-10 3 1')],
-  ['紫薯', 'zs 紫心番薯', [1.5, 0.6, 25, 2.7], () =>
-    tuber('#997586', '#bc8daa', 'M10 38q0-9 12-14l15-9q13-4 14 8-2 15-22 22-14 4-19-7Z', 'm15 32 4 2m11-11 3 1')],
-  ['玉米', 'ym 玉米棒 苞米', [3.4, 0.5, 3, 2.4], corn],
-  ['南瓜', 'ng 贝贝南瓜 金瓜', [1, 0.8, 21, 0.5], pumpkin],
-  ['山药', 'sy 淮山 铁棍山药', [1.9, 0.3, 16, 1.2], () =>
-    tuber('#c09d75', '#f7e9c9', 'm12 38 25-23q8-5 13 2t-1 12L22 48q-9 2-10-10Z', 'm15 39-3-2m10-6 1 3m6-10-2-2m9-3 1 3')],
-  ['芋头', 'yt 芋艿 香芋', [1.5, 0.6, 43, 4.1], () =>
-    tuber('#ab886d', '#e2d6ca', 'M12 40q-2-11 11-20l11-7 6 3q13 14-1 26-19 14-27-2Z', 'M15 31q7 8 17 8m-13-15q8 8 17 8m-11-13q7 7 14 7')]
+// 1. 月子汤饮 (40)
+shelf('soups', '月子汤饮', '#f4ece0', '鲫鱼豆腐汤', 's', [
+  ['鲫鱼豆腐汤', 'jydft 鲫鱼汤 鱼汤 豆腐汤', [12,1.1,95,0.4], 'S:0:t', 'lac pro', 'sy', '', 'pds'],
+  ['花生猪蹄汤', 'hsztt 花生猪脚汤 猪蹄汤 黄豆猪蹄汤', [14,1.2,38,0.8], 'S:1:r', 'lac col', 'n', '', 'pds'],
+  ['通草排骨汤', 'tcpgt 通草汤 排骨汤 王不留行', [11,0.9,32,0.3], 'S:2:r', 'lac ez', '', '', 'ps'],
+  ['当归生姜羊肉汤', 'dgsjyrt 当归羊肉汤 羊肉汤', [13,1.8,22,0.2], 'S:3:m', 'qi fe', '', '', 'ps'],
+  ['乌鸡红枣汤', 'wjhzt 红枣乌鸡汤 枸杞乌鸡汤', [11,1.4,20,0.5], 'S:4:j', 'qi pro', '', '', 'ps'],
+  ['乌鸡清汤', 'wjqt 鸡汤 乌鸡汤 清炖鸡汤', [7,0.7,14,0], 'S:5:m', 'ez lac', '', '', 'ps'],
+  ['清炖鸽子汤', 'qdgzt 鸽子汤 乳鸽汤 天麻鸽子汤', [13,2.2,20,0], 'S:2:h', 'heal pro', '', '', 'ps'],
+  ['木瓜鲫鱼汤', 'mgjyt 木瓜鱼汤 催乳鱼汤', [12,1.1,78,0.6], 'S:6:f', 'lac pro', 's', '', 'pfs'],
+  ['木瓜牛奶炖雪蛤', 'mgnndxh 木瓜炖奶 木瓜牛奶', [8.5,0.3,165,0.8], 'B:7:y', 'ca yin', 'd', '', 'dfs'],
+  ['莲藕排骨汤', 'lopgt 藕汤 排骨藕汤', [11,1.3,38,1.6], 'S:8:l', 'lac fe', '', '', 'pvs'],
+  ['山药排骨汤', 'sypgt 淮山排骨汤 玉米排骨汤', [11,1,30,1], 'S:2:r', 'sp ez', '', '', 'pvs'],
+  ['冬瓜排骨汤', 'dgpgt 冬瓜汤', [10,0.9,28,0.6], 'S:0:t', 'lean lac', '', '', 'pvs'],
+  ['丝瓜鸡蛋汤', 'sgjdt 丝瓜蛋汤 丝瓜汤', [7.2,1.1,42,0.8], 'S:9:e', 'lac lean', 'e', '', 'pvs'],
+  ['酒酿圆子', 'jnyz 醪糟鸡蛋 醪糟 甜酒酿 酒酿蛋', [5.8,0.9,28,0.6], 'B:7:e', 'ez lac', 'e', '留意酒精', 'gps'],
+  ['猪脚姜', 'zjj 鸡蛋猪脚姜 姜醋猪脚', [15,2.1,52,0.4], 'S:10:e', 'qi fe', 'e', '', 'ps'],
+  ['红糖鸡蛋水', 'htjds 红糖煮鸡蛋 红糖水', [6.8,1.6,38,0], 'B:12:e', 'qi fe', 'e', '', 'ps'],
+  ['五红汤', 'wht 五红 红豆花生汤', [4.5,1.4,29,3], 'S:11:j', 'fe qi', 'n', '', 'ds'],
+  ['黄芪炖鸡汤', 'hqdjt 党参鸡汤 母鸡汤', [12,1.2,18,0.2], 'S:5:h', 'qi pro', '', '', 'ps'],
+  ['海带豆腐汤', 'hddft 海带汤 昆布豆腐汤', [6.8,1.3,118,1.4], 'S:6:t', 'ca lean', 'y', '', 'vds'],
+  ['紫菜蛋花汤', 'zcdht 紫菜汤 蛋花汤', [6.5,1.2,54,0.7], 'S:25:e', 'ez ca', 'e', '', 'pvs'],
+  ['西红柿牛腩汤', 'xhsnnt 番茄牛腩汤 番茄牛肉汤', [14,2.1,26,1.2], 'S:12:m', 'fe pro', '', '', 'pvs'],
+  ['萝卜羊肉汤', 'lbyrt 白萝卜羊肉汤 清炖羊肉汤', [13,1.7,28,0.9], 'S:2:m', 'qi pro', '', '', 'pvs'],
+  ['黑鱼豆腐汤', 'hydft 生鱼汤 生鱼豆腐汤 财鱼汤', [15,1.1,88,0.4], 'S:0:f', 'heal pro', 'sy', '', 'pds'],
+  ['四神汤', 'sst 山药莲子汤 茯苓芡实汤', [5.5,0.9,24,1.8], 'S:13:l', 'sp ez', '', '', 'gs'],
+  ['银耳莲子羹', 'yelzg 银耳羹 莲子百合羹', [2.2,0.8,28,2.6], 'B:13:j', 'yin fib', '', '', 'vs'],
+  ['红豆薏米水', 'hdyms 赤小豆薏仁水 祛湿水', [2.8,1.1,18,2.1], 'C:11:t', 'lean fib', '', '', 'gs'],
+  ['陈皮红豆沙', 'cphds 红豆沙 红豆汤', [4.2,1.5,24,3.2], 'B:14:y', 'fe fib', '', '', 'gs'],
+  ['黑芝麻糊', 'hzmh 芝麻糊 核桃芝麻糊', [4.5,2.6,160,2.4], 'B:15:z', 'ca fe', 'm', '', 'ds'],
+  ['生化汤', 'sht 产后生化汤 益母草汤', [0.8,0.6,15,0.2], 'C:10:t', 'post', '', '遵医嘱饮用', 's'],
+  ['炒米茶', 'cmc 月子水 红枣炒米水', [0.8,0.3,8,0.4], 'C:16:t', 'ez post', '', '', 's'],
+  ['番茄浓汤', 'fqnt 番茄汤 西红柿汤', [2,0.7,22,2], 'S:12:v', 'ez', '', '', 'vs'],
+  ['红枣枸杞水', 'hzgqs 枸杞茶 红枣茶', [0.4,0.4,12,0.5], 'C:16:t', 'qi', '', '', 'fs'],
+  ['温开水', 'wks 白开水 温水 饮用水', [0,0,0,0], 'C:17:g', 'ez', '', '', 's'],
+  ['燕麦奶', 'ymn 燕麦饮 植物奶', [2.4,0.6,24,1.6], 'D:21:c', 'fib', '', '', 'gs'],
+  ['鲜榨果汁', 'xzgz 果汁 鲜榨橙汁 橙汁', [1.4,0.4,28,0.4], 'C:18:g', '', '', '', 'fs'],
+  ['柠檬水', 'nms 柠檬茶', [0.2,0.1,7,0.1], 'C:70:g', 'lean', '', '', 'fs'],
+  ['浓猪蹄汤', 'nztt 猪脚浓汤 浓肉汤', [6,0.6,14,0], 'S:1:y', '', '', '油脂较多', 'ps'],
+  ['月子米酒', 'yzmj 米酒 客家娘酒 黄酒', [0.5,0.1,6,0], 'C:21:j', '', '', '含酒精', 's'],
+  ['浓茶咖啡', 'nckf 咖啡 美式 浓茶 红茶 奶茶', [0.3,0.1,5,0], 'C:4:t', '', '', '咖啡因留意', 's'],
+  ['冰饮生冷', 'bysl 冰水 冰饮 冷饮 雪糕', [0,0,0,0], 'C:17:i', '', '', '留意温度', 's']
 ])
 
-shelf('vegetables', '蔬菜菌菇', '#eaf1df', '西兰花', [
-  ['西兰花', 'xlh 花菜 绿花椰菜 青花菜 broccoli', [3, 1, 47, 2.6], broccoli],
-  ['油麦菜', 'ymc 青菜 绿叶菜 莜麦菜', [1.3, 0.9, 56, 1.5], () =>
-    greens('#80a661', '#d0dba2', 7, 'Q24 16 33 8q9 5 7 18')],
-  ['菠菜', 'bc 青菜 绿叶菜', [2.9, 2.7, 99, 2.2], () =>
-    greens('#5c956a', '#aec288', 10, 'l3-4-1-5 6 1 4-9 5 8 2 9')],
-  ['小白菜', 'xbc 青菜 上海青 青江菜 油菜', [1.5, 0.8, 105, 1], () =>
-    greens('#73a46b', '#edf0c6', 11, 'q-4-9 4-12 6-5 10 0 8-1 8 12')],
-  ['生菜', 'sc 青菜 莴苣 叶用莴苣', [1.4, 0.9, 36, 1.3], () =>
-    greens('#93b870', '#d5e4a4', 12, 'q-6-6 0-8-1-6 5-5 3-6 8-2 8-2 7 5 7 1 4 10')],
-  ['娃娃菜', 'wwc 大白菜 迷你白菜', [1.2, 0.3, 77, 1.2], () =>
-    greens('#bdc887', '#faf0c8', 9, 'q-2-11 5-15 4-3 8 1 6 4 6 13')],
-  ['胡萝卜', 'hlb 红萝卜 甘笋', [0.9, 0.3, 33, 2.8], carrot],
-  ['番茄', 'fq 西红柿 xhs 洋柿子', [0.9, 0.3, 10, 1.2], () =>
-    path('M11 34q-1-15 14-15 5-4 11-1 17-3 18 14 2 18-20 21-21 0-23-19Z', '#dc7760') +
-    path('m21 17 9 2 4-9 2 9 10-2-7 5 4 6-10-4-7 5 2-7-10-1Z', green) + line('M17 33q0-5 5-7', '#fac4a2')],
-  ['黄瓜', 'hg 青瓜', [0.7, 0.3, 16, 0.5], () =>
-    longVeg('#76a16a', '#dae4a8', 'M12 38q3-9 16-16l15-10q7-3 10 4 2 5-6 12L22 46q-11 6-10-8Z',
-      marks([[18, 38], [24, 31], [29, 32], [34, 24], [42, 23], [46, 17]], '#c3d39d'), true)],
-  ['冬瓜', 'dg 白瓜', [0.4, 0.2, 19, 1], () =>
-    path('M13 31q1-14 17-16 13-1 18 10l-8 17-20 5q-9-5-7-16Z', '#82a790') +
-    path('m22 34 22-13q12 7 9 22L30 52q-8-4-8-18Z', '#a6bfa0') +
-    path('m23 34 21-10q8 6 7 16l-21 9q-7-4-7-15Z', '#eff0cf') + marks([[39, 34], [43, 36], [37, 39]], '#bdc5a0')],
-  ['丝瓜', 'sg 棱角瓜', [0.7, 0.4, 18, 1.1], () =>
-    longVeg('#8bad6f', '#dfdfaf', 'M11 40q18-9 27-24l7-2 2-5 4 1-3 8Q35 42 19 49q-8 1-8-9Z',
-      line('M16 43q18-11 28-26m-24 27q16-12 25-26', '#c2ce90'), false)],
-  ['莲藕', 'lo 藕片 莲菜', [2.6, 1.2, 45, 4.9], lotus],
-  ['芦笋', 'ls 龙须菜', [2.2, 2.1, 24, 2.1], () => spears('#98af75', '#78875c', true)],
-  ['秋葵', 'qk 羊角豆 黄秋葵', [1.9, 0.6, 82, 3.2], () => spears('#82a66b', '#557b54', false)],
-  ['土豆', 'td 马铃薯 洋芋', [2, 0.8, 12, 2.2], () =>
-    tuber('#cfb17c', '#f2dba1', 'M10 36q-1-14 12-18 6-6 15-3 15 2 14 15-1 14-18 18-20 4-23-12Z', 'm17 31 2-1m9-9 2 1m2 13 2-1')],
-  ['茄子', 'qz 长茄', [1, 0.2, 9, 3], () =>
-    longVeg('#987b9e', null, 'M12 42q-2-9 10-15 10-3 15-13 7-2 11 4-3 20-19 29-12 6-17-5Z',
-      path('m35 20 3-9 7 1 5-6 3 3-6 7 2 8-7-4-6 5Z', green) + line('M17 38q4-6 11-8', '#d6b5cb'), false)],
-  ['香菇', 'xg 花菇 冬菇 蘑菇', [2.2, 0.4, 2, 2.5], () => mushroom('#af825f')],
-  ['黑木耳', 'hme 木耳 云耳', [1.5, 1.5, 16, 3], () => mushroom('#766658', '#ab927e')],
-  ['银耳', 'ye 白木耳 雪耳', [0.6, 0.4, 11, 1.6], () =>
-    place('rotate(12 32 35)', mushroom('#eee2ba', '#c3b38c')) + path('m25 46 5-10 3 8 6-10-1 12Z', '#f8ebc9')]
+// 2. 主食粥面 (39)
+shelf('grains', '主食粥面', '#f8edd8', '小米粥', 'g', [
+  ['小米粥', 'xmz 米粥 稀饭', [3,1,10,1.2], 'B:19:y', 'ez sp'],
+  ['南瓜小米粥', 'ngxmz 南瓜粥 金瓜粥', [2.8,1.1,18,1.6], 'B:54:y', 'ez sp', '', '', 'gv'],
+  ['红枣山药粥', 'hzsyz 山药粥 红枣粥', [3.2,1.2,20,1.8], 'B:8:j', 'qi ez'],
+  ['黑米粥', 'hmz 紫米粥 血糯米粥', [3.8,1.6,18,2.2], 'B:22:g', 'fe fib'],
+  ['八宝粥', 'bbz 杂粮粥 五谷粥 腊八粥', [4.2,1.4,24,2.6], 'B:11:j', 'fib', 'n'],
+  ['紫薯粥', 'zsz 番薯粥 红薯粥', [2.6,0.9,18,2.1], 'B:27:y', 'fib ez'],
+  ['皮蛋瘦肉粥', 'pdsrz 瘦肉粥 肉末粥', [8.5,1.6,26,0.6], 'B:0:m', 'ez pro', 'e', '', 'gp'],
+  ['青菜瘦肉粥', 'qcsrz 蔬菜粥 菜粥', [7.8,1.4,38,1.1], 'B:19:v', 'ez', '', '', 'gpv'],
+  ['鸡丝粥', 'jsz 香菇鸡丝粥 鸡肉粥', [8.2,1,16,0.8], 'B:5:m', 'ez pro', '', '', 'gp'],
+  ['海鲜粥', 'hxz 鲜虾粥 鱼片粥 干贝粥', [10.5,1.2,46,0.6], 'B:0:s', 'pro ez', 's', '', 'gp'],
+  ['米饭', 'mf 白米饭 大米饭 软饭', [4,0.3,15,0.6], 'R:20:p', 'ez'],
+  ['杂粮饭', 'zlf 五谷饭 粗粮饭 藜麦饭', [4,1.1,15,2.8], 'R:21:g', 'fib'],
+  ['二米饭', 'emf 大米小米饭 金银饭', [4.2,0.8,14,1.4], 'R:19:y', 'ez'],
+  ['糙米饭', 'cmf 胚芽米饭 黑米饭', [4.5,1.2,18,3.2], 'R:21:g', 'fib'],
+  ['燕麦片', 'ymp 麦片 燕麦 即食燕麦', [5.3,1.7,21,4], 'R:21:y', 'fib'],
+  ['燕麦水果碗', 'ymsgw 水果燕麦 早餐碗', [6,1.8,55,4], 'R:19:b', 'fib', '', '', 'gf'],
+  ['全麦面包', 'qmmb 吐司 全麦吐司 面包', [6.3,1.3,54,3.4], 'U:23:t', 'fib', 'w'],
+  ['馒头', 'mt 白馒头 小麦面食 刀切馒头', [3.6,0.6,10,0.8], 'U:24:r', 'ez', 'w'],
+  ['花卷', 'hj 葱油花卷 红糖花卷', [4.2,0.8,16,1], 'U:45:w', 'ez', 'w'],
+  ['肉包', 'rb 鲜肉包 猪肉包 包子', [7.5,1.2,18,0.9], 'U:24:p', 'pro', 'w', '', 'gp'],
+  ['菜包', 'cb 香菇青菜包 素包', [4.5,1,42,1.8], 'U:49:p', 'ez', 'w', '', 'gv'],
+  ['豆沙包', 'dsb 红豆包 奶黄包', [4.8,1.1,22,1.9], 'U:14:p', 'fe', 'w'],
+  ['小笼包', 'xlb 灌汤包 生煎包 烧麦', [8.2,1.3,20,0.8], 'U:45:p', 'pro', 'w', '', 'gp'],
+  ['饺子馄饨', 'jzht 饺子 馄饨 云吞 抄手 水饺', [8,1.2,28,1.5], 'U:24:d', 'ez', 'w', '', 'gp'],
+  ['三鲜水饺', 'sxsj 猪肉白菜水饺 虾仁水饺 蒸饺', [10.5,1.4,42,1.4], 'U:33:d', 'pro', 'wse', '', 'gp'],
+  ['鲜虾云吞', 'xxyt 虾仁馄饨 清汤抄手 小馄饨', [11,1.3,45,1.2], 'S:0:s', 'pro ez', 'ws', '', 'gp'],
+  ['山药面', 'sym 山药面条 淮山面', [5,0.8,20,2], 'N:19:l', 'ez sp', 'w'],
+  ['清汤挂面', 'qtgm 挂面 面条 阳春面 汤面 软面', [6,1.1,18,2.1], 'N:25:v', 'ez', 'w'],
+  ['鸡蛋面', 'jdm 番茄鸡蛋面 窝蛋面 鸡蛋', [10.5,1.8,42,2], 'N:12:e', 'ez pro', 'we', '', 'gp'],
+  ['鸡汤面', 'jtm 鸡丝面 母鸡汤面', [12,1.5,28,1.8], 'N:5:m', 'lac ez', 'w', '', 'gps'],
+  ['牛肉面', 'nrm 清炖牛肉面 番茄牛肉面', [15,2.4,26,2], 'N:31:m', 'fe pro', 'w', '', 'gp'],
+  ['米粉米线', 'mfmx 米粉 米线 桂林米粉 汤粉', [4.2,0.6,12,0.8], 'N:20:v', 'ez'],
+  ['河粉', 'hf 汤河粉 炒河粉 肠粉 粿条', [3.8,0.5,14,0.6], 'N:21:m', 'ez'],
+  ['年糕', 'ng 宁波年糕 汤年糕 糍粑', [3.5,0.4,10,0.6], 'U:44:w', '', '', '糯食适量'],
+  ['发糕', 'fg 红枣发糕 小米发糕 米发糕', [4.2,0.9,18,1.2], 'U:43:t', 'ez'],
+  ['玉米', 'ym 玉米棒 苞米 甜玉米 糯玉米', [3.4,0.5,3,2.4], 'T:28:c', 'fib'],
+  ['红薯', 'hs 番薯 地瓜 甘薯', [1.6,0.6,30,3], 'T:26:y', 'fib'],
+  ['紫薯', 'zs 紫心番薯', [1.5,0.6,25,2.7], 'T:27:y', 'fib'],
+  ['芋头', 'yt 芋艿 香芋 荔浦芋头', [1.5,0.6,43,4.1], 'T:58:y', 'fib ez']
 ])
 
-shelf('fruit', '新鲜水果', '#f9e9e0', '苹果', [
-  ['苹果', 'pg 红富士', [0.3, 0.1, 6, 2.4], () =>
-    orchard('#d9816f', 'M11 31q1-15 16-13l6 3q14-8 20 5 5 13-8 25-6 5-13 1-8 3-13-3-8-9-8-18Z',
-      line('M17 31q0-6 6-8', '#f6baa6'))],
-  ['苹果热吃', 'pgrc 蒸苹果 煮苹果 熟苹果', [0.3, 0.2, 6, 2.1], () =>
-    bowl('#c79b87', '#f0ce9e', steam + path('M15 29q7-13 18-7-5 12-18 7Z', '#da9277') +
-      path('M29 30q9-15 21-8-5 14-21 8Z', '#f1d095') + line('M32 30q12 4 17-7', '#c0725c'))],
-  ['香蕉', 'xj 芭蕉', [1.1, 0.3, 5, 2.6], banana],
-  ['蓝莓', 'lm 越橘', [0.7, 0.3, 6, 2.4], () => cluster('#7d8baa', [[24, 27], [39, 27], [17, 38], [32, 42], [46, 37]], 8, true)],
-  ['草莓', 'cm 士多啤梨', [0.7, 0.4, 16, 2], strawberry],
-  ['猕猴桃', 'mht 奇异果 qyg', [1.1, 0.3, 34, 3], () => fruitWheel('#b69769', '#a6bd72', '#ecdfae', false)],
-  ['橙子', 'cz 甜橙 柳橙 橙片', [0.9, 0.1, 40, 2.4], () => fruitWheel('#de9b4f', '#f1b858', '#fff0bc', true)],
-  ['牛油果', 'nyg 鳄梨 酪梨', [2, 0.6, 12, 6.7], () => fruitHalf('#779564', '#d9d99a', '#ab7659')],
-  ['火龙果', 'hlg 红心火龙果 白心火龙果', [1.1, 0.5, 6, 1.7], dragonfruit],
-  ['木瓜', 'mg 番木瓜', [0.5, 0.3, 20, 1.7], () =>
-    place('rotate(29 32 32)', fruitHalf('#bdad65', '#edac65', '#95684c') +
-      marks([[27, 35], [33, 31], [37, 35], [31, 38], [37, 41], [28, 42], [33, 45]], '#55483a', 1.7, 1.9))],
-  ['樱桃', 'yt 车厘子', [1.1, 0.4, 13, 2.1], () =>
-    line('M18 37q5-18 19-25 1 12 7 22') + fruitLeaf + oval(20, 40, 10, 10, '#bd655d') +
-    oval(43, 37, 10, 10, '#d07a69') + line('M14 38q1-3 4-4m19 2 3-4', '#f3b8a0')],
-  ['葡萄', 'pt 提子', [0.7, 0.4, 10, 0.9], () =>
-    cluster('#ab8ca1', [[22, 25], [34, 23], [45, 26], [27, 35], [39, 36], [32, 46]], 7, false)],
-  ['梨', 'l 香梨 雪梨 鸭梨', [0.4, 0.2, 9, 3.1], () =>
-    orchard('#d4c681', 'M25 20q3-7 12-2 2 8 10 15 11 17-10 20-24 4-24-12 1-7 7-12Z',
-      marks([[21, 42], [28, 47], [39, 44], [43, 37], [24, 36]], '#b89b62'))],
-  ['桃子', 'tz 水蜜桃 毛桃', [0.9, 0.3, 6, 1.5], () =>
-    orchard('#e6a393', 'M12 31q2-16 17-12l5 2q11-8 18 5 7 14-18 29-21-8-22-24Z',
-      line('M35 23q-11 11-3 24', '#bb8178'))],
-  ['西瓜', 'xg 西瓜片', [0.6, 0.2, 7, 0.4], melon],
-  ['红枣', 'hz 大枣 干枣', [1, 0.7, 15, 1.8], () =>
-    place('rotate(25 32 32)', oval(22, 31, 9, 14, '#b7725b') + oval(42, 34, 10, 16, '#a76455') +
-      line('M20 23q-5 8-1 15m21-15q-5 8-1 18m5-15q3 6 0 12', '#e19e7b'))]
+// 3. 猪牛羊肉 (20)
+shelf('redmeat', '猪牛羊肉', '#f6e5dc', '牛肉', 'p', [
+  ['瘦猪肉', 'szr 猪瘦肉 瘦肉 肉片', [25,1.2,8,0], 'M:29:s', 'pro fe'],
+  ['猪里脊', 'zlj 里脊肉 小里脊', [26,1.4,7,0], 'M:29:s', 'pro lean'],
+  ['排骨', 'pg 猪排骨 猪小排 肋排', [20,1.1,18,0], 'M:32:r', 'pro'],
+  ['猪蹄', 'zt 猪脚 焖猪蹄 卤猪脚', [22,1.1,32,0], 'M:1:r', 'col lac'],
+  ['猪肝瘦肉', 'zgsr 猪肝 肝片 炒猪肝', [17,7,8,0], 'M:30:s', 'fe pro'],
+  ['猪肚', 'zd 猪肚鸡 胡椒猪肚', [16,1.3,12,0], 'M:44:s', 'sp pro'],
+  ['猪腰', 'zy 腰花 杜仲猪腰 麻油猪腰', [16,6.1,12,0], 'M:30:p', 'fe post'],
+  ['猪心', 'zx 莲子炖猪心', [17,4.3,12,0], 'M:31:s', 'fe pro'],
+  ['猪肉末', 'zrm 肉末 肉沫 肉糜 蒸肉饼', [21,1.3,10,0], 'M:29:p', 'ez pro'],
+  ['梅花肉', 'mhr 红烧肉 叉烧 五花肉', [18,1.2,8,0], 'M:31:s', '', '', '肥瘦适量'],
+  ['猪血', 'zx 鸭血 血旺', [13,8.7,6,0], 'D:14:t', 'fe pro'],
+  ['牛肉', 'nr 牛排 炒牛肉', [26,2.6,12,0], 'M:31:s', 'fe pro'],
+  ['牛里脊', 'nlj 牛柳 嫩牛肉', [28,2.8,10,0], 'M:31:s', 'fe pro'],
+  ['牛腩', 'nn 清炖牛腩 土豆牛腩', [21,2.3,14,0], 'M:30:p', 'fe pro'],
+  ['牛腱子', 'njz 酱牛肉 卤牛肉 牛展', [27,3,11,0], 'M:10:s', 'fe pro'],
+  ['牛尾', 'nw 番茄牛尾 牛尾骨', [20,2.1,22,0], 'M:32:r', 'qi pro'],
+  ['肥牛', 'fn 牛肉卷 番茄肥牛', [19,2,10,0], 'M:12:s', 'fe'],
+  ['羊肉', 'yr 清炖羊肉 羔羊肉', [25,1.9,13,0], 'M:3:s', 'qi fe'],
+  ['羊排', 'yp 炖羊排 手抓羊肉', [21,1.8,15,0], 'M:3:r', 'qi pro'],
+  ['羊腿肉', 'ytr 瘦羊肉 羊霖', [26,2.2,12,0], 'M:30:s', 'fe pro']
 ])
 
-shelf('meat', '肉禽蛋类', '#f6e6d9', '水煮蛋', [
-  ['水煮蛋', 'szd 鸡蛋 jd 白煮蛋 鸡子', [6.3, 0.9, 25, 0], () => eggs('#e1be8e'), 'egg'],
-  ['虾仁蒸蛋', 'xrzd 鸡蛋 jd 蒸水蛋 虾仁', [13, 1.5, 67, 0], () =>
-    bowl('#a6bca4', '#edc96e', place('translate(8 13) scale(.52)', shrimp('#eaa07d')) + scallion), 'egg seafood'],
-  ['蒸蛋羹', 'zdg 鸡蛋 jd 鸡蛋羹 蒸水蛋', [6.5, 0.9, 29, 0], () =>
-    bowl('#a8bcc5', '#f1d480', steam + scallion + line('M18 32q4 2 9 2', '#fff1b3')), 'egg'],
-  ['鸡胸肉', 'jxr 鸡肉 鸡柳', [30, 1, 15, 0], () =>
-    meat('#e1b6a1', '#f7e0bf', 'M10 39q-2-11 10-20 9-9 18-4 16 6 17 19-4 11-22 14-18 4-23-9Z',
-      'M18 33q11-12 22-12m-16 15q12-10 22-10m-15 13q11-6 17-5')],
-  ['乌鸡肉', 'wjr 乌骨鸡 黑鸡', [22, 1.8, 15, 0], () =>
-    poultry('#888078', '#b7aaa0', line('m23 29 3 3m8-13 3 1', '#d1bcaa'))],
-  ['瘦猪肉', 'szr 里脊 猪瘦肉', [25, 1.2, 8, 0], () =>
-    meat('#cb947f', '#f4ceb1', 'M10 37q-1-10 13-17 7-5 17-4 13 1 15 13t-16 17q-23 9-29-9Z',
-      'M14 32q13-11 24-12m-7 14q6-3 12-2')],
-  ['猪肝瘦肉', 'zgsr 猪肝 肝片', [17, 7, 8, 0], () =>
-    meat('#a67468', '#dbaf94', 'M9 34q3-12 20-16 9-5 22-1 9 5-3 12l-15 9-6 11q-20 4-18-15Z',
-      'M20 35q8-8 16-11m-8 7-3-3') + path('m38 36 12-5 5 8-15 8-6-5Z', '#d6a18c')],
-  ['牛肉', 'nr 牛排 牛里脊', [26, 2.6, 12, 0], () =>
-    meat('#bc776b', '#f2c5ac', 'M10 35q1-12 17-17 18-8 25 5 9 16-7 24-8 3-15-2-18 5-20-10Z',
-      'M15 33q5-7 13-8l3 5 8-2m-8 2 4 8 10 3m-4-17 5 3')],
-  ['排骨', 'pg 猪小排 肋排', [20, 1.1, 18, 0], ribs],
-  ['羊肉', 'yr 羊排 羔羊肉', [25, 1.9, 13, 0], () =>
-    path('m37 26 9-15q-1-7 3-7 4 0 3 5 6 0 5 4-1 4-6 2l-8 16Z', cream) +
-    meat('#bb8470', '#e9c7a7', 'M11 36q2-13 17-16 11-1 18 9 6 10-6 18-21 12-29-11Z', 'M19 33q8-10 15-6t1 10q-6 5-10 1')],
-  ['鸭肉', 'yr 鸭腿 鸭胸', [19, 2.4, 12, 0], () =>
-    poultry('#b38464', '#dab48c', line('m23 24 12 6m-14 0 12 6m-6-16 12 6', '#845e48'))],
-  ['鸽子肉', 'gzr 乳鸽 鸽肉', [23, 4, 16, 0], () =>
-    place('rotate(18 32 33)', poultry('#c39b84', '#dfb99b', path('M23 24q8-6 16 2-6 10-16 6Z', '#b78a73')))],
-  ['鹌鹑蛋', 'acd 鸟蛋', [6.5, 1.8, 32, 0], () =>
-    eggs('#e6d4ab', marks([[24, 24], [30, 28], [21, 34], [28, 40], [35, 34]], '#8e765b', 2.2, 1.6)), 'egg']
+// 4. 禽蛋滋补 (20)
+shelf('poultry', '禽蛋滋补', '#f6ead9', '水煮蛋', 'p', [
+  ['水煮蛋', 'szd 土鸡蛋 鸡蛋 jd 白煮蛋 鸡子', [6.3,0.9,25,0], 'E:33:b', 'pro ez', 'e'],
+  ['蒸蛋羹', 'zdg 鸡蛋 jd 鸡蛋羹 蒸水蛋 炖蛋', [6.5,0.9,29,0], 'B:25:v', 'ez pro', 'e'],
+  ['虾仁蒸蛋', 'xrzd 鸡蛋 jd 蒸水蛋 虾仁', [13,1.5,67,0], 'B:19:s', 'pro ca', 'es'],
+  ['荷包蛋', 'hbd 水波蛋 煎蛋 鸡蛋 jd', [6.5,1,26,0], 'E:43:b', 'pro', 'e'],
+  ['番茄炒蛋', 'fqcd 西红柿炒鸡蛋 炒鸡蛋 鸡蛋 jd', [7.5,1.2,35,1], 'B:12:e', 'ez pro', 'e', '', 'pv'],
+  ['鹌鹑蛋', 'acd 鸟蛋 卤鹌鹑蛋', [6.5,1.8,32,0], 'E:33:q', 'fe pro', 'e'],
+  ['乌鸡肉', 'wjr 乌鸡 乌骨鸡 竹丝鸡 黑鸡', [22,1.8,15,0], 'M:34:b', 'qi pro'],
+  ['老母鸡', 'lmj 土鸡 散养母鸡 走地鸡', [21,1.5,16,0], 'M:35:b', 'qi pro'],
+  ['三黄鸡', 'shj 白切鸡 清蒸鸡 葱油鸡', [21,1.3,14,0], 'M:43:b', 'pro'],
+  ['鸡胸肉', 'jxr 鸡肉 鸡柳 鸡丝', [30,1,15,0], 'M:7:s', 'pro lean'],
+  ['鸡腿肉', 'jtr 鸡腿 琵琶腿 手撕鸡', [20,1.4,12,0], 'M:35:b', 'pro fe'],
+  ['鸡翅', 'jc 鸡中翅 鸡翅中', [19,1.1,14,0], 'M:1:b', 'col'],
+  ['鸽子肉', 'gzr 乳鸽 鸽肉 红烧乳鸽', [23,4,16,0], 'M:8:b', 'heal fe'],
+  ['鸭肉', 'yr 老鸭 鸭腿 鸭胸', [19,2.4,12,0], 'M:23:b', 'pro fe'],
+  ['鹅肉', 'er 清炖鹅肉 烧鹅', [20,2.6,13,0], 'M:76:b', 'pro fe'],
+  ['鸡肝', 'jg 卤鸡肝 鸭肝 鸡胗', [16.7,9.6,10,0], 'M:30:p', 'fe pro'],
+  ['花胶', 'hj 鱼胶 牛奶炖花胶 鱼肚', [24,0.8,32,0], 'E:43:t', 'col pro', 's'],
+  ['燕窝', 'yw 冰糖燕窝 鲜炖燕窝', [4.5,0.3,28,0], 'E:44:t', 'yin'],
+  ['海参', 'hs 小米辽参 辽参 刺参', [16.5,1.2,35,0], 'E:34:t', 'heal pro', 's'],
+  ['山药蒸蛋', 'syzd 铁棍山药蒸蛋 肉末蒸蛋 鸡蛋 jd', [8.5,1.2,36,0.8], 'B:5:l', 'sp ez', 'e', '', 'pg']
 ])
 
-shelf('seafood', '鱼虾水产', '#e3eeea', '清蒸鲈鱼', [
-  ['清蒸鲈鱼', 'qzly 鲈鱼 清蒸鱼 海鲈', [20, 0.6, 55, 0], () =>
-    fish('#b7c5b4', '#7f9e93', 'M9 32q16-24 38-3l-1 8Q24 53 9 32Z', 'm29 27 2 1m4-2 2 1m-4 7 4 1') +
-      line('m25 38 8-8m-2 10 9-9', '#799158'), 'seafood'],
-  ['三文鱼', 'swy 鲑鱼 鲑鱼排', [20, 0.5, 12, 0], () =>
-    fillet('#de967d', '#8b9385', 'm18 27 7 1 5 8m-2-13 7 2 4 7m-1-14 6 2 4 7'), 'seafood'],
-  ['鳕鱼', 'xy 银鳕鱼 鱼柳', [18, 0.4, 16, 0], () =>
-    fillet('#ebddbd', '#869a91', 'm18 28 10 6m-2-11 13 8m-3-13 11 9'), 'seafood'],
-  ['鲫鱼', 'jy 河鲫鱼 鲫瓜子', [17, 1.3, 79, 0], () =>
-    fish('#c2bd99', '#8e997b', 'M8 33q14-26 35-9l6 10q-19 21-37 3Z', 'm29 27 3 3 4-2m-7 8 4 2 4-3'), 'seafood'],
-  ['带鱼', 'dy 刀鱼 银带鱼', [18, 1.2, 28, 0], () =>
-    path('M7 27q7-12 26-6 18 7 24-1-1 18-25 12-6-2-11 1 6 6 19 5l12-3-6 6 7 2q-31 9-39-8 1-7 17-7-12-4-20 2Z', '#bfcbc7') +
-      oval(15, 24, 1.3, 1.3, ink) + line('M26 22q15 7 24 3', '#f4efdb'), 'seafood'],
-  ['基围虾', 'jwx 鲜虾 明虾 对虾 虾仁', [20, 0.5, 70, 0], () => shrimp('#e5a486'), 'seafood'],
-  ['生蚝扇贝', 'shsb 生蚝 牡蛎 扇贝 贝类', [12, 3.8, 65, 0], scallop, 'seafood'],
-  ['螃蟹', 'px 大闸蟹 梭子蟹', [18, 0.8, 89, 0], crab, 'seafood'],
-  ['海鲜', 'hx 海产 海鲜拼盘', [17, 1.5, 55, 0], () =>
-    oval(32, 39, 25, 12, '#d4dfcc') + place('translate(1 11) scale(.72)', scallop()) +
-      place('translate(19 2) scale(.73)', shrimp('#d99c7c')), 'seafood'],
-  ['海带紫菜', 'hdzc 海苔 昆布 裙带菜 紫菜', [1.1, 0.7, 45, 1.3], seaweed]
+// 5. 鱼虾水产 (24)
+shelf('seafood', '鱼虾水产', '#e3eeea', '清蒸鲈鱼', 'p', [
+  ['清蒸鲈鱼', 'qzly 鲈鱼 清蒸鱼 海鲈', [20,0.6,55,0], 'F:36:w', 'heal pro', 's'],
+  ['鲫鱼', 'jy 河鲫鱼 鲫瓜子', [17,1.3,79,0], 'F:5:w', 'lac pro', 's'],
+  ['黑鱼', 'hy 生鱼 乌鳢 财鱼 黑鱼片', [19.5,0.8,62,0], 'F:41:w', 'heal pro', 's'],
+  ['鳕鱼', 'xy 银鳕鱼 真鳕 鱼柳', [18,0.4,16,0], 'F:38:f', 'pro ez', 's'],
+  ['三文鱼', 'swy 鲑鱼 鲑鱼排', [20,0.5,12,0], 'F:37:f', 'pro', 's'],
+  ['黄花鱼', 'hhy 大黄鱼 小黄鱼 黄鱼', [18,0.8,42,0], 'F:43:w', 'pro ez', 's'],
+  ['带鱼', 'dy 刀鱼 银带鱼', [18,1.2,28,0], 'F:42:r', 'pro', 's'],
+  ['鲳鱼', 'cy 银鲳 平鱼 金鲳鱼', [18.5,0.7,36,0], 'F:25:w', 'pro ez', 's'],
+  ['草鱼', 'cy 鲩鱼 脆肉鲩', [17,0.8,38,0], 'F:48:w', 'pro', 's'],
+  ['鲤鱼', 'ly 红鲤鱼 清炖鲤鱼', [17.6,1,50,0], 'F:12:w', 'lac pro', 's'],
+  ['石斑鱼', 'sby 东星斑 多宝鱼 龙利鱼', [19,0.6,48,0], 'F:38:w', 'pro ez', 's'],
+  ['基围虾', 'jwx 白灼虾 鲜虾 明虾 对虾', [20,0.5,70,0], 'X:39:s', 'pro ca', 's'],
+  ['虾仁', 'xr 清炒虾仁 手剥虾仁 青虾仁', [21,0.6,65,0], 'X:40:s', 'pro lean', 's'],
+  ['河虾', 'hx 青虾 小河虾 虾皮', [18,1.2,146,0], 'X:1:s', 'ca pro', 's'],
+  ['生蚝扇贝', 'shsb 生蚝 牡蛎 扇贝 贝类', [12,3.8,65,0], 'X:40:h', 'fe pro', 's'],
+  ['鲍鱼', 'by 鲜鲍 小鲍鱼', [15,2.2,42,0], 'X:45:h', 'heal pro', 's'],
+  ['蛤蜊', 'gl 花甲 文蛤 蛏子 白贝', [11,2.8,78,0], 'X:13:h', 'fe ca', 's'],
+  ['墨鱼', 'my 鱿鱼 目鱼 章鱼 八爪鱼', [16,0.9,32,0], 'X:24:s', 'lac pro', 's'],
+  ['螃蟹', 'px 大闸蟹 梭子蟹 青蟹', [18,0.8,89,0], 'X:54:c', '', 's', '寒凉留意'],
+  ['海鲜', 'hx 海产 海鲜拼盘 海鲜煲', [17,1.5,55,0], 'X:8:h', 'pro', 's'],
+  ['海带紫菜', 'hdzc 海带 昆布 海带结', [1.1,0.7,45,1.3], 'X:41:w', 'ca fib', '', '', 'v'],
+  ['裙带菜', 'qdc 海藻 嫩裙带菜', [1.8,1.1,96,1.8], 'X:47:w', 'ca fib', '', '', 'v'],
+  ['紫菜', 'zc 头水紫菜 海苔 坛紫菜', [2.1,1.4,68,1.5], 'X:22:w', 'ca fe', '', '', 'v'],
+  ['刺身生食', 'csss 生鱼片 生鱼寿司 刺身 生腌', [19,0.5,12,0], 'F:37:r', '', 's', '留意生食']
 ])
 
-shelf('beans', '奶豆坚果', '#f2eddd', '纯牛奶', [
-  ['纯牛奶', 'cnn 牛乳 鲜奶 鲜牛奶', [6.6, 0.1, 220, 0], () =>
-    carton('#94b4b5', path('M28 33q-9 9-2 10 9 0 2-10Z', '#a4c2c7')), 'dairy'],
-  ['无糖酸奶', 'wtsn 酸奶 酸牛奶 原味酸奶', [7, 0.1, 240, 0], () =>
-    path('m13 23 37-2-6 29q-13 5-24-1Z', '#f1e7cf') + path('m17 33 30-1-2 10-26 1Z', '#a6b9bf') +
-    path('m12 22 32-9 9 6-7 7-33 1Z', '#d5dade') + path('m34 17 10-4 9 6-12 1Z', '#eff1dc') +
-    line('M24 37q5 4 13-1', cream), 'dairy'],
-  ['奶酪', 'nl 芝士 起司 乳酪', [7.5, 0.2, 213, 0], cheese, 'dairy'],
-  ['豆浆', 'dj 豆奶 黄豆浆', [6, 1, 36, 1.2], () =>
-    tumbler('#e5d6a2', oval(43, 48, 7, 4, '#d5bb76') + oval(51, 45, 5, 4, '#e3cc8a') +
-      line('m41 48 4-1', '#a38b57')), 'soy'],
-  ['北豆腐', 'bdf 豆腐 老豆腐 板豆腐', [12, 1.6, 138, 1], () => tofu('#fcf0ce', '#e8d9af', false), 'soy'],
-  ['腐竹豆干', 'fz dg fzdg 腐竹 豆干 香干', [16, 2.2, 185, 1.2], () => tofu('#dbb67c', '#c6a073', true), 'soy'],
-  ['核桃', 'ht 核桃仁 胡桃', [2.3, 0.4, 15, 1], () =>
-    kernel('#c29367', 'M21 36q-7-4-4-10-1-8 6-9 3-8 10-5 9-1 11 7 7 5 2 11 0 10-10 13-10 4-15-7Z',
-      'M29 16q4 4-1 12t1 12m-8-18 4 2-4 6m16-13q4 4 0 8l4 3-4 6'), 'nuts'],
-  ['巴旦木', 'bdm 杏仁 扁桃仁', [3.2, 0.6, 40, 1.9], () =>
-    kernel('#cb9a6b', 'M20 37q-2-15 15-26 9 11 7 22-1 11-10 12-7 1-12-8Z', 'M24 36q2-12 10-20m-3 23q7-9 7-17'), 'nuts'],
-  ['黑芝麻', 'hzm 芝麻 芝麻糊', [2.7, 2.2, 146, 1.8], () =>
-    path('M9 40q3-15 15-15l13-3 16-13 3 3-15 17q0 14-14 18-14 3-18-7Z', '#c9a279') +
-    oval(25, 36, 14, 8, '#8f8675') + marks([[15, 36], [21, 32], [28, 31], [33, 34], [24, 36], [18, 39], [29, 39], [35, 37], [43, 45], [48, 42]], '#45453f', 2, 1.3), 'sesame'],
-  ['花生', 'hs 落花生 花生仁', [3.9, 0.7, 14, 1.3], () =>
-    kernel('#d7b981', 'M22 42q-9-4-5-13 1-4 7-6 5-2 5-8 4-7 11-3 9 4 5 12-2 4-8 6-4 2-4 7-3 8-11 5Z',
-      'm19 31 9 7m-6-11 9 7m0-15 9 6m-5-11 7 6m-22 17 6-8'), 'nuts']
+// 6. 豆奶制品 (14)
+shelf('beans', '豆奶制品', '#f2eddd', '纯牛奶', 'd', [
+  ['纯牛奶', 'cnn 牛乳 鲜奶 鲜牛奶', [6.6,0.1,220,0], 'D:42:c', 'ca pro', 'd'],
+  ['温牛奶', 'wnn 热牛奶 睡前牛奶 低脂牛奶', [6.6,0.1,220,0], 'C:42:t', 'ca ez', 'd'],
+  ['无糖酸奶', 'wtsn 酸奶 酸牛奶 原味酸奶', [7,0.1,240,0], 'C:25:g', 'ca ez', 'd'],
+  ['奶酪', 'nl 芝士 起司 乳酪 奶酪棒', [7.5,0.2,213,0], 'D:43:z', 'ca pro', 'd'],
+  ['妈妈奶粉', 'mmnf 孕妇奶粉 哺乳期奶粉 产妇奶粉', [8.2,2.5,280,0], 'C:0:j', 'ca fe', 'd'],
+  ['豆浆', 'dj 豆奶 黄豆浆 现磨豆浆', [6,1,36,1.2], 'C:78:g', 'ez vp', 'y'],
+  ['黑豆浆', 'hdj 五谷豆浆 红枣豆浆', [6.8,1.4,42,1.6], 'C:34:g', 'vp fe', 'y'],
+  ['嫩豆腐', 'ndf 内酯豆腐 水豆腐 南豆腐 豆腐脑', [6.5,1,68,0.5], 'D:20:t', 'ez vp', 'y', '', 'dp'],
+  ['北豆腐', 'bdf 豆腐 老豆腐 板豆腐 卤水豆腐', [12,1.6,138,1], 'D:44:t', 'ca pro', 'y', '', 'dp'],
+  ['千张', 'qz 百叶 豆腐皮 干豆腐 豆皮', [18,2.1,162,1.1], 'D:45:t', 'ca pro', 'y', '', 'dp'],
+  ['腐竹豆干', 'fzdg 腐竹 豆干 香干 素鸡', [16,2.2,185,1.2], 'D:45:z', 'ca pro', 'y', '', 'dp'],
+  ['毛豆', 'md 青豆 盐水毛豆 毛豆仁', [13,3.5,135,4], 'D:46:p', 'pro fib', 'y', '', 'dpv'],
+  ['豌豆', 'wd 甜豌豆 青豌豆', [7.4,1.7,21,3], 'D:48:p', 'fib', '', '', 'vg'],
+  ['鹰嘴豆', 'yzd 杂豆 鹰嘴豆泥', [8.9,2.9,49,7.6], 'K:78:k', 'fib fe', '', '', 'gd']
 ])
 
-shelf('drinks', '汤饮饮品', '#f2ebde', '乌鸡清汤', [
-  ['温开水', 'wks 白开水 温水 饮用水', [0, 0, 0, 0], () =>
-    tumbler('#b6d2d1', line('m22 32 5 1m10 9 4-1', '#dce9dd'))],
-  ['乌鸡清汤', 'wjqt 鸡汤 乌鸡汤', [7, 0.7, 14, 0], () =>
-    soup('#b3b69a', '#ddc28c', path('M19 30q3-8 10-5l3 4-6 3Z', '#95867c') + scallion)],
-  ['鲫鱼豆腐汤', 'jydft 鲫鱼汤 鱼汤 豆腐汤', [12, 1.1, 95, 0.4], () =>
-    soup('#93b2ae', '#e2d7b4', path('m17 28 8-4 8 3-2 5-10-1Z', cream) +
-      path('m33 29 5-5 9 3-2 5Z', '#bac5ae') + scallion), 'seafood soy'],
-  ['番茄浓汤', 'fqnt 番茄汤 西红柿汤', [2, 0.7, 22, 2], () =>
-    soup('#c5a68d', '#da8867', line('M19 29q7-5 12-1t13 0', '#f3c295') + path('M32 28q1-6 8-5-2 5-8 5Z', green))],
-  ['五红汤', 'wht 五红 红豆花生汤', [4.5, 1.4, 29, 3], () =>
-    soup('#c39a89', '#b87564', oval(23, 27, 5, 3, '#ac6255') + oval(39, 30, 4, 2, '#d19b7a') +
-      marks([[32, 29], [43, 27], [27, 31]], '#e2b091', 2, 1.2)), 'nuts'],
-  ['红枣枸杞水', 'hzgqs 枸杞茶 红枣茶', [0.4, 0.4, 12, 0.5], () =>
-    teacup('#e4c998', '#c68b5f', oval(25, 24, 4, 2, '#a66050') + marks([[34, 23], [39, 25]], '#cb6d4d', 2, 1) + steam)],
-  ['燕麦奶', 'ymn 燕麦饮 植物奶', [2.4, 0.6, 24, 1.6], () =>
-    carton('#c8b183', line('m23 42 10-8m-6 5-3-3m7 0-1-3m-3 6 4 1', '#9d8656'))],
-  ['鲜榨果汁', 'xzgz 果汁 鲜榨橙汁 橙汁', [1.4, 0.4, 28, 0.4], () =>
-    tumbler('#edb764', path('M39 15q3-12 15-8-1 13-15 8Z', '#efb259') + line('m42 14 8-5', '#fff1c4'))],
-  ['柠檬水', 'nms 柠檬茶', [0.2, 0.1, 7, 0.1], () =>
-    tumbler('#dfdfa3', place('translate(23 2) scale(.47)', fruitWheel('#d7b451', '#eee095', cream, true)) +
-      path('M24 33q1-7 9-5-2 6-9 5Z', green))],
-  ['燕麦水果碗', 'ymsgw 水果燕麦 早餐碗', [6, 1.8, 55, 4], () =>
-    bowl('#bac4a4', '#e4c397', oval(22, 25, 5, 5, '#8895ae') + oval(30, 27, 4, 4, '#7987a2') +
-      path('M34 28q3-9 12-7 4 7-9 12Z', '#cf776b') + marks([[39, 26], [42, 24]], cream), true)]
+// 7. 时令蔬菜 (33)
+shelf('vegetables', '时令蔬菜', '#eaf1df', '西兰花', 'v', [
+  ['菠菜', 'bc 青菜 绿叶菜 红根菜', [2.9,2.7,99,2.2], 'V:47:l', 'fe ca'],
+  ['油麦菜', 'ymc 青菜 绿叶菜 莜麦菜', [1.3,0.9,56,1.5], 'V:48:l', 'ez fib'],
+  ['生菜', 'sc 青菜 莴苣 球生菜', [1.4,0.9,36,1.3], 'V:49:l', 'lean'],
+  ['菜心', 'cx 广东菜心 白灼菜心 菜薹', [1.6,1.2,92,1.4], 'V:48:l', 'ca ez'],
+  ['小白菜', 'xbc 青菜 油菜 鸡毛菜 奶白菜', [1.5,0.8,105,1], 'V:49:l', 'ca ez'],
+  ['上海青', 'shq 青江菜 小油菜 小棠菜', [1.5,1.1,108,1.2], 'V:47:l', 'ca fib'],
+  ['西兰花', 'xlh 花菜 绿花椰菜 青花菜 broccoli', [3,1,47,2.6], 'V:50:f', 'fib ca'],
+  ['花椰菜', 'hyc 有机花菜 白花菜 菜花', [2.1,0.7,23,2.1], 'V:51:f', 'ez fib'],
+  ['芥蓝', 'jl 白灼芥蓝 芥兰 芥菜', [2.2,1.1,128,1.6], 'V:41:l', 'ca fib'],
+  ['空心菜', 'kxc 通菜 蕹菜', [2.2,2.3,99,1.4], 'V:46:l', 'ca fe'],
+  ['苋菜', 'xc 红苋菜 绿苋菜 汉菜', [2.8,5.4,178,1.8], 'V:52:l', 'fe ca'],
+  ['茼蒿', 'th 皇帝菜 蓬蒿菜', [1.9,2.5,73,1.2], 'V:48:s', 'fe fib'],
+  ['芹菜', 'qc 西芹 香芹 旱芹', [1.2,0.8,48,1.6], 'V:49:s', 'fib'],
+  ['韭菜', 'jc 韭黄 韭菜花', [2.4,1.6,42,1.4], 'V:50:s', 'back', '', '回奶慎选'],
+  ['娃娃菜', 'wwc 迷你白菜 上汤娃娃菜', [1.2,0.3,77,1.2], 'V:51:l', 'ez'],
+  ['大白菜', 'dbc 白菜 醋溜白菜', [1.5,0.7,50,0.9], 'V:49:r', 'ez'],
+  ['包菜', 'bc 卷心菜 圆白菜 甘蓝 紫甘蓝', [1.5,0.6,49,1], 'V:46:r', 'fib'],
+  ['芦笋', 'ls 龙须菜 白灼芦笋', [2.2,2.1,24,2.1], 'V:9:s', 'fe fib'],
+  ['秋葵', 'qk 羊角豆 黄秋葵', [1.9,0.6,82,3.2], 'V:47:s', 'ca fib'],
+  ['荷兰豆', 'hld 甜豆 荷仁豆', [2.8,1.5,43,2.6], 'D:46:p', 'fib'],
+  ['四季豆', 'sjd 芸豆 扁豆 豆角', [2,1.5,42,2.7], 'D:48:p', 'fib'],
+  ['豇豆', 'jd 长豆角 豆角', [2.4,1,27,2.3], 'V:48:g', 'fib'],
+  ['豆芽', 'dy 黄豆芽 绿豆芽 银芽', [3.2,0.9,21,1.5], 'V:70:s', 'lean'],
+  ['丝瓜', 'sg 棱角瓜 水瓜 清炒丝瓜', [0.7,0.4,18,1.1], 'V:48:g', 'lac ez'],
+  ['冬瓜', 'dg 白瓜 红烧冬瓜', [0.4,0.2,19,1], 'V:6:r', 'lean ez'],
+  ['南瓜', 'ng 贝贝南瓜 金瓜 板栗南瓜', [1,0.8,21,0.5], 'V:54:r', 'ez sp', '', '', 'vg'],
+  ['西葫芦', 'xhl 角瓜 小瓜 翠玉瓜', [0.8,0.3,15,0.6], 'V:49:g', 'ez'],
+  ['黄瓜', 'hg 青瓜 拍黄瓜', [0.7,0.3,16,0.5], 'V:47:g', 'lean'],
+  ['苦瓜', 'kg 凉瓜', [1,0.7,14,1.4], 'V:50:g', '', '', '偏寒适量'],
+  ['番茄', 'fq 西红柿 xhs 洋柿子 圣女果', [0.9,0.3,10,1.2], 'V:53:t', 'ez'],
+  ['彩椒', 'cj 青椒 甜椒 灯笼椒 柿子椒', [1,0.6,14,1.6], 'V:18:t', 'fib'],
+  ['茄子', 'qz 长茄 圆茄 蒸茄子', [1,0.2,9,3], 'V:55:g', 'fib'],
+  ['辛辣', 'xl 辣椒 麻辣 辣菜 花椒 胡椒', [0.5,0.2,4,0.8], 'V:79:g', 'back', '', '留意辣度']
 ])
 
-shelf('caution', '慎吃留意', '#f8e9d8', '辛辣', [
-  ['浓猪蹄汤', 'nztt 猪脚汤 猪蹄汤', [6, 0.6, 14, 0], () =>
-    soup('#cc9b79', '#d7b27b', path('M19 29q-2-5 4-7l4 2 3-3 5 2 3 6-8 3Z', '#c99778') +
-      marks([[42, 28], [34, 31], [18, 31]], '#f5d59b', 2, 1.1)), '', '油脂较多'],
-  ['月子米酒', 'yzmj 米酒 醪糟 酒酿', [0.5, 0.1, 6, 0], () =>
-    path('m20 20 1-9 11 1v8q10 6 8 21-2 10-15 9-17-1-14-14 1-10 9-16Z', '#bbad94') +
-    path('m21 10 12 1 1 4-14-1Z', '#a67d63') +
-    place('translate(22 24) scale(.56)', teacup('#e5d7b9', '#d6b77d', '')), '', '含酒精'],
-  ['辛辣', 'xl 辣椒 麻辣 辣菜', [0.5, 0.2, 4, 0.8], chili, '', '留意辣度'],
-  ['浓茶咖啡', 'nckf 咖啡 浓茶 红茶', [0.3, 0.1, 5, 0], () =>
-    teacup('#b1a68e', '#87664e', steam + line('M22 24q6-3 13-1', '#c4a078')), '', '咖啡因留意'],
-  ['冰饮生冷', 'bysl 冰水 冰饮 冷饮', [0, 0, 0, 0], () =>
-    tumbler('#a8c5c7', path('m20 21 8-4 5 7-8 4Z', '#dee7de') +
-      path('m33 23 8-3 4 8-9 3Z', '#d0e4df') + line('m36 21 7-13 7-1', '#a2756d')), '', '留意温度'],
-  ['油炸烧烤', 'yzsk 炸串 烤串 烧烤 油炸', [14, 1.5, 18, 0.6], skewers, '', '油盐较多'],
-  ['刺身生食', 'csss 生鱼片 生鱼寿司 刺身', [19, 0.5, 12, 0], () =>
-    oval(32, 39, 25, 12, '#d3dcc7') + place('translate(5 5) scale(.73)', fillet('#d58b79', '#a99179', 'm20 25 8 11m3-16 9 11')) +
-      place('translate(16 18) scale(.66)', fillet('#e5a58c', '#b5a08a', 'm23 24 10 10m3-13 9 9')), 'seafood', '留意生食']
+// 8. 菌菇根茎 (22)
+shelf('mushrooms', '菌菇根茎', '#ede8da', '香菇', 'v', [
+  ['莲藕', 'lo 藕片 莲菜 糯米藕', [2.6,1.2,45,4.9], 'T:57:l', 'fib fe', '', '', 'vg'],
+  ['胡萝卜', 'hlb 红萝卜 甘笋', [0.9,0.3,33,2.8], 'T:56:r', 'fib ez'],
+  ['白萝卜', 'blb 萝卜 水萝卜 青萝卜', [0.9,0.5,36,1], 'T:51:r', 'ez'],
+  ['土豆', 'td 马铃薯 洋芋 土豆丝 土豆泥', [2,0.8,12,2.2], 'T:78:y', 'ez fib', '', '', 'vg'],
+  ['山药', 'sy 淮山 清炒山药', [1.9,0.3,16,1.2], 'T:58:y', 'sp ez', '', '', 'vg'],
+  ['铁棍山药', 'tgsy 蒸山药 怀山药 温县山药', [2.2,0.4,18,1.5], 'T:21:y', 'sp ez', '', '', 'gv'],
+  ['茭白', 'jb 高笋 茭瓜', [1.2,0.4,5,1.9], 'V:51:s', 'lac fib'],
+  ['竹笋', 'zs 春笋 冬笋 鲜笋 雷笋', [2.6,0.5,9,2.8], 'T:58:y', 'fib'],
+  ['莴笋', 'ws 青笋 莴苣笋', [1,0.9,23,0.6], 'V:46:s', 'lac lean'],
+  ['洋葱', 'yc 紫洋葱 白洋葱 圆葱', [1.1,0.6,24,0.9], 'V:55:r', 'fib'],
+  ['百合', 'bh 鲜百合 兰州百合 西芹百合', [3.2,0.5,11,1.7], 'T:44:y', 'yin'],
+  ['黑木耳', 'hme 木耳 云耳', [1.5,1.5,16,3], 'G:60:f', 'fe fib'],
+  ['银耳', 'ye 白木耳 雪耳', [0.6,0.4,11,1.6], 'G:61:f', 'yin fib'],
+  ['香菇', 'xg 鲜香菇 蘑菇', [2.2,0.4,2,2.5], 'G:59:c', 'fib'],
+  ['鲜冬菇', 'xdg 花菇 冬菇 干香菇', [2.6,0.6,5,3.1], 'G:76:c', 'fib'],
+  ['平菇', 'pg 秀珍菇 蚝菇', [1.9,0.8,6,2.3], 'G:4:u', 'ez'],
+  ['金针菇', 'jzg 白玉菇 蟹味菇 海鲜菇', [2.4,1.4,4,2.7], 'G:61:u', 'fib'],
+  ['杏鲍菇', 'xbg 口蘑 双孢菇 白蘑菇 鸡腿菇', [1.8,0.6,8,2.1], 'G:13:c', 'ez'],
+  ['茶树菇', 'csg 鹿茸菇 姬松茸 真姬菇', [2.8,1.1,12,3.2], 'G:59:u', 'fib'],
+  ['松茸', 'sr 羊肚菌 牛肝菌 鸡枞菌', [3.5,1.2,8,3.4], 'G:23:c', 'yin'],
+  ['竹荪', 'zs 竹笙', [2.3,0.9,14,2.9], 'G:44:f', 'lean fib'],
+  ['猴头菇', 'htg 养胃菇', [2.5,1,10,2.8], 'G:45:f', 'sp']
+])
+
+// 9. 温和水果 (22)
+shelf('fruit', '温和水果', '#f9e9e0', '苹果', 'f', [
+  ['苹果', 'pg 红富士 阿克苏苹果', [0.3,0.1,6,2.4], 'O:62:o', 'ez fib'],
+  ['苹果热吃', 'pgrc 蒸苹果 煮苹果 熟苹果', [0.3,0.2,6,2.1], 'B:1:y', 'ez sp'],
+  ['香蕉', 'xj 芭蕉 熟香蕉', [1.1,0.3,5,2.6], 'O:63:b', 'fib'],
+  ['木瓜', 'mg 番木瓜 红心木瓜', [0.5,0.3,20,1.7], 'O:64:h', 'lac ez'],
+  ['猕猴桃', 'mht 奇异果 qyg 金果 绿果', [1.1,0.3,34,3], 'O:65:w', 'fib'],
+  ['蓝莓', 'lm 越橘', [0.7,0.3,6,2.4], 'O:66:c', 'fib'],
+  ['草莓', 'cm 士多啤梨 红颜草莓', [0.7,0.4,16,2], 'O:67:o', 'ez'],
+  ['樱桃', 'yt 车厘子 clz 大樱桃', [1.1,0.4,13,2.1], 'O:67:c', 'fe ez'],
+  ['葡萄', 'pt 提子 巨峰 阳光玫瑰', [0.7,0.4,10,0.9], 'O:68:c', 'ez'],
+  ['橙子', 'cz 甜橙 柳橙 脐橙', [0.9,0.1,40,2.4], 'O:69:w', 'ca'],
+  ['橘子', 'jz 沃柑 砂糖橘 蜜桔 柑橘 粑粑柑', [0.8,0.2,32,1.6], 'O:18:o', 'ez'],
+  ['柚子', 'yz 红心柚 蜜柚 西柚', [0.8,0.3,24,1.5], 'O:70:w', 'fib'],
+  ['梨', 'l 香梨 雪梨 鸭梨 秋月梨', [0.4,0.2,9,3.1], 'O:70:o', 'yin fib'],
+  ['蒸雪梨', 'zxl 冰糖炖梨 煮梨 熟梨 烤梨', [0.4,0.2,10,2.8], 'B:13:j', 'yin ez'],
+  ['桃子', 'tz 水蜜桃 毛桃 黄桃 油桃', [0.9,0.3,6,1.5], 'O:71:o', 'ez'],
+  ['火龙果', 'hlg 红心火龙果 白心火龙果', [1.1,0.5,6,1.7], 'O:72:h', 'fib'],
+  ['牛油果', 'nyg 鳄梨 酪梨', [2,0.6,12,6.7], 'O:73:h', 'fib'],
+  ['哈密瓜', 'hmg 蜜瓜 香瓜 羊角蜜 甜瓜', [0.6,0.2,9,0.8], 'O:18:m', 'ez'],
+  ['西瓜', 'xg 西瓜片 麒麟瓜', [0.6,0.2,7,0.4], 'O:74:m', '', '', '常温适量'],
+  ['芒果', 'mg 台农芒 凯特芒 小台芒', [0.6,0.2,7,1.3], 'O:63:h', '', '', '易敏留意'],
+  ['桂圆', 'gy 龙眼 鲜龙眼 桂圆肉', [1.2,0.5,8,1.1], 'O:76:c', 'qi'],
+  ['荔枝', 'lz 妃子笑 桂味', [0.9,0.4,6,1.3], 'O:62:c', '', '', '温热适量']
+])
+
+// 10. 坚果加餐 (20)
+shelf('snacks', '坚果加餐', '#f5eadb', '红枣', 'd', [
+  ['红枣', 'hz 灰枣 骏枣 大枣 干枣 蒸红枣', [1,0.7,15,1.8], 'K:75:d', 'fe qi', '', '', 'f'],
+  ['核桃', 'ht 核桃仁 胡桃 纸皮核桃 山核桃', [2.3,0.4,15,1], 'K:76:k', 'yin', 'n'],
+  ['黑芝麻', 'hzm 芝麻 黑芝麻丸 熟芝麻', [2.7,2.2,146,1.8], 'K:77:s', 'ca fe', 'm'],
+  ['巴旦木', 'bdm 杏仁 扁桃仁 甜杏仁', [3.2,0.6,40,1.9], 'K:76:k', 'ca', 'n'],
+  ['花生', 'hs 落花生 花生仁 水煮花生', [3.9,0.7,14,1.3], 'K:78:k', 'fe', 'n'],
+  ['腰果', 'yg 原味腰果 每日坚果', [2.8,1,7,0.6], 'K:45:k', 'fe', 'n'],
+  ['开心果', 'kxg 碧根果 夏威夷果', [3.1,0.6,16,1.5], 'K:48:k', 'fib', 'n'],
+  ['松子', 'sz 东北松子 南瓜子 葵花籽 瓜子', [2.2,0.8,4,1.2], 'K:23:k', 'yin', 'n'],
+  ['板栗', 'bl 栗子 糖炒栗子 蒸板栗', [2.1,0.6,10,1.7], 'K:10:d', 'sp', '', '', 'g'],
+  ['枸杞', 'gq 宁夏枸杞 黑枸杞 枸杞干', [1.8,0.9,12,1.6], 'K:79:d', 'qi', '', '', 'f'],
+  ['桑葚干', 'ssg 桑椹 黑桑葚', [1.4,1.8,22,2], 'O:22:c', 'fe', '', '', 'f'],
+  ['葡萄干', 'ptg 黑加仑干 提子干', [0.8,0.6,15,1.6], 'K:68:d', 'fe', '', '', 'f'],
+  ['蔓越莓干', 'mymg 西梅干 蓝莓干 无花果干', [0.3,0.3,6,1.8], 'K:72:d', 'fib', '', '', 'f'],
+  ['全麦饼干', 'qmbg 粗粮饼干 消化饼干 燕麦饼干', [3.2,0.8,28,2.2], 'U:23:t', 'fib', 'w', '', 'g'],
+  ['苏打饼干', 'sdbg 无糖饼干 薄脆饼干', [2.8,0.5,22,0.8], 'U:44:t', 'ez', 'w', '', 'g'],
+  ['蒸蛋糕', 'zdg 鸡蛋糕 戚风蛋糕 古早蛋糕', [4.5,0.7,24,0.4], 'U:43:t', 'ez', 'we', '', 'gp'],
+  ['鸡蛋仔', 'jdz 华夫饼 松饼 铜锣烧', [5.2,0.8,36,0.5], 'U:43:w', 'ez', 'wed', '', 'gp'],
+  ['藕粉', 'of 桂花藕粉 莲藕粉 葛根粉', [0.4,0.5,12,0.6], 'B:8:y', 'ez', '', '', 'g'],
+  ['麦芽水', 'mys 炒麦芽 大麦茶 麦芽茶 回奶水', [0.3,0.1,5,0.2], 'C:45:t', 'mb back', 'w', '回奶慎选', 's'],
+  ['油炸烧烤', 'yzsk 炸串 烤串 烧烤 油炸 炸鸡', [14,1.5,18,0.6], 'K:23:x', '', '', '油盐较多', 'p']
 ])
 
 const customIcon = illustrate('#f0eddf', oval(32, 36, 23, 13, '#c9d4bd') + oval(32, 35, 18, 9, cream) +
-  path('M22 37q4-13 15-10-1 11-15 10Z', green) + line('m25 38 10-8m4 10 8-9', '#7f946b'))
-const getFood = (name) => byName.get(name)
+  path('M22 37q4-13 15-10-1 11-15 10Z', green) + line('m25 38 10-8m4 10 8-9', '#7f946b'), 999)
+
+function getFood(nameOrId) {
+  return byName.get(nameOrId) || byId.get(nameOrId)
+}
+
+function searchFoods(query, category = 'all') {
+  const term = String(query || '').trim().toLowerCase()
+  return foods.filter((f) =>
+    (term || category === 'all' || f.category === category) && (!term || f.keywords.includes(term))
+  )
+}
+
 function hasAllergen(name) {
   const food = getFood(name)
   if (food) return food.allergens.length > 0
-  // Keep the earlier journal's free-text matches as well as exact ingredient aliases.
   return allergenicAliases.get(name) === true || /牛奶|虾|海鲜|鲈鱼|贝类|螃蟹/.test(name)
 }
+
 const iconFor = (name) => {
   const food = getFood(name)
   return food ? food.icon : customIcon
@@ -520,10 +593,10 @@ const iconFor = (name) => {
 
 function recentFoods(days) {
   const usage = new Map()
-  for (const [day, journal] of Object.entries(days)) {
-    for (const meal of journal.meals) {
+  for (const [day, journal] of Object.entries(days || {})) {
+    for (const meal of journal.meals || []) {
       const at = day + ' ' + meal.time
-      for (const name of new Set(meal.foods)) {
+      for (const name of new Set(meal.foods || [])) {
         const entry = usage.get(name) || { name, count: 0, last: '' }
         entry.count++
         if (at > entry.last) entry.last = at
@@ -536,4 +609,15 @@ function recentFoods(days) {
     .map((entry) => entry.name)
 }
 
-module.exports = { categories, foods, getFood, iconFor, hasAllergen, recentFoods }
+module.exports = {
+  categories,
+  CATEGORIES: categories,
+  FOOD_CATEGORIES: categories,
+  foods,
+  FOOD_CATALOG: foods,
+  getFood,
+  searchFoods,
+  iconFor,
+  hasAllergen,
+  recentFoods
+}
