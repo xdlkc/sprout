@@ -130,8 +130,12 @@ Node 测试使用模拟网关。静态校验会在已安装独立 WCC/WCSC 编�
 | `DATABASE_APP_ROLE` | `anxinya_app` | 自托管事务内通过 `SET LOCAL ROLE` 切换的非超级用户 `NOBYPASSRLS` 数据库角色 |
 | `SPROUT_PUBLISHABLE_KEY` | 自托管必填 | 用于 `/auth/v1/*` 登录换票及临时匿名 `anxinya_rpc` 请求的公开客户端密钥 |
 | `SPROUT_JWT_SECRET` | 服务端密钥（`>= 32` 字节） | 自托管模式下签发访问／刷新 JWT 与本地媒体下载链接的独立 HMAC-SHA256 密钥 |
-| `SPROUT_MEDIA_DIR` | `/var/lib/sprout/media` | 自托管模式下按家庭隔离存储媒体附件（`<familyCode>/<name>`）的本机目录 |
+| `SPROUT_MEDIA_DIR` | `/var/lib/sprout/media` | 自托管模式未配置 `SPROUT_COS_*` 时，按家庭隔离存储媒体附件（`<familyCode>/<name>`）的本机目录 |
 | `SPROUT_PUBLIC_BASE_URL` | *（取自 `Host`）* | 生成 `fullSignedURL` 时可选指定的对外基准域名（如 `https://sprout.example.com`） |
+| `SPROUT_COS_BUCKET` | *（未设置）* | 自托管模式下可选配置的腾讯云私有 COS 存储桶名（`<名称>-<appid>`），启用后附件自动上传至 COS 并下发预签名 HTTPS 下载链接 |
+| `SPROUT_COS_REGION` | *（未设置）* | 与 `SPROUT_COS_BUCKET` 配套的 COS 地域（如 `ap-beijing`） |
+| `SPROUT_COS_SECRET_ID` | *（未设置）* | 仅授予 COS 数据读写权限的最小权限子账号 `SecretId` |
+| `SPROUT_COS_SECRET_KEY` | *（未设置）* | 与 `SPROUT_COS_SECRET_ID` 配套的 `SecretKey` |
 | `WECHAT_SECRET` | 服务端密钥 | 与 `WECHAT_APPID` 配套的微信小程序 AppSecret，供 `/auth/v1/provider/token` 调用官方 `jscode2session` |
 | `CLOUDBASE_GATEWAY_URL` | CloudBase 模式必填 | PostgreSQL 网关地址 `https://<your-env-id>.api.tcloudbasegateway.com` |
 | `CLOUDBASE_PUBLISHABLE_KEY` | CloudBase 模式必填 | 家庭 RPC 使用的公开网关密钥 |

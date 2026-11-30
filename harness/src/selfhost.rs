@@ -33,6 +33,15 @@ const MAX_MEDIA_BYTES: usize = 20 * 1024 * 1024;
 const POOL_SIZE: usize = 16;
 const DEFAULT_WECHAT_URL: &str = "https://api.weixin.qq.com/sns/jscode2session";
 
+#[derive(Clone, Debug, Default)]
+pub struct CosConfig {
+    pub bucket: String,
+    pub region: String,
+    pub secret_id: String,
+    pub secret_key: String,
+    pub endpoint: String,
+}
+
 #[derive(Clone, Debug)]
 pub struct SelfHostConfig {
     pub database_url: String,
@@ -44,6 +53,7 @@ pub struct SelfHostConfig {
     pub wechat_appid: String,
     pub wechat_secret: String,
     pub wechat_api_url: String,
+    pub cos: Option<CosConfig>,
 }
 
 impl SelfHostConfig {
@@ -86,6 +96,29 @@ impl SelfHostConfig {
                 s.trim().into()
             }
         };
+        let cos = {
+            let bucket = get("SPROUT_COS_BUCKET").trim().to_owned();
+            let region = get("SPROUT_COS_REGION").trim().to_owned();
+            let secret_id = get("SPROUT_COS_SECRET_ID").trim().to_owned();
+            let secret_key = get("SPROUT_COS_SECRET_KEY").trim().to_owned();
+            let endpoint = get("SPROUT_COS_ENDPOINT").trim().to_owned();
+            if bucket.is_empty()
+                && region.is_empty()
+                && secret_id.is_empty()
+                && secret_key.is_empty()
+                && endpoint.is_empty()
+            {
+                None
+            } else {
+                Some(CosConfig {
+                    bucket,
+                    region,
+                    secret_id,
+                    secret_key,
+                    endpoint,
+                })
+            }
+        };
         Self {
             database_url: get("DATABASE_URL").trim().into(),
             app_role,
@@ -96,6 +129,7 @@ impl SelfHostConfig {
             wechat_appid: get("WECHAT_APPID").trim().into(),
             wechat_secret: get("WECHAT_SECRET").trim().into(),
             wechat_api_url: wechat_api_url.trim().into(),
+            cos,
         }
         .validated(&get("ANXINYA_ADMIN_PASSWORD"))
     }
@@ -135,7 +169,131 @@ impl SelfHostConfig {
             self.public_base_url = self.public_base_url.trim_end_matches('/').into();
         }
         self.wechat_api_url = normalize_wechat_url(&self.wechat_api_url)?;
+        if let Some(cos) = &mut self.cos {
+            if cos.bucket.is_empty()
+                || cos.region.is_empty()
+                || cos.secret_id.is_empty()
+                || cos.secret_key.is_empty()
+            {
+                return Err(Error::bad(
+                    "SPROUT_COS_BUCKET, SPROUT_COS_REGION, SPROUT_COS_SECRET_ID and SPROUT_COS_SECRET_KEY must all be set together",
+                ));
+            }
+            if !valid_cos_dns_label(&cos.bucket) || !valid_cos_dns_label(&cos.region) {
+                return Err(Error::bad("Invalid SPROUT_COS_BUCKET or SPROUT_COS_REGION"));
+            }
+            if cos.endpoint.trim().is_empty() {
+                cos.endpoint = format!("https://{}.cos.{}.myqcloud.com", cos.bucket, cos.region);
+            } else {
+                let parsed = crate::network::endpoint(&cos.endpoint)?;
+                if parsed.path() != "/" {
+                    return Err(Error::bad(
+                        "SPROUT_COS_ENDPOINT must be an origin without path",
+                    ));
+                }
+                cos.endpoint = cos.endpoint.trim_end_matches('/').into();
+            }
+        }
         Ok(self)
+    }
+}
+
+fn valid_cos_dns_label(label: &str) -> bool {
+    let bytes = label.as_bytes();
+    (3..=63).contains(&bytes.len())
+        && bytes[0].is_ascii_lowercase()
+        && bytes[bytes.len() - 1].is_ascii_alphanumeric()
+        && bytes
+            .iter()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'-')
+}
+
+fn hex_lower(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for &b in bytes {
+        out.push(HEX[(b >> 4) as usize] as char);
+        out.push(HEX[(b & 0x0f) as usize] as char);
+    }
+    out
+}
+
+fn cos_url_encode(input: &str) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(input.len() + 8);
+    for &b in input.as_bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+            out.push(b as char);
+        } else {
+            out.push('%');
+            out.push(HEX[(b >> 4) as usize] as char);
+            out.push(HEX[(b & 0x0f) as usize] as char);
+        }
+    }
+    out
+}
+
+struct CosStorage {
+    endpoint: String,
+    host: String,
+    secret_id: String,
+    secret_key: String,
+}
+
+impl CosStorage {
+    fn new(cfg: CosConfig) -> Result<Self> {
+        let parsed = crate::network::endpoint(&cfg.endpoint)?;
+        let host_name = parsed
+            .host_str()
+            .filter(|h| !h.is_empty())
+            .ok_or_else(|| Error::bad("Invalid COS endpoint host"))?;
+        let host = match parsed.port() {
+            Some(port) => format!("{host_name}:{port}"),
+            None => host_name.to_owned(),
+        };
+        Ok(Self {
+            endpoint: cfg.endpoint.trim_end_matches('/').into(),
+            host,
+            secret_id: cfg.secret_id,
+            secret_key: cfg.secret_key,
+        })
+    }
+
+    #[allow(deprecated)]
+    fn sign(&self, method_lower: &str, uri_path: &str, now: i64, ttl: i64) -> (String, String) {
+        let key_time = format!("{};{}", now - 60, now + ttl.max(60));
+        let hk = hmac::Key::new(
+            hmac::HMAC_SHA1_FOR_LEGACY_USE_ONLY,
+            self.secret_key.as_bytes(),
+        );
+        let sign_key = hex_lower(hmac::sign(&hk, key_time.as_bytes()).as_ref());
+        let host_encoded = cos_url_encode(&self.host.to_ascii_lowercase());
+        let http_string = format!("{method_lower}\n{uri_path}\n\nhost={host_encoded}\n");
+        let sha1_http = hex_lower(
+            ring::digest::digest(&ring::digest::SHA1_FOR_LEGACY_USE_ONLY, http_string.as_bytes())
+                .as_ref(),
+        );
+        let string_to_sign = format!("sha1\n{key_time}\n{sha1_http}\n");
+        let sk = hmac::Key::new(hmac::HMAC_SHA1_FOR_LEGACY_USE_ONLY, sign_key.as_bytes());
+        let signature = hex_lower(hmac::sign(&sk, string_to_sign.as_bytes()).as_ref());
+        (key_time, signature)
+    }
+
+    fn auth_header(&self, method_lower: &str, uri_path: &str, now: i64, ttl: i64) -> String {
+        let (key_time, sig) = self.sign(method_lower, uri_path, now, ttl);
+        format!(
+            "q-sign-algorithm=sha1&q-ak={}&q-sign-time={key_time}&q-key-time={key_time}&q-header-list=host&q-url-param-list=&q-signature={sig}",
+            cos_url_encode(&self.secret_id)
+        )
+    }
+
+    fn presigned_get_url(&self, uri_path: &str, now: i64, ttl: i64) -> String {
+        let (key_time, sig) = self.sign("get", uri_path, now, ttl);
+        format!(
+            "{}{uri_path}?q-sign-algorithm=sha1&q-ak={}&q-sign-time={key_time}&q-key-time={key_time}&q-header-list=host&q-url-param-list=&q-signature={sig}",
+            self.endpoint,
+            cos_url_encode(&self.secret_id)
+        )
     }
 }
 
@@ -223,6 +381,7 @@ pub struct SelfHost {
     wechat_appid: String,
     wechat_secret: String,
     wechat_api_url: String,
+    cos: Option<CosStorage>,
     used_provider_tokens: Mutex<HashMap<String, i64>>,
 }
 
@@ -254,6 +413,7 @@ impl SelfHost {
         private_dir(&cfg.media_dir)?;
         let media_dir = fs::canonicalize(&cfg.media_dir)?;
 
+        let cos = cfg.cos.map(CosStorage::new).transpose()?;
         let jwt_key = hmac::Key::new(hmac::HMAC_SHA256, cfg.jwt_secret.as_bytes());
         Ok(Self {
             pg_config,
@@ -269,6 +429,7 @@ impl SelfHost {
             wechat_appid: cfg.wechat_appid,
             wechat_secret: cfg.wechat_secret,
             wechat_api_url: cfg.wechat_api_url,
+            cos,
             used_provider_tokens: Mutex::new(HashMap::new()),
         })
     }
@@ -280,6 +441,10 @@ impl SelfHost {
         }
         if let Some(pw) = &self.pg_password {
             keys.push(pw.clone());
+        }
+        if let Some(cos) = &self.cos {
+            keys.push(cos.secret_id.clone());
+            keys.push(cos.secret_key.clone());
         }
     }
 
@@ -893,6 +1058,29 @@ pub async fn storage_upload(
     let jwt = bearer_header(&headers).ok_or_else(Error::wechat)?;
     sh.verify_family_member(jwt, &code).await?;
 
+    if let Some(cos) = &sh.cos {
+        let uri_path = format!("/{bucket}/{code}/{name}");
+        let now = chrono::Utc::now().timestamp();
+        let auth = cos.auth_header("put", &uri_path, now, 600);
+        let res = app
+            .http
+            .put(format!("{}{uri_path}", cos.endpoint))
+            .header(header::CONTENT_TYPE, mime_for_name(&name))
+            .header(header::CACHE_CONTROL, "private, max-age=31536000")
+            .header(header::AUTHORIZATION, auth)
+            .timeout(Duration::from_secs(30))
+            .body(body)
+            .send()
+            .await?;
+        if !res.status().is_success() {
+            return Err(Error::upstream("COS object upload failed"));
+        }
+        return Ok(Json(json!({
+            "bucket": bucket,
+            "key": format!("{code}/{name}"),
+        })));
+    }
+
     reject_symlink_or_unexpected(&family_dir, true)?;
     private_dir(&family_dir)?;
     let canonical_family = fs::canonicalize(&family_dir)?;
@@ -951,6 +1139,38 @@ pub async fn storage_sign(
         .as_i64()
         .unwrap_or(DEFAULT_MEDIA_TTL_SECS)
         .clamp(60, 86400);
+
+    if let Some(cos) = &sh.cos {
+        let mut signed = Vec::with_capacity(parsed_paths.len());
+        for (code, name) in parsed_paths {
+            let uri_path = format!("/{bucket}/{code}/{name}");
+            let head_auth = cos.auth_header("head", &uri_path, now, 300);
+            let head = app
+                .http
+                .head(format!("{}{uri_path}", cos.endpoint))
+                .header(header::AUTHORIZATION, head_auth)
+                .timeout(Duration::from_secs(5))
+                .send()
+                .await;
+            if let Ok(r) = head
+                && r.status() == StatusCode::NOT_FOUND
+            {
+                signed.push(json!({
+                    "signedURL": Value::Null,
+                    "fullSignedURL": Value::Null,
+                    "error": "OBJECT_NOT_FOUND",
+                }));
+                continue;
+            }
+            let full = cos.presigned_get_url(&uri_path, now, ttl);
+            signed.push(json!({
+                "signedURL": full,
+                "fullSignedURL": full,
+            }));
+        }
+        return Ok(Json(json!(signed)));
+    }
+
     let exp = now + ttl;
     let origin = sh.resolve_origin(&uri, &headers);
     let signed: Vec<Value> = parsed_paths

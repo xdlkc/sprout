@@ -115,6 +115,7 @@ impl Fixture {
             wechat_appid: WX_APPID.into(),
             wechat_secret: WX_SECRET.into(),
             wechat_api_url: wx_url,
+            cos: None,
         }
         .validated(ADMIN_PASS)
         .unwrap();
@@ -238,6 +239,7 @@ fn selfhost_config_enforces_secret_separation_length_and_non_superuser_role() {
         wechat_appid: WX_APPID.into(),
         wechat_secret: WX_SECRET.into(),
         wechat_api_url: "https://api.weixin.qq.com/sns/jscode2session".into(),
+        cos: None,
     };
 
     assert!(base().validated(ADMIN_PASS).is_ok());

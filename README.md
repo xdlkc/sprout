@@ -130,8 +130,12 @@ In **Trends → WHO growth curve**, choose 1 week, 1 month, 3 months, 6 months o
 | `DATABASE_APP_ROLE` | `anxinya_app` | Non-superuser `NOBYPASSRLS` PostgreSQL role assumed via `SET LOCAL ROLE` inside every self-hosted transaction |
 | `SPROUT_PUBLISHABLE_KEY` | required in self-hosted mode | Public client bearer token for `/auth/v1/*` and provisional anonymous `anxinya_rpc` calls |
 | `SPROUT_JWT_SECRET` | server secret (`>= 32` bytes) | Distinct HMAC-SHA256 secret signing access/refresh JWTs and local media download URLs in self-hosted mode |
-| `SPROUT_MEDIA_DIR` | `/var/lib/sprout/media` | Local directory storing per-family attachments (`<familyCode>/<name>`) in self-hosted mode |
+| `SPROUT_MEDIA_DIR` | `/var/lib/sprout/media` | Local directory storing per-family attachments (`<familyCode>/<name>`) in self-hosted mode when `SPROUT_COS_*` is unset |
 | `SPROUT_PUBLIC_BASE_URL` | *(derived from `Host`)* | Optional canonical external origin (e.g. `https://sprout.example.com`) for `fullSignedURL` responses |
+| `SPROUT_COS_BUCKET` | *(unset)* | Optional Tencent Cloud COS bucket name (`<name>-<appid>`) for offloading self-hosted family media to private COS with pre-signed HTTPS URLs |
+| `SPROUT_COS_REGION` | *(unset)* | Tencent Cloud COS region paired with `SPROUT_COS_BUCKET` (e.g. `ap-beijing`) |
+| `SPROUT_COS_SECRET_ID` | *(unset)* | Least-privilege CAM `SecretId` for COS object upload and V5 URL signing |
+| `SPROUT_COS_SECRET_KEY` | *(unset)* | Least-privilege CAM `SecretKey` paired with `SPROUT_COS_SECRET_ID` |
 | `WECHAT_SECRET` | server secret | Official WeChat Mini-Program AppSecret paired with `WECHAT_APPID` for `/auth/v1/provider/token` `jscode2session` exchange |
 | `CLOUDBASE_GATEWAY_URL` | required in CloudBase mode | PostgreSQL gateway origin, `https://<your-env-id>.api.tcloudbasegateway.com` |
 | `CLOUDBASE_PUBLISHABLE_KEY` | required in CloudBase mode | Public gateway key for caller-scoped RPCs |
