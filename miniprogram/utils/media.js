@@ -41,7 +41,7 @@ function prefix() {
 }
 function keep(path, kind = 'image') {
   if (!path || path.startsWith('/assets/') || path.startsWith('cloud://') || path.startsWith(prefix())) return path || ''
-  const ext = (path.match(/\.(png|jpe?g|webp|heic|mp3|m4a|aac)$/i) || [
+  const ext = (path.match(/\.(png|jpe?g|webp|gif|heic|heif|mp3|m4a|aac)$/i) || [
     null,
     kind === 'audio' ? 'mp3' : 'jpg'
   ])[1]

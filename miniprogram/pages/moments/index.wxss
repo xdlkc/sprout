@@ -65,16 +65,18 @@
 .photo-grid.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .photo-cell, .picked-cell, .add-photos {
   position: relative;
-  aspect-ratio: 1;
+  display: block;
+  width: 100%;
+  height: 208rpx;
   min-width: 0;
   border-radius: 14rpx;
   overflow: hidden;
   background: #f1eee5;
 }
-.cols-1 .photo-cell { aspect-ratio: 16 / 10; }
+.cols-1 .photo-cell { height: 380rpx; }
+.cols-2 .photo-cell { height: 288rpx; }
 .photo-cell image, .picked-cell image {
-  position: absolute;
-  inset: 0;
+  display: block;
   width: 100%;
   height: 100%;
 }
@@ -98,13 +100,11 @@
   font-size: 36rpx;
 }
 .add-photos {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
   border: 1px dashed #aebda3;
   background: #f3f5eb;
   color: #516d51;
   font-size: var(--small);
 }
+.add-photos text { display: block; }
+.add-photos-label { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); }
 .moment-pickers .field { font-variant-numeric: tabular-nums; }

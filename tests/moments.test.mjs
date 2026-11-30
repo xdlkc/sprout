@@ -153,6 +153,71 @@ test('gallery layout uses the requested column count for every supported photo c
     [[9, 3], [8, 3], [7, 3], [6, 3], [5, 3], [4, 2], [3, 3], [2, 2], [1, 1]])
 })
 
+test('Home shows the newest note and four recent photos across moments, and opens each photo in its own gallery', (t) => {
+  const h = runtime(t), s = personal(h), view = renderer(h), day = h.util('date').dateKey()
+  const save = (time, fields) => s.saveRecord({ type: 'moment', day, time, ...fields })
+  const older = save('09:00', { photos: assets.slice(2) })
+  const newer = save('11:00', { photos: assets.slice(0, 2) })
+  save('12:00', { text: '今天会翻身了', tags: ['抬头翻身'] })
+  const home = h.show('home')
+  assert.deepEqual(home.data.latestMoment, { text: '今天会翻身了', day, tag: '抬头翻身' })
+  assert.deepEqual([home.data.momentCount, home.data.photoCount], [3, 9])
+  assert.deepEqual(home.data.momentThumbs.map(({ id, index, src }) => [id, index, src]),
+    [[newer, 0, assets[0]], [newer, 1, assets[1]], [older, 0, assets[2]], [older, 1, assets[3]]])
+  assert.equal(view.find(home, (n) => n.props.class === 'moments-more').text, '+5')
+  let preview
+  wx.previewImage = (options) => { preview = options }
+  view.find(home, (n) => n.props.class === 'home-moment-thumb' && n.dataset.id === older && n.dataset.index === 1).fire()
+  assert.deepEqual(preview, { current: assets[3], urls: assets.slice(2) })
+  assert.equal(h.current(), home)
+  s.saveProfile({ name: '妹妹', birth: day, gest: 40 })
+  home.refresh()
+  assert.deepEqual([home.data.latestMoment, home.data.momentThumbs], [null, []])
+  save('10:00', { text: '只有文字' })
+  home.refresh()
+  assert.equal(view.find(home, (n) => n.props.class === 'moments-snippet').text, '只有文字')
+  assert.ok(!view.render(home).some((n) => n.props.class === 'moments-strip'))
+})
+
+test('synced thumbnails resolve before cold-start sync, stay inside their family and expire with the signature', async (t) => {
+  let h = runtime(t), s = personal(h), family = h.util('family')
+  connectPg(h, service().client('mother'))
+  assert.ok(await family.sync())
+  const code = family.info().familyCode, env = h.util('cloud').defaultEnv()
+  const path = 'cloud://' + env + '/anxinya/' + code + '/anxinya-shared.jpg'
+  s.saveRecord({ type: 'moment', day: h.util('date').dateKey(), time: '09:00', photos: [path] })
+  assert.ok(await family.sync())
+  const signed = family.mediaSource(path)
+  assert.ok(signed.startsWith('https://') && signed.endsWith('/signed/' + code + '/anxinya-shared.jpg'))
+  h = h.reboot()
+  family = h.util('family')
+  const home = h.show('home')
+  assert.equal(home.data.momentThumbs[0].src, signed)
+  assert.deepEqual(home.data.rows.find((r) => r.type === 'moment').photos, [signed])
+  family.createFamily()
+  assert.equal(family.mediaSource(path), path)
+  await family.switchFamily(code)
+  assert.equal(family.mediaSource(path), signed)
+  t.mock.timers.setTime(Date.now() + 3600001)
+  assert.equal(family.mediaSource(path), path)
+})
+
+test('GIF, HEIC and HEIF keep their original extensions and image MIME types through gallery upload', async (t) => {
+  const h = runtime(t), s = personal(h), family = h.util('family')
+  const formats = ['gif', 'heic', 'heif'], photos = formats.map((ext) => 'wxfile://tmp/photo.' + ext)
+  photos.forEach((p) => h.files.set(p, p))
+  s.saveRecord({ type: 'moment', day: h.util('date').dateKey(), time: '09:00', photos })
+  connectPg(h, service().client('mother'))
+  const uploads = [], request = wx.request
+  wx.request = (options) => {
+    if (options.url.includes('/storages/object/') && !options.url.includes('/object/sign/'))
+      uploads.push([options.url.split('.').pop(), options.header['Content-Type']])
+    return request(options)
+  }
+  assert.ok(await family.sync())
+  assert.deepEqual(uploads, formats.map((ext) => [ext, 'image/' + ext]))
+})
+
 test('a partial gallery upload survives restart, retries only missing photos and preserves concurrent edits', async (t) => {
   let h = runtime(t), s = personal(h), family = h.util('family')
   const api = service(), client = api.client('mother'), day = h.util('date').dateKey()

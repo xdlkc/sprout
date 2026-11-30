@@ -29,13 +29,17 @@ function saveDir(next) {
 function read(code) {
   if (!cache.has(code)) {
     const data = storage.read(key(code))
-    if (data) cache.set(code, data)
+    if (data) {
+      cache.set(code, data)
+      mediaUrls.set(code, data.mediaUrls || {})
+    }
   }
   return cache.get(code)
 }
 function write(code, data) {
   storage.write(data, key(code))
   cache.set(code, data)
+  mediaUrls.set(code, data.mediaUrls || {})
 }
 function remember(code, name, select = false, previousCode = '') {
   const next = clone(dir),
@@ -142,6 +146,7 @@ function commit(before, after) {
     ...space,
     snapshot,
     files: referencedFiles(snapshot, space.files),
+    mediaUrls: referencedFiles(snapshot, space.mediaUrls),
     activeBaby: after.active,
     dirty: true,
     pristine: false,
@@ -224,8 +229,13 @@ function accept(reply, localCode, sent, acknowledged) {
   // Upload paths in unchanged rows have the same version as their local file. Prefer the cloud copy.
   if (sent && local) local = withUploadedPaths(local, sent.files)
   const snapshot = local ? ws.mergeFamily(reply.snapshot, local) : reply.snapshot
+  const urls = { ...space.mediaUrls }
+  for (const [path, url] of Object.entries(reply.mediaUrls || {})) {
+    urls[path] = { url, expiresAt: reply.mediaUrlsExpireAt }
+  }
   write(code, {
     files: referencedFiles(snapshot, { ...space.files, ...sent?.files }),
+    mediaUrls: referencedFiles(snapshot, urls),
     snapshot,
     generation: space.generation || 1,
     linked: true,
@@ -244,10 +254,10 @@ function accept(reply, localCode, sent, acknowledged) {
           .map(([, m]) => m)
       )
   })
-  mediaUrls.set(code, reply.mediaUrls || {})
   remember(code, displayName(snapshot), false, localCode)
   if (localCode !== code) {
     cache.delete(localCode)
+    mediaUrls.delete(localCode)
     storage.remove(key(localCode))
   }
 }
@@ -534,7 +544,8 @@ function setForeground(value) {
 function mediaSource(path) {
   if (!path || !path.startsWith('cloud://')) return path || ''
   const { code, space } = active()
-  return space.files?.[path] || mediaUrls.get(code)?.[path] || path
+  const signed = mediaUrls.get(code)?.[path]
+  return space.files?.[path] || (signed && signed.expiresAt > Date.now() ? signed.url : path)
 }
 module.exports = {
   init,

@@ -2,6 +2,7 @@ const { create } = require('../../utils/page')
 const store = require('../../utils/store')
 const family = require('../../utils/family')
 const rec = require('../../utils/records')
+const { previewPhotos } = require('../../utils/media')
 const timers = require('../../utils/timers')
 const { openNursing, runTimer } = require('../../utils/timer-page')
 const { dateKey, days, prettyDay } = require('../../utils/date')
@@ -19,12 +20,22 @@ Page(
     view(b, day) {
       const s = rec.stats(b, day)
       const values = [s.ml, s.breast, s.poop + ' / ' + s.pee, s.sleep]
+      const moments = rec.recentMoments(b.records), latest = moments[0]
+      const momentThumbs = []
+      for (const moment of moments) {
+        const photos = moment.photos || []
+        for (let i = 0; i < photos.length && momentThumbs.length < 4; i++) {
+          momentThumbs.push({ key: moment.id + '/' + i, id: moment.id, index: i, src: family.mediaSource(photos[i]) })
+        }
+        if (momentThumbs.length === 4) break
+      }
       return {
-        ...rec.momentCounts(b.records),
+        ...rec.momentCounts(moments),
+        latestMoment: latest ? { text: latest.text || '', day: dateKey(latest.at), tag: latest.tags?.[0] || '' } : null,
+        momentThumbs,
         age: Math.max(0, days(b.birth, day)),
         dateFull: prettyDay(day, true),
         count: s.count,
-        d3: s.d3,
         pumpedMl: s.pumpedMl,
         milkPercent: Math.min(100, s.ml / 6),
         stats: metrics.map(([label, unit, name, color], i) => ({
@@ -54,11 +65,13 @@ Page(
     hidden() {
       clearInterval(this._interval)
     },
-    d3Tap() {
-      this.run(() => store.toggleD3(this.data.day))
-    },
     openMoments(e) {
       wx.navigateTo({ url: '/pages/moments/index' + (e.currentTarget.dataset.compose ? '?compose=1' : '') })
+    },
+    previewHomeMoment(e) {
+      const target = e.currentTarget.dataset
+      const row = store.baby().records.find((r) => r.id === target.id && r.type === 'moment')
+      if (row) previewPhotos([rec.describe(row)], target)
     },
     filterTap(e) {
       this.setData({ filter: Number(e.currentTarget.dataset.index) })

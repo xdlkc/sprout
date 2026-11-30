@@ -95,6 +95,22 @@
   height: 340rpx;
   position: relative;
 }
+.growth-ranges { margin: 12rpx 0; }
+.point-inspector {
+  margin: 18rpx 0;
+  padding: 18rpx 20rpx;
+  border: 1px solid #d9e2d2;
+  border-radius: 22rpx;
+  background: #f4f6ee;
+  font-size: var(--small);
+}
+.point-heading, .point-steps { display: flex; align-items: center; flex-wrap: wrap; gap: 10rpx; }
+.point-value { color: #30563f; font-size: var(--title); }
+.point-delta { padding: 5rpx 12rpx; border-radius: 18rpx; color: #456349; background: #e4ecde; font-size: var(--tiny); }
+.edit-point { margin-left: auto; }
+.point-meta { margin-top: 6rpx; color: var(--muted); font-variant-numeric: tabular-nums; }
+.point-reference { margin-top: 9rpx; overflow-wrap: anywhere; }
+.point-steps { justify-content: space-between; margin-top: 14rpx; }
 .plot-layer {
   width: 100%;
   height: 100%;

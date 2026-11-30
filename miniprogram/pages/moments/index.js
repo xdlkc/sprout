@@ -49,7 +49,7 @@ Page({
         this.setData({ filter: '' })
       }
       this._scope = scope
-      const all = b.records.filter((r) => r.type === 'moment').sort((a, z) => z.at - a.at || z.id.localeCompare(a.id))
+      const all = records.recentMoments(b.records)
       const tags = [...new Set(all.flatMap((r) => r.tags || []))]
       const filter = tags.includes(this.data.filter) ? this.data.filter : ''
       this.setData({

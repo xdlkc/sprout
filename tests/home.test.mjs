@@ -289,16 +289,18 @@ test('private stool photos use real media APIs, persist beyond temp storage and 
   assert.equal(next.files.has(row.photo), false)
 })
 
-test('D3 is a dated supplement record, fever warning uses actual age at the event', (t) => {
+test('Home shows the age without a D3 toggle, and Health records supplements and age-specific fever warnings', (t) => {
   const h = runtime(t),
     date = h.util('date'),
     bday = '2026-03-15',
     s = personal(h, '小宝', { birth: bday })
   const p = h.show('home')
-  p.d3Tap()
-  assert.equal(p.data.d3, true)
-  p.d3Tap()
-  assert.equal(p.data.d3, false)
+  const hero = renderer(h).render(p)
+  assert.ok(hero.some((n) => n.props.class === 'age'))
+  assert.equal(hero.some((n) => n.props.class === 'd3'), false)
+  p.quickLog(tap({ type: 'health' }))
+  const supplement = s.baby().records[0]
+  assert.deepEqual([supplement.sub, supplement.med], ['喂补剂/药', '维生素D3'])
   p.dateChange(change('2026-06-14'))
   p.openLog('health')
   const f = h.logger(p)
@@ -310,7 +312,7 @@ test('D3 is a dated supplement record, fever warning uses actual age at the even
   f.picker(change('2026-06-15', { field: 'day' }))
   assert.equal(f.data.alert, '')
   f.save()
-  assert.equal(s.baby().records[0].temp, 38)
+  assert.equal(s.baby().records.at(-1).temp, 38)
   assert.equal(date.addMonths('2026-01-31', 3), '2026-04-30')
 })
 

@@ -37,10 +37,6 @@
               <image class="icon sm" src="{{ui.sprout}}" />
               出生 {{age}} 天
             </button>
-            <button class="d3" aria-role="switch" aria-checked="{{d3}}" bindtap="d3Tap">
-              <view class="mini-switch {{d3 ? 'on' : ''}}"><view></view></view>
-              D3 {{d3 ? '已喂' : '待喂'}}
-            </button>
           </view>
         </view>
         <view class="stats">
@@ -83,14 +79,27 @@
         </view>
       </view>
       <view class="moments-card" bindtap="openMoments">
-        <button class="moments-main" aria-label="打开成长记录" catchtap="openMoments">
-          <image class="moments-art" src="{{momentArt}}" mode="aspectFit" />
-          <view class="fill">
-            <view class="h3">成长记录</view>
-            <text class="moments-sub">{{momentCount ? momentCount + ' 条记录 · ' + photoCount + ' 张照片' : '记录文字与多图成长瞬间'}}</text>
-          </view>
-        </button>
-        <button class="moments-write" data-compose="1" catchtap="openMoments">＋ 写记录</button>
+        <view class="moments-heading">
+          <button class="moments-main" aria-label="打开成长记录" catchtap="openMoments">
+            <image class="moments-art" src="{{momentArt}}" mode="aspectFit" />
+            <view class="fill">
+              <view class="h3">成长记录</view>
+              <text class="moments-sub">{{momentCount ? momentCount + ' 条记录 · ' + photoCount + ' 张照片' : '记录文字与多图成长瞬间'}}</text>
+            </view>
+          </button>
+          <button class="moments-write" data-compose="1" catchtap="openMoments">＋ 写记录</button>
+        </view>
+        <block wx:if="{{latestMoment}}">
+          <view wx:if="{{latestMoment.text}}" class="moments-snippet">{{latestMoment.text}}</view>
+          <view class="moments-meta">{{latestMoment.day}}{{latestMoment.tag ? ' · ' + latestMoment.tag : ''}}</view>
+        </block>
+        <view wx:if="{{momentThumbs.length}}" class="moments-strip">
+          <button wx:for="{{momentThumbs}}" wx:key="key" class="home-moment-thumb"
+            data-id="{{item.id}}" data-index="{{item.index}}" catchtap="previewHomeMoment" aria-label="预览这条成长记录的第 {{item.index + 1}} 张照片">
+            <image class="moment-photo" src="{{item.src}}" mode="aspectFill" />
+            <text wx:if="{{index === 3 && photoCount > 4}}" class="moments-more">+{{photoCount - 4}}</text>
+          </button>
+        </view>
       </view>
       <view class="section">
         <view class="section-head">
@@ -138,7 +147,7 @@
             {{item}}
           </button>
         </scroll-view>
-        <record-list rows="{{rows}}" bind:action="recordAction" />
+        <record-list id="home-timeline" rows="{{rows}}" bind:action="recordAction" />
         <view wx:if="{{!rows.length}}" class="empty">
           暂无记录
           <button class="tool" bindtap="openQuick">＋ 添加</button>

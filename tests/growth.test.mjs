@@ -155,6 +155,92 @@ test('each WHO curve opens a single-metric form and draws only recorded points i
   assert.deepEqual(controls(view, page), keys)
 })
 
+test('WHO ranges include the selected day, preserve newborn and numeric ranges, and interpolate fractional ages', (t) => {
+  const h = runtime(t), who = h.util('who'), { epoch, shift } = h.util('date')
+  const birth = '2026-01-25', day = (n) => shift(birth, n)
+  const record = (n, time, weight) => ({ type: 'growth', id: n + time, at: epoch(day(n), time), weight })
+  const b = { birth, gest: 40, sex: 'girls', records: [
+    record(34, '18:00', 4.3), record(0, '12:00', 3.2), record(4, '23:59', 3.3),
+    record(5, '00:00', 3.4), record(27, '23:59', 3.8), record(28, '00:00', 4),
+    record(30, '23:59', 4.02), record(34, '06:00', 4.1), record(35, '00:00', 4.4)
+  ] }
+  const graph = (n, zoom, id) => who.chart(b, day(n), 'weight', false, zoom, id)
+  assert.deepEqual([0, 30, 31, 92, 200].map((n) => graph(n, 0).rangeKey), ['1m', '1m', 3, 6, 12])
+  const newborn = graph(0, '7d')
+  assert.deepEqual(newborn.ticks.map((t) => t.label), ['01-25', '01-27', '01-30', '02-01'])
+  assert.equal(newborn.selected.x, Number((32 + 260 * 0.5 / 7).toFixed(2)))
+  assert.equal(newborn.selected.deltaLabel, '首次记录')
+  assert.deepEqual(graph(2, '7d').ticks.map((t) => t.label), ['01-25', '01-26', '01-27'])
+  const month = graph(34, '1m')
+  assert.equal(month.points[0].id, '500:00')
+  assert.equal(month.ticks.at(-1).label, '02-28')
+  assert.deepEqual(graph(30, '1m').ticks.map((t) => t.label), ['0天', '10天', '20天', '30天'])
+  assert.equal(graph(30, '1m').selected.time, '23:59')
+  assert.equal(graph(34, 1).points[0].id, '012:00')
+  assert.equal(graph(34, 1).selected.id, '3023:59')
+  for (const m of [3, 6, 12]) {
+    assert.equal(graph(34, m).months, m)
+    assert.deepEqual(graph(34, m).ticks.map((t) => t.label), [0, m / 3, 2 * m / 3, m].map((v) => v + '月'))
+  }
+  const week = graph(34, '7d', '2800:00'), first = week.selected
+  assert.deepEqual(week.points.map((p) => p.id), ['2800:00', '3023:59', '3406:00', '3418:00'])
+  assert.equal(first.x, 32)
+  assert.equal(first.deltaLabel, '较上次 +0.2 kg')
+  assert.deepEqual(week.points.slice(-2).map((p) => p.time), ['06:00', '18:00'])
+  assert.ok(Math.abs(week.points.at(-1).x - week.points.at(-2).x - 260 * 0.5 / 7) < 0.01)
+  assert.deepEqual([first.p3, first.p50, first.p97], [3.14, 4.12, 5.3])
+  const gridMin = week.horizontal[0].n, gridMax = week.horizontal.at(-1).n
+  const y = (v) => Number((146 - (v - gridMin) / (gridMax - gridMin) * 125).toFixed(2))
+  assert.deepEqual(week.lines[1], [[32, y(3.2 + 28 / 30.4375)],
+    [Number((32 + (30.4375 - 28) * 260 / 7).toFixed(2)), y(4.2)],
+    [292, y(4.2 + (35 / 30.4375 - 1) * 0.9)]])
+  for (const point of week.points) {
+    const g = graph(34, '7d', point.id), pill = g.callout
+    assert.ok(pill.left >= 34 && pill.top >= 12 && pill.left + pill.width <= 290 && pill.top + pill.height <= 138)
+    const svg = Buffer.from(who.fallback(g).split(',')[1], 'base64').toString()
+    assert.ok(svg.includes(pill.text) && svg.includes('stroke-dasharray="3 3"'))
+    assert.equal((svg.match(/<circle /g) || []).length, g.points.length)
+    const labels = [], ctx = new Proxy({}, { get: (_, name) => (...args) => { if (name === 'fillText') labels.push(args[0]) } })
+    who.draw({ getContext: () => ctx }, 350, 180, 2, g)
+    assert.ok(labels.includes(point.value + 'kg · ' + point.shortDay))
+  }
+  const corrected = who.chart({ ...b, gest: 36 }, day(34), 'weight', true, '7d', first.id)
+  assert.deepEqual([corrected.selected.ageLabel, corrected.selected.p50], ['纠正日龄 0 天', 3.2])
+})
+
+test('both canvas events select in two dimensions after scrolling, and inspector steps edit the displayed record', (t) => {
+  const h = runtime(t), s = personal(h), page = h.show('trends'), view = renderer(h), day = page.data.day
+  const save = (time, weight) => s.saveRecord({ type: 'growth', day, time, weight })
+  const low = save('09:00', 4), high = save('09:01', 6), last = save('17:00', 5.4)
+  button(view, page, 'WHO生长曲线').fire()
+  button(view, page, '1周').fire()
+  const [a, b] = page.data.points
+  assert.equal(page.data.selected.id, last)
+  let top = 240
+  wx.createSelectorQuery = () => ({
+    in() { return this }, select() { return this }, fields() { return this },
+    boundingClientRect() { return this }, selectViewport() { return this }, scrollOffset() { return this },
+    exec(cb) { cb([{ top, left: 10, width: 624, height: 348 }, { scrollTop: 300, scrollLeft: 0 }]) }
+  })
+  const canvas = view.find(page, (n) => n.props.id === 'growth-canvas')
+  canvas.events.touchend({ changedTouches: [{ x: a.x * 2, y: b.y * 2 }] })
+  assert.equal(page.data.selected.id, high, 'near-identical X positions require the Y coordinate')
+  top -= 180
+  canvas.events.tap({ touches: [{ clientX: 10 + a.x * 2, clientY: top + a.y * 2 }] })
+  assert.equal(page.data.selected.id, low)
+  canvas.events.touchend({ changedTouches: [{ pageX: 10 + b.x * 2, pageY: top + 300 + b.y * 2 }] })
+  assert.equal(page.data.selected.id, high)
+  canvas.fire('tap', { x: a.x * 2, y: a.y * 2 })
+  assert.equal(page.data.selected.id, low)
+  assert.equal(button(view, page, '‹ 上一点').props.disabled, true)
+  button(view, page, '下一点 ›').fire()
+  assert.equal(page.data.selected.id, high)
+  assert.equal(view.find(page, (n) => n.props.class === 'point-delta').text, '较上次 +2 kg')
+  assert.ok(view.find(page, (n) => n.props.class === 'point-reference').text.includes('中位 P50 ' + b.p50))
+  button(view, page, '编辑').fire()
+  assert.equal(page.data.request.id, high)
+})
+
 test('single and combined spoken measurements reach the logger with matching values and selection', (t) => {
   const h = runtime(t), s = personal(h), page = h.show('home'), view = renderer(h)
   const parse = h.util('voice-parser').parse

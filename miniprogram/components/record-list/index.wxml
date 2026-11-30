@@ -53,7 +53,7 @@
       <view wx:if="{{item.photos && item.photos.length}}" class="moment-thumbs">
         <button wx:for="{{item.photoIndexes}}" wx:for-item="i" wx:key="*this" class="moment-thumb"
           data-id="{{item.id}}" data-index="{{i}}" bindtap="preview" aria-label="预览第 {{i + 1}} 张照片">
-          <image src="{{item.photos[i]}}" mode="aspectFill" />
+          <image class="moment-photo" src="{{item.photos[i]}}" mode="aspectFill" />
         </button>
       </view>
     </view>

@@ -19,11 +19,15 @@ const PG_ENVIRONMENTS = {
 const CLIENT_TOKEN_KEY = 'anxinya.cloud.client_token.v1'
 const DEVICE_ID_KEY = 'anxinya.cloud.device_id.v1'
 const PG_SESSION_PREFIX = 'anxinya.cloud.pg_session.v1.'
+const MEDIA_URL_TTL_SECONDS = 3600
 const MIME_BY_EXT = {
   jpg: 'image/jpeg',
   jpeg: 'image/jpeg',
   png: 'image/png',
   webp: 'image/webp',
+  gif: 'image/gif',
+  heic: 'image/heic',
+  heif: 'image/heif',
   mp3: 'audio/mpeg',
   m4a: 'audio/mp4',
   mp4: 'audio/mp4',
@@ -311,7 +315,7 @@ async function pgSignMedia(mediaFiles, openid) {
     const res = await pgRequest({
       url: `${pgConfig.baseUrl}/v1/storages/object/sign/${pgConfig.bucket}`,
       method: 'POST',
-      data: { expiresIn: 3600, paths }
+      data: { expiresIn: MEDIA_URL_TTL_SECONDS, paths }
     }, openid)
     if (res.statusCode === 200 && Array.isArray(res.data)) {
       res.data.forEach((item, index) => {
@@ -368,8 +372,9 @@ function defaultSnapshot() {
 
 async function withMediaUrls(result) {
   if (!result || typeof result !== 'object') return result
+  const mediaUrlsExpireAt = Date.now() + MEDIA_URL_TTL_SECONDS * 1000
   const mediaUrls = await pgSignMedia(result.mediaFiles, result.openid)
-  const out = { ...result, mediaUrls }
+  const out = { ...result, mediaUrls, mediaUrlsExpireAt }
   delete out.mediaFiles
   return out
 }

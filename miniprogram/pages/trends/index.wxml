@@ -144,20 +144,12 @@
               {{item.label}}
             </button>
           </view>
-          <view class="between group">
-            <text class="h3">WHO {{growthLabel}}曲线</text>
-            <view class="actions">
-              <button
-                wx:for="{{zooms}}"
-                wx:key="*this"
-                class="tool {{months === item ? 'solid' : ''}}"
-                data-field="zoom"
-                data-value="{{item}}"
-                bindtap="selectMetric"
-              >
-                {{item}}月
-              </button>
-            </view>
+          <view class="h3 group">WHO {{growthLabel}}曲线</view>
+          <view class="segment growth-ranges">
+            <button wx:for="{{zooms}}" wx:key="key" class="growth-range {{rangeKey === item.key ? 'on' : ''}}"
+              aria-pressed="{{rangeKey === item.key}}" data-field="zoom" data-value="{{item.key}}" bindtap="selectMetric">
+              {{item.label}}
+            </button>
           </view>
           <view class="plot">
             <image class="plot-layer" mode="scaleToFill" src="{{fallback}}" />
@@ -167,6 +159,7 @@
               id="growth-canvas"
               class="plot-layer"
               style="opacity:{{canvasReady ? 1 : 0}}"
+              bindtap="pointTap"
               bindtouchend="pointTap"
               aria-label="WHO生长曲线"
             ></canvas>
@@ -175,13 +168,19 @@
             <text class="badge ok">P3–P97 · 中线 P50</text>
             <text class="tag">{{babyName}} · {{sex}}</text>
           </view>
-          <view wx:if="{{selected}}" class="between group">
-            <picker range="{{points}}" range-key="day" bindchange="pointPick">
-              <view class="tool">{{selected.day}} ﹀</view>
-            </picker>
-            <button class="tool" data-id="{{selected.id}}" bindtap="editPoint">
-              {{selected.value}} {{unit}} ✎
-            </button>
+          <view wx:if="{{selected}}" class="point-inspector">
+            <view class="point-heading">
+              <text class="point-value digit">{{selected.value}} {{unit}}</text>
+              <text class="point-delta">{{selected.deltaLabel}}</text>
+              <button class="tool edit-point" data-id="{{selected.id}}" bindtap="editPoint">编辑</button>
+            </view>
+            <view class="point-meta">{{selected.day}} {{selected.time}} · {{selected.ageLabel}}</view>
+            <view wx:if="{{selected.p50 !== null}}" class="point-reference">同龄参考 P3–P97：{{selected.p3}}–{{selected.p97}} {{unit}}（中位 P50 {{selected.p50}}）</view>
+            <view wx:else class="point-reference">同龄参考适用于 0–12 月龄</view>
+            <view wx:if="{{points.length > 1}}" class="point-steps">
+              <button class="tool" disabled="{{!previousPoint}}" data-id="{{previousPoint}}" bindtap="pointPick">‹ 上一点</button>
+              <button class="tool" disabled="{{!nextPoint}}" data-id="{{nextPoint}}" bindtap="pointPick">下一点 ›</button>
+            </view>
           </view>
           <view wx:if="{{!points.length}}" class="muted group">暂无{{growthLabel}}记录</view>
           <view class="between switchline">

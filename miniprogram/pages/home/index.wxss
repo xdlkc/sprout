@@ -15,15 +15,13 @@
   border-radius: 36rpx;
 }
 .moments-card {
-  display: flex;
-  align-items: center;
-  gap: 12rpx;
   margin-top: 18rpx;
   padding: 18rpx;
   border: 1px solid #ebd8c5;
   border-radius: 28rpx;
   background: #fbefdf;
 }
+.moments-heading { display: flex; align-items: center; gap: 12rpx; }
 .moments-main {
   display: flex;
   align-items: center;
@@ -33,6 +31,19 @@
 }
 .moments-art { width: 78rpx; height: 78rpx; flex: none; }
 .moments-sub { color: #715c4c; font-size: var(--tiny); font-weight: 450; }
+.moments-snippet {
+  margin-top: 12rpx;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.moments-meta { margin-top: 6rpx; color: #715c4c; font-size: var(--tiny); overflow-wrap: anywhere; }
+.moments-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8rpx; margin-top: 14rpx; }
+.home-moment-thumb { position: relative; display: block; width: 100%; height: 148rpx; overflow: hidden; border-radius: 14rpx; background: #efe3d3; }
+.home-moment-thumb image { display: block; width: 100%; height: 100%; }
+.moments-more { position: absolute; right: 5rpx; bottom: 5rpx; padding: 2rpx 10rpx; border-radius: 14rpx; color: white; background: rgba(45, 50, 40, .78); font-size: var(--tiny); }
 .moments-write {
   flex: none;
   border: 1px solid #d9bda6;
@@ -68,7 +79,6 @@
 .date,
 .hero-tools,
 .age,
-.d3,
 .stat-label,
 .timer-name {
   display: flex;
@@ -90,37 +100,12 @@
   font-size: 60rpx;
   margin: 6rpx 0 10rpx;
 }
-.age,
-.d3 {
-  font-size: var(--small);
-}
 .age {
+  font-size: var(--small);
   padding: 4rpx 12rpx;
   border-radius: 26rpx;
   border: 1px solid #d8dfce;
   background: #f9faef;
-}
-.hero-tools {
-  gap: 13rpx;
-}
-.mini-switch {
-  width: 42rpx;
-  height: 25rpx;
-  border-radius: 16rpx;
-  padding: 4rpx;
-  background: #9ea89a;
-}
-.mini-switch.on {
-  background: #42745a;
-}
-.mini-switch view {
-  background: #fffef9;
-  width: 17rpx;
-  height: 17rpx;
-  border-radius: 50%;
-}
-.mini-switch.on view {
-  transform: translateX(17rpx);
 }
 .stats {
   display: grid;

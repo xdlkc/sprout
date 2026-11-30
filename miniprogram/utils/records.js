@@ -19,6 +19,9 @@ function momentCounts(rows) {
   }
   return { momentCount, photoCount }
 }
+function recentMoments(rows) {
+  return rows.filter((r) => r.type === 'moment').sort((a, b) => b.at - a.at || b.id.localeCompare(a.id))
+}
 function latest(b, type, until = Infinity, matches = () => true) {
   return b.records.reduce(
     (last, r) => (r.type === type && r.at <= until && (!last || last.at <= r.at) && matches(r) ? r : last),
@@ -359,5 +362,5 @@ function filterDay(b, day, index) {
 }
 module.exports = {
   onDay, latest, latestMeasure, growthKeys, growthReadings, lastBreastSide, lastPumpedMl, nursingDuration,
-  draft, editable, alerts, sleepInterval, prepare, stats, describe, sleepSegments, slices, filterDay, momentCounts
+  draft, editable, alerts, sleepInterval, prepare, stats, describe, sleepSegments, slices, filterDay, momentCounts, recentMoments
 }

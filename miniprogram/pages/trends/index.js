@@ -22,7 +22,7 @@ Page(
         key,
         label: measures[key][0] + measures[key][1]
       })),
-      zooms: [3, 6, 12],
+      zooms: who.zooms,
       corrected: false,
       point: '',
       canvasReady: false
@@ -41,10 +41,14 @@ Page(
       if (this.data.viewIndex === 2) {
         const g = who.chart(b, day, this.data.metric, this.data.corrected, this.data.zoom, this.data.point)
         this._chart = g
+        const index = g.points.indexOf(g.selected)
         return {
           fallback: who.fallback(g),
           points: g.points,
           selected: g.selected,
+          previousPoint: g.points[index - 1]?.id || '',
+          nextPoint: g.points[index + 1]?.id || '',
+          rangeKey: g.rangeKey,
           months: g.months,
           gest: b.gest,
           growthLabel: measures[this.data.metric][0],
@@ -72,14 +76,13 @@ Page(
         wx.createSelectorQuery()
           .in(this)
           .select('#growth-canvas')
-          .fields({ node: true, size: true, rect: true })
+          .fields({ node: true, size: true })
           .exec((res) => {
             const el = res && res[0]
             if (!el || !el.node || !el.width || g !== this._chart || this.data.sheet || this.data.viewIndex !== 2) return
             try {
               const win = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync()
               who.draw(el.node, el.width, el.height, win.pixelRatio || 1, g)
-              this._bounds = el
               if (!this.data.canvasReady) this.setData({ canvasReady: true })
             } catch (_) {
               this.setData({ canvasReady: false })
@@ -102,18 +105,32 @@ Page(
       this.refresh()
     },
     pointTap(e) {
-      const touch = (e.changedTouches || [])[0]
-      if (!touch || !this._bounds || !this._chart.points.length) return
-      const x = ((touch.clientX - this._bounds.left) * 312) / this._bounds.width
-      const p = this._chart.points.reduce((best, v) =>
-        Math.abs(v.x - x) < Math.abs(best.x - x) ? v : best
-      )
-      this.setData({ point: p.id })
-      this.refresh()
+      const g = this._chart
+      if (!g?.points.length) return
+      if (g.points.length === 1) return this.selectPoint(g.points[0].id)
+      const pair = (a, b) => Number.isFinite(a) && Number.isFinite(b)
+      const touch = [e.changedTouches?.[0], e.touches?.[0], e.detail].find((t) =>
+        t && (pair(t.x, t.y) || pair(t.clientX, t.clientY) || pair(t.pageX, t.pageY)))
+      if (!touch || !wx.createSelectorQuery) return
+      const local = pair(touch.x, touch.y), client = pair(touch.clientX, touch.clientY)
+      const query = wx.createSelectorQuery().in(this)
+      query.select('#growth-canvas').boundingClientRect()
+      if (!local && !client) query.selectViewport().scrollOffset()
+      query.exec(([rect, scroll]) => {
+        if (!rect?.width || !rect.height || this._chart !== g || (!local && !client && !scroll)) return
+        const left = local ? touch.x : (client ? touch.clientX : touch.pageX - scroll.scrollLeft) - rect.left
+        const top = local ? touch.y : (client ? touch.clientY : touch.pageY - scroll.scrollTop) - rect.top
+        const x = left * 312 / rect.width, y = top * 174 / rect.height
+        const distance = (p) => (p.x - x) ** 2 + (p.y - y) ** 2
+        this.selectPoint(g.points.reduce((a, b) => distance(b) < distance(a) ? b : a).id)
+      })
     },
     pointPick(e) {
-      const p = this._chart.points[Number(e.detail.value)]
-      this.setData({ point: p.id })
+      this.selectPoint(e.currentTarget.dataset.id)
+    },
+    selectPoint(id) {
+      if (!id || this.data.point === id) return
+      this.setData({ point: id })
       this.refresh()
     },
     editPoint(e) {

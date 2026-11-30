@@ -1,87 +1,128 @@
 const bands = require('./who-data')
-const { days, dateKey, round } = require('./date')
+const { days, dateKey, timeKey, epoch, shift, round, clamp } = require('./date')
+const { measures } = require('./catalog')
 const { svgURI } = require('./icons')
-function age(b, day, corrected) {
-  const actual = days(b.birth, day)
-  return (actual - (corrected && b.gest < 37 ? (40 - b.gest) * 7 : 0)) / 30.4375
+const DAYS_PER_MONTH = 30.4375
+const zooms = [
+  { key: '7d', label: '1周' }, { key: '1m', label: '1月' },
+  { key: 3, label: '3月' }, { key: 6, label: '6月' }, { key: 12, label: '12月' }
+]
+function correction(b, corrected) {
+  return corrected && b.gest < 37 ? (40 - b.gest) * 7 : 0
 }
+function age(b, day, corrected) {
+  return (days(b.birth, day) - correction(b, corrected)) / DAYS_PER_MONTH
+}
+// The domain uses days on the age scale. Rolling windows include the entire selected calendar day.
+function chartWindow(b, day, offset, zoom) {
+  const actual = days(b.birth, day)
+  let range = zoom
+  if (range !== '7d' && range !== '1m') {
+    const months = (actual - offset) / DAYS_PER_MONTH
+    range = Number(zoom)
+    if (![1, 3, 6, 12].includes(range))
+      range = months <= 1 ? '1m' : [3, 6, 12].find((m) => m >= months) || 12
+  }
+  if (range === '7d' || (range === '1m' && actual > 30)) {
+    const span = range === '7d' ? 7 : 30
+    const first = Math.max(0, actual - span + 1)
+    const last = actual === 0 ? 7 : actual
+    const ticks = [...new Set([0, 1, 2, 3].map((i) => first + Math.round((last - first) * i / 3)))]
+      .map((d) => ({ at: d - offset, label: shift(b.birth, d).slice(5) }))
+    return { key: range, months: range === '7d' ? 7 / DAYS_PER_MONTH : 1, start: first - offset,
+      end: last - offset + (actual === 0 ? 0 : 1), ticks }
+  }
+  // Numeric month arguments retain their original, birth-anchored range.
+  const months = range === '1m' ? 1 : range
+  const ticks = months === 1 ? [0, 10, 20, 30].map((d) => ({ at: d, label: d + '天' })) :
+    [0, months / 3, months * 2 / 3, months].map((n) => ({ at: n * DAYS_PER_MONTH, label: n + '月' }))
+  return { key: months === 1 ? '1m' : months, months, start: 0, end: months * DAYS_PER_MONTH, ticks }
+}
+
+function reference(rows, month) {
+  if (month < 0 || month > rows.length - 1) return null
+  const lo = Math.floor(month), hi = Math.ceil(month)
+  return rows[lo].map((v, i) => v + (rows[hi][i] - v) * (month - lo))
+}
+
+function callout(point, unit) {
+  if (!point) return null
+  const text = point.value + unit + ' · ' + point.shortDay
+  const width = 14 + text.length * 6.4, height = 20
+  const left = clamp(point.x - width / 2, 34, 290 - width)
+  const top = clamp(point.y < 12 + height + 8 ? point.y + 8 : point.y - height - 8, 12, 138 - height)
+  return { text, left, top, width, height }
+}
+
 function chart(b, day, metric, corrected, zoom, selectedId) {
-  const months = zoom || [3, 6, 12].find((v) => v >= age(b, day, corrected)) || 12
-  const rows = bands[metric][b.sex].slice(0, months + 1)
-  const measures = b.records
-    .filter((r) => r.type === 'growth' && Number.isFinite(r[metric]) && dateKey(r.at) <= day)
-    .map((r) => ({
-      id: r.id,
-      month: age(b, dateKey(r.at), corrected),
-      value: r[metric],
-      day: dateKey(r.at)
-    }))
-    .filter((r) => r.month >= 0 && r.month <= months)
-    .sort((a, c) => a.month - c.month)
-  const min = Math.floor(Math.min(...rows.map((r) => r[0]), ...measures.map((r) => r.value)))
-  const max = Math.ceil(Math.max(...rows.map((r) => r[2]), ...measures.map((r) => r.value))) + 0.5
-  const x = (m) => round(32 + (m / months) * 260, 2),
+  const offset = correction(b, corrected), cutoff = epoch(shift(day, 1))
+  const range = chartWindow(b, day, offset, zoom)
+  const rows = bands[metric][b.sex], unit = measures[metric][1]
+  const history = b.records.filter((r) => r.type === 'growth' && Number.isFinite(r[metric]) && r.at < cutoff)
+    .sort((a, b) => a.at - b.at)
+  const readings = []
+  for (const [i, r] of history.entries()) {
+    const day = dateKey(r.at), whole = days(b.birth, day) - offset
+    if (whole < range.start || whole > range.end) continue
+    const midnight = epoch(day)
+    const at = whole + (r.at - midnight) / (epoch(shift(day, 1)) - midnight)
+    const month = at / DAYS_PER_MONTH, ref = reference(rows, month)
+    const delta = i ? round(r[metric] - history[i - 1][metric], 2) : 0
+    readings.push({
+      id: r.id, month, ageDays: at, value: r[metric], day, shortDay: day.slice(5), time: timeKey(r.at),
+      ageLabel: (offset ? '纠正日龄 ' : '日龄 ') + whole + ' 天',
+      deltaLabel: i ? '较上次 ' + (delta > 0 ? '+' : '') + delta + ' ' + unit : '首次记录',
+      p3: ref && round(ref[0], 2), p50: ref && round(ref[1], 2), p97: ref && round(ref[2], 2)
+    })
+  }
+  // Include late readings on the last date of a fixed month range, too.
+  const end = Math.max(range.end, readings[readings.length - 1]?.ageDays ?? range.end)
+  const first = Math.max(0, range.start / DAYS_PER_MONTH), last = Math.min(rows.length - 1, end / DAYS_PER_MONTH)
+  const samples = []
+  if (first <= last) samples.push(first)
+  for (let month = Math.floor(first) + 1; month < last; month++) samples.push(month)
+  if (last > first) samples.push(last)
+  const refs = samples.map((m) => reference(rows, m))
+  const bounds = refs.length ? refs : [rows[clamp(Math.floor(first), 0, rows.length - 1)]]
+  const min = Math.floor(Math.min(...bounds.map((r) => r[0]), ...readings.map((r) => r.value)))
+  const max = Math.ceil(Math.max(...bounds.map((r) => r[2]), ...readings.map((r) => r.value))) + 0.5
+  const x = (d) => round(32 + (d - range.start) / (end - range.start) * 260, 2),
     y = (n) => round(146 - ((n - min) / (max - min)) * 125, 2)
-  const lines = [0, 1, 2].map((p) => rows.map((r, m) => [x(m), y(r[p])]))
-  const points = measures.map((r) => ({ ...r, x: x(r.month), y: y(r.value) }))
+  const lines = [0, 1, 2].map((p) => refs.map((r, i) => [x(samples[i] * DAYS_PER_MONTH), y(r[p])]))
+  const points = readings.map((r) => ({ ...r, x: x(r.ageDays), y: y(r.value) }))
   const selected = points.find((p) => p.id === selectedId) || points[points.length - 1] || null
   const horizontal = [0, 1, 2, 3].map((i) => ({
     n: round(min + ((max - min) * i) / 3),
     y: y(min + ((max - min) * i) / 3)
   }))
-  const ticks = [0, months / 3, (months * 2) / 3, months].map((m) => ({ n: m, x: x(m) }))
-  return { months, lines, points, selected, horizontal, ticks }
+  const ticks = range.ticks.map((t) => ({ n: t.at / DAYS_PER_MONTH, x: x(t.at), label: t.label }))
+  return { months: range.months, rangeKey: range.key, lines, points, selected,
+    horizontal, ticks, callout: callout(selected, unit) }
 }
 function fallback(g) {
+  const pill = g.callout
   const coords = (arr) => arr.map((p) => p.join(',')).join(' ')
-  const poly = (points, color, dashed) =>
-    '<polyline points="' +
-    coords(points) +
-    '" stroke="' +
-    color +
-    '" fill="none" stroke-width="1.8" ' +
-    (dashed ? 'stroke-dasharray="4 3"' : '') +
-    '/>'
-  const axes = g.horizontal
-    .map(
-      (t) =>
-        '<path d="M32 ' +
-        t.y +
-        'h260" stroke="#d9dfd3" stroke-dasharray="2 3"/><text x="27" y="' +
-        (t.y + 4) +
-        '" text-anchor="end">' +
-        t.n +
-        '</text>'
-    )
-    .join('')
-  return svgURI(
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 312 174" font-size="10" fill="#617168">' +
-      axes +
-      '<polygon points="' +
-      coords(g.lines[0].concat(g.lines[2].slice().reverse())) +
-      '" fill="#e5eddf"/>' +
-      g.lines.map((l, i) => poly(l, '#709478', i !== 1)).join('') +
-      poly(
-        g.points.map((p) => [p.x, p.y]),
-        '#ba7552'
-      ) +
-      g.points
-        .map(
-          (p) =>
-            '<circle cx="' +
-            p.x +
-            '" cy="' +
-            p.y +
-            '" r="' +
-            (p === g.selected ? 4.5 : 3) +
-            '" fill="#ba7552"/>'
-        )
-        .join('') +
-      g.ticks
-        .map((t) => '<text x="' + t.x + '" y="166" text-anchor="middle">' + t.n + '月</text>')
-        .join('') +
-      '</svg>'
-  )
+  const poly = (points, color, width, dash = '') => points.length ?
+    `<polyline points="${coords(points)}" stroke="${color}" fill="none" stroke-width="${width}" ${dash}/>` : ''
+  const axes = g.horizontal.map((t) =>
+    `<path d="M32 ${t.y}h260" stroke="#d9dfd3" stroke-dasharray="2 3"/>` +
+    `<text x="27" y="${t.y + 4}" text-anchor="end">${t.n}</text>`).join('')
+  const outline = g.lines[0].concat(g.lines[2].slice().reverse())
+  const band = outline.length ? `<polygon points="${coords(outline)}" fill="#e5eddf"/>` : ''
+  const lines = g.lines.map((line, i) =>
+    poly(line, '#709478', i === 1 ? 2 : 1, i === 1 ? '' : 'stroke-dasharray="4 3"')).join('')
+  const guide = pill ? `<path d="M${g.selected.x} 18V146" stroke="#a38b78" stroke-dasharray="3 3"/>` : ''
+  const trace = poly(g.points.map((p) => [p.x, p.y]), '#ba7552', 2.5)
+  const dots = g.points.map((p) => {
+    const style = p === g.selected ? 'r="5" stroke="#fffaf2" stroke-width="1.5"' : 'r="3"'
+    return `<circle cx="${p.x}" cy="${p.y}" ${style} fill="#ba7552"/>`
+  }).join('')
+  const ticks = g.ticks.map((t) => `<text x="${t.x}" y="166" text-anchor="middle">${t.label}</text>`).join('')
+  const label = pill ?
+    `<rect x="${pill.left}" y="${pill.top}" width="${pill.width}" height="${pill.height}" rx="9" fill="#fffaf2" stroke="#cba689"/>` +
+    `<text x="${pill.left + pill.width / 2}" y="${pill.top + 13.5}" text-anchor="middle" fill="#73492e">${pill.text}</text>` : ''
+  return svgURI('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 312 174" preserveAspectRatio="none" font-family="sans-serif" font-size="10" fill="#617168">' +
+    axes + band + lines + guide + trace + dots + ticks + label + '</svg>')
 }
 function draw(canvas, width, height, dpr, g) {
   const w = Math.round(width * dpr), h = Math.round(height * dpr)
@@ -119,6 +160,13 @@ function draw(canvas, width, height, dpr, g) {
     c.lineWidth = i === 1 ? 2 : 1
     c.stroke()
   })
+  if (g.selected) {
+    path([[g.selected.x, 18], [g.selected.x, 146]])
+    c.setLineDash([3, 3])
+    c.strokeStyle = '#a38b78'
+    c.lineWidth = 1
+    c.stroke()
+  }
   c.setLineDash([])
   path(g.points.map((p) => [p.x, p.y]))
   c.strokeStyle = '#ba7552'
@@ -126,12 +174,35 @@ function draw(canvas, width, height, dpr, g) {
   c.stroke()
   g.points.forEach((p) => {
     c.beginPath()
-    c.arc(p.x, p.y, p === g.selected ? 4.5 : 3, 0, Math.PI * 2)
+    c.arc(p.x, p.y, p === g.selected ? 5 : 3, 0, Math.PI * 2)
     c.fillStyle = '#ba7552'
     c.fill()
+    if (p === g.selected) {
+      c.strokeStyle = '#fffaf2'
+      c.lineWidth = 1.5
+      c.stroke()
+    }
   })
   c.fillStyle = '#617168'
   c.textAlign = 'center'
-  g.ticks.forEach((t) => c.fillText(t.n + '月', t.x, 166))
+  g.ticks.forEach((t) => c.fillText(t.label, t.x, 166))
+  if (g.callout) {
+    const { left, top, width, height, text } = g.callout
+    const right = left + width, bottom = top + height
+    c.beginPath()
+    c.moveTo(left + 9, top)
+    c.arcTo(right, top, right, bottom, 9)
+    c.arcTo(right, bottom, left, bottom, 9)
+    c.arcTo(left, bottom, left, top, 9)
+    c.arcTo(left, top, right, top, 9)
+    c.closePath()
+    c.fillStyle = '#fffaf2'
+    c.fill()
+    c.strokeStyle = '#cba689'
+    c.lineWidth = 1
+    c.stroke()
+    c.fillStyle = '#73492e'
+    c.fillText(text, left + width / 2, top + 13.5)
+  }
 }
-module.exports = { bands, age, chart, fallback, draw }
+module.exports = { bands, zooms, age, chart, fallback, draw }

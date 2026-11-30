@@ -115,7 +115,10 @@ async function layout(mini, page, privacyVisible = false) {
     '.screen >>> .sheet-body >>> .chip-group', '.screen >>> .rec-card'
   ]
   if (['pages/trends/index', 'pages/meals/index'].includes(page.path)) selectors.push('.agent-entry')
-  if (page.path === 'pages/home/index') selectors.push('.moments-card', '.moments-main', '.moments-write')
+  if (page.path === 'pages/home/index') selectors.push('.moments-card', '.moments-main', '.moments-write',
+    '.moments-strip', '.moments-snippet', '.moments-meta', '.home-moment-thumb', '.screen >>> .moment-thumb')
+  if (page.path === 'pages/trends/index') selectors.push('.growth-range', '.plot', '.point-inspector',
+    '.point-heading', '.point-value', '.point-delta', '.edit-point', '.point-reference', '.point-steps button')
   if (page.path === 'pages/meals/index' && await page.data('sheet') === 'meal') {
     // Tabs and selected foods scroll horizontally. Measure their viewports and the food grid.
     selectors.push('.meal-tools', '.food-search', '.food-tab-scroll', '.tray-scroll', '.food-results',
@@ -334,12 +337,18 @@ async function nursingFlow(mini, home) {
   return home
 }
 
-async function checkPhotoGrid(page, selector, count, columns) {
-  const cells = await page.$$(selector)
-  assert.equal(cells.length, count, selector)
-  const boxes = await Promise.all(cells.map(async (cell) => ({ ...await cell.offset(), ...await cell.size() })))
+async function checkPhotoGrid(mini, selector, count, columns) {
+  const [boxes, images] = await mini.evaluate((selector) => new Promise((resolve) => {
+    const query = wx.createSelectorQuery()
+    query.selectAll(selector).boundingClientRect()
+    query.selectAll(selector + ' .moment-photo').boundingClientRect()
+    query.exec(resolve)
+  }), selector)
+  assert.equal(boxes.length, count, selector)
+  assert.equal(images.length, count, selector + ' image')
   for (const [i, box] of boxes.entries()) {
-    assert.ok(box.width > 0 && box.height > 0 && box.left >= 0 && box.left + box.width <= 390.5, selector)
+    assert.ok(box.width > 60 && box.height > 60 && box.left >= 0 && box.right <= 390.5, selector)
+    assert.ok(images[i].width > 60 && images[i].height > 60, selector + ' image')
     if (i % columns) {
       assert.ok(Math.abs(box.top - boxes[i - 1].top) < 2, selector + ' 同行')
       assert.ok(box.left >= boxes[i - 1].left + boxes[i - 1].width - 1, selector + ' 列间距')
@@ -377,7 +386,7 @@ async function momentsFlow(mini, home) {
     }
     await choose(page, '#moment-tags', '抬头翻身')
     assert.deepEqual(await page.data('draft.tags'), ['抬头翻身'])
-    await checkPhotoGrid(page, '.picked-cell', 4, 3)
+    await checkPhotoGrid(mini, '.picked-cell', 4, 3)
     await layout(mini, page)
     await (await visible(page, '.save-moment')).trigger('tap')
     await waitForData(page, 'sheet', '')
@@ -386,7 +395,7 @@ async function momentsFlow(mini, home) {
     assert.equal(await (await page.$('.milestone')).text(), '抬头翻身')
     assert.equal(await (await page.$('.caregiver')).text(), '测试照护人')
     assert.deepEqual(await page.data('rows[0].photos'), photos)
-    await checkPhotoGrid(page, '.photo-cell', 4, 2)
+    await checkPhotoGrid(mini, '.photo-cell', 4, 2)
     await layout(mini, page)
 
     for (const [count, columns] of [[3, 3], [1, 1]]) {
@@ -399,7 +408,7 @@ async function momentsFlow(mini, home) {
       }
       await (await visible(page, '.save-moment')).trigger('tap')
       await waitForData(page, 'photoCount', count)
-      await checkPhotoGrid(page, '.photo-cell', count, columns)
+      await checkPhotoGrid(mini, '.photo-cell', count, columns)
     }
     await (await visible(page, '.delete-moment')).tap()
     await (await visible(page, '.danger')).trigger('tap')
@@ -641,11 +650,6 @@ async function inventoryFooter(mini, page) {
 
 async function fixtureQuickLogs(mini, home) {
   await evalPage(mini, 'filterTap', { currentTarget: { dataset: { index: 0 } } })
-  const d3 = await home.data('d3')
-  await (await visible(home, '.d3')).tap()
-  await waitForData(home, 'd3', !d3)
-  await (await visible(home, '.d3')).tap()
-  await waitForData(home, 'd3', d3)
 
   const beforeMl = (await home.data('stats'))[0].value
   const beforeIds = (await home.data('rows')).map((row) => row.id)
@@ -872,6 +876,115 @@ async function waitForApp(mini, timeout = 4500) {
     if (Date.now() >= readyBy) throw Error('定向检查等待小程序启动超时')
     await delay(60)
   }
+}
+
+async function growthMoments() {
+  const started = Date.now(), build = simulatorBuild(), mini = await connectSimulator(build)
+  const mode = (large) => mini.evaluate((large) => getApp().growthMomentsMode(large), large)
+  try {
+    await waitForApp(mini, 6500)
+    if ((await mini.currentPage())?.path !== 'pages/home/index')
+      await mini.callWxMethod('switchTab', { url: '/pages/home/index' })
+    const home = await currentRoute(mini, 'pages/home/index')
+    // Exercise the normal record writer against an in-memory family on all three pages.
+    await mini.evaluate(() => {
+      const family = require('utils/family.js'), store = require('utils/store.js')
+      const { dateKey, shift } = require('utils/date.js'), { profile } = require('utils/seed.js')
+      const day = dateKey(), baby = profile({ id: store.baby().id, name: '小禾', birth: shift(day, -35) })
+      const { load, commit } = family, app = getApp(), home = getCurrentPages().slice(-1)[0]
+      const previous = { filter: home.data.filter, day: home.data.day }
+      let state = { active: baby.id, babies: [baby], large: false }
+      app.restoreGrowthMoments = () => {
+        Object.assign(family, { load, commit })
+        delete app.growthMomentsMode
+        delete app.restoreGrowthMoments
+        app.globalData.day = previous.day
+        return previous.filter
+      }
+      family.load = () => state
+      family.commit = (_, next) => { state = next }
+      app.growthMomentsMode = (large) => {
+        state.large = large
+        getCurrentPages().slice(-1)[0].refresh()
+      }
+      store.saveRecord({ type: 'moment', day, time: '10:00', text: '第一次抬头', tags: ['抬头翻身'],
+        photos: [1, 2, 3, 4, 5].map((i) => '/assets/meal-' + i + '.webp') })
+      store.saveRecord({ type: 'growth', day: shift(day, -3), time: '09:00', weight: 4.1 })
+      store.saveRecord({ type: 'growth', day, time: '16:30', weight: 4.3 })
+      home.setData({ day, filter: 0 })
+      home.refresh()
+    })
+    for (const large of [false, true]) {
+      await mode(large)
+      await visible(home, '.home-moment-thumb')
+      assert.equal(await home.data('large'), large)
+      assert.equal((await home.$$('.hero-tools .d3')).length, 0)
+      assert.equal(await (await visible(home, '.moments-more')).text(), '+1')
+      await Promise.all([layout(mini, home), checkPhotoGrid(mini, '.moments-card .home-moment-thumb', 4, 4),
+        checkPhotoGrid(mini, '#home-timeline >>> .moment-thumb', 5, 3)])
+    }
+    await mini.callWxMethod('reLaunch', { url: '/pages/moments/index' })
+    const album = await currentRoute(mini, 'pages/moments/index')
+    for (const large of [false, true]) {
+      await mode(large)
+      await visible(album, '.photo-cell')
+      assert.equal(await album.data('large'), large)
+      await Promise.all([layout(mini, album), checkPhotoGrid(mini, '.photo-cell', 5, 3)])
+    }
+    await mini.callWxMethod('reLaunch', { url: '/pages/trends/index' })
+    const trends = await currentRoute(mini, 'pages/trends/index')
+    const views = await trends.$$('.views button')
+    assert.equal((await views[2].text()).trim(), 'WHO生长曲线')
+    await views[2].trigger('tap')
+    for (const large of [false, true]) {
+      await mode(large)
+      await visible(trends, '.growth-ranges button')
+      const ranges = await trends.$$('.growth-ranges button')
+      assert.deepEqual(await Promise.all(ranges.map(async (r) => (await r.text()).trim())), ['1周', '1月', '3月', '6月', '12月'])
+      await ranges[1].trigger('tap')
+      await waitForData(trends, 'rangeKey', '1m')
+      await ranges[0].trigger('tap')
+      await waitForData(trends, 'rangeKey', '7d')
+      await waitForData(trends, 'canvasReady', true)
+      assert.equal(await trends.data('large'), large)
+      const [first, latest] = await trends.data('points')
+      assert.equal(await trends.data('selected.id'), latest.id)
+      assert.notEqual(first.p50, latest.p50)
+      assert.equal(await (await visible(trends, '.point-value')).text(), '4.3 kg')
+      await mini.callWxMethod('pageScrollTo', { selector: '.growth-ranges', duration: 0 })
+      const canvas = await visible(trends, '#growth-canvas')
+      const [rect, viewport] = await mini.evaluate(() => new Promise((resolve) => {
+        const query = wx.createSelectorQuery()
+        query.select('#growth-canvas').boundingClientRect()
+        query.selectViewport().scrollOffset()
+        query.exec(resolve)
+      }))
+      assert.ok(viewport.scrollTop > 0, '曲线页面应已滚动')
+      const x = first.x * rect.width / 312, y = first.y * rect.height / 174
+      if (large) {
+        const finger = { identifier: 0, clientX: rect.left + x, clientY: rect.top + y,
+          pageX: rect.left + x + viewport.scrollLeft, pageY: rect.top + y + viewport.scrollTop }
+        await canvas.touchstart({ touches: [finger], changedTouches: [finger] })
+        await canvas.touchend({ touches: [], changedTouches: [finger] })
+      } else await canvas.trigger('tap', { x, y })
+      await waitForData(trends, 'selected.id', first.id)
+      assert.equal(await (await visible(trends, '.point-inspector .point-value')).text(), '4.1 kg')
+      assert.equal(await (await visible(trends, '.point-inspector .point-reference')).text(),
+        '同龄参考 P3–P97：' + first.p3 + '–' + first.p97 + ' kg（中位 P50 ' + first.p50 + '）')
+      await layout(mini, trends)
+    }
+    await mini.evaluate((build) => { getApp().simulatorBuild = build }, build)
+  } finally {
+    try {
+      const filter = await mini.evaluate(() => getApp()?.restoreGrowthMoments?.() ?? null)
+      if (filter !== null) {
+        await mini.callWxMethod('reLaunch', { url: '/pages/home/index' })
+        await currentRoute(mini, 'pages/home/index')
+        await evalPage(mini, 'filterTap', { currentTarget: { dataset: { index: filter } } })
+      }
+    } finally { await mini.disconnect() }
+  }
+  console.log('生长曲线与成长照片定向验证通过 · 390px · 标准与长辈字号 · ' + ((Date.now() - started) / 1000).toFixed(2) + 's')
 }
 
 async function agentCheck() {
@@ -1207,6 +1320,7 @@ try {
   if (process.argv[2] === 'open')
     execFileSync(cliPath, ['open', '--project', projectPath], { stdio: 'inherit', timeout: 45000 })
   else if (process.argv[2] === 'calendar') await calendar()
+  else if (process.argv[2] === 'growth-moments') await growthMoments()
   else if (process.argv[2] === 'agent') await agentCheck()
   else if (process.argv[2] === 'e2e') await e2e()
   else if (process.argv[2] === 'deploy') {
@@ -1228,12 +1342,12 @@ try {
       ],
       { stdio: 'inherit', timeout: 120000 }
     )
-  } else throw Error('请选择 open、calendar、agent、e2e 或 deploy')
+  } else throw Error('请选择 open、calendar、growth-moments、agent、e2e 或 deploy')
 } catch (e) {
   const setup = /CLI|cliPath|http port|service port|登录|扫码|not found|launch wechat|Command failed/i.test(
     e.message
   )
-  const failure = ['calendar', 'agent'].includes(process.argv[2]) ? '定向验证未通过。' : '开发者工具 E2E 未通过。'
+  const failure = ['calendar', 'agent', 'growth-moments'].includes(process.argv[2]) ? '定向验证未通过。' : '开发者工具 E2E 未通过。'
   console.error((e.stack || e.message) + '\n' + (setup ? help : failure))
   process.exitCode = 1
 }

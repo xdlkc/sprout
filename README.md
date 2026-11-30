@@ -85,13 +85,19 @@ Family histories, `USER.md`, `MEMORY.md`, recall and reflection revisions share 
 
 ### Sharing a growth moment
 
+The Growth Moments card on Daily Care shows the active baby’s latest note, date and milestone tag, plus up to four recent photos. The badge on the fourth photo counts the remaining photos. Tap a thumbnail to browse that entry’s photos in order, or tap the card to open the album. The daily timeline also shows thumbnails. Synced photo links are cached per family and can be used on startup while still valid.
+
 Use **Write a moment** on the Daily Care banner to open the composer. You can add photos in several batches, remove individual images, and edit a saved entry from the album or timeline. Photos stay on the device while offline. Family sync publishes the gallery in its original order when every photo is available in private Storage. Deleting a moment asks for confirmation. The assistant receives milestone text and tags. Gallery images go to chat only when a caregiver attaches them there. [Growth Moments page](./miniprogram/pages/moments/index.js)
 
 ### Recording growth measurements
 
+On Daily Care, tap the age badge to open the baby’s profile. To record vitamin D3, open **Health → Supplements/medicine**.
+
 Open **Growth measurements** in Daily Care. Choose **Weight only** for a home weigh-in, **All three** for a checkup, or tap weight, length and head circumference individually. Each control starts at the last known value for that measurement as of the entry time. Tap a timeline entry to add or remove a measurement. Only selected fields (`weight`, `length`, `head`) are saved and synced. The ＋ on the growth tile repeats the previous entry’s measurements and values.
 
 Voice quick entry accepts phrases such as `体重10.4斤` (5.2 kg) and `体重5.2 身长58` (5.2 kg and 58 cm). Each WHO curve plots entries containing its measurement and has a shortcut to log that measurement alone. The pediatric visit card lists the values recorded in each entry. Diaper size reminders use the latest recorded weight, even after a newer length or head measurement.
+
+In **Trends → WHO growth curve**, choose 1 week, 1 month, 3 months, 6 months or 12 months. The weekly window ends on the selected day and shows a full week on the day of birth. The monthly view shows the first month through day 30, then the most recent 30 days. Tap a point or step between readings to see its exact value, date, time, age and change since the previous measurement. The inspector shows the P3–P97 range and P50 median interpolated from the monthly WHO table, with an **Edit** button for that entry.
 
 ### CLI Commands & Environment Variables
 
@@ -104,6 +110,7 @@ Voice quick entry accepts phrases such as `体重10.4斤` (5.2 kg) and `体重5.
 | `npm test` | Executes the assistant chat and journal-card tests, behavioral tests, CloudBase PostgreSQL and family isolation, concurrent merge, JD parser, and compiler-fixture tests via `node --test` |
 | `npm run devtools:open` | Opens this project in WeChat DevTools via CLI ([scripts/devtools.mjs](./scripts/devtools.mjs)) |
 | `node scripts/devtools.mjs calendar` | Checks month navigation, activity dots, daily and monthly summaries, and 390 px layout in both text sizes with an in-memory journal. Returns to today. |
+| `node scripts/devtools.mjs growth-moments` | Checks growth point selection after scrolling, photo sizes on Daily Care, the timeline and the album, and horizontal overflow at 390 px in both text sizes using an in-memory journal. |
 | `node scripts/devtools.mjs agent` | Checks the assistant title, six model choices, thinking switch and horizontal overflow at 390 px in both text sizes. Restores the simulator’s preferences. |
 | `npm run devtools:e2e` | Checks family sync, invites, care entry, JD imports, four tabs and the 100-food picker. At 390 px both text sizes exercise the four scenarios, a live gateway reply, history restoration, contextual entries and confirmed batch saves in a disposable journal. |
 | `npm run cloud:deploy -- <env-id>` | Maintenance command for the archived native journal function |

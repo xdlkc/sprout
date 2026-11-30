@@ -6,6 +6,10 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- WHO growth curves now include week and month views. Tap a point or step between readings to see the measurement time, previous-reading change and interpolated WHO reference values.
+  WHO 生长曲线新增周视图和月视图。点选或逐条切换测量点，可查看测量时间、较上次的变化及插值得到的同龄 WHO 参考值。
+- The Daily Care Growth Moments card shows the latest entry and up to four recent photo thumbnails. Tap a thumbnail to preview that entry’s gallery.
+  首页成长记录卡片展示最新一条记录和最多四张近期照片，点缩略图即可预览该条记录的整组照片。
 - The Apple Calendar-style journal picker shows monthly totals, activity dots and a selected-day agenda. Caregivers can open a day from the date stepper or timeline and pick dates inline when filling out forms. Run `node scripts/devtools.mjs calendar` for the calendar’s 390 px simulator check in both text sizes.
   新增 Apple 日历风格的手记日期选择器，可查看月汇总、活动圆点和选中日期的明细。从日期栏或时间线可打开当天手记，填写表单时可就地选日。运行 `node scripts/devtools.mjs calendar` 可在 390 px 模拟器上定向检查两种字号。
 - Yaya Assistant shows the baby’s exact age and today’s journal totals, offers four photo and routine scenarios, and streams formatted replies with Stop, Retry, Copy and follow-up questions. Caregivers can resume and delete local threads per family and baby, and confirm several journal cards together. Trends and Meals now open their AI scenes directly from the page title.
@@ -58,6 +62,8 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- Daily Care’s hero now opens the baby’s profile from the age badge. The adjacent D3 toggle has been removed. Vitamin D3 can be logged under Health.
+  首页保留日龄标签作为宝宝档案入口，移除旁边的 D3 开关。维生素 D3 可在健康记录中登记。
 - Both GitHub READMEs now use the Sprout (安芽记) name and document the on-demand verification workflow.
   中英文仓库说明统一使用「安芽记 · Sprout」，并记录按功能运行验证的方法。
 - **Breaking**: Point assistant clients at CloudRun, sign in to a family, and send its `familyCode` and WeChat Bearer JWT. Configure vendor keys and routes in `/admin`. The explicit `--data-dir` backend uses JSON. Back up legacy SQLite data separately. Apply the follow-up concurrency migration before serving cloud traffic. The Mini-Program preserves journals from older custom environments in local archives.
@@ -77,6 +83,8 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- Moment photos have visible thumbnail grids in the timeline, album and composer. Valid signed photo links survive a cold launch per family, and GIF, HEIC and HEIF uploads retain their image types.
+  修复时间线、相册和编辑框中照片缩略图折叠的问题。各家庭可在冷启动时使用仍有效的照片签名链接，GIF、HEIC 和 HEIF 上传时保留原图片类型。
 - Chat now requests chunked delivery on real iPhones even when WeChat’s capability probes report otherwise. Chinese replies and reasoning arrive at common punctuation or in short runs of text. The official DeepSeek endpoint receives the supported `deepseek-v4-flash` wire ID for the DeepSeek V4.1 Flash selection.
   修复微信能力检测在 iPhone 真机上误判、导致聊天等待整段回复的问题。中文正文和思考内容按常见标点或短文本片段推送。选择 DeepSeek V4.1 Flash 时，官方接口收到兼容的模型标识 `deepseek-v4-flash`。
 - Fixed real-device assistant connections by routing chat through the whitelisted `tcloudbasegateway.com` OpenAPI path `/v1/cloudrun/anxinya-harness`. The first send waits for family sync, and opening the assistant wakes the container. Chat retries a gateway cold-start rejection once. Operators access the console at `https://<your-cloudrun-domain>/admin`.

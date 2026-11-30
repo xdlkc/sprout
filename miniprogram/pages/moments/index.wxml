@@ -35,7 +35,7 @@
         <view wx:if="{{item.photos.length}}" class="photo-grid cols-{{item.columns}}">
           <button wx:for="{{item.photoIndexes}}" wx:for-item="i" wx:key="*this" class="photo-cell"
             data-id="{{item.id}}" data-index="{{i}}" bindtap="preview" aria-label="预览第 {{i + 1}} 张照片">
-            <image mode="aspectFill" src="{{item.photos[i]}}" />
+            <image class="moment-photo" mode="aspectFill" src="{{item.photos[i]}}" />
           </button>
         </view>
         <view wx:if="{{item.tags.length}}" class="tags">
@@ -62,11 +62,11 @@
       <text class="field-label photo-label">照片</text>
       <view class="picker-grid">
         <view wx:for="{{picked}}" wx:key="index" class="picked-cell">
-          <image src="{{item.src}}" mode="aspectFill" />
+          <image class="moment-photo" src="{{item.src}}" mode="aspectFill" />
           <button class="remove-photo" data-index="{{index}}" catchtap="removePhoto" aria-label="移除第 {{index + 1}} 张照片">×</button>
         </view>
         <button wx:if="{{picked.length < 9}}" class="add-photos" bindtap="addPhotos" disabled="{{picking}}">
-          <text>＋ 添加照片</text><text>({{picked.length}}/9)</text>
+          <view class="add-photos-label"><text>＋ 添加照片</text><text>({{picked.length}}/9)</text></view>
         </button>
       </view>
       <choice-group id="moment-tags" label="里程碑标签" field="tags" choices="{{tagChoices}}" multi value="{{draft.tags}}" bind:choose="toggleTag" />
