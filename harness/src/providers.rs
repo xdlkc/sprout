@@ -7,11 +7,60 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{collections::HashSet, time::Instant};
 
-#[derive(Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Protocol {
     Openai,
     Anthropic,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ThinkingEffort {
+    Off,
+    Low,
+    Medium,
+    High,
+}
+
+impl ThinkingEffort {
+    pub fn from_request(thinking: Option<bool>, effort: Option<&str>) -> Self {
+        match effort
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(|s| s.to_ascii_lowercase())
+            .as_deref()
+        {
+            Some("off" | "none" | "disabled") => Self::Off,
+            Some("low") => Self::Low,
+            Some("medium") => Self::Medium,
+            Some("high") => Self::High,
+            _ if thinking == Some(false) => Self::Off,
+            _ => Self::Medium,
+        }
+    }
+
+    pub fn emit_reasoning(self) -> bool {
+        self != Self::Off
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Low => "low",
+            Self::Medium => "medium",
+            Self::High => "high",
+        }
+    }
+
+    pub fn anthropic_budget_tokens(self) -> Option<u32> {
+        match self {
+            Self::Off => None,
+            Self::Low => Some(1024),
+            Self::Medium => Some(4096),
+            Self::High => Some(12000),
+        }
+    }
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -250,6 +299,15 @@ pub struct Route {
 }
 
 impl Route {
+    pub fn supports_openai_thinking(&self) -> bool {
+        let id = self.id.to_ascii_lowercase();
+        let model = self.wire_model.to_ascii_lowercase();
+        matches!(id.as_str(), "glm" | "zhipu" | "kimi" | "moonshot")
+            || model.starts_with("glm")
+            || model.starts_with("kimi")
+            || model.starts_with("moonshot")
+    }
+
     pub(crate) fn request(&self, app: &App) -> Result<reqwest::RequestBuilder> {
         if self.key.is_empty() {
             return Err(Error::upstream("Vendor API key is not configured"));
@@ -556,7 +614,7 @@ pub async fn ping(app: &App, provider: Option<&str>, model: Option<&str>) -> Res
         messages: &[json!({"role":"user","content":"Reply OK."})],
         tools: &[],
         max_tokens: 8,
-        thinking: None,
+        effort: None,
     };
     // A thinking model can spend all eight probe tokens on private reasoning.
     // A valid response envelope establishes connectivity without exposing its content.

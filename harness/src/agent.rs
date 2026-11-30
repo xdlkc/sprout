@@ -124,12 +124,19 @@ pub struct Chat {
     pub provider: Option<String>,
     pub model: Option<String>,
     pub thinking: Option<bool>,
+    #[serde(default, alias = "thinkingEffort", alias = "thinking_effort")]
+    pub thinking_effort: Option<String>,
     pub day: Option<String>,
     pub active_baby_id: Option<String>,
     pub message: String,
     pub session_id: Option<String>,
     pub images: Vec<Image>,
     pub baby_context: Value,
+}
+impl Chat {
+    pub fn effort(&self) -> wire::ThinkingEffort {
+        wire::ThinkingEffort::from_request(self.thinking, self.thinking_effort.as_deref())
+    }
 }
 pub fn session_id(id: Option<&str>) -> Result<String> {
     let Some(id) = id else {
@@ -248,6 +255,7 @@ pub async fn chat(turn: Prepared, sink: Option<&Sink>) -> Result<Value> {
     let cfg = &platform.config;
     let req = request.chat;
     let route = cfg.route(req.provider.as_deref(), req.model.as_deref())?;
+    let effort = req.effort();
     let steps = request.max_steps.unwrap_or(cfg.max_steps);
     if steps == 0 || steps > cfg.max_steps {
         return Err(Error::bad("Invalid step limit"));
@@ -295,7 +303,7 @@ pub async fn chat(turn: Prepared, sink: Option<&Sink>) -> Result<Value> {
             messages: &ms,
             tools: &[],
             max_tokens: 1200,
-            thinking: req.thinking,
+            effort: Some(effort),
         };
         let result = wire::complete(app, &vision, &c, None).await?;
         let safe = secrets::redact(&result.text, &keys);
@@ -348,7 +356,7 @@ pub async fn chat(turn: Prepared, sink: Option<&Sink>) -> Result<Value> {
             messages: &messages,
             tools: &defs,
             max_tokens: 4096,
-            thinking: req.thinking,
+            effort: Some(effort),
         };
         let reply = wire::complete(app, &route, &c, sink).await?;
         if reply.calls.is_empty() {

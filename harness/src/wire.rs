@@ -1,3 +1,4 @@
+pub use crate::providers::ThinkingEffort;
 use crate::{
     App, Error, Result,
     providers::{Protocol, Route},
@@ -60,8 +61,9 @@ pub struct Completion<'a> {
     pub messages: &'a [Value],
     pub tools: &'a [Value],
     pub max_tokens: u32,
-    pub thinking: Option<bool>,
+    pub effort: Option<ThinkingEffort>,
 }
+pub type TurnRequest<'a> = Completion<'a>;
 /// Consumer progress is a closed vocabulary, independent of operator trace payloads.
 pub enum Stage {
     Journal,
@@ -188,10 +190,17 @@ pub(crate) async fn send(
             json!({"model":r.wire_model,"messages":ms,"max_tokens":c.max_tokens})
         }
         Protocol::Anthropic => {
-            let mut b =
-                json!({"model":r.wire_model,"messages":c.messages,"max_tokens":c.max_tokens});
+            let budget = c.effort.and_then(ThinkingEffort::anthropic_budget_tokens);
+            let max_tokens = match budget {
+                Some(b) => c.max_tokens.max(b + 2048),
+                None => c.max_tokens,
+            };
+            let mut b = json!({"model":r.wire_model,"messages":c.messages,"max_tokens":max_tokens});
             if !c.system.is_empty() {
                 b["system"] = json!(c.system);
+            }
+            if let Some(tokens) = budget {
+                b["thinking"] = json!({"type":"enabled","budget_tokens":tokens});
             }
             b
         }
@@ -204,16 +213,35 @@ pub(crate) async fn send(
     }
     body["stream"] = json!(stream);
     if r.protocol == Protocol::Openai
-        && matches!(r.id.as_str(), "glm" | "kimi")
-        && let Some(flag) = c.thinking
+        && let Some(effort) = c.effort
     {
-        body["thinking"] = json!({"type": if flag { "enabled" } else { "disabled" }});
+        match effort {
+            ThinkingEffort::Off => {
+                if r.supports_openai_thinking() {
+                    body["thinking"] = json!({"type":"disabled"});
+                }
+            }
+            ThinkingEffort::Low | ThinkingEffort::Medium | ThinkingEffort::High => {
+                body["reasoning_effort"] = json!(effort.as_str());
+                if r.supports_openai_thinking() {
+                    body["thinking"] = json!({"type":"enabled"});
+                }
+            }
+        }
     }
     let mut response = r.request(app)?.json(&body).send().await?;
     if response.status() == reqwest::StatusCode::BAD_REQUEST
-        && body.as_object_mut().unwrap().remove("thinking").is_some()
+        && let Some(obj) = body.as_object_mut()
     {
-        response = r.request(app)?.json(&body).send().await?;
+        let mut stripped = false;
+        stripped |= obj.remove("thinking").is_some();
+        stripped |= obj.remove("reasoning_effort").is_some();
+        if stripped {
+            if r.protocol == Protocol::Anthropic {
+                obj.insert("max_tokens".into(), json!(c.max_tokens));
+            }
+            response = r.request(app)?.json(&body).send().await?;
+        }
     }
     if !response.status().is_success() {
         return Err(Error::upstream(format!(
@@ -230,6 +258,7 @@ pub async fn complete(
     sink: Option<&Sink>,
 ) -> Result<Reply> {
     Stage::Writing.emit(sink).await?;
+    let emit_reasoning = c.effort.is_none_or(ThinkingEffort::emit_reasoning);
     let response = send(app, r, c, sink.is_some()).await?;
     if response
         .headers()
@@ -237,7 +266,7 @@ pub async fn complete(
         .and_then(|h| h.to_str().ok())
         .is_some_and(|s| s.starts_with("text/event-stream"))
     {
-        assemble(r.protocol, response, sink, c.thinking).await
+        assemble(r.protocol, response, sink, emit_reasoning).await
     } else {
         let v = json_response(response).await?;
         let a = match r.protocol {
@@ -247,7 +276,7 @@ pub async fn complete(
         let reply = reply(r.protocol, a)?;
         if let Some(s) = sink {
             // Some providers honor the chat request but return one JSON message.
-            if c.thinking != Some(false) {
+            if emit_reasoning {
                 let reasoning = match r.protocol {
                     Protocol::Openai => reply.assistant["reasoning_content"]
                         .as_str()
@@ -289,7 +318,7 @@ async fn assemble(
     protocol: Protocol,
     response: reqwest::Response,
     sink: Option<&Sink>,
-    thinking: Option<bool>,
+    emit_reasoning: bool,
 ) -> Result<Reply> {
     let stream = events(response);
     futures_util::pin_mut!(stream);
@@ -366,7 +395,7 @@ async fn assemble(
             }
         }
         if let Some(s) = sink {
-            if let Some(f) = reasoning.filter(|f| !f.is_empty() && thinking != Some(false)) {
+            if let Some(f) = reasoning.filter(|f| !f.is_empty() && emit_reasoning) {
                 if !started_thinking && !started_writing {
                     Stage::Thinking.emit(sink).await?;
                     started_thinking = true;

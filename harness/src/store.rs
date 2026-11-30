@@ -13,6 +13,9 @@ use std::{
     time::Duration,
 };
 
+pub const AI_NOT_ENABLED_CODE: &str = "AI_NOT_ENABLED";
+pub const AI_NOT_ENABLED_MSG: &str = "当前家庭尚未开通芽芽 AI 权限，请联系管理员在后台开启";
+
 pub type Result<T> = std::result::Result<T, Error>;
 #[derive(Debug)]
 pub struct Error(pub StatusCode, pub String);
@@ -25,6 +28,9 @@ impl Error {
     }
     pub fn forbidden() -> Self {
         Self(StatusCode::FORBIDDEN, "FAMILY_FORBIDDEN".into())
+    }
+    pub fn ai_not_enabled() -> Self {
+        Self(StatusCode::FORBIDDEN, AI_NOT_ENABLED_CODE.into())
     }
     pub fn bad(msg: impl Into<String>) -> Self {
         Self(StatusCode::BAD_REQUEST, msg.into())
@@ -47,6 +53,16 @@ impl std::fmt::Display for Error {
 impl std::error::Error for Error {}
 impl IntoResponse for Error {
     fn into_response(self) -> Response {
+        if self.1 == AI_NOT_ENABLED_CODE {
+            return (
+                self.0,
+                Json(json!({
+                    "code": AI_NOT_ENABLED_CODE,
+                    "error": AI_NOT_ENABLED_MSG,
+                })),
+            )
+                .into_response();
+        }
         (self.0, Json(json!({"error":self.1}))).into_response()
     }
 }
@@ -183,8 +199,25 @@ impl Gateway {
             .send()
             .await?;
         let consumer = rpc == "anxinya_family_agent_rpc" && apikey == self.publishable;
-        if !res.status().is_success() {
-            return Err(match (consumer, res.status().as_u16()) {
+        let status = res.status();
+        if !status.is_success() {
+            if let Ok(v) = crate::wire::json_response(res).await {
+                let msg = v["message"]
+                    .as_str()
+                    .or_else(|| v["error"]["code"].as_str())
+                    .or_else(|| v["code"].as_str())
+                    .unwrap_or("");
+                if msg.contains("AI_NOT_ENABLED") {
+                    return Err(Error::ai_not_enabled());
+                }
+                if msg.contains("FAMILY_NOT_FOUND") {
+                    return Err(Error::missing("FAMILY_NOT_FOUND"));
+                }
+                if msg.contains("ADMIN_FORBIDDEN") {
+                    return Err(Error::forbidden());
+                }
+            }
+            return Err(match (consumer, status.as_u16()) {
                 (true, 401) => Error::wechat(),
                 (true, 403) => Error::forbidden(),
                 _ => Error::upstream("CloudBase RPC unavailable"),
@@ -198,6 +231,8 @@ impl Gateway {
             return Err(match error["code"].as_str() {
                 Some("WECHAT_AUTH_REQUIRED") => Error::wechat(),
                 Some("FAMILY_FORBIDDEN") => Error::forbidden(),
+                Some("AI_NOT_ENABLED") => Error::ai_not_enabled(),
+                Some("FAMILY_NOT_FOUND") => Error::missing("FAMILY_NOT_FOUND"),
                 Some("WRITE_CONFLICT") => Error::conflict("Concurrent change; reload and retry"),
                 Some("HASH_MISMATCH" | "INVALID_LEDGER") => {
                     Error::conflict("Revision cannot be rolled back")

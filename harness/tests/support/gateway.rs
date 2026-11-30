@@ -44,6 +44,7 @@ struct Family {
     recall: Vec<Value>,
     ledger: Vec<Value>,
     snapshot: Value,
+    ai_enabled: bool,
 }
 impl Default for Family {
     fn default() -> Self {
@@ -57,6 +58,7 @@ impl Default for Family {
             recall: vec![],
             ledger: vec![],
             snapshot: Value::Null,
+            ai_enabled: true,
         }
     }
 }
@@ -96,6 +98,16 @@ impl Pg {
             .entry(code.into())
             .or_default()
             .snapshot = snapshot;
+    }
+    #[allow(dead_code)]
+    pub fn set_ai_enabled(&self, code: &str, enabled: bool) {
+        self.db
+            .lock()
+            .unwrap()
+            .families
+            .entry(code.into())
+            .or_default()
+            .ai_enabled = enabled;
     }
     pub fn use_reflection_queue(&self) {
         self.db.lock().unwrap().queued_reflection = true;
@@ -155,7 +167,55 @@ async fn handle(
                 json!({"ok":true,"config":db.config})
             }
             "listFamilies" => {
-                json!({"families":db.families.keys().map(|c|json!({"familyCode":c,"familyName":c,"babyNames":[],"memberCount":1,"sessionCount":db.families[c].sessions.len()})).collect::<Vec<_>>()})
+                json!({"families":db.families.iter().map(|(c, f)| {
+                    let babies: Vec<Value> = f.snapshot["babies"]
+                        .as_array()
+                        .map(|arr| arr.iter().filter_map(|b| b["name"].as_str().map(|s| json!(s))).collect())
+                        .unwrap_or_default();
+                    let record_count: usize = f.snapshot["babies"]
+                        .as_array()
+                        .map(|arr| arr.iter().map(|b| b["records"].as_array().map_or(0, Vec::len)).sum())
+                        .unwrap_or(0);
+                    json!({
+                        "code": c,
+                        "familyCode": c,
+                        "familyName": c,
+                        "aiEnabled": f.ai_enabled,
+                        "babies": babies,
+                        "babyNames": babies,
+                        "memberCount": 1,
+                        "recordCount": record_count,
+                        "sessionCount": f.sessions.len(),
+                        "revision": 1,
+                        "updatedAt": "2026-11-30 09:00:00",
+                    })
+                }).collect::<Vec<_>>()})
+            }
+            "setFamilyAiAccess" => {
+                let code = p["code"]
+                    .as_str()
+                    .or_else(|| p["familyCode"].as_str())
+                    .unwrap_or("")
+                    .trim()
+                    .to_ascii_uppercase();
+                let enabled = p["aiEnabled"]
+                    .as_bool()
+                    .or_else(|| p["ai_enabled"].as_bool())
+                    .unwrap_or(false);
+                let Some(f) = db.families.get_mut(&code) else {
+                    return (
+                        StatusCode::BAD_REQUEST,
+                        Json(json!({"code": "P0001", "message": "FAMILY_NOT_FOUND"})),
+                    )
+                        .into_response();
+                };
+                f.ai_enabled = enabled;
+                json!({
+                    "code": code,
+                    "familyCode": code,
+                    "aiEnabled": f.ai_enabled,
+                    "updatedAt": "2026-11-30 09:00:00",
+                })
             }
             _ => panic!("Unexpected platform operation: {action}"),
         }
@@ -176,6 +236,13 @@ async fn handle(
         }
         let queued_reflection = db.queued_reflection;
         let f = db.families.entry(code.into()).or_default();
+        if token != SERVICE && !f.ai_enabled {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({"code": "P0001", "message": "AI_NOT_ENABLED"})),
+            )
+                .into_response();
+        }
         let sid = p["sessionId"].as_str().unwrap_or("");
         match action {
             "loadContext" => {

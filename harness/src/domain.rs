@@ -18,12 +18,240 @@ struct Catalog {
     foods: std::collections::HashMap<String, Serving>,
     exposure_aliases: std::collections::HashSet<String>,
 }
-static CATALOG: LazyLock<Catalog> =
-    LazyLock::new(|| serde_json::from_str(include_str!("../data/nutrients.json")).unwrap());
+
+const EXTRA_POSTPARTUM_FOODS: &[(&str, [f64; 4], &[&str])] = &[
+    // 月子汤饮
+    ("花生猪蹄汤", [14.0, 1.2, 32.0, 1.1], &["nuts"]),
+    ("通草排骨汤", [12.0, 0.9, 28.0, 0.2], &[]),
+    ("当归生姜羊肉汤", [16.0, 2.1, 18.0, 0.3], &[]),
+    ("乌鸡红枣汤", [14.0, 1.8, 22.0, 0.8], &[]),
+    ("清炖鸽子汤", [15.0, 2.6, 18.0, 0.0], &[]),
+    ("木瓜鲫鱼汤", [13.0, 1.1, 78.0, 0.9], &["seafood"]),
+    ("木瓜牛奶炖雪蛤", [8.5, 0.4, 180.0, 1.2], &["dairy"]),
+    ("莲藕排骨汤", [13.0, 1.4, 38.0, 2.6], &[]),
+    ("山药排骨汤", [13.0, 1.1, 30.0, 1.2], &[]),
+    ("冬瓜排骨汤", [11.0, 0.9, 26.0, 0.8], &[]),
+    ("丝瓜鸡蛋汤", [7.2, 1.1, 42.0, 1.1], &["egg"]),
+    ("酒酿圆子", [4.8, 0.8, 24.0, 0.9], &["egg"]),
+    ("猪脚姜", [16.0, 2.2, 48.0, 0.6], &["egg"]),
+    ("红糖鸡蛋水", [6.5, 1.6, 38.0, 0.0], &["egg"]),
+    ("黄芪炖鸡汤", [14.0, 1.3, 18.0, 0.2], &[]),
+    ("海带豆腐汤", [8.2, 1.6, 128.0, 1.8], &["soy"]),
+    ("紫菜蛋花汤", [6.8, 1.5, 58.0, 0.9], &["egg"]),
+    ("西红柿牛腩汤", [16.0, 2.1, 24.0, 1.4], &[]),
+    ("萝卜羊肉汤", [15.0, 1.8, 26.0, 1.2], &[]),
+    ("银耳莲子羹", [2.4, 0.9, 28.0, 2.8], &[]),
+    ("红豆薏米水", [3.2, 1.1, 18.0, 2.4], &[]),
+    ("陈皮红豆沙", [4.6, 1.5, 25.0, 3.5], &[]),
+    ("黑芝麻糊", [4.2, 2.5, 160.0, 2.4], &["sesame"]),
+    ("生化汤", [0.8, 0.6, 14.0, 0.2], &[]),
+    // 主食粥面
+    ("南瓜小米粥", [3.2, 1.2, 18.0, 1.6], &[]),
+    ("红枣山药粥", [3.5, 1.3, 22.0, 1.8], &[]),
+    ("黑米粥", [3.8, 1.6, 16.0, 2.2], &[]),
+    ("八宝粥", [4.5, 1.5, 24.0, 2.8], &["nuts"]),
+    ("紫薯粥", [2.8, 0.9, 20.0, 2.1], &[]),
+    ("皮蛋瘦肉粥", [9.5, 1.6, 28.0, 0.6], &["egg"]),
+    ("青菜瘦肉粥", [8.8, 1.4, 42.0, 1.2], &[]),
+    ("鸡丝粥", [9.2, 1.0, 18.0, 0.6], &[]),
+    ("海鲜粥", [11.5, 1.2, 48.0, 0.6], &["seafood"]),
+    ("白米饭", [4.0, 0.3, 15.0, 0.6], &[]),
+    ("二米饭", [4.2, 0.9, 16.0, 1.6], &[]),
+    ("糙米饭", [4.5, 1.2, 18.0, 2.9], &[]),
+    ("花卷", [4.2, 0.7, 16.0, 1.0], &["wheat"]),
+    ("肉包", [8.5, 1.4, 24.0, 1.1], &["wheat"]),
+    ("菜包", [5.2, 1.1, 45.0, 1.8], &["wheat"]),
+    ("豆沙包", [5.0, 1.2, 22.0, 2.0], &["wheat"]),
+    ("小笼包", [9.6, 1.5, 26.0, 0.9], &["wheat"]),
+    ("水饺", [9.2, 1.4, 32.0, 1.5], &["wheat"]),
+    ("馄饨", [8.4, 1.2, 28.0, 1.2], &["wheat"]),
+    ("阳春面", [6.8, 1.1, 20.0, 1.8], &["wheat"]),
+    ("鸡蛋面", [11.5, 1.8, 42.0, 1.9], &["wheat", "egg"]),
+    ("鸡汤面", [13.0, 1.5, 28.0, 1.8], &["wheat"]),
+    ("牛肉面", [16.5, 2.6, 26.0, 2.0], &["wheat"]),
+    ("米粉", [3.8, 0.5, 12.0, 0.8], &[]),
+    ("河粉", [3.6, 0.4, 14.0, 0.6], &[]),
+    ("年糕", [3.5, 0.4, 12.0, 0.7], &[]),
+    ("发糕", [4.0, 0.8, 18.0, 1.0], &["wheat"]),
+    ("铁棍山药", [2.4, 0.5, 20.0, 1.6], &[]),
+    // 猪牛羊肉
+    ("猪里脊", [26.0, 1.5, 8.0, 0.0], &[]),
+    ("猪排骨", [20.0, 1.2, 22.0, 0.0], &[]),
+    ("猪蹄", [22.0, 1.1, 28.0, 0.0], &[]),
+    ("猪肝", [21.0, 22.6, 10.0, 0.0], &[]),
+    ("猪肚", [18.0, 1.6, 14.0, 0.0], &[]),
+    ("猪腰", [16.0, 6.5, 12.0, 0.0], &[]),
+    ("猪心", [17.0, 4.3, 12.0, 0.0], &[]),
+    ("红烧肉", [16.0, 1.4, 12.0, 0.0], &["soy"]),
+    ("牛里脊", [27.0, 2.8, 10.0, 0.0], &[]),
+    ("牛腩", [22.0, 2.4, 14.0, 0.0], &[]),
+    ("牛腱子", [26.0, 2.9, 12.0, 0.0], &[]),
+    ("牛尾", [21.0, 2.2, 18.0, 0.0], &[]),
+    ("肥牛", [18.0, 2.1, 10.0, 0.0], &[]),
+    ("羊排", [21.0, 2.0, 15.0, 0.0], &[]),
+    ("羊腿肉", [24.0, 2.3, 12.0, 0.0], &[]),
+    // 禽蛋滋补
+    ("土鸡蛋", [6.6, 1.1, 28.0, 0.0], &["egg"]),
+    ("蒸水蛋", [6.5, 0.9, 30.0, 0.0], &["egg"]),
+    ("荷包蛋", [6.4, 1.0, 27.0, 0.0], &["egg"]),
+    ("炒鸡蛋", [7.2, 1.1, 30.0, 0.0], &["egg"]),
+    ("乌鸡", [22.0, 2.1, 18.0, 0.0], &[]),
+    ("老母鸡", [21.0, 1.6, 16.0, 0.0], &[]),
+    ("鸡腿肉", [20.0, 1.4, 12.0, 0.0], &[]),
+    ("三黄鸡", [20.5, 1.3, 14.0, 0.0], &[]),
+    ("乳鸽", [23.0, 3.8, 18.0, 0.0], &[]),
+    ("老鸭", [19.5, 2.2, 14.0, 0.0], &[]),
+    ("鹅肉", [20.0, 2.5, 13.0, 0.0], &[]),
+    ("花胶", [28.0, 1.2, 35.0, 0.0], &["seafood"]),
+    ("燕窝", [4.5, 0.4, 18.0, 0.0], &[]),
+    ("海参", [16.5, 1.8, 68.0, 0.0], &["seafood"]),
+    // 鱼虾水产
+    ("鲈鱼", [20.0, 0.8, 56.0, 0.0], &["seafood"]),
+    ("银鳕鱼", [18.5, 0.5, 18.0, 0.0], &["seafood"]),
+    ("黄花鱼", [18.0, 0.9, 42.0, 0.0], &["seafood"]),
+    ("鲳鱼", [18.5, 0.8, 38.0, 0.0], &["seafood"]),
+    ("草鱼", [17.5, 0.8, 38.0, 0.0], &["seafood"]),
+    ("黑鱼", [19.5, 1.1, 62.0, 0.0], &["seafood"]),
+    ("鲤鱼", [17.6, 1.0, 50.0, 0.0], &["seafood"]),
+    ("明虾", [20.5, 0.8, 68.0, 0.0], &["seafood"]),
+    ("虾仁", [19.0, 0.7, 55.0, 0.0], &["seafood"]),
+    ("河虾", [18.5, 1.2, 120.0, 0.0], &["seafood"]),
+    ("扇贝", [14.0, 2.6, 52.0, 0.0], &["seafood"]),
+    ("生蚝", [11.0, 4.5, 65.0, 0.0], &["seafood"]),
+    ("鲍鱼", [15.0, 2.2, 48.0, 0.0], &["seafood"]),
+    ("蛤蜊", [11.5, 3.8, 72.0, 0.0], &["seafood"]),
+    ("鱿鱼", [17.0, 0.9, 28.0, 0.0], &["seafood"]),
+    ("海带", [1.2, 0.9, 62.0, 1.8], &[]),
+    ("裙带菜", [1.8, 1.4, 96.0, 2.2], &[]),
+    ("紫菜", [2.6, 2.1, 78.0, 1.6], &[]),
+    // 豆奶制品
+    ("温牛奶", [6.6, 0.1, 220.0, 0.0], &["dairy"]),
+    ("孕妇奶粉", [7.8, 3.2, 280.0, 0.8], &["dairy"]),
+    ("黑豆浆", [6.8, 1.4, 42.0, 1.6], &["soy"]),
+    ("嫩豆腐", [7.5, 1.1, 88.0, 0.6], &["soy"]),
+    ("千张", [16.0, 2.4, 160.0, 1.2], &["soy"]),
+    ("腐竹", [18.0, 2.5, 150.0, 1.0], &["soy"]),
+    ("豆干", [15.0, 2.1, 180.0, 1.2], &["soy"]),
+    ("毛豆", [11.0, 2.3, 68.0, 4.0], &["soy"]),
+    ("豌豆", [6.2, 1.5, 25.0, 4.5], &[]),
+    ("鹰嘴豆", [8.8, 2.6, 48.0, 5.8], &[]),
+    // 时令蔬菜
+    ("菜心", [1.6, 1.2, 92.0, 1.6], &[]),
+    ("上海青", [1.5, 1.1, 98.0, 1.4], &[]),
+    ("花椰菜", [2.1, 0.7, 28.0, 2.2], &[]),
+    ("芥蓝", [2.2, 1.1, 118.0, 2.0], &[]),
+    ("空心菜", [2.0, 1.8, 95.0, 1.9], &[]),
+    ("苋菜", [2.5, 2.9, 150.0, 2.1], &[]),
+    ("茼蒿", [1.8, 1.6, 68.0, 1.7], &[]),
+    ("芹菜", [1.0, 0.8, 48.0, 1.8], &[]),
+    ("韭菜", [2.1, 1.5, 42.0, 2.2], &[]),
+    ("大白菜", [1.3, 0.5, 50.0, 1.1], &[]),
+    ("包菜", [1.4, 0.5, 45.0, 1.6], &[]),
+    ("荷兰豆", [2.8, 1.2, 42.0, 2.4], &[]),
+    ("四季豆", [2.0, 1.1, 44.0, 2.5], &[]),
+    ("豆芽", [2.6, 0.9, 24.0, 1.6], &["soy"]),
+    ("西葫芦", [0.9, 0.4, 18.0, 1.0], &[]),
+    ("苦瓜", [1.0, 0.6, 16.0, 1.8], &[]),
+    ("西红柿", [0.9, 0.4, 10.0, 1.2], &[]),
+    ("彩椒", [1.1, 0.5, 14.0, 1.8], &[]),
+    // 菌菇根茎
+    ("白萝卜", [0.8, 0.4, 28.0, 1.4], &[]),
+    ("茭白", [1.4, 0.5, 12.0, 1.9], &[]),
+    ("竹笋", [2.4, 0.6, 14.0, 2.8], &[]),
+    ("莴笋", [1.0, 0.6, 22.0, 1.3], &[]),
+    ("洋葱", [1.1, 0.5, 24.0, 1.7], &[]),
+    ("百合", [3.2, 0.8, 16.0, 1.8], &[]),
+    ("平菇", [2.0, 0.8, 8.0, 2.3], &[]),
+    ("金针菇", [2.4, 1.1, 6.0, 2.7], &[]),
+    ("杏鲍菇", [1.8, 0.6, 8.0, 2.4], &[]),
+    ("茶树菇", [2.8, 1.4, 14.0, 3.2], &[]),
+    ("松茸", [2.6, 1.2, 10.0, 2.9], &[]),
+    ("竹荪", [2.5, 1.1, 15.0, 3.0], &[]),
+    ("猴头菇", [2.7, 1.3, 12.0, 2.8], &[]),
+    // 温和水果 & 坚果加餐
+    ("熟苹果", [0.3, 0.2, 6.0, 2.2], &[]),
+    ("奇异果", [1.1, 0.3, 34.0, 3.0], &[]),
+    ("车厘子", [1.1, 0.4, 13.0, 2.1], &[]),
+    ("沃柑", [0.9, 0.2, 36.0, 2.0], &[]),
+    ("柚子", [0.8, 0.2, 24.0, 1.6], &[]),
+    ("雪梨", [0.4, 0.2, 9.0, 3.0], &[]),
+    ("水蜜桃", [0.9, 0.3, 6.0, 1.5], &[]),
+    ("哈密瓜", [0.6, 0.2, 12.0, 0.9], &[]),
+    ("芒果", [0.7, 0.2, 10.0, 1.6], &[]),
+    ("桂圆", [1.2, 0.6, 14.0, 1.1], &[]),
+    ("荔枝", [0.8, 0.4, 8.0, 1.0], &[]),
+    ("核桃仁", [2.4, 0.5, 16.0, 1.1], &["nuts"]),
+    ("腰果", [3.0, 1.1, 12.0, 0.9], &["nuts"]),
+    ("开心果", [3.4, 0.8, 22.0, 1.8], &["nuts"]),
+    ("松子", [2.8, 1.0, 14.0, 1.5], &["nuts"]),
+    ("板栗", [2.4, 0.8, 18.0, 2.6], &["nuts"]),
+    ("枸杞", [1.2, 0.9, 18.0, 1.6], &[]),
+    ("全麦饼干", [3.2, 0.9, 24.0, 2.2], &["wheat"]),
+    ("苏打饼干", [2.8, 0.5, 18.0, 0.8], &["wheat"]),
+    ("蒸蛋糕", [5.4, 0.9, 32.0, 0.5], &["wheat", "egg", "dairy"]),
+    ("麦芽水", [0.4, 0.2, 8.0, 0.3], &["wheat"]),
+];
+
+const EXTRA_EXPOSURE_ALIASES: &[&str] = &[
+    "花胶",
+    "鱼胶",
+    "黑鱼",
+    "生鱼汤",
+    "黄花鱼",
+    "鲳鱼",
+    "鲍鱼",
+    "蛤蜊",
+    "花甲",
+    "墨鱼",
+    "鱿鱼",
+    "河虾",
+    "土鸡蛋",
+    "荷包蛋",
+    "猪脚姜",
+    "酒酿圆子",
+    "醪糟鸡蛋",
+    "孕妇奶粉",
+    "哺乳期奶粉",
+    "黑豆浆",
+    "嫩豆腐",
+    "千张",
+    "百叶",
+    "腰果",
+    "开心果",
+    "松子",
+];
+
+static CATALOG: LazyLock<Catalog> = LazyLock::new(|| {
+    let mut c: Catalog = serde_json::from_str(include_str!("../data/nutrients.json")).unwrap();
+    for &(name, nutrients, allergens) in EXTRA_POSTPARTUM_FOODS {
+        c.foods.entry(name.into()).or_insert_with(|| Serving {
+            nutrients,
+            allergens: allergens.iter().map(|s| (*s).into()).collect(),
+        });
+    }
+    for &alias in EXTRA_EXPOSURE_ALIASES {
+        c.exposure_aliases.insert(alias.into());
+    }
+    c
+});
+
 pub fn catalog_food_names() -> Vec<&'static str> {
     let mut names: Vec<_> = CATALOG.foods.keys().map(String::as_str).collect();
     names.sort_unstable();
     names
+}
+
+pub fn postpartum_food_examples() -> Value {
+    json!({
+        "月子汤饮": ["鲫鱼豆腐汤", "花生猪蹄汤", "通草排骨汤", "乌鸡红枣汤", "莲藕排骨汤", "山药排骨汤", "丝瓜鸡蛋汤", "五红汤", "酒酿圆子", "猪脚姜"],
+        "主食粥面": ["小米粥", "南瓜小米粥", "红枣山药粥", "杂粮饭", "白米饭", "糙米饭", "山药面", "鸡汤面", "水饺", "馄饨", "红薯", "铁棍山药"],
+        "猪牛羊肉": ["猪里脊", "猪排骨", "猪蹄", "猪肝", "猪肚", "牛肉", "牛腩", "牛腱子", "羊肉", "羊排"],
+        "禽蛋滋补": ["土鸡蛋", "蒸水蛋", "虾仁蒸蛋", "乌鸡", "老母鸡", "鸡胸肉", "乳鸽", "鸭肉", "花胶", "海参"],
+        "鱼虾水产": ["清蒸鲈鱼", "鲫鱼", "银鳕鱼", "三文鱼", "黄花鱼", "黑鱼", "基围虾", "虾仁", "扇贝", "海带", "裙带菜"],
+        "豆奶制品": ["纯牛奶", "温牛奶", "无糖酸奶", "孕妇奶粉", "豆浆", "黑豆浆", "北豆腐", "嫩豆腐", "千张", "腐竹"],
+        "时令蔬菜与菌菇": ["菠菜", "油麦菜", "菜心", "西兰花", "苋菜", "丝瓜", "莲藕", "胡萝卜", "香菇", "黑木耳", "银耳", "猴头菇"],
+        "温和水果与加餐": ["苹果热吃", "香蕉", "木瓜", "猕猴桃", "蓝莓", "樱桃", "蒸梨", "红枣", "核桃仁", "黑芝麻", "板栗", "全麦饼干"]
+    })
 }
 const HOUR: i64 = 3_600_000;
 fn object<'a>(v: &'a Value, keys: &[&str]) -> &'a Value {
@@ -471,6 +699,49 @@ pub const KINDS: [&str; 11] = [
     "health",
     "inventory",
 ];
+
+pub const INVENTORY_KINDS: [&str; 8] = [
+    "奶粉",
+    "纸尿裤",
+    "喂养器具",
+    "洗护医药",
+    "衣物床品",
+    "出行大件",
+    "洗浴日用",
+    "玩具早教",
+];
+
+pub fn default_inventory_unit(cat: &str) -> &'static str {
+    match cat {
+        "奶粉" => "g",
+        "纸尿裤" => "片",
+        "洗护医药" => "ml",
+        "衣物床品" | "玩具早教" => "件",
+        "出行大件" => "辆",
+        _ => "个",
+    }
+}
+
+fn default_inventory_size(cat: &str) -> f64 {
+    match cat {
+        "奶粉" => 800.0,
+        "纸尿裤" => 68.0,
+        "洗护医药" => 300.0,
+        _ => 1.0,
+    }
+}
+
+fn valid_inventory_unit(cat: &str, unit: &str) -> bool {
+    let u = unit.trim();
+    if u.is_empty() || u.chars().count() > 8 || u.chars().any(char::is_control) {
+        return false;
+    }
+    match cat {
+        "奶粉" => u == "g",
+        "纸尿裤" => u == "片",
+        _ => true,
+    }
+}
 pub fn action(args: &Value) -> Result<Value> {
     let kind = field(args, "type")?;
     let e = &args["fields"];
@@ -499,6 +770,10 @@ pub fn action(args: &Value) -> Result<Value> {
             "qty",
             "remaining",
             "diaperSize",
+            "clothSize",
+            "clothingSize",
+            "consumable",
+            "minStock",
             "maxWeight",
             "ratio",
             "scoop",
@@ -524,7 +799,7 @@ pub fn action(args: &Value) -> Result<Value> {
                         .all(|s| s.as_str().is_some_and(|s| !s.trim().is_empty()))
                 })
             }
-            "eczema" | "rash" | "red" | "private" => value.is_boolean(),
+            "eczema" | "rash" | "red" | "private" | "consumable" => value.is_boolean(),
             "slot" => {
                 matches!(
                     value.as_str(),
@@ -532,8 +807,8 @@ pub fn action(args: &Value) -> Result<Value> {
                 ) || value.as_u64().is_some_and(|n| n < 6)
             }
             "ml" | "pumpedMl" | "minutes" | "weight" | "length" | "head" | "temp" | "bathTemp"
-            | "qty" | "size" | "remaining" | "water" | "maxWeight" | "ratio" | "scoop"
-            | "price"
+            | "qty" | "size" | "remaining" | "water" | "maxWeight" | "minStock" | "ratio"
+            | "scoop" | "price"
                 if !(kind == "pee" && name == "weight") =>
             {
                 value.is_number()
@@ -563,6 +838,16 @@ pub fn action(args: &Value) -> Result<Value> {
         }
         "meal" => {
             strings("foods")
+                && e["foods"].as_array().is_some_and(|a| {
+                    a.len() <= 32
+                        && a.iter().all(|s| {
+                            s.as_str().is_some_and(|f| {
+                                let t = f.trim();
+                                (1..=64).contains(&t.chars().count())
+                                    && !t.chars().any(char::is_control)
+                            })
+                        })
+                })
                 && e.get("water")
                     .is_none_or(|w| w.as_f64().is_some_and(|ml| ml >= 0.))
         }
@@ -608,14 +893,22 @@ pub fn action(args: &Value) -> Result<Value> {
             _ => false,
         },
         "inventory" => {
-            nonempty("brand")
+            let cat = e["cat"].as_str().unwrap_or("");
+            let eff_size = e
+                .get("size")
+                .and_then(Value::as_f64)
+                .unwrap_or_else(|| default_inventory_size(cat));
+            let brand_ok = if cat == "奶粉" {
+                nonempty("brand")
+            } else {
+                e.get("brand").is_none_or(Value::is_string)
+            };
+            brand_ok
                 && nonempty("name")
-                && range("size", 0.1, 1_000_000.)
-                && matches!(
-                    e["cat"].as_str(),
-                    Some("奶粉" | "纸尿裤" | "洗护医药" | "喂养器具")
-                )
-                && nonempty("unit")
+                && INVENTORY_KINDS.contains(&cat)
+                && (e.get("size").is_none() || range("size", 0.1, 1_000_000.))
+                && e.get("unit")
+                    .is_none_or(|u| u.as_str().is_some_and(|s| valid_inventory_unit(cat, s)))
                 && [
                     ("maxWeight", 1., 50.),
                     ("scoop", 0.1, 100.),
@@ -625,16 +918,10 @@ pub fn action(args: &Value) -> Result<Value> {
                 ]
                 .iter()
                 .all(|(k, lo, hi)| e.get(*k).is_none() || range(k, *lo, *hi))
-                && (e["cat"] != "奶粉" || e["unit"] == "g")
-                && (e["cat"] != "纸尿裤" || e["unit"] == "片")
                 && e.get("qty")
                     .is_none_or(|n| n.as_u64().is_some_and(|n| (1..=9999).contains(&n)))
                 && e.get("remaining").is_none_or(|_| {
-                    range(
-                        "remaining",
-                        0.,
-                        e["size"].as_f64().unwrap_or(0.) * e["qty"].as_f64().unwrap_or(1.),
-                    )
+                    range("remaining", 0., eff_size * e["qty"].as_f64().unwrap_or(1.))
                 })
         }
         _ => false,
@@ -674,8 +961,33 @@ pub fn action(args: &Value) -> Result<Value> {
             None => unreachable!(),
         });
     }
-    if kind == "inventory" && fields.get("remaining").is_none() {
-        fields["remaining"] = json!(e["size"].as_f64().unwrap() * e["qty"].as_f64().unwrap_or(1.));
+    if kind == "meal"
+        && let Some(foods) = e["foods"].as_array()
+    {
+        let mut cleaned = Vec::new();
+        for food in foods {
+            let food = food.as_str().unwrap().trim();
+            if !cleaned.contains(&food) {
+                cleaned.push(food);
+            }
+        }
+        fields["foods"] = json!(cleaned);
+    }
+    if kind == "inventory" {
+        let cat = e["cat"].as_str().unwrap();
+        let unit = e["unit"]
+            .as_str()
+            .map(str::trim)
+            .unwrap_or_else(|| default_inventory_unit(cat));
+        let size = e["size"]
+            .as_f64()
+            .unwrap_or_else(|| default_inventory_size(cat));
+        fields["brand"] = json!(e["brand"].as_str().unwrap_or("").trim());
+        fields["unit"] = json!(unit);
+        fields["size"] = json!(size);
+        if fields.get("remaining").is_none() {
+            fields["remaining"] = json!(size * e["qty"].as_f64().unwrap_or(1.));
+        }
     }
     Ok(
         json!({"type":kind,"fields":fields,"title":args["title"].as_str().unwrap_or(kind),"requiresConfirmation":true}),
@@ -839,5 +1151,130 @@ mod tests {
         ] {
             assert!(action(&json!({"type":kind,"fields":fields})).is_err());
         }
+    }
+
+    #[test]
+    fn all_eight_inventory_categories_units_and_expanded_postpartum_meals_validate_cleanly() {
+        assert_eq!(
+            INVENTORY_KINDS,
+            [
+                "奶粉",
+                "纸尿裤",
+                "喂养器具",
+                "洗护医药",
+                "衣物床品",
+                "出行大件",
+                "洗浴日用",
+                "玩具早教",
+            ]
+        );
+        for (cat, brand, name, size, unit, expected_unit) in [
+            ("奶粉", "爱他美", "1段配方奶粉", Some(800.0), Some("g"), "g"),
+            (
+                "纸尿裤",
+                "好奇",
+                "小森林纸尿裤",
+                Some(68.0),
+                Some("片"),
+                "片",
+            ),
+            ("喂养器具", "贝亲", "玻璃奶瓶", Some(1.0), Some("个"), "个"),
+            ("洗护医药", "妙思乐", "婴儿润肤乳", Some(300.0), None, "ml"),
+            (
+                "衣物床品",
+                "全棉时代",
+                "59码纯棉连体衣",
+                None,
+                Some("件"),
+                "件",
+            ),
+            (
+                "出行大件",
+                "好孩子",
+                "高景观婴儿推车",
+                Some(1.0),
+                Some("辆"),
+                "辆",
+            ),
+            ("出行大件", "Cybex", "安全座椅", Some(1.0), Some("台"), "台"),
+            ("洗浴日用", "Babycare", "婴儿折叠澡盆", None, None, "个"),
+            (
+                "玩具早教",
+                "曼龙",
+                "黑白视觉激发卡",
+                Some(1.0),
+                Some("套"),
+                "套",
+            ),
+        ] {
+            let mut fields = json!({"cat": cat, "brand": brand, "name": name});
+            if let Some(s) = size {
+                fields["size"] = json!(s);
+            }
+            if let Some(u) = unit {
+                fields["unit"] = json!(u);
+            }
+            let card = action(&json!({"type": "inventory", "fields": fields})).unwrap();
+            assert_eq!(card["fields"]["cat"], cat);
+            assert_eq!(card["fields"]["unit"], expected_unit);
+            assert!(card["fields"]["remaining"].as_f64().unwrap() > 0.0);
+        }
+
+        let unbranded_tub = action(&json!({
+            "type": "inventory",
+            "fields": {"cat": "洗浴日用", "name": "婴儿折叠澡盆", "qty": 1, "unit": "个"}
+        }))
+        .unwrap();
+        assert_eq!(unbranded_tub["fields"]["brand"], "");
+        let clothes_card = action(&json!({
+            "type": "inventory",
+            "fields": {"cat": "衣物床品", "name": "纯棉连体衣", "clothSize": "59码", "qty": 4, "unit": "件"}
+        }))
+        .unwrap();
+        assert_eq!(clothes_card["fields"]["clothSize"], "59码");
+
+        // Invalid inventory categories or units are rejected
+        for invalid in [
+            json!({"cat": "未知品类", "brand": "好孩子", "name": "推车", "size": 1, "unit": "辆"}),
+            json!({"cat": "奶粉", "brand": "爱他美", "name": "1段", "size": 800, "unit": "罐"}),
+            json!({"cat": "纸尿裤", "brand": "好奇", "name": "NB", "size": 68, "unit": "包"}),
+            json!({"cat": "出行大件", "brand": "好孩子", "name": "推车", "size": 1, "unit": "超长非法单位字符串"}),
+        ] {
+            assert!(action(&json!({"type": "inventory", "fields": invalid})).is_err());
+        }
+
+        // Expanded catalog has 200+ Chinese everyday & postpartum foods, and meal action accepts any custom dish
+        let foods = catalog_food_names();
+        assert!(
+            foods.len() >= 200,
+            "expected >= 200 catalog foods, got {}",
+            foods.len()
+        );
+        for expected in [
+            "花生猪蹄汤",
+            "通草排骨汤",
+            "南瓜小米粥",
+            "猪肝",
+            "清炖鸽子汤",
+            "黑鱼",
+            "苋菜",
+            "猴头菇",
+            "车厘子",
+            "核桃仁",
+        ] {
+            assert!(foods.contains(&expected), "missing {expected}");
+        }
+        let custom_meal = action(&json!({
+            "type": "meal",
+            "fields": {
+                "slot": "午餐",
+                "foods": [" 客家娘酒鸡 ", "潮汕牛肉丸粿条", "清炒丝瓜", "客家娘酒鸡"]
+            }
+        }))
+        .unwrap();
+        assert_eq!(
+            custom_meal["fields"]["foods"],
+            json!(["客家娘酒鸡", "潮汕牛肉丸粿条", "清炒丝瓜"])
+        );
     }
 }

@@ -391,6 +391,33 @@ impl SelfHost {
         map_rpc_error(v)
     }
 
+    pub async fn verify_family_member(&self, bearer: &str, code: &str) -> Result<()> {
+        let now = chrono::Utc::now().timestamp();
+        let jwt = self.verify_access_jwt(bearer, now)?;
+        let sub = jwt["sub"].as_str().ok_or_else(Error::wechat)?;
+        let claims = json!({
+            "role": "authenticated",
+            "sub": sub,
+            "app_metadata": {"provider": "wx_micro_app"}
+        });
+        let v = self
+            .journal_rpc(
+                &claims,
+                &json!({
+                    "action": "getFamilyState",
+                    "familyCode": code,
+                }),
+            )
+            .await?;
+        if let Some(error) = v.get("error") {
+            return Err(match error["code"].as_str() {
+                Some("UNAUTHENTICATED" | "WECHAT_AUTH_REQUIRED") => Error::wechat(),
+                _ => Error::forbidden(),
+            });
+        }
+        Ok(())
+    }
+
     pub fn sign_jwt(&self, claims: &Value) -> Result<String> {
         let header = B64.encode(br#"{"alg":"HS256","typ":"JWT"}"#);
         let payload = B64.encode(serde_json::to_vec(claims)?);
@@ -660,10 +687,17 @@ async fn run_rpc_tx(
 }
 
 fn map_pg_err(err: tokio_postgres::Error) -> Error {
-    if let Some(db) = err.as_db_error()
-        && db.message().contains("ADMIN_FORBIDDEN")
-    {
-        return Error::forbidden();
+    if let Some(db) = err.as_db_error() {
+        let msg = db.message();
+        if msg.contains("AI_NOT_ENABLED") {
+            return Error::ai_not_enabled();
+        }
+        if msg.contains("FAMILY_NOT_FOUND") {
+            return Error::missing("FAMILY_NOT_FOUND");
+        }
+        if msg.contains("ADMIN_FORBIDDEN") {
+            return Error::forbidden();
+        }
     }
     Error::upstream("PostgreSQL RPC unavailable")
 }
@@ -673,6 +707,8 @@ fn map_rpc_error(v: Value) -> Result<Value> {
         return Err(match error["code"].as_str() {
             Some("WECHAT_AUTH_REQUIRED") => Error::wechat(),
             Some("FAMILY_FORBIDDEN") => Error::forbidden(),
+            Some("AI_NOT_ENABLED") => Error::ai_not_enabled(),
+            Some("FAMILY_NOT_FOUND") => Error::missing("FAMILY_NOT_FOUND"),
             Some("WRITE_CONFLICT") => Error::conflict("Concurrent change; reload and retry"),
             Some("HASH_MISMATCH" | "INVALID_LEDGER") => {
                 Error::conflict("Revision cannot be rolled back")
@@ -855,7 +891,7 @@ pub async fn storage_upload(
         return Err(Error::bad("Invalid media payload"));
     }
     let jwt = bearer_header(&headers).ok_or_else(Error::wechat)?;
-    app.caller(&code, jwt)?.rpc("readMemory", json!({})).await?;
+    sh.verify_family_member(jwt, &code).await?;
 
     reject_symlink_or_unexpected(&family_dir, true)?;
     private_dir(&family_dir)?;
@@ -908,7 +944,7 @@ pub async fn storage_sign(
     let now = chrono::Utc::now().timestamp();
     sh.verify_access_jwt(jwt, now)?;
     for code in &codes {
-        app.caller(code, jwt)?.rpc("readMemory", json!({})).await?;
+        sh.verify_family_member(jwt, code).await?;
     }
 
     let ttl = v["expiresIn"]

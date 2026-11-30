@@ -94,6 +94,7 @@ pub fn router(app: App) -> Router {
     let admin = Router::new()
         .merge(management.clone())
         .route("/families", get(families))
+        .route("/families/{code}/ai-access", put(set_family_ai_access))
         .route("/families/{code}/memory", get(family_memory))
         .route("/families/{code}/recall", get(family_search))
         .route("/families/{code}/evolution", get(family_evolution))
@@ -286,7 +287,14 @@ fn stream_response(turn: Prepared, admin: bool) -> Response {
             result=&mut work=>break result
         }};
         while let Ok((kind,v))=rx.try_recv(){yield Ok(Event::default().event(kind).data(v.to_string()));}
-        let (kind,data)=match result {Ok(v)=>("done",if admin{v}else{consumer(v)}),Err(e)=>("error",if admin {json!({"error":e.1})} else {json!({"error":"回复中断，请重试"})})};
+        let (kind,data)=match result {
+            Ok(v)=>("done",if admin{v}else{consumer(v)}),
+            Err(e) if e.1 == crate::store::AI_NOT_ENABLED_CODE => (
+                "error",
+                json!({"code":crate::store::AI_NOT_ENABLED_CODE,"error":crate::store::AI_NOT_ENABLED_MSG}),
+            ),
+            Err(e)=>("error",if admin {json!({"error":e.1})} else {json!({"error":"回复中断，请重试"})}),
+        };
         yield Ok(Event::default().event(kind).data(data.to_string()));
     };
     (
@@ -378,9 +386,30 @@ async fn test_mcp(State(a): State<App>, Json(v): Json<Value>) -> Api {
         &Platform::load(&a).await?.secrets(&a),
     )
 }
+#[derive(Deserialize)]
+struct FamilyAiAccessPatch {
+    #[serde(rename = "aiEnabled", alias = "ai_enabled")]
+    ai_enabled: bool,
+}
 async fn families(State(a): State<App>) -> Api {
     safe(
         a.platform_rpc("listFamilies", json!({})).await?,
+        &Platform::load(&a).await?.secrets(&a),
+    )
+}
+async fn set_family_ai_access(
+    State(a): State<App>,
+    Path(c): Path<String>,
+    Json(body): Json<FamilyAiAccessPatch>,
+) -> Api {
+    let family = a.admin_family(&c)?;
+    let _lock = a.lock(&format!("family:{}", family.code)).await?;
+    safe(
+        a.platform_rpc(
+            "setFamilyAiAccess",
+            json!({"code": family.code, "aiEnabled": body.ai_enabled}),
+        )
+        .await?,
         &Platform::load(&a).await?.secrets(&a),
     )
 }

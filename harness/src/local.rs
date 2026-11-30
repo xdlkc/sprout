@@ -22,6 +22,10 @@ struct LocalFamily {
     memory_md: String,
     pending: usize,
     #[serde(default)]
+    ai_enabled: bool,
+    #[serde(default)]
+    updated_at: String,
+    #[serde(default)]
     queue: BTreeMap<i64, Value>,
     #[serde(default)]
     next_turn: i64,
@@ -35,6 +39,8 @@ impl Default for LocalFamily {
             user_md: "# User\n".into(),
             memory_md: "# Memory\n".into(),
             pending: 0,
+            ai_enabled: false,
+            updated_at: chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string(),
             queue: Default::default(),
             next_turn: 0,
             sessions: Default::default(),
@@ -163,9 +169,44 @@ impl LocalStore {
                 }
                 Ok(result)
             }
-            "listFamilies" => Ok(
-                json!({"families":self.families.iter().map(|(code,f)|json!({"familyCode":code,"familyName":code,"babyNames":[],"memberCount":0,"sessionCount":f.sessions.len()})).collect::<Vec<_>>()}),
-            ),
+            "listFamilies" => Ok(json!({
+                "families": self.families.iter().map(|(code, f)| json!({
+                    "code": code,
+                    "familyCode": code,
+                    "familyName": code,
+                    "aiEnabled": f.ai_enabled,
+                    "babies": [],
+                    "babyNames": [],
+                    "memberCount": 0,
+                    "recordCount": 0,
+                    "sessionCount": f.sessions.len(),
+                    "revision": 1,
+                    "updatedAt": f.updated_at,
+                })).collect::<Vec<_>>()
+            })),
+            "setFamilyAiAccess" => {
+                let raw = p["code"]
+                    .as_str()
+                    .or_else(|| p["familyCode"].as_str())
+                    .unwrap_or("")
+                    .trim()
+                    .to_ascii_uppercase();
+                let enabled = p["aiEnabled"]
+                    .as_bool()
+                    .or_else(|| p["ai_enabled"].as_bool())
+                    .unwrap_or(false);
+                let Some(f) = self.families.get_mut(&raw) else {
+                    return Err(Error::missing("FAMILY_NOT_FOUND"));
+                };
+                f.ai_enabled = enabled;
+                f.updated_at = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
+                Ok(json!({
+                    "code": raw,
+                    "familyCode": raw,
+                    "aiEnabled": f.ai_enabled,
+                    "updatedAt": f.updated_at,
+                }))
+            }
             _ => Err(Error::bad("Unknown platform operation")),
         }
     }

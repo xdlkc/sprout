@@ -185,8 +185,14 @@ async fn meal_skill_trace_and_pump_proposal_use_the_mobile_chat_contract() {
     };
     let skill = result_after(1);
     let foods = skill["catalogFoods"].as_array().unwrap();
-    assert_eq!(foods.len(), 100);
+    assert!(
+        foods.len() >= 200,
+        "expected >= 200 foods, got {}",
+        foods.len()
+    );
     assert!(foods.contains(&json!("无糖酸奶")));
+    assert!(foods.contains(&json!("花生猪蹄汤")));
+    assert!(skill["postpartumExamples"]["月子汤饮"].is_array());
     assert_eq!(reply["provider"], "kimi");
     assert_eq!(reply["model"], "k3.1-pro");
     for field in ["trace", "reflection"] {
@@ -1245,4 +1251,347 @@ async fn family_reflection_across_sessions_preserves_each_turns_source() {
     assert_eq!(entries.len(), 2);
     assert!(entries.iter().any(|r| r["triggerSessionId"] == "one"));
     assert!(entries.iter().any(|r| r["triggerSessionId"] == "two"));
+}
+
+#[tokio::test]
+async fn thinking_effort_levels_wire_contracts_and_http_400_fallback_across_openai_and_anthropic() {
+    use anxinya_harness::providers::ThinkingEffort;
+    assert_eq!(
+        ThinkingEffort::from_request(None, None),
+        ThinkingEffort::Medium
+    );
+    assert_eq!(
+        ThinkingEffort::from_request(Some(false), None),
+        ThinkingEffort::Off
+    );
+    assert_eq!(
+        ThinkingEffort::from_request(Some(true), Some("off")),
+        ThinkingEffort::Off
+    );
+    assert_eq!(
+        ThinkingEffort::from_request(Some(true), Some("disabled")),
+        ThinkingEffort::Off
+    );
+    assert_eq!(
+        ThinkingEffort::from_request(Some(false), Some("low")),
+        ThinkingEffort::Low
+    );
+    assert_eq!(
+        ThinkingEffort::from_request(None, Some("MEDIUM")),
+        ThinkingEffort::Medium
+    );
+    assert_eq!(
+        ThinkingEffort::from_request(None, Some("high")),
+        ThinkingEffort::High
+    );
+
+    let anthropic_ok = || {
+        MockReply::Json(json!({
+            "content": [
+                {"type": "thinking", "thinking": "step-by-step reasoning", "signature": "sig"},
+                {"type": "text", "text": "Anthropic answer"}
+            ]
+        }))
+    };
+
+    let (up, base) = Mock::start(vec![
+        // 1. OpenAI (deepseek) thinkingEffort="low" -> reasoning_effort="low", 400 fallback strips it!
+        MockReply::BadRequest,
+        text("deepseek low ok"),
+        // 2. OpenAI (glm) thinkingEffort="high" -> reasoning_effort="high" + thinking.type="enabled"
+        sse(&[
+            json!({"choices":[{"delta":{"reasoning_content":"deep glm thought"}}]}),
+            json!({"choices":[{"delta":{"content":"glm high ok"},"finish_reason":"stop"}]}),
+        ]),
+        // 3. OpenAI (kimi) thinkingEffort="off" -> thinking.type="disabled", no reasoning_effort, suppresses reasoning SSE
+        sse(&[
+            json!({"choices":[{"delta":{"reasoning_content":"suppressed reasoning"}}]}),
+            json!({"choices":[{"delta":{"content":"kimi off ok"},"finish_reason":"stop"}]}),
+        ]),
+        // 4. Anthropic low -> budget_tokens=1024, max_tokens=4096 (>= 3072)
+        anthropic_ok(),
+        // 5. Anthropic medium -> budget_tokens=4096, max_tokens=6144
+        anthropic_ok(),
+        // 6. Anthropic high -> budget_tokens=12000, max_tokens=14048, 400 fallback strips thinking & restores max_tokens=4096!
+        MockReply::BadRequest,
+        anthropic_ok(),
+        // 7. Anthropic off -> omits thinking, max_tokens=4096, suppresses reasoning SSE
+        anthropic_ok(),
+    ])
+    .await;
+
+    let (_pg, a) = app(&base).await;
+    providers::configure(&a, json!({"reflectEvery": 50}))
+        .await
+        .unwrap();
+
+    // 1. DeepSeek low with HTTP 400 fallback
+    let r1 = api(
+        &a,
+        "POST",
+        "/api/v1/chat",
+        Some(json!({
+            "provider": "deepseek",
+            "model": "deepseek-v4.1-flash",
+            "thinkingEffort": "low",
+            "message": "轻度思考测试"
+        })),
+    )
+    .await;
+    assert_eq!(r1["message"], "deepseek low ok");
+
+    // 2. GLM high SSE
+    let (st, sse_glm) = request(
+        &a,
+        "POST",
+        "/api/v1/chat/stream",
+        Some(json!({
+            "provider": "glm",
+            "model": "glm-5.4",
+            "thinkingEffort": "high",
+            "message": "深度思考测试"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let glm_reasoning: String = sse_glm
+        .split("\n\n")
+        .filter_map(|f| f.strip_prefix("event: reasoning\ndata: "))
+        .map(|s| {
+            serde_json::from_str::<Value>(s).unwrap()["text"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        })
+        .collect();
+    assert_eq!(glm_reasoning, "deep glm thought");
+
+    // 3. Kimi off SSE (via Playground stream to also verify Playground thinkingEffort!)
+    let (st, sse_kimi_off) = request(
+        &a,
+        "POST",
+        "/api/v1/admin/playground/stream",
+        Some(json!({
+            "provider": "kimi",
+            "model": "kimi-k3.1-pro",
+            "thinkingEffort": "off",
+            "thinking": true,
+            "message": "关闭思考测试"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(!sse_kimi_off.contains("event: reasoning"));
+    assert!(sse_kimi_off.contains("kimi off ok"));
+
+    // Configure custom Anthropic provider
+    api(
+        &a,
+        "PUT",
+        "/api/v1/providers/config",
+        Some(json!({
+            "providers": [{
+                "id": "claude",
+                "name": "Anthropic",
+                "protocol": "anthropic",
+                "baseURL": "https://vendor.test/v1",
+                "apiKey": "fixture-anthropic",
+                "models": [{"id": "claude-sonnet", "vision": true}]
+            }]
+        })),
+    )
+    .await;
+
+    for effort in ["low", "medium", "high", "off"] {
+        let (st, sse_body) = request(
+            &a,
+            "POST",
+            "/api/v1/chat/stream",
+            Some(json!({
+                "provider": "claude",
+                "model": "claude-sonnet",
+                "thinkingEffort": effort,
+                "message": format!("anthropic {effort}")
+            })),
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK, "{sse_body}");
+        assert_eq!(
+            sse_body.contains("event: reasoning"),
+            effort != "off",
+            "effort={effort}"
+        );
+    }
+
+    let seen = up.seen();
+    assert_eq!(seen.len(), 9);
+    // DeepSeek 400 retry stripped reasoning_effort
+    assert_eq!(seen[0].body["reasoning_effort"], "low");
+    assert!(seen[0].body.get("thinking").is_none());
+    assert!(seen[1].body.get("reasoning_effort").is_none());
+
+    // GLM high sent both reasoning_effort="high" and thinking={"type":"enabled"}
+    assert_eq!(seen[2].body["reasoning_effort"], "high");
+    assert_eq!(seen[2].body["thinking"], json!({"type": "enabled"}));
+
+    // Kimi off sent thinking={"type":"disabled"} and omitted reasoning_effort
+    assert_eq!(seen[3].body["thinking"], json!({"type": "disabled"}));
+    assert!(seen[3].body.get("reasoning_effort").is_none());
+
+    // Anthropic low -> budget 1024, max_tokens 4096
+    assert_eq!(
+        seen[4].body["thinking"],
+        json!({"type": "enabled", "budget_tokens": 1024})
+    );
+    assert_eq!(seen[4].body["max_tokens"], 4096);
+
+    // Anthropic medium -> budget 4096, max_tokens 6144
+    assert_eq!(
+        seen[5].body["thinking"],
+        json!({"type": "enabled", "budget_tokens": 4096})
+    );
+    assert_eq!(seen[5].body["max_tokens"], 6144);
+
+    // Anthropic high -> budget 12000, max_tokens 14048 -> 400 retry stripped thinking & restored max_tokens=4096
+    assert_eq!(
+        seen[6].body["thinking"],
+        json!({"type": "enabled", "budget_tokens": 12000})
+    );
+    assert_eq!(seen[6].body["max_tokens"], 14048);
+    assert!(seen[7].body.get("thinking").is_none());
+    assert_eq!(seen[7].body["max_tokens"], 4096);
+
+    // Anthropic off -> no thinking, max_tokens 4096
+    assert!(seen[8].body.get("thinking").is_none());
+    assert_eq!(seen[8].body["max_tokens"], 4096);
+}
+
+#[tokio::test]
+async fn family_ai_access_gate_blocks_chat_stream_and_jd_page_with_403_until_admin_enables_it() {
+    let (up, base) = Mock::start(vec![
+        tool(
+            "propose_journal_entry",
+            json!({
+                "type": "inventory",
+                "fields": {"cat": "出行大件", "brand": "好孩子", "name": "婴儿推车", "size": 1, "unit": "辆"}
+            }),
+        ),
+        text("已为您生成婴儿推车登记卡片。"),
+    ])
+    .await;
+    let (pg, a) = app(&base).await;
+    pg.snapshot(
+        A,
+        json!({"babies": [{"id": "b1", "name": "芽芽", "records": [{"id": "r1", "type": "bottle", "ml": 120}]}]}),
+    );
+    pg.set_ai_enabled(A, false);
+
+    // Consumer calls to /api/v1/chat, /api/v1/chat/stream, and /api/v1/inventory/jd-page return 403 AI_NOT_ENABLED
+    for (path, payload) in [
+        (
+            "/api/v1/chat",
+            json!({"familyCode": A, "message": "记一辆婴儿推车"}),
+        ),
+        (
+            "/api/v1/chat/stream",
+            json!({"familyCode": A, "message": "流式测试"}),
+        ),
+        (
+            "/api/v1/inventory/jd-page",
+            json!({"familyCode": A, "url": "https://item.jd.com/10001234.html"}),
+        ),
+    ] {
+        let (st, raw) = send(&a, "POST", path, Some(payload), "jwt-a").await;
+        assert_eq!(st, StatusCode::FORBIDDEN, "path={path}, raw={raw}");
+        let err: Value = serde_json::from_str(&raw).unwrap();
+        assert_eq!(err["code"], "AI_NOT_ENABLED");
+        assert_eq!(
+            err["error"],
+            "当前家庭尚未开通芽芽 AI 权限，请联系管理员在后台开启"
+        );
+    }
+    // Zero LLM tokens were consumed while AI was disabled!
+    assert!(up.seen().is_empty());
+
+    // Consumer JWT cannot toggle AI access on admin endpoint -> 401
+    assert_eq!(
+        send(
+            &a,
+            "PUT",
+            &format!("/api/v1/admin/families/{A}/ai-access"),
+            Some(json!({"aiEnabled": true})),
+            "jwt-a"
+        )
+        .await
+        .0,
+        StatusCode::UNAUTHORIZED
+    );
+
+    // Admin inspects family list -> sees aiEnabled=false, baby name, recordCount
+    let list = api(&a, "GET", "/api/v1/admin/families", None).await;
+    let fam_a = list["families"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["familyCode"] == A)
+        .unwrap();
+    assert_eq!(fam_a["aiEnabled"], false);
+    assert_eq!(fam_a["babies"], json!(["芽芽"]));
+    assert_eq!(fam_a["recordCount"], 1);
+
+    // Missing family returns 404 FAMILY_NOT_FOUND
+    assert_eq!(
+        request(
+            &a,
+            "PUT",
+            "/api/v1/admin/families/MISSING9/ai-access",
+            Some(json!({"aiEnabled": true}))
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+
+    // Admin enables AI for family A (case-insensitive path normalization) -> unlocks chat + 8-category inventory proposal
+    let toggled = api(
+        &a,
+        "PUT",
+        "/api/v1/admin/families/alpha001/ai-access",
+        Some(json!({"aiEnabled": true})),
+    )
+    .await;
+    assert_eq!(toggled["code"], A);
+    assert_eq!(toggled["aiEnabled"], true);
+
+    let chat_ok = api(
+        &a,
+        "POST",
+        "/api/v1/chat",
+        Some(json!({"activeBabyId": "b1", "message": "记一辆好孩子婴儿推车"})),
+    )
+    .await;
+    assert_eq!(chat_ok["proposedActions"][0]["fields"]["cat"], "出行大件");
+    assert_eq!(chat_ok["proposedActions"][0]["fields"]["unit"], "辆");
+
+    // Admin disables AI again -> immediately returns 403 AI_NOT_ENABLED
+    let disabled = api(
+        &a,
+        "PUT",
+        &format!("/api/v1/admin/families/{A}/ai-access"),
+        Some(json!({"ai_enabled": false})),
+    )
+    .await;
+    assert_eq!(disabled["aiEnabled"], false);
+    assert_eq!(
+        send(
+            &a,
+            "POST",
+            "/api/v1/chat",
+            Some(json!({"familyCode": A, "message": "还能用吗"})),
+            "jwt-a"
+        )
+        .await
+        .0,
+        StatusCode::FORBIDDEN
+    );
 }

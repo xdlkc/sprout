@@ -795,7 +795,7 @@ async fn cloudrun_nested_alias_routes_chat_stream_health_and_admin_work_in_selfh
     let stranger = f.login_wechat("wx-chat-s", "oChat_Stranger").await;
     let stranger_jwt = stranger["access_token"].as_str().unwrap();
 
-    let (st, _, _) = f
+    let (st, _, created_chat_fam) = f
         .json_req(
             "POST",
             "/v1/rdb/rest/rpc/anxinya_rpc",
@@ -812,9 +812,10 @@ async fn cloudrun_nested_alias_routes_chat_stream_health_and_admin_work_in_selfh
         )
         .await;
     assert_eq!(st, StatusCode::OK);
+    assert_eq!(created_chat_fam["aiEnabled"], false);
 
     // Cross-family chat via nested CloudRun route -> 403 FAMILY_FORBIDDEN
-    let (st, _, _) = f
+    let (st, _, cross_err) = f
         .json_req(
             "POST",
             "/v1/cloudrun/anxinya-harness/api/v1/chat",
@@ -824,6 +825,67 @@ async fn cloudrun_nested_alias_routes_chat_stream_health_and_admin_work_in_selfh
         )
         .await;
     assert_eq!(st, StatusCode::FORBIDDEN);
+    assert_eq!(cross_err["error"], "FAMILY_FORBIDDEN");
+
+    // Member chat & stream before admin enables AI -> 403 AI_NOT_ENABLED over direct PostgreSQL wire!
+    for uri in [
+        "/v1/cloudrun/anxinya-harness/api/v1/chat",
+        "/v1/cloudrun/anxinya-harness/api/v1/chat/stream",
+    ] {
+        let (st, _, gated) = f
+            .json_req(
+                "POST",
+                uri,
+                Some(mother_jwt),
+                &[],
+                Some(json!({"familyCode": "ALPHA001", "message": "今天喂奶怎么样？"})),
+            )
+            .await;
+        assert_eq!(st, StatusCode::FORBIDDEN, "{uri}: {gated}");
+        assert_eq!(gated["code"], "AI_NOT_ENABLED");
+        assert_eq!(
+            gated["error"],
+            "当前家庭尚未开通芽芽 AI 权限，请联系管理员在后台开启"
+        );
+    }
+
+    // Missing family on admin AI toggle -> 404
+    let (st, _, _) = f
+        .json_req(
+            "PUT",
+            "/api/v1/admin/families/MISSING9/ai-access",
+            Some(ADMIN_PASS),
+            &[],
+            Some(json!({"aiEnabled": true})),
+        )
+        .await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+
+    // Admin enables AI for ALPHA001 -> updates DB and unlocks chat & stream
+    let (st, _, enabled) = f
+        .json_req(
+            "PUT",
+            "/api/v1/admin/families/ALPHA001/ai-access",
+            Some(ADMIN_PASS),
+            &[],
+            Some(json!({"aiEnabled": true})),
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK, "{enabled}");
+    assert_eq!(enabled["code"], "ALPHA001");
+    assert_eq!(enabled["aiEnabled"], true);
+
+    let (st, _, state_after) = f
+        .json_req(
+            "POST",
+            "/v1/rdb/rest/rpc/anxinya_rpc",
+            Some(mother_jwt),
+            &[],
+            Some(json!({"payload": {"action": "getFamilyState", "familyCode": "ALPHA001"}})),
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(state_after["aiEnabled"], true);
 
     // JSON chat via nested CloudRun route -> 200
     let (st, _, reply) = f
@@ -964,6 +1026,16 @@ async fn public_base_url_override_jd_page_alias_and_selfhost_secret_scrubbing() 
     assert_eq!(st, StatusCode::FORBIDDEN);
 
     // Self-host secrets (JWT secret, WeChat secret, DB password) are scrubbed from model output
+    let (st, _, _) = f
+        .json_req(
+            "PUT",
+            "/api/v1/admin/families/ALPHA001/ai-access",
+            Some(ADMIN_PASS),
+            &[],
+            Some(json!({"ai_enabled": true})),
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK);
     let (st, _, chat_reply) = f
         .json_req(
             "POST",

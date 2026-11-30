@@ -34,6 +34,7 @@ struct State {
 struct FamilyRow {
     family_name: String,
     baby_names: Value,
+    ai_enabled: bool,
     snapshot: Value,
     revision: i64,
     user_md: String,
@@ -371,6 +372,7 @@ fn build_family_result(st: &State, code: &str, openid: &str) -> Value {
         "familyCode": code,
         "familyName": fam.family_name,
         "babyNames": fam.baby_names,
+        "aiEnabled": fam.ai_enabled,
         "revision": fam.revision,
         "member": {
             "id": me.id,
@@ -483,16 +485,52 @@ fn execute_sql(
                     .families
                     .iter()
                     .map(|(code, f)| {
+                        let record_count: usize = f.snapshot["babies"]
+                            .as_array()
+                            .map(|arr| {
+                                arr.iter()
+                                    .map(|b| b["records"].as_array().map_or(0, Vec::len))
+                                    .sum()
+                            })
+                            .unwrap_or(0);
                         json!({
+                            "code": code,
                             "familyCode": code,
                             "familyName": f.family_name,
+                            "aiEnabled": f.ai_enabled,
+                            "babies": f.baby_names,
                             "babyNames": f.baby_names,
                             "memberCount": st.members.keys().filter(|(c, _)| c == code).count(),
+                            "recordCount": record_count,
                             "sessionCount": st.sessions.keys().filter(|(c, _)| c == code).count(),
+                            "revision": f.revision,
+                            "updatedAt": "2026-11-30 09:00:00",
                         })
                     })
                     .collect();
                 json!({"families": list})
+            }
+            "setFamilyAiAccess" => {
+                let code = payload["code"]
+                    .as_str()
+                    .or_else(|| payload["familyCode"].as_str())
+                    .unwrap_or("")
+                    .trim()
+                    .to_ascii_uppercase();
+                let enabled = payload["aiEnabled"]
+                    .as_bool()
+                    .or_else(|| payload["ai_enabled"].as_bool())
+                    .unwrap_or(false);
+                let Some(fam) = st.families.get_mut(&code) else {
+                    return Err("FAMILY_NOT_FOUND".into());
+                };
+                fam.ai_enabled = enabled;
+                json!({
+                    "code": code,
+                    "familyCode": code,
+                    "aiEnabled": fam.ai_enabled,
+                    "updatedAt": "2026-11-30 09:00:00",
+                })
             }
             _ => json!({"error": {"code": "INVALID_ACTION"}}),
         }
@@ -521,6 +559,9 @@ fn execute_sql(
         let Some(fam) = st.families.get_mut(&code) else {
             return Ok(json!({"error": {"code": "FAMILY_FORBIDDEN"}}).to_string());
         };
+        if openid != "__admin__" && !fam.ai_enabled {
+            return Err("AI_NOT_ENABLED".into());
+        }
         let sid = payload["sessionId"].as_str().unwrap_or("").to_owned();
         let fam_snap = fam.snapshot.clone();
         let fam_user = fam.user_md.clone();
@@ -620,6 +661,7 @@ fn execute_sql(
                     FamilyRow {
                         family_name,
                         baby_names: json!(baby_names),
+                        ai_enabled: false,
                         snapshot,
                         revision: 1,
                         user_md: "# User\n".into(),

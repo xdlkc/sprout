@@ -299,13 +299,37 @@
       .actions {
         margin-top: 14px;
       }
-      .tag {
+      .tag,
+      .badge {
         font-size: 12px;
         color: var(--sage);
         font-weight: 600;
         background: var(--tint);
-        padding: 2px 8px;
-        border-radius: 12px;
+        padding: 3px 10px;
+        border-radius: 999px;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .badge.ai-on {
+        background: #dfeee2;
+        color: #1f5c3e;
+        border: 1px solid #b5d8bc;
+      }
+      .badge.ai-off {
+        background: #faeedc;
+        color: #8c5319;
+        border: 1px solid #ebd0a9;
+      }
+      .btn.warn {
+        border-color: #dec09e;
+        color: #8c5319;
+        background: #fffaf2;
+      }
+      .fam-meta {
+        font-size: 13px;
+        color: var(--muted);
+        margin: 6px 0 0;
       }
       .note {
         font-size: 13px;
@@ -503,7 +527,7 @@
           ["prompts", "提示词", "¶"],
           ["skills", "技能库", "▤"],
           ["mcp", "MCP 服务", "⇄"],
-          ["families", "家庭隔离概览", "▧"],
+          ["families", "家庭与记忆", "▧"],
           ["evolution", "技能变更记录", "↺"],
           ["play", "对话测试台", "◌"],
         ];
@@ -514,7 +538,8 @@
         history = [],
         conversation = "",
         chatProvider = "",
-        chatModel = "";
+        chatModel = "",
+        chatEffort = "medium";
       function el(tag, props = {}, ...children) {
         const n = document.createElement(tag);
         for (const [k, v] of Object.entries(props)) {
@@ -881,11 +906,68 @@
       }
       async function families() {
         const { families } = await api("admin/families");
-        const choices = [["", "选择家庭"], ...families.map(f => [f.familyCode,
-          (f.familyName || f.familyCode) + " · " + f.familyCode + " · " + f.memberCount + " 位成员 · " + f.sessionCount + " 个会话"])];
+        const cards = wrap("cards");
+        for (const f of families) {
+          const code = f.familyCode || f.code || "";
+          const enabled = Boolean(f.aiEnabled);
+          const babyList = (f.babies || f.babyNames || []).filter(Boolean);
+          const babyLabel = babyList.length ? babyList.join("、") : (f.familyName || "未命名宝宝");
+          const badge = txt(
+            "span",
+            enabled ? "AI 已开放" : "AI 未开放",
+            "badge " + (enabled ? "ai-on" : "ai-off"),
+          );
+          const toggleBtn = button(
+            enabled ? "关闭 AI" : "开放 AI",
+            async () => {
+              await put("admin/families/" + encodeURIComponent(code) + "/ai-access", {
+                aiEnabled: !enabled,
+              });
+              await reload((!enabled ? "已开放家庭 " : "已关闭家庭 ") + code + " 的芽芽 AI 权限");
+            },
+            !enabled,
+          );
+          if (enabled) toggleBtn.classList.add("warn");
+          const inspectBtn = button(
+            selectedFamily === code ? "正在查看记忆" : "查看记忆",
+            async () => {
+              selectedFamily = selectedFamily === code ? "" : code;
+              await route();
+            },
+          );
+          cards.append(
+            wrap(
+              "card",
+              wrap("bar", txt("h3", code, "mono"), badge),
+              txt("div", "宝宝：" + babyLabel),
+              txt(
+                "p",
+                `${f.memberCount ?? 0} 位成员 · ${f.recordCount ?? 0} 条记录 · ${f.sessionCount ?? 0} 个会话`,
+                "fam-meta",
+              ),
+              txt(
+                "p",
+                "最近活跃：" + (f.updatedAt ? f.updatedAt + " UTC" : "暂无记录"),
+                "fam-meta",
+              ),
+              wrap("actions", toggleBtn, inspectBtn),
+            ),
+          );
+        }
+        const choices = [["", "选择家庭查看记忆空间"], ...families.map(f => {
+          const code = f.familyCode || f.code || "";
+          const babyList = (f.babies || f.babyNames || []).filter(Boolean);
+          const label = babyList.length ? babyList.join("、") : (f.familyName || code);
+          return [code, `${code} · ${label} · ${f.aiEnabled ? "AI 已开放" : "AI 未开放"} · ${f.memberCount ?? 0} 位成员`];
+        })];
         const picker = select(choices, selectedFamily);
         picker.onchange = () => { selectedFamily = picker.value; route(); };
-        const overview = panel("家庭空间", field("查看家庭", picker));
+        const overview = panel(
+          "家庭与记忆",
+          note("家庭隔离概览 · 新建家庭默认关闭芽芽 AI，管理员可在此一键开放或关闭各家庭的 AI 助手权限。"),
+          families.length ? cards : note("暂无已注册家庭空间"),
+          field("选择家庭查看记忆与进化记录", picker),
+        );
         if (!picker.value) return [overview];
         const base = "admin/families/" + encodeURIComponent(picker.value);
         const [docs, revisions] = await Promise.all([api(base + "/memory"), api(base + "/evolution")]);
@@ -896,8 +978,8 @@
             txt("small", row.sessionId + " · " + row.role, "muted"), txt("p", row.summary))));
           if (!rows.length) hits.append(note("没有匹配的对话"));
         });
-        return [overview, panel("USER.md", txt("pre", docs["USER.md"])),
-          panel("MEMORY.md", txt("pre", docs["MEMORY.md"])),
+        return [overview, panel("USER.md · " + picker.value, txt("pre", docs["USER.md"])),
+          panel("MEMORY.md · " + picker.value, txt("pre", docs["MEMORY.md"])),
           panel("家庭对话检索", field("关键词", query), search, hits),
           panel("家庭记忆变更", ledger(revisions.entries, base + "/evolution"))];
       }
@@ -908,6 +990,15 @@
             chatProvider || cfg.defaultProvider,
             chatModel || cfg.defaultModel,
           ),
+          effort = select(
+            [
+              ["off", "关"],
+              ["low", "低"],
+              ["medium", "中"],
+              ["high", "高"],
+            ],
+            chatEffort,
+          ),
           msg = area("", 4),
           uploads = el("input", {
             type: "file",
@@ -917,10 +1008,13 @@
           urls = area("", 2),
           ctx = area("", 5),
           answer = txt("div", "", "response"),
+          reasoningText = txt("pre", ""),
+          reasoningBox = el("details", { open: "" }, txt("summary", "思考过程"), reasoningText),
           trace = wrap("trace"),
           actions = wrap("list"),
           images = wrap("images"),
           session = note(conversation || "新会话");
+        reasoningBox.hidden = true;
         msg.placeholder = "例如：照片中可以确认哪些食材？";
         const filedata = (f) =>
           new Promise((yes, no) => {
@@ -958,13 +1052,18 @@
             message: msg.value, history,
             provider: d.choice.value,
             model: d.models.value,
+            thinking: effort.value !== "off",
+            thinkingEffort: effort.value,
             images: pics,
             ...(conversation ? { sessionId: conversation } : {}),
             ...(ctx.value.trim() ? { babyContext: JSON.parse(ctx.value) } : {}),
           };
           chatProvider = d.choice.value;
           chatModel = d.models.value;
+          chatEffort = effort.value;
           answer.textContent = "";
+          reasoningText.textContent = "";
+          reasoningBox.hidden = true;
           trace.replaceChildren();
           actions.replaceChildren();
           const r = await fetch("/api/v1/admin/playground/stream", {
@@ -997,7 +1096,10 @@
                 const v = JSON.parse(data);
                 if (type === "error") throw Error(v.error);
                 if (type === "delta") answer.textContent += v.text;
-                else if (type === "done") {
+                else if (type === "reasoning") {
+                  reasoningBox.hidden = false;
+                  reasoningText.textContent += v.text;
+                } else if (type === "done") {
                   complete = true;
                   history = [...history, { role: "user", content: body.message }, { role: "assistant", content: v.message }].slice(-24);
                   conversation = v.sessionId;
@@ -1014,7 +1116,7 @@
                   trace.append(
                     txt(
                       "div",
-                      [type, v.name || v.model, v.isError ? "error" : ""]
+                      [type, v.name || v.model || v.stage, v.isError ? "error" : ""]
                         .filter(Boolean)
                         .join(" · "),
                     ),
@@ -1030,7 +1132,12 @@
         return [
           panel(
             "对话 Playground",
-            wrap("fields", field("服务", d.choice), field("模型", d.models)),
+            wrap(
+              "fields",
+              field("服务", d.choice),
+              field("模型", d.models),
+              field("思考强度", effort),
+            ),
             field("问题", msg),
             field("本地图片", uploads),
             images,
@@ -1047,6 +1154,8 @@
                 history = [];
                 session.textContent = "新会话";
                 answer.textContent = "";
+                reasoningText.textContent = "";
+                reasoningBox.hidden = true;
                 trace.replaceChildren();
                 actions.replaceChildren();
               }),
@@ -1055,6 +1164,7 @@
           ),
           panel(
             "回答与记录卡",
+            reasoningBox,
             answer,
             actions,
             details("工具与路由轨迹", trace),
