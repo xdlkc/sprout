@@ -23,8 +23,8 @@ const fields = {
   pee: ['urine', 'weight', 'red'],
   care: ['care', 'bathTemp'],
   health: ['sub', 'temp', 'med', 'vaccine', 'dose', 'rash', 'eczema', 'site', 'reaction'],
-  inventory: ['cat', 'brand', 'name', 'size', 'unit', 'qty', 'remaining', 'diaperSize', 'maxWeight',
-    'ratio', 'scoop', 'temp', 'price']
+  inventory: ['cat', 'brand', 'name', 'size', 'unit', 'qty', 'remaining', 'diaperSize', 'clothSize',
+    'clothingSize', 'consumable', 'minStock', 'maxWeight', 'ratio', 'scoop', 'temp', 'price']
 }
 const timestamps = ['day', 'time', 'at']
 function journalTarget() {
@@ -95,7 +95,8 @@ function details(type, f) {
     case 'pee': return [f.urine, f.weight, f.red && '红屁屁']
     case 'care': return [...(f.care || []), f.bathTemp != null && f.bathTemp + '℃']
     case 'health': return [f.sub, f.med || f.vaccine || (f.temp != null && f.temp + '℃'), f.site, ...(f.reaction || [])]
-    case 'inventory': return [f.cat, f.brand, f.name, f.size + f.unit + ' × ' + (f.qty ?? 1)]
+    case 'inventory': return [f.cat, f.brand, f.name, f.clothSize || f.clothingSize,
+      f.size != null && f.unit ? f.size + f.unit + ' × ' + (f.qty ?? 1) : (f.qty != null && (f.qty + (f.unit || '个')))]
   }
 }
 function journalCard(action, target, now = Date.now()) {
@@ -143,7 +144,12 @@ function commitAction(card) {
   if (!sameBaby(card, journalTarget())) throw Error('宝宝档案已切换，请重新生成记录卡')
   const { type, fields: f, day, time } = card
   if (type === 'inventory') {
-    return store.saveItem({ ...pick(f, fields.inventory), remaining: f.remaining ?? f.size * (f.qty ?? 1) }, card.id)
+    const item = pick(f, fields.inventory)
+    if (!item.clothSize && item.clothingSize) item.clothSize = item.clothingSize
+    delete item.clothingSize
+    if (f.remaining != null) item.remaining = f.remaining
+    else if (f.size != null) item.remaining = f.size * (f.qty ?? 1)
+    return store.saveItem(item, card.id)
   }
   if (type === 'meal') {
     if (!Array.isArray(f.foods) || !f.foods.length || f.foods.some((v) => typeof v !== 'string' || !v.trim()))

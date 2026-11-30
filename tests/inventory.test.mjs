@@ -285,4 +285,32 @@ test('all 8 categories, botanical icons, category presets, clothing sizes and du
   p.clearSearch()
   assert.equal(p.data.query, '')
   assert.equal(p.data.items.length, 4)
+
+  // Cross-stack AI proposal round-trip: agent-journal preserves clothSize/clothingSize, optional brand, consumable & minStock
+  const journal = h.util('agent-journal')
+  const target = journal.journalTarget()
+  const { actions, notice } = journal.replyCards([
+    {
+      type: 'inventory',
+      title: '连体衣登记',
+      fields: { cat: '衣物床品', name: '四季纯棉连体衣', clothingSize: '73码', qty: 3, size: 1, unit: '件', consumable: false }
+    },
+    {
+      type: 'inventory',
+      title: '棉柔巾登记',
+      fields: { cat: '洗护医药', brand: '全棉时代', name: '纯棉柔巾', qty: 6, size: 1, unit: '包', minStock: 2, consumable: true }
+    }
+  ], target, Date.now(), 'reply-inv')
+  assert.equal(notice, '')
+  assert.equal(actions.length, 2)
+  assert.match(actions[0].detail, /73码/)
+  const clothesItemId = journal.commitAction(actions[0])
+  const savedClothes = inv.describe(s.baby().items.find((i) => i.id === clothesItemId))
+  assert.deepEqual([savedClothes.clothSize, savedClothes.brand, savedClothes.consumable, savedClothes.lowStock], ['73码', '', false, false])
+  const tissueItemId = journal.commitAction(actions[1])
+  const savedTissue = inv.describe(s.baby().items.find((i) => i.id === tissueItemId))
+  assert.deepEqual([savedTissue.minStock, savedTissue.consumable, savedTissue.lowStock], [2, true, false])
+  const ctx = journal.babyContext(s.baby(), target.day)
+  assert.equal(ctx.inventory.find((i) => i.id === clothesItemId).clothSize, '73码')
+  assert.equal(ctx.inventory.find((i) => i.id === tissueItemId).minStock, 2)
 })

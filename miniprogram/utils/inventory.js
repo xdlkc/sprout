@@ -351,6 +351,7 @@ function purchase(item) {
 
 function extractClothSize(input, cat) {
   if (typeof input.clothSize === 'string' && input.clothSize.trim()) return input.clothSize.trim()
+  if (typeof input.clothingSize === 'string' && input.clothingSize.trim()) return input.clothingSize.trim()
   if (typeof input.sizeTag === 'string' && input.sizeTag.trim()) return input.sizeTag.trim()
   if (cat === '衣物床品' && typeof input.size === 'string' && /^\d{2,3}码$/.test(input.size.trim()))
     return input.size.trim()
