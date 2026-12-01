@@ -314,3 +314,64 @@ test('all 8 categories, botanical icons, category presets, clothing sizes and du
   assert.equal(ctx.inventory.find((i) => i.id === clothesItemId).clothSize, '73码')
   assert.equal(ctx.inventory.find((i) => i.id === tissueItemId).minStock, 2)
 })
+
+test('non-formula fallback, postpartum & smart-care classification, and durable vessel stepper labels', async (t) => {
+  const h = runtime(t),
+    s = personal(h),
+    p = h.show('inventory'),
+    inv = h.util('inventory')
+
+  // Unrecognized non-formula item on a fresh draft NEVER stays stuck on 奶粉 800g
+  p.itemEdit(tap({}))
+  assert.equal(p.data.itemDraft.cat, '奶粉')
+  await p.parseText('【京东】https://item.jd.com/888888.html 「公牛新国标分控插座」')
+  assert.deepEqual(
+    [p.data.itemDraft.cat, p.data.itemDraft.brand, p.data.itemDraft.size, p.data.itemDraft.unit, p.data.itemDraftConsumable],
+    ['洗浴日用', '公牛', 1, '个', false]
+  )
+  await p.saveItem()
+  assert.equal(s.baby().items.length, 1)
+  assert.equal(s.baby().items[0].cat, '洗浴日用')
+
+  // Unrecognized item when user pre-selected a specific non-formula tab keeps that tab
+  p.categoryTap(tap({ value: '玩具早教' }))
+  p.itemEdit(tap({}))
+  assert.equal(p.data.itemDraft.cat, '玩具早教')
+  await p.parseText('【京东】https://item.jd.com/777777.html 「晨光儿童成长纪念册」')
+  assert.deepEqual([p.data.itemDraft.cat, p.data.itemDraft.size, p.data.itemDraft.unit], ['玩具早教', 1, '件'])
+  p.closeSheet()
+  p.categoryTap(tap({ value: '全部' }))
+
+  // normalize() without explicit cat also falls back non-formula names away from 奶粉
+  const norm = inv.normalize({ name: '桌面收纳盒' })
+  assert.deepEqual([norm.cat, norm.size, norm.unit, norm.consumable], ['洗浴日用', 1, '个', false])
+
+  // Maternal/postpartum & smart-care items classify accurately with proper consumable flags and units
+  p.itemEdit(tap({}))
+  await p.parseText('【京东】https://item.jd.com/666666.html 「博朗耳温枪IRT6520」')
+  assert.deepEqual(
+    [p.data.itemDraft.cat, p.data.itemDraft.brand, p.data.itemDraft.size, p.data.itemDraft.unit, p.data.itemDraftConsumable],
+    ['洗护医药', '博朗', 1, '个', false]
+  )
+  p.closeSheet()
+
+  for (const [raw, cat, unit, consumable] of [
+    ['【京东】https://3.cn/a 「兰思诺一次性防溢乳垫 100片」', '喂养器具', '片', true],
+    ['【京东】https://3.cn/b 「十月结晶产妇产褥垫护理垫 10片」', '洗护医药', '片', true],
+    ['【京东】https://3.cn/c 「全棉时代纯棉一次性内裤 5条」', '洗护医药', '条', true],
+    ['【京东】https://3.cn/d 「美德乐纯羊脂膏乳头霜 37g」', '洗护医药', 'g', true],
+    ['【京东】https://3.cn/e 「嫚熙无钢圈哺乳文胸」', '衣物床品', '件', false],
+    ['【京东】https://3.cn/f 「袋鼠妈妈产后收腹带」', '衣物床品', '件', false],
+    ['【京东】https://3.cn/g 「费雪婴儿安抚电动摇椅」', '出行大件', '台', false],
+    ['【京东】https://3.cn/h 「米家智能温湿度计3」', '洗浴日用', '个', false]
+  ]) {
+    const parsed = inv.parseProduct(raw)
+    assert.deepEqual([parsed.cat, parsed.unit, inv.isConsumable(parsed)], [cat, unit, consumable], raw)
+  }
+
+  // Durable glass bottle with 160ml capacity toasts 件 instead of ml when stepping quantity
+  const bottleId = s.saveItem({ cat: '喂养器具', brand: '贝亲', name: '防胀气玻璃奶瓶160ml', size: 160, unit: 'ml', qty: 1 })
+  p.refresh()
+  p.action(tap({ id: bottleId, action: 'incQty' }))
+  assert.equal(h.calls.toast.at(-1), '数量已更新为 2 件')
+})

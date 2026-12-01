@@ -147,3 +147,40 @@
 .more-fields {
   margin-top: 16rpx;
 }
+.import-box {
+  min-height: 74rpx;
+  max-height: 240rpx;
+  line-height: 1.42;
+  word-break: break-all;
+}
+.batch-preview {
+  padding: 18rpx 20rpx;
+  background: #f4f6ee;
+  border: 1px solid #dde6d6;
+  border-radius: 22rpx;
+}
+.batch-head {
+  margin-bottom: 12rpx;
+}
+.batch-count {
+  margin-bottom: 0;
+}
+.batch-row {
+  padding: 14rpx 0;
+  border-top: 1px solid #e4ebdd;
+}
+.batch-main {
+  min-width: 0;
+}
+.batch-title {
+  font-weight: 650;
+  line-height: 1.38;
+  overflow-wrap: anywhere;
+}
+.batch-meta {
+  margin-top: 4rpx;
+}
+.batch-remove {
+  flex: none;
+  opacity: 0.72;
+}

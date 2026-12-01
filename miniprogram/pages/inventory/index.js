@@ -11,9 +11,10 @@ const { canonical } = require('../../utils/jd-html')
 function applySpec(d, cat, consumed, size, unit) {
   const previous = inv.specs[d.cat] || inv.specs.奶粉
   const defaults = inv.specs[cat] || inv.specs.奶粉
-  if (cat !== d.cat && size == null && !d.id && Number(d.size) === previous.size && d.unit === previous.unit) {
-    size = defaults.size
-    unit = defaults.unit
+  const untouched = !d.id && size == null && Number(d.size) === previous.size && d.unit === previous.unit
+  if (untouched && (cat !== d.cat || (unit && unit !== d.unit))) {
+    unit = unit || defaults.unit
+    size = unit === defaults.unit ? defaults.size : 1
   }
   if (cat !== d.cat && (d.id || cat === '奶粉') && !unit) unit = defaults.unit
   if (cat !== d.cat) delete d.consumable
@@ -35,12 +36,18 @@ function fillDraft(current, parsed, consumed, original = current) {
   if (parsed.qty != null && !d.id && d.qty === original.qty && Number(d.qty) === 1) {
     d.qty = parsed.qty
   }
+  const explicitCat = parsed.name ? inv.classifyCategory(parsed.name) : parsed.cat || ''
+  const nextCat =
+    !explicitCat && parsed.cat === '洗浴日用' && d.cat !== '奶粉'
+      ? d.cat
+      : parsed.cat || (!d.id && parsed.name && d.cat === '奶粉' ? '洗浴日用' : d.cat)
+  const nextUnit = !explicitCat && parsed.cat === '洗浴日用' && d.cat !== '奶粉' && parsed.size == null ? undefined : parsed.unit
   if (d.cat === original.cat) {
     if (d.size === original.size && d.unit === original.unit) {
-      applySpec(d, parsed.cat || d.cat, consumed, parsed.size, parsed.unit)
-    } else if (parsed.cat) {
-      if (parsed.cat !== d.cat) delete d.consumable
-      d.cat = parsed.cat
+      applySpec(d, nextCat, consumed, parsed.size, nextUnit)
+    } else if (nextCat) {
+      if (nextCat !== d.cat) delete d.consumable
+      d.cat = nextCat
     }
   }
   if (parsed.qty != null && !d.id && d.qty === parsed.qty && parsed.size == null) {
@@ -55,6 +62,26 @@ function draftMeta(d, units) {
     itemDraftConsumable: inv.isConsumable(d),
     catPresets: inv.categoryPresets[d.cat] || [],
     unitIndex: Math.max(0, units.indexOf(d.unit))
+  }
+}
+
+function formatBatchRow(draft, idx, resolving = false) {
+  const consumable = inv.isConsumable(draft)
+  const sizeTag =
+    draft.cat === '纸尿裤' && draft.diaperSize
+      ? draft.diaperSize + '码 · '
+      : draft.clothSize
+        ? draft.clothSize + ' · '
+        : ''
+  return {
+    uid: 'batch-' + idx + '-' + (draft.jdSku || idx),
+    draft,
+    brand: draft.brand,
+    name: draft.name || (resolving ? '正在识别商品…' : draft.jdSku ? '京东商品 ' + draft.jdSku : '待补充商品'),
+    cat: draft.cat,
+    spec: sizeTag + draft.size + draft.unit + ' × ' + draft.qty,
+    consumable,
+    resolving
   }
 }
 
@@ -75,6 +102,7 @@ Page(
       units: inv.units,
       unitIndex: 0,
       importText: '',
+      batchItems: [],
       resolvingJd: false,
       moreFields: false
     },
@@ -130,6 +158,7 @@ Page(
       this.showSheet('item', id ? '编辑物品' : '登记物品', {
         ...draftMeta(d, this.data.units),
         importText: '',
+        batchItems: [],
         resolvingJd: false,
         moreFields: Boolean(i && (i.temp || i.url || i.price === 0 || i.price || i.note || i.minStock))
       })
@@ -172,7 +201,7 @@ Page(
         d.opened = previous.opened
         d.remaining = Math.max(0, round(d.qty * d.size - this._consumed, 2))
       } else this._consumed = 0
-      this.setData({ ...draftMeta(d, this.data.units), resolvingJd: false })
+      this.setData({ ...draftMeta(d, this.data.units), batchItems: [], resolvingJd: false })
     },
     catPresetTap(e) {
       this._importJob = null
@@ -208,7 +237,7 @@ Page(
         this._consumed = 0
         d.remaining = round(d.qty * d.size, 2)
       }
-      this.setData({ ...draftMeta(d, this.data.units), resolvingJd: false })
+      this.setData({ ...draftMeta(d, this.data.units), batchItems: [], resolvingJd: false })
     },
     clothSizeTap(e) {
       const size = e.currentTarget.dataset.size
@@ -267,10 +296,62 @@ Page(
       })
       return job.promise
     },
+    async fillBatchImport(job, entries) {
+      const parsedList = entries.map((raw) => inv.parseProduct(raw)).filter((p) => p.url || p.name)
+      if (!parsedList.length) return media.toast('没有识别到商品链接或口令')
+      const states = parsedList.map((parsed, index) => {
+        const draft = fillDraft(inv.blank(), parsed, 0)
+        Object.assign(draft, { url: parsed.url, jdSku: parsed.jdSku, platform: parsed.platform })
+        if (!draft.name) applySpec(draft, '洗浴日用', 0, 1, '个')
+        const resolve = !parsed.name && parsed.platform === '京东' && /^https?:\/\//i.test(parsed.url)
+        return { parsed, draft, resolve, index }
+      })
+      const anyResolve = states.some((s) => s.resolve)
+      this.setData({
+        importText: job.text,
+        resolvingJd: anyResolve,
+        batchItems: states.map((s) => formatBatchRow(s.draft, s.index, s.resolve))
+      })
+      if (anyResolve) {
+        const queue = states.filter((s) => s.resolve)
+        let cursor = 0
+        const workers = Array.from({ length: Math.min(6, queue.length) }, async () => {
+          while (cursor < queue.length) {
+            const s = queue[cursor++]
+            const result = await cloud.resolveJdProduct(s.parsed.url)
+            if (this.data.sheet !== 'item' || this._importJob !== job) return
+            const sku = result.sku || s.parsed.jdSku
+            const url = canonical(sku) || s.parsed.url
+            const enriched = result.title ? inv.parseProduct('【京东】' + url + ' 「' + result.title + '」') : {}
+            const next = result.title
+              ? { ...fillDraft(inv.blank(), enriched, 0), url, jdSku: sku, platform: '京东' }
+              : { ...s.draft, url, jdSku: sku, platform: '京东', name: sku ? '京东商品 ' + sku : '待补充商品' }
+            if (next.cat === '奶粉' && !next.brand) next.brand = '待补充品牌'
+            s.draft = next
+            s.resolve = false
+          }
+        })
+        await Promise.all(workers)
+        if (this.data.sheet !== 'item' || this._importJob !== job) return
+      }
+      for (const s of states) {
+        if (!s.draft.name) s.draft.name = s.draft.jdSku ? '京东商品 ' + s.draft.jdSku : '待补充商品'
+        if (s.draft.cat === '奶粉' && !s.draft.brand) s.draft.brand = '待补充品牌'
+      }
+      const batchItems = states.map((s) => formatBatchRow(s.draft, s.index, false))
+      this.setData({ batchItems, resolvingJd: false })
+      media.toast('已识别 ' + batchItems.length + ' 件物品')
+      return batchItems
+    },
     async fillImport(job) {
+      const entries = !this.data.itemDraft.id && !this._returnLog ? inv.splitImportEntries(job.text) : []
+      if (entries.length >= 2) {
+        const parsedCount = entries.map((raw) => inv.parseProduct(raw)).filter((p) => p.url || p.name).length
+        if (parsedCount >= 2) return this.fillBatchImport(job, entries)
+      }
       const parsed = inv.parseProduct(job.text)
       const resolve = !parsed.name && parsed.platform === '京东' && /^https?:\/\//i.test(parsed.url)
-      this.setData({ importText: job.text, resolvingJd: resolve })
+      this.setData({ importText: job.text, batchItems: [], resolvingJd: resolve })
       if (!parsed.url) return media.toast('没有识别到商品链接或口令')
       const initial = fillDraft(this.data.itemDraft, parsed, this._consumed)
       Object.assign(initial, { url: parsed.url, jdSku: parsed.jdSku, platform: parsed.platform })
@@ -289,6 +370,29 @@ Page(
       else if (nextDraft.jdSku) media.toast('已识别京东 SKU ' + nextDraft.jdSku + '，请补充品牌名称')
       else media.toast('已填入链接，请补充品牌名称')
       return nextDraft
+    },
+    removeBatchItem(e) {
+      const idx = Number(e.currentTarget.dataset.index)
+      const next = (this.data.batchItems || []).filter((_, i) => i !== idx)
+      this.setData({ batchItems: next })
+    },
+    clearBatchItems() {
+      this._importJob = null
+      this.setData({ batchItems: [], resolvingJd: false })
+    },
+    async saveBatchItems() {
+      if (this._importJob?.promise) await this._importJob.promise
+      const list = this.data.batchItems || []
+      if (!list.length) return
+      const ids = []
+      if (
+        !this.run(() => {
+          for (const row of list) ids.push(store.saveItem(row.draft))
+        }, '已批量保存 ' + list.length + ' 件物品')
+      )
+        return
+      this.closeSheet()
+      return ids
     },
     jdExample() {
       return this.parseText(inv.jdExample)
@@ -309,11 +413,13 @@ Page(
       }
     },
     async saveItem() {
+      if (this.data.batchItems?.length) return this.saveBatchItems()
       let d = this.data.itemDraft
       if (!d.name && !d.brand && this.data.importText.trim()) {
         const session = this._itemSession
         const filled = await this.paste()
         if (!filled || this.data.sheet !== 'item' || session !== this._itemSession) return
+        if (this.data.batchItems?.length) return
         d = this.data.itemDraft
         if (!d.name && !d.brand) return
       }
@@ -350,9 +456,10 @@ Page(
         const delta = action === 'incQty' ? 1 : -1
         const nextQty = clamp((Number(i.qty) || 1) + delta, 1, 9999)
         if (nextQty === i.qty) return
+        const unitLabel = i.size > 1 || ['ml', 'g'].includes(i.unit) ? '件' : i.unit
         this.run(
           () => store.saveItem({ ...i, qty: nextQty, remaining: Math.max(0, round(nextQty * i.size, 2)) }),
-          '数量已更新为 ' + nextQty + ' ' + i.unit
+          '数量已更新为 ' + nextQty + ' ' + unitLabel
         )
       } else if (action === 'open' && (i.openDate || (!consumable && i.opened))) this.itemEdit(e)
       else

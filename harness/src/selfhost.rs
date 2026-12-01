@@ -270,8 +270,11 @@ impl CosStorage {
         let host_encoded = cos_url_encode(&self.host.to_ascii_lowercase());
         let http_string = format!("{method_lower}\n{uri_path}\n\nhost={host_encoded}\n");
         let sha1_http = hex_lower(
-            ring::digest::digest(&ring::digest::SHA1_FOR_LEGACY_USE_ONLY, http_string.as_bytes())
-                .as_ref(),
+            ring::digest::digest(
+                &ring::digest::SHA1_FOR_LEGACY_USE_ONLY,
+                http_string.as_bytes(),
+            )
+            .as_ref(),
         );
         let string_to_sign = format!("sha1\n{key_time}\n{sha1_http}\n");
         let sk = hmac::Key::new(hmac::HMAC_SHA1_FOR_LEGACY_USE_ONLY, sign_key.as_bytes());

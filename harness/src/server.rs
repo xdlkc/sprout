@@ -200,63 +200,12 @@ async fn logout(uri: Uri, h: HeaderMap) -> Result<Response> {
 async fn session(State(a): State<App>, h: HeaderMap) -> Json<Value> {
     Json(json!({"authenticated":authenticated(&a,&h)}))
 }
-// Each hop is checked here; the shared client never follows redirects or forwards caller headers.
-fn jd_url(raw: &str) -> Result<reqwest::Url> {
-    let url = reqwest::Url::parse(raw).map_err(|_| Error::bad("Invalid product link"))?;
-    if raw.len() > 4096
-        || url.scheme() != "https"
-        || url.port().is_some()
-        || !url.username().is_empty()
-        || url.password().is_some()
-        || !matches!(
-            url.host_str(),
-            Some(
-                "3.cn"
-                    | "u.jd.com"
-                    | "item.m.jd.com"
-                    | "item.jd.com"
-                    | "item.m.jd.hk"
-                    | "m.jd.com"
-                    | "mitem.jd.com"
-                    | "union-click.jd.com"
-                    | "pro.m.jd.com"
-                    | "wqs.jd.com"
-                    | "wq.jd.com"
-            )
-        )
-    {
-        return Err(Error::bad("Invalid product link"));
-    }
-    Ok(url)
-}
 async fn jd_page(State(a): State<App>, h: HeaderMap, Json(v): Json<Value>) -> Api {
     let jwt = bearer(&h).ok_or_else(Error::wechat)?;
     let family = a.caller(field(&v, "familyCode")?, jwt)?;
-    let url = jd_url(field(&v, "url")?)?;
+    let url = crate::jd::jd_url(field(&v, "url")?)?;
     family.rpc("readMemory", json!({})).await?;
-    let mut reply = a
-        .http
-        .get(url)
-        .timeout(std::time::Duration::from_secs(4))
-        .header(header::USER_AGENT, "Mozilla/5.0 (iPhone)")
-        .send()
-        .await?;
-    if reply.status().is_redirection() {
-        return Ok(Json(
-            json!({"location":reply.headers().get(header::LOCATION).and_then(|v| v.to_str().ok())}),
-        ));
-    }
-    let mut body = Vec::new();
-    if reply.status().is_success() {
-        while let Some(bytes) = reply.chunk().await? {
-            let count = bytes.len().min(98304 - body.len());
-            body.extend_from_slice(&bytes[..count]);
-            if body.len() == 98304 {
-                break;
-            }
-        }
-    }
-    Ok(Json(json!({"body":String::from_utf8_lossy(&body)})))
+    Ok(Json(crate::jd::fetch_page(&a.http, url).await?))
 }
 
 async fn prepare_consumer(app: &App, h: &HeaderMap, v: Value) -> Result<Prepared> {

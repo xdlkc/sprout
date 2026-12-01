@@ -4,6 +4,7 @@ pub use store::{App, Error, Result};
 pub mod agent;
 pub mod domain;
 pub mod evolution;
+pub mod jd;
 mod journal;
 mod local;
 pub mod mcp;

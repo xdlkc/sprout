@@ -194,7 +194,11 @@ const EXTRA_POSTPARTUM_FOODS: &[(&str, [f64; 4], &[&str])] = &[
     ("黑鱼豆腐汤", [15.0, 1.1, 88.0, 0.4], &["seafood", "soy"]),
     ("四神汤", [5.5, 0.9, 24.0, 1.8], &[]),
     ("炒米茶", [0.8, 0.3, 8.0, 0.4], &[]),
-    ("三鲜水饺", [10.5, 1.4, 42.0, 1.4], &["wheat", "seafood", "egg"]),
+    (
+        "三鲜水饺",
+        [10.5, 1.4, 42.0, 1.4],
+        &["wheat", "seafood", "egg"],
+    ),
     ("鲜虾云吞", [11.0, 1.3, 45.0, 1.2], &["wheat", "seafood"]),
     ("米粉米线", [4.2, 0.6, 12.0, 0.8], &[]),
     ("猪肉末", [21.0, 1.3, 10.0, 0.0], &[]),
@@ -737,6 +741,136 @@ pub const INVENTORY_KINDS: [&str; 8] = [
     "玩具早教",
 ];
 
+pub const INVENTORY_UNITS: &[&str] = &[
+    "g", "ml", "片", "包", "袋", "盒", "支", "粒", "瓶", "个", "件", "套", "条", "双", "辆", "台",
+    "本", "卷", "罐", "抽", "次",
+];
+
+pub static CONSUMABLE_RE: LazyLock<regex::Regex> = LazyLock::new(|| {
+    regex::Regex::new(
+        r"(?i)奶粉|配方奶|配方粉|水解|氨基酸|纸尿裤|拉拉裤|尿不湿|成长裤|学步裤|纸尿片|安心裤|游泳裤|储奶袋|存奶袋|母乳保鲜袋|防溢乳垫|溢乳垫|一次性|产褥垫|护理垫|隔尿巾|刀纸|卫生巾|恶露垫|安睡裤|冷敷垫|冷敷贴|棉柔巾|云柔巾|湿巾|湿纸巾|抽纸|卷纸|卫生纸|厨房纸|垃圾袋|保鲜袋|保鲜膜|洗衣液|洗衣皂|洗衣粉|内衣皂|凝珠|清洗剂|清洁剂|洗洁精|清洁慕斯|果蔬净|果蔬洗|奶瓶洗|去渍|除菌液|消毒液|柔顺剂|润肤|面霜|保湿霜|保湿乳|身体乳|护臀|红屁屁|紫草膏|青草膏|炉甘石|氧化锌|止痒|羊脂膏|乳头霜|乳头膏|皲裂膏|妊娠纹|抚触|按摩油|山茶油|橄榄油|沐浴(?:露|乳|液|泡泡|慕斯|啫喱|皂)|洗发(?:露|水|乳|液|泡泡|慕斯|皂)|洗手液|爽身|松花粉|牙膏|漱口水|口腔清洁|月子牙刷|纱布牙刷|驱蚊液|驱蚊水|驱蚊贴|花露水|防晒|唇膏|维生素|\bd3\b|\bad\b|益生菌|乳糖酶|\bdha\b|钙铁锌|钙镁锌|海藻油|鱼肝油|乳铁蛋白|铁剂|滴剂|鼻喷|生理盐水|退热贴|棉签|棉球|纱布块|酒精棉|酒精片|碘伏|消毒棉|肚脐贴|护脐贴|创可贴",
+    )
+    .unwrap()
+});
+
+pub static DURABLE_RE: LazyLock<regex::Regex> = LazyLock::new(|| {
+    regex::Regex::new(
+        r"(?i)耳温枪|体温计|额温枪|水温计|温湿度计|湿度计|吸鼻器|洗鼻器|雾化器|胎心仪|血氧仪|血压计|喂药器|私处冲洗器|冲洗器|指甲剪|指甲钳|磨甲器|理发器|推剪|摄像机|摄像头|看护器|监护器|监护仪|监控|婴儿监护|小夜灯|拍拍灯|伴睡灯|喂奶灯|床头灯|白噪音|空气净化|净化器|加湿器|除湿机|除螨仪|吸尘器|洗衣机|干衣机|驱蚊器|灭蚊灯|风扇|暖风机|奶瓶|储奶瓶|奶嘴|乳头保护罩|乳盾|吸奶器|集奶器|消毒|烘干|温奶|暖奶|调奶|冲奶机|泡奶机|恒温壶|恒温水壶|养生壶|烧水壶|电水壶|电热水壶|饮水机|辅食机|破壁机|料理棒|电炖|辅食锅|汤锅|奶锅|蒸锅|炖盅|辅食碗|辅食勺|感温勺|餐盘|叉勺|学饮杯|吸管杯|鸭嘴杯|敞口杯|保温杯|月子水杯|奶瓶刷|奶嘴刷|奶刷|杯刷|咬咬乐|辅食剪|研磨碗|辅食盒|奶粉盒|澡盆|浴盆|洗澡盆|浴桶|游泳桶|浴架|浴垫|浴网|浴床|洗屁屁|脸盆|浴巾|方巾|洗脸巾|毛巾|干发帽|洗头帽|挡水帽|衣架|晾衣架|晒衣|收纳|整理箱|尿布台|抚触台|尿布桶|脏衣篓|脏衣篮|防撞|安全锁|马桶|坐便器|脚踏凳|推车|婴儿车|伞车|溜娃|遛娃|安全座椅|提篮|背带|腰凳|背巾|妈咪包|母婴包|餐椅|成长椅|哄睡椅|秋千椅|摇篮|围栏|防护栏|安全门栏|折叠床|便携床|床中床|电动摇椅|摇椅|电动摇篮|遮阳棚|防风罩|防雨罩|雨罩|和尚服|蝴蝶衣|连体衣|哈衣|爬服|包屁衣|半背衣|婴儿服|内衣|秋衣|家居服|月子服|哺乳衣|哺乳文胸|哺乳内衣|孕妇装|束缚带|收腹带|骨盆带|托腹带|月子鞋|月子帽|睡袋|包单|抱被|包被|襁褓|口水巾|围嘴|围兜|拍嗝巾|汗巾|肚围|罩衣|反穿衣|枕|斜坡垫|哺乳枕|袜|学步鞋|婴儿鞋|胎帽|帽子|手套|护膝|隔尿垫|婴儿床|拼接床|床垫|床笠|床单|被套|被芯|床围|蚊帐|凉席|毛毯|盖毯|豆豆毯|视觉.*卡|黑白卡|彩卡|追视卡|安抚|牙胶|磨牙|咬咬胶|摇铃|抓握球|曼哈顿球|脚踏钢琴|健身架|早教机|故事机|布书|绘本|早教书|爬行垫|爬爬垫|床铃|积木|玩具",
+    )
+    .unwrap()
+});
+
+static APPLIANCE_RE: LazyLock<regex::Regex> = LazyLock::new(|| {
+    regex::Regex::new(
+        r"(?i)摄像机|摄像头|看护器|监护器|监护仪|监控|婴儿监护|空气净化|净化器|加湿器|除湿机|除螨仪|吸尘器|洗衣机|干衣机|消毒|烘干|温奶|暖奶|调奶|冲奶机|泡奶机|恒温壶|恒温水壶|养生壶|烧水壶|电水壶|电热水壶|饮水机|辅食机|破壁机|电动吸奶器|吸奶器|安全座椅|餐椅|成长椅|电动摇椅|摇椅|电动摇篮|脚踏钢琴|健身架|早教机|故事机",
+    )
+    .unwrap()
+});
+
+static LIQUID_CLEANER_RE: LazyLock<regex::Regex> = LazyLock::new(|| {
+    regex::Regex::new(r"洗衣液|清洗剂|清洁剂|洗洁精|果蔬净|果蔬洗|奶瓶洗|除菌液|消毒液|柔顺剂")
+        .unwrap()
+});
+
+static MATERNAL_EXCLUDE_DIAPER_RE: LazyLock<regex::Regex> =
+    LazyLock::new(|| regex::Regex::new(r"产妇|孕产|月子|经期|卫生巾").unwrap());
+static CAT_DIAPER_RE: LazyLock<regex::Regex> = LazyLock::new(|| {
+    regex::Regex::new(r"纸尿裤|拉拉裤|尿不湿|成长裤|学步裤|安心裤|纸尿片|游泳裤").unwrap()
+});
+static CAT_BATH_RE: LazyLock<regex::Regex> = LazyLock::new(|| {
+    regex::Regex::new(
+        r"摄像机|摄像头|看护器|监护器|监护仪|监控|婴儿监护|温湿度计|湿度计|小夜灯|拍拍灯|伴睡灯|喂奶灯|床头灯|白噪音|空气净化|净化器|加湿器|除湿机|除螨仪|吸尘器|洗衣机|干衣机|驱蚊器|电蚊香|灭蚊灯|推车风扇|婴儿风扇|暖风机|澡盆|浴盆|洗澡盆|浴桶|游泳桶|浴架|浴垫|浴网|浴床|水温计|洗屁屁|洗臀盆|脸盆|浴巾|纱布方巾|小方巾|童巾|毛巾|干发帽|洗头帽|挡水帽|(?:洗衣|衣领|内衣)(?:液|皂|粉|凝珠)|除菌液|消毒液|柔顺剂|(?:奶瓶|果蔬|玩具).*(?:清洗|清洁|洗洁精|泡腾)|清洗剂|清洁剂|洗洁精|果蔬净|去渍|指甲剪|指甲钳|磨甲器|理发器|婴儿衣架|儿童衣架|晾衣架|收纳推车|收纳箱|整理箱|收纳柜|收纳架|收纳袋|尿布台|抚触台|尿布桶|脏衣篓|脏衣篮|垃圾袋|防撞条|防撞角|安全锁|抽纸|卷纸|卫生纸|厨房纸|坐便器|儿童马桶",
+    )
+    .unwrap()
+});
+static CAT_TOY_RE: LazyLock<regex::Regex> = LazyLock::new(|| {
+    regex::Regex::new(
+        r"安抚奶嘴|安抚巾|安抚玩偶|牙胶|磨牙棒|咬咬胶|视觉.*卡|黑白卡|彩卡|追视卡|手摇铃|摇铃|抓握球|曼哈顿球|健身架|脚踏钢琴|布书|绘本|早教书|早教机|故事机|火火兔|爬行垫|爬爬垫|床铃|积木",
+    )
+    .unwrap()
+});
+static CAT_GEAR_RE: LazyLock<regex::Regex> = LazyLock::new(|| {
+    regex::Regex::new(
+        r"婴儿车|推车|伞车|溜娃神器|遛娃神器|溜娃车|安全座椅|安全提篮|汽车座椅|婴儿提篮|背带|腰凳|背巾|妈咪包|母婴包|餐椅|成长椅|哄睡椅|摇篮椅|秋千椅|游戏围栏|防护栏|安全门栏|折叠床|便携床|床中床|电动摇椅|摇椅|电动摇篮|遮阳棚|防风罩|防雨罩|雨罩",
+    )
+    .unwrap()
+});
+static CAT_CLOTH_RE: LazyLock<regex::Regex> = LazyLock::new(|| {
+    regex::Regex::new(
+        r"和尚服|蝴蝶衣|连体衣|哈衣|爬服|包屁衣|半背衣|婴儿服|内衣套|秋衣|家居服|月子服|哺乳衣|哺乳文胸|哺乳内衣|孕妇装|月子鞋|月子帽|月子袜|产妇帽|束缚带|收腹带|骨盆带|托腹带|分腿睡袋|恒温睡袋|防惊跳睡袋|睡袋|包单|抱被|包被|襁褓|口水巾|围嘴|围兜|拍嗝巾|汗巾|肚围|罩衣|反穿衣|云片枕|定型枕|婴儿枕|哺乳枕|授乳枕|孕妇枕|斜坡垫|婴儿袜|地板袜|学步袜|袜子|学步鞋|婴儿鞋|步前鞋|胎帽|婴儿帽|护囟门帽|防抓手套|婴儿手套|护膝|隔尿垫|婴儿床|拼接床|床垫|床笠|床单|被套|被芯|床围|蚊帐|凉席|婴儿毛毯|盖毯|豆豆毯",
+    )
+    .unwrap()
+});
+static CAT_FEED_RE: LazyLock<regex::Regex> = LazyLock::new(|| {
+    regex::Regex::new(
+        r"奶瓶|储奶瓶|奶嘴|吸奶器|集奶器|防溢乳垫|溢乳垫|乳头保护罩|乳盾|温奶|暖奶|调奶|冲奶机|泡奶机|恒温壶|恒温水壶|养生壶|烧水壶|电水壶|电热水壶|消毒柜|消毒锅|消毒器|消毒烘干|消毒|烘干|储奶|存奶袋|母乳保鲜袋|辅食机|破壁机|料理棒|电炖|辅食锅|汤锅|奶锅|蒸锅|炖盅|辅食碗|辅食勺|感温勺|餐盘|叉勺|学饮杯|吸管杯|鸭嘴杯|敞口杯|保温杯|月子水杯|奶瓶刷|奶嘴刷|奶刷|杯刷|咬咬乐|辅食剪|研磨碗|辅食盒|奶粉盒",
+    )
+    .unwrap()
+});
+static CAT_FORMULA_RE: LazyLock<regex::Regex> = LazyLock::new(|| {
+    regex::Regex::new(r"奶粉|配方奶|配方粉|适度水解|深度水解|氨基酸配方|[一二三四1-4]段").unwrap()
+});
+static CAT_CARE_RE: LazyLock<regex::Regex> = LazyLock::new(|| {
+    regex::Regex::new(
+        r"(?i)润肤|面霜|乳头霜|乳头膏|羊脂膏|皲裂膏|妊娠纹|山茶油|橄榄油|护臀|红屁屁|紫草膏|青草膏|炉甘石|氧化锌|止痒|驱蚊液|驱蚊水|驱蚊贴|花露水|霜|乳|产褥垫|护理垫|刀纸|卫生巾|恶露垫|安睡裤|安心裤|一次性内裤|一次性隔尿垫|冷敷垫|冷敷贴|冲洗器|月子牙刷|纱布牙刷|指套牙刷|牙膏|洗手液|湿巾|湿纸巾|棉柔巾|云柔巾|洗脸巾|棉签|棉棒|棉球|碘伏|酒精棉|酒精片|创可贴|肚脐贴|护脐贴|洗发|沐浴|抚触|按摩油|爽身|松花粉|退热贴|耳温枪|体温计|额温枪|吸鼻器|洗鼻器|雾化器|胎心仪|喂药器|鼻喷|生理盐水|维生素|\bd3\b|\bad\b|益生菌|乳糖酶|\bdha\b|钙铁锌|钙镁锌|海藻油|鱼肝油|乳铁蛋白|铁剂",
+    )
+    .unwrap()
+});
+
+pub fn classify_inventory_category(name: &str) -> Option<&'static str> {
+    if !MATERNAL_EXCLUDE_DIAPER_RE.is_match(name) && CAT_DIAPER_RE.is_match(name) {
+        Some("纸尿裤")
+    } else if CAT_BATH_RE.is_match(name) {
+        Some("洗浴日用")
+    } else if CAT_TOY_RE.is_match(name) {
+        Some("玩具早教")
+    } else if CAT_GEAR_RE.is_match(name) {
+        Some("出行大件")
+    } else if !name.contains("一次性") && CAT_CLOTH_RE.is_match(name) {
+        Some("衣物床品")
+    } else if CAT_FEED_RE.is_match(name) {
+        Some("喂养器具")
+    } else if CAT_FORMULA_RE.is_match(name) {
+        Some("奶粉")
+    } else if CAT_CARE_RE.is_match(name) {
+        Some("洗护医药")
+    } else {
+        None
+    }
+}
+
+pub fn is_inventory_consumable(
+    cat: &str,
+    brand: &str,
+    name: &str,
+    unit: Option<&str>,
+    min_stock: Option<f64>,
+    explicit: Option<bool>,
+) -> bool {
+    if min_stock.is_some_and(|n| n > 0.0) {
+        return true;
+    }
+    if matches!(cat, "奶粉" | "纸尿裤") {
+        return true;
+    }
+    if let Some(flag) = explicit {
+        return flag;
+    }
+    let text = format!("{name} {brand}");
+    if text.contains("洗脸巾")
+        && unit.is_some_and(|u| matches!(u, "包" | "袋" | "盒" | "片" | "卷" | "抽"))
+    {
+        return true;
+    }
+    if CONSUMABLE_RE.is_match(&text) {
+        return true;
+    }
+    if DURABLE_RE.is_match(&text) {
+        return false;
+    }
+    matches!(cat, "奶粉" | "纸尿裤" | "洗护医药")
+}
+
 pub fn default_inventory_unit(cat: &str) -> &'static str {
     match cat {
         "奶粉" => "g",
@@ -748,11 +882,48 @@ pub fn default_inventory_unit(cat: &str) -> &'static str {
     }
 }
 
-fn default_inventory_size(cat: &str) -> f64 {
+fn default_inventory_unit_for(
+    cat: &str,
+    brand: &str,
+    name: &str,
+    consumable: bool,
+) -> &'static str {
+    match cat {
+        "奶粉" => "g",
+        "纸尿裤" => "片",
+        _ => {
+            let text = format!("{name} {brand}");
+            if !consumable && APPLIANCE_RE.is_match(&text) {
+                "台"
+            } else if cat == "洗护医药" && !consumable {
+                "个"
+            } else if cat == "洗浴日用" && consumable && LIQUID_CLEANER_RE.is_match(&text) {
+                "ml"
+            } else {
+                default_inventory_unit(cat)
+            }
+        }
+    }
+}
+
+fn default_inventory_size_for(
+    cat: &str,
+    brand: &str,
+    name: &str,
+    unit: &str,
+    consumable: bool,
+) -> f64 {
     match cat {
         "奶粉" => 800.0,
         "纸尿裤" => 68.0,
-        "洗护医药" => 300.0,
+        "洗护医药" if consumable => 300.0,
+        "洗浴日用"
+            if consumable
+                && unit == "ml"
+                && LIQUID_CLEANER_RE.is_match(&format!("{name} {brand}")) =>
+        {
+            500.0
+        }
         _ => 1.0,
     }
 }
@@ -920,10 +1091,22 @@ pub fn action(args: &Value) -> Result<Value> {
         },
         "inventory" => {
             let cat = e["cat"].as_str().unwrap_or("");
-            let eff_size = e
-                .get("size")
-                .and_then(Value::as_f64)
-                .unwrap_or_else(|| default_inventory_size(cat));
+            let brand_str = e["brand"].as_str().unwrap_or("").trim();
+            let name_str = e["name"].as_str().unwrap_or("").trim();
+            let consumable = is_inventory_consumable(
+                cat,
+                brand_str,
+                name_str,
+                e["unit"].as_str().map(str::trim),
+                e["minStock"].as_f64(),
+                e["consumable"].as_bool(),
+            );
+            let eff_unit = e["unit"].as_str().map(str::trim).unwrap_or_else(|| {
+                default_inventory_unit_for(cat, brand_str, name_str, consumable)
+            });
+            let eff_size = e.get("size").and_then(Value::as_f64).unwrap_or_else(|| {
+                default_inventory_size_for(cat, brand_str, name_str, eff_unit, consumable)
+            });
             let brand_ok = if cat == "奶粉" {
                 nonempty("brand")
             } else {
@@ -1001,16 +1184,36 @@ pub fn action(args: &Value) -> Result<Value> {
     }
     if kind == "inventory" {
         let cat = e["cat"].as_str().unwrap();
+        let brand = e["brand"].as_str().unwrap_or("").trim();
+        let name = e["name"].as_str().unwrap().trim();
+        let consumable = is_inventory_consumable(
+            cat,
+            brand,
+            name,
+            e["unit"].as_str().map(str::trim),
+            e["minStock"].as_f64(),
+            e["consumable"].as_bool(),
+        );
         let unit = e["unit"]
             .as_str()
             .map(str::trim)
-            .unwrap_or_else(|| default_inventory_unit(cat));
+            .unwrap_or_else(|| default_inventory_unit_for(cat, brand, name, consumable));
         let size = e["size"]
             .as_f64()
-            .unwrap_or_else(|| default_inventory_size(cat));
-        fields["brand"] = json!(e["brand"].as_str().unwrap_or("").trim());
+            .unwrap_or_else(|| default_inventory_size_for(cat, brand, name, unit, consumable));
+        fields["brand"] = json!(brand);
+        fields["name"] = json!(name);
         fields["unit"] = json!(unit);
         fields["size"] = json!(size);
+        fields["consumable"] = json!(consumable);
+        if fields.get("clothSize").is_none()
+            && let Some(cs) = e["clothingSize"]
+                .as_str()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+        {
+            fields["clothSize"] = json!(cs);
+        }
         if fields.get("remaining").is_none() {
             fields["remaining"] = json!(size * e["qty"].as_f64().unwrap_or(1.));
         }
@@ -1302,5 +1505,67 @@ mod tests {
             custom_meal["fields"]["foods"],
             json!(["客家娘酒鸡", "潮汕牛肉丸粿条", "清炒丝瓜"])
         );
+    }
+
+    #[test]
+    fn smart_nursery_cookware_and_postpartum_inventory_classification_and_consumable_parity() {
+        for (name, expected_cat, expected_consumable) in [
+            ("智能摄像机母婴看护版", Some("洗浴日用"), false),
+            ("奶瓶消毒烘干一体机 8035", Some("喂养器具"), false),
+            ("304不锈钢汤锅 24cm", Some("喂养器具"), false),
+            ("可折叠数显婴儿洗澡盆+浴架", Some("洗浴日用"), false),
+            ("便携多功能奶瓶奶嘴刷套装 EA08", Some("喂养器具"), false),
+            ("婴儿奶瓶果蔬清洗剂 700ml", Some("洗浴日用"), true),
+            ("防胀气宽口径玻璃奶瓶 160ml", Some("喂养器具"), false),
+            ("金领冠珍护铂萃1段婴儿配方奶粉", Some("奶粉"), true),
+            ("全玻璃恒温养生壶/母婴调奶器 1.5L", Some("喂养器具"), false),
+            ("婴儿抚触山茶油", Some("洗护医药"), true),
+            ("婴儿山茶油夏季面霜", Some("洗护医药"), true),
+            ("一次性防溢乳垫", Some("喂养器具"), true),
+            ("产妇安心裤", Some("洗护医药"), true),
+            ("一次性内裤", Some("洗护医药"), true),
+            ("纯棉哺乳内衣", Some("衣物床品"), false),
+            ("耳温枪体温计", Some("洗护医药"), false),
+        ] {
+            assert_eq!(
+                classify_inventory_category(name),
+                expected_cat,
+                "category mismatch for {name}"
+            );
+            let cat = expected_cat.unwrap();
+            assert_eq!(
+                is_inventory_consumable(cat, "", name, None, None, None),
+                expected_consumable,
+                "consumable mismatch for {name}"
+            );
+        }
+
+        // Smart nursery camera defaults to durable 1 台, ear thermometer to durable 1 个 (never 300ml!)
+        let cam = action(&json!({
+            "type": "inventory",
+            "fields": {"cat": "洗浴日用", "brand": "小米", "name": "智能摄像机母婴看护版"}
+        }))
+        .unwrap();
+        assert_eq!(cam["fields"]["unit"], "台");
+        assert_eq!(cam["fields"]["size"], 1.0);
+        assert_eq!(cam["fields"]["consumable"], false);
+
+        let therm = action(&json!({
+            "type": "inventory",
+            "fields": {"cat": "洗护医药", "brand": "博朗", "name": "耳温枪"}
+        }))
+        .unwrap();
+        assert_eq!(therm["fields"]["unit"], "个");
+        assert_eq!(therm["fields"]["size"], 1.0);
+        assert_eq!(therm["fields"]["consumable"], false);
+
+        let pot = action(&json!({
+            "type": "inventory",
+            "fields": {"cat": "喂养器具", "brand": "京东京造", "name": "304不锈钢汤锅 24cm"}
+        }))
+        .unwrap();
+        assert_eq!(pot["fields"]["unit"], "个");
+        assert_eq!(pot["fields"]["size"], 1.0);
+        assert_eq!(pot["fields"]["consumable"], false);
     }
 }

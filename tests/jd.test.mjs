@@ -31,7 +31,7 @@ test('a tracked JD URL, clipboard, keyboard confirmation, SKU and direct Save al
   await gateway(h, (options) => requests.push(options))
   for (const entry of ['paste', 'clipboard', 'confirm', 'sku', 'save']) {
     p.itemEdit(tap({}))
-    const input = view.find(p, (n) => n.events.confirm && n.tag === 'input')
+    const input = view.find(p, (n) => n.events.confirm && (n.tag === 'input' || n.tag === 'textarea'))
     let importing
     if (entry === 'clipboard') {
       wx.setClipboardData({ data: tracked })
@@ -388,4 +388,248 @@ test('parseProduct auto-classifies strollers, bath gear, clothes with sizes, fee
   await p.saveItem()
   assert.equal(s.baby().items[0].clothSize, '59码')
   assert.equal(p.data.items[0].lowStock, false)
+})
+
+test('Xiaomi baby camera screenshot bug, 11 real-world JD SKU patterns, embedded skuName and risk-title filtering', async (t) => {
+  const h = runtime(t),
+    s = personal(h),
+    p = h.show('inventory'),
+    { parseProduct: parse } = h.util('inventory'),
+    jdHtml = h.util('jd-html')
+
+  // Reject real JD generic/risk/404 titles instead of treating them as product names
+  for (const bad of [
+    '<title>京东(JD.COM)-正品低价、品质保障、配送及时、轻松购物！</title>',
+    '<title>京东验证</title>',
+    '<title>安全验证</title>',
+    '<title>商品详情</title>',
+    '<title>抱歉，您访问的商品不存在</title>'
+  ]) {
+    assert.equal(jdHtml.titleOf(bad), '', bad)
+  }
+
+  // Prefer full embedded JSON skuName over truncated <title>...
+  const truncatedBody =
+    '<title>摩飞电器（Morphyrichards）全玻璃养生壶家用恒温壶烧水壶电热水壶...</title>' +
+    '<script>window._itemInfo = {"skuName":"摩飞电器（Morphyrichards）全玻璃养生壶家用恒温壶烧水壶电热水壶...","other":1};' +
+    'window._detail = {"skuName":"摩飞电器（Morphyrichards）全玻璃养生壶家用恒温壶烧水壶电热水壶多功能煮茶壶花茶壶母婴调奶器炖燕窝1.5升0胶水 MR5606"};</script>'
+  assert.equal(
+    jdHtml.titleOf(truncatedBody),
+    '摩飞电器（Morphyrichards）全玻璃养生壶家用恒温壶烧水壶电热水壶多功能煮茶壶花茶壶母婴调奶器炖燕窝1.5升0胶水 MR5606'
+  )
+
+  // Screenshot bug: short-link Xiaomi baby camera resolves cleanly to 小米 · 智能摄像机母婴看护版 (洗浴日用, 1 台, durable)
+  await gateway(h, ({ data, success }) => {
+    if (data.url.startsWith('https://3.cn/cam-short')) {
+      return success({ statusCode: 200, data: { location: 'https://item.jd.com/100106700122.html?jkl=test' } })
+    }
+    return success({
+      statusCode: 200,
+      data: {
+        body:
+          '<title>小米智能摄像机母婴看...</title>' +
+          '<script>var d={"skuName":"小米智能摄像机母婴看护版 婴儿监控器宝宝监护器 家用手机远程监控 摄像头 看护器 2.4G/5G双频 32G存储"};</script>'
+      }
+    })
+  })
+  p.itemEdit(tap({}))
+  await p.parseText('【京东】https://3.cn/cam-short?jkl=@synthetic')
+  assert.deepEqual(
+    [
+      p.data.itemDraft.brand,
+      p.data.itemDraft.name,
+      p.data.itemDraft.cat,
+      p.data.itemDraft.size,
+      p.data.itemDraft.unit,
+      p.data.itemDraft.remaining,
+      p.data.itemDraftConsumable,
+      p.data.itemDraft.jdSku
+    ],
+    ['小米', '智能摄像机母婴看护版', '洗浴日用', 1, '台', 1, false, '100106700122']
+  )
+  await p.saveItem()
+  assert.equal(s.baby().items.length, 1)
+  assert.equal(p.data.items[0].consumable, false)
+  assert.equal(p.data.items[0].lowStock, false)
+
+  // All 11 real-world JD SKU title patterns + wireless/angle/brand edge cases
+  const realWorldCases = [
+    [
+      '【京东】https://item.jd.com/100106700122.html 「小米智能摄像机母婴看护版」',
+      { brand: '小米', name: '智能摄像机母婴看护版', cat: '洗浴日用', unit: '台', total: 1 },
+      false
+    ],
+    [
+      '【京东】https://item.jd.com/100215958532.html 「新贝奶瓶消毒烘干一体机 蒸汽消毒机消毒柜婴儿奶瓶消毒器带烘干8035」',
+      { brand: '新贝', name: '奶瓶消毒烘干一体机', cat: '喂养器具', unit: '个', total: 1 },
+      false
+    ],
+    [
+      '【京东】https://item.jd.com/100225861264.html 「京东京造 汤锅 304不锈钢无涂层煮粥煮面火锅煲大容量锅燃气灶电磁炉24cm」',
+      { brand: '京东京造', cat: '喂养器具', unit: '个', total: 1 },
+      false
+    ],
+    [
+      '【京东】https://item.jd.com/100300418540.html 「十月结晶婴儿洗澡盆新生儿大号可折叠宝宝无线数显浴盆+浴架雾霾蓝」',
+      { brand: '十月结晶', cat: '洗浴日用', unit: '套', total: 1 },
+      false
+    ],
+    [
+      '【京东】https://item.jd.com/999502.html 「贝亲（Pigeon）奶瓶奶嘴刷套装便携多功能硅橡胶奶瓶刷+海绵奶瓶刷+奶嘴刷 EA08」',
+      { brand: '贝亲', cat: '喂养器具', unit: '套', total: 1 },
+      false
+    ],
+    [
+      '【京东】https://item.jd.com/230820.html 「贝亲（Pigeon）奶瓶清洗剂婴儿专用奶嘴玩具果蔬清洗剂清洁剂洗洁精 700ml MA27」',
+      { brand: '贝亲', cat: '洗浴日用', size: 700, unit: 'ml', total: 700 },
+      true
+    ],
+    [
+      '【京东】https://item.jd.com/100092269485.html 「贝亲（Pigeon）新生儿 防胀气宽口径玻璃奶瓶160ml SS号奶嘴 0个月+ AA260」',
+      { brand: '贝亲', cat: '喂养器具', size: 160, unit: 'ml', total: 160 },
+      false
+    ],
+    [
+      '【京东】https://item.jd.com/100113873094.html 「伊利金领冠珍护铂萃婴儿配方奶粉1段(0-6月)750g*1罐 超凡乳源HMOs」',
+      {
+        brand: '伊利',
+        name: '金领冠珍护铂萃婴儿配方奶粉1段(0-6月)750g*1罐 超凡乳源HMOs',
+        cat: '奶粉',
+        size: 750,
+        unit: 'g',
+        qty: 1,
+        total: 750
+      },
+      true
+    ],
+    [
+      '【京东】https://item.jd.com/100300716516.html 「摩飞电器（Morphyrichards）全玻璃养生壶家用恒温壶烧水壶电热水壶多功能煮茶壶花茶壶母婴调奶器炖燕窝1.5升0胶水 MR5606」',
+      { brand: '摩飞', cat: '喂养器具', unit: '台', total: 1 },
+      false
+    ],
+    [
+      '【京东】https://item.jd.com/100034943093.html 「松达婴儿抚触山茶油新生儿按摩油宝宝护肤润肤50ml*2」',
+      { brand: '松达', cat: '洗护医药', size: 50, unit: 'ml', qty: 2, total: 100 },
+      true
+    ],
+    [
+      '【京东】https://item.jd.com/100249781611.html 「松达婴儿山茶油夏季面霜18g」',
+      { brand: '松达', name: '婴儿山茶油夏季面霜18g', cat: '洗护医药', size: 18, unit: 'g', total: 18 },
+      true
+    ],
+    [
+      '【京东】https://3.cn/cup 「360°防呛儿童学饮杯」',
+      { brand: '', cat: '喂养器具', unit: '个', total: 1 },
+      false
+    ],
+    [
+      '【京东】https://3.cn/cam360 「360智能摄像机看护版 2K超清」',
+      { brand: '360', cat: '洗浴日用', unit: '台', total: 1 },
+      false
+    ],
+    [
+      '【京东】https://3.cn/bb 「B&B保宁婴儿洗衣液补充装 1.5L*2袋」',
+      { brand: '保宁', cat: '洗浴日用', size: 1500, unit: 'ml', qty: 2, total: 3000 },
+      true
+    ]
+  ]
+
+  const invUtil = h.util('inventory')
+  for (const [raw, expected, expectedConsumable] of realWorldCases) {
+    const actual = parse(raw)
+    for (const [k, v] of Object.entries(expected)) {
+      assert.equal(actual[k], v, `${raw} -> ${k}`)
+    }
+    assert.equal(invUtil.isConsumable(actual), expectedConsumable, `${raw} -> consumable`)
+  }
+})
+
+test('multi-link batch smart import resolves concurrently, previews rows with remove controls and saves in one tap', async (t) => {
+  const h = runtime(t),
+    s = personal(h),
+    p = h.show('inventory'),
+    view = renderer(h),
+    inv = h.util('inventory')
+
+  // Single multi-line share block stays a single entry, while multi-URL pastes split cleanly
+  assert.equal(
+    inv.splitImportEntries('【京东】https://3.cn/2-abcXYZ\n「德国爱他美1段 800g」\n点击链接直接打开').length,
+    1
+  )
+  assert.equal(
+    inv.splitImportEntries('https://item.jd.com/100106700122.html?pcdk=a\nhttps://item.jd.com/100034943093.html?pcdk=b https://item.jd.com/100249781611.html').length,
+    3
+  )
+
+  const titleBySku = {
+    '100106700122': '小米智能摄像机母婴看护版 婴儿监控器',
+    '100034943093': '松达婴儿抚触山茶油50ml*2',
+    '100249781611': '松达婴儿山茶油夏季面霜18g',
+    '100300716516': '摩飞电器（Morphyrichards）全玻璃养生壶母婴调奶器1.5升 MR5606'
+  }
+  const seenUrls = []
+  await gateway(h, ({ data, success }) => {
+    seenUrls.push(data.url)
+    const matched = Object.keys(titleBySku).find((id) => data.url.includes(id))
+    success({
+      statusCode: 200,
+      data: { body: matched ? '<title>' + titleBySku[matched] + ' - 京东</title>' : '<title>京东(JD.COM)</title>' }
+    })
+  })
+
+  p.itemEdit(tap({}))
+  const multiInput = [
+    '1. https://item.jd.com/100106700122.html?pcdk=token1',
+    '2、https://item.jd.com/100034943093.html?pcdk=token2',
+    '- https://item.jd.com/100249781611.html?pcdk=token3',
+    '• 【京东】https://item.jd.com/100300716516.html?pcdk=token4 CA1502'
+  ].join('\n')
+
+  // Unquoted JD share with CA1502 routing code + newline boilerplate clears parsed.name so cloud lookup fires
+  assert.equal(
+    inv.parseProduct('【京东】https://3.cn/cam-short?jkl=@synthetic CA1502\n点击链接直接打开').name,
+    ''
+  )
+  p.itemEdit(tap({}))
+  await p.parseText('【京东】https://item.jd.com/100106700122.html?jkl=@synthetic CA1502\n点击链接直接打开')
+  assert.deepEqual([p.data.itemDraft.brand, p.data.itemDraft.name, p.data.itemDraft.cat], ['小米', '智能摄像机母婴看护版 婴儿监控器', '洗浴日用'])
+  seenUrls.length = 0
+  p.itemEdit(tap({}))
+
+  p.importInput(change(multiInput))
+  await view.find(p, (n) => n.props.class === 'tool smart-paste').fire()
+  assert.equal(seenUrls.length, 4)
+  assert.equal(p.data.batchItems.length, 4)
+  assert.equal(h.calls.toast.at(-1), '已识别 4 件物品')
+  assert.deepEqual(
+    p.data.batchItems.map((r) => [r.brand, r.cat, r.spec, r.consumable]),
+    [
+      ['小米', '洗浴日用', '1台 × 1', false],
+      ['松达', '洗护医药', '50ml × 2', true],
+      ['松达', '洗护医药', '18g × 1', true],
+      ['摩飞', '喂养器具', '1台 × 1', false]
+    ]
+  )
+
+  // Remove row #2 (面霜) via per-row remove button -> 3 items left
+  const removeButtons = view.render(p).filter((n) => n.props.class === 'icon-btn batch-remove')
+  assert.equal(removeButtons.length, 4)
+  removeButtons[2].fire()
+  assert.equal(p.data.batchItems.length, 3)
+
+  const saveBtn = view.find(p, (n) => n.props.class === 'primary batch-save')
+  assert.equal(saveBtn.text, '批量保存 3 件物品')
+  await saveBtn.fire()
+
+  assert.equal(p.data.sheet, '')
+  assert.equal(s.baby().items.length, 3)
+  assert.equal(h.calls.toast.at(-1), '已批量保存 3 件物品')
+  assert.deepEqual(
+    s.baby().items.map((i) => [i.jdSku, i.brand, i.cat, i.size, i.unit, i.qty, i.remaining, i.consumable]),
+    [
+      ['100106700122', '小米', '洗浴日用', 1, '台', 1, 1, false],
+      ['100034943093', '松达', '洗护医药', 50, 'ml', 2, 100, true],
+      ['100300716516', '摩飞', '喂养器具', 1, '台', 1, 1, false]
+    ]
+  )
 })
