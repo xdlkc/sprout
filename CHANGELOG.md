@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- Items removed from a batch while JD recognition is running stay out of the preview and the saved batch. Removing every item clears the pending import.
+  京东批量识别期间移除的商品不再出现在预览或保存结果中；移除全部商品会清除本次导入。
+
 ### Added
 
 - Multi-link batch smart import in Supply Inventory (`pages/inventory/index`): paste multiple JD/Taobao/PDD links, share blocks or SKUs separated by newlines or spaces into the auto-expanding import box, resolve JD product titles concurrently (preferring untruncated embedded `skuName` JSON and filtering JD risk/login/404 placeholder titles), preview parsed brand, name, category, spec × quantity and consumable/durable status with per-row remove buttons, and save the entire batch in one tap (`批量保存 N 件物品`).

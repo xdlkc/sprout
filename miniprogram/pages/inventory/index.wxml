@@ -196,7 +196,7 @@
               <button
                 class="icon-btn batch-remove"
                 aria-label="移除此项"
-                data-index="{{index}}"
+                data-uid="{{item.uid}}"
                 bindtap="removeBatchItem"
               >
                 <image class="icon sm" src="{{ui.close}}" />

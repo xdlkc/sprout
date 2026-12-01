@@ -633,3 +633,50 @@ test('multi-link batch smart import resolves concurrently, previews rows with re
     ]
   )
 })
+
+for (const removeAll of [false, true]) {
+  test('batch removals survive pending JD recognition (' + (removeAll ? 'all rows' : 'one row') + ')', async (t) => {
+    const h = runtime(t), s = personal(h), p = h.show('inventory'), view = renderer(h)
+    const resolveRequests = []
+    const short = 'https://3.cn/batch-removed'
+    const keptSku = '100034943093'
+    await gateway(h, (o) => {
+      if (o.data.url.includes(sku)) {
+        return o.success({ statusCode: 200, data: { body: html } })
+      }
+      resolveRequests.push(o)
+    })
+
+    p.itemEdit(tap({}))
+    p.importInput(change(short + '\nhttps://item.jd.com/' + keptSku + '.html'))
+    const importing = view.find(p, (n) => n.props.class === 'tool smart-paste').fire()
+    await new Promise(setImmediate)
+    assert.equal(resolveRequests.length, 2)
+    assert.equal(p.data.resolvingJd, true)
+    assert.equal(p.data.batchItems.length, 2)
+
+    const removeFirst = () => view.find(p, (n) => n.props.class === 'icon-btn batch-remove').fire()
+    removeFirst()
+    if (removeAll) removeFirst()
+    assert.deepEqual(Array.from(p.data.batchItems, (r) => r.draft.jdSku), removeAll ? [] : [keptSku])
+
+    for (const req of resolveRequests) {
+      const data = req.data.url === short
+        ? { location: canonical }
+        : { body: '<title>松达婴儿抚触山茶油50ml*2 - 京东</title>' }
+      req.success({ statusCode: 200, data })
+    }
+    await importing
+
+    assert.equal(p.data.resolvingJd, false)
+    assert.deepEqual(Array.from(p.data.batchItems, (r) => r.draft.jdSku), removeAll ? [] : [keptSku])
+    if (removeAll) {
+      assert.equal(p.data.importText, '')
+      await p.saveItem()
+      assert.equal(resolveRequests.length, 2)
+    } else {
+      await view.find(p, (n) => n.props.class === 'primary batch-save').fire()
+    }
+    assert.deepEqual(Array.from(s.baby().items, (i) => i.jdSku), removeAll ? [] : [keptSku])
+  })
+}

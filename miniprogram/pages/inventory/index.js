@@ -65,6 +65,8 @@ function draftMeta(d, units) {
   }
 }
 
+const batchRowId = (index) => 'batch-' + index
+
 function formatBatchRow(draft, idx, resolving = false) {
   const consumable = inv.isConsumable(draft)
   const sizeTag =
@@ -74,7 +76,7 @@ function formatBatchRow(draft, idx, resolving = false) {
         ? draft.clothSize + ' · '
         : ''
   return {
-    uid: 'batch-' + idx + '-' + (draft.jdSku || idx),
+    uid: batchRowId(idx),
     draft,
     brand: draft.brand,
     name: draft.name || (resolving ? '正在识别商品…' : draft.jdSku ? '京东商品 ' + draft.jdSku : '待补充商品'),
@@ -306,6 +308,7 @@ Page(
         const resolve = !parsed.name && parsed.platform === '京东' && /^https?:\/\//i.test(parsed.url)
         return { parsed, draft, resolve, index }
       })
+      const removed = (job.removedBatchRows = new Set())
       const anyResolve = states.some((s) => s.resolve)
       this.setData({
         importText: job.text,
@@ -338,7 +341,9 @@ Page(
         if (!s.draft.name) s.draft.name = s.draft.jdSku ? '京东商品 ' + s.draft.jdSku : '待补充商品'
         if (s.draft.cat === '奶粉' && !s.draft.brand) s.draft.brand = '待补充品牌'
       }
-      const batchItems = states.map((s) => formatBatchRow(s.draft, s.index, false))
+      const batchItems = states
+        .filter((s) => !removed.has(batchRowId(s.index)))
+        .map((s) => formatBatchRow(s.draft, s.index, false))
       this.setData({ batchItems, resolvingJd: false })
       media.toast('已识别 ' + batchItems.length + ' 件物品')
       return batchItems
@@ -372,8 +377,17 @@ Page(
       return nextDraft
     },
     removeBatchItem(e) {
-      const idx = Number(e.currentTarget.dataset.index)
-      const next = (this.data.batchItems || []).filter((_, i) => i !== idx)
+      const { uid } = e.currentTarget.dataset
+      const rows = this.data.batchItems || []
+      const next = rows.filter((row) => row.uid !== uid)
+      if (next.length === rows.length) return
+      if (!next.length) {
+        // Do not let the regular Save action reparse a fully dismissed batch.
+        this._importJob = null
+        this.setData({ batchItems: [], importText: '', resolvingJd: false })
+        return
+      }
+      this._importJob?.removedBatchRows?.add(uid)
       this.setData({ batchItems: next })
     },
     clearBatchItems() {
