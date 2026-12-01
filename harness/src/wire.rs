@@ -112,14 +112,17 @@ pub struct Call {
 pub struct Reply {
     pub assistant: Value,
     pub text: String,
+    pub reasoning: String,
     pub calls: Vec<Call>,
 }
 fn reply(protocol: Protocol, assistant: Value) -> Result<Reply> {
     let mut calls = Vec::new();
     let mut text = String::new();
+    let mut reasoning = String::new();
     match protocol {
         Protocol::Openai => {
             text = assistant["content"].as_str().unwrap_or("").into();
+            reasoning = assistant["reasoning_content"].as_str().unwrap_or("").into();
             if let Some(list) = assistant["tool_calls"].as_array() {
                 for v in list {
                     calls.push(Call {
@@ -138,6 +141,9 @@ fn reply(protocol: Protocol, assistant: Value) -> Result<Reply> {
                 .as_array()
                 .ok_or_else(|| Error::upstream("Missing Anthropic content blocks"))?
             {
+                if let Some(s) = b["thinking"].as_str() {
+                    reasoning.push_str(s);
+                }
                 match b["type"].as_str() {
                     Some("text") => text.push_str(b["text"].as_str().unwrap_or("")),
                     Some("tool_use") => calls.push(Call {
@@ -166,6 +172,7 @@ fn reply(protocol: Protocol, assistant: Value) -> Result<Reply> {
     Ok(Reply {
         assistant,
         text,
+        reasoning,
         calls,
     })
 }
@@ -276,25 +283,12 @@ pub async fn complete(
         let reply = reply(r.protocol, a)?;
         if let Some(s) = sink {
             // Some providers honor the chat request but return one JSON message.
-            if emit_reasoning {
-                let reasoning = match r.protocol {
-                    Protocol::Openai => reply.assistant["reasoning_content"]
-                        .as_str()
-                        .unwrap_or("")
-                        .to_owned(),
-                    Protocol::Anthropic => reply.assistant["content"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .filter_map(|block| block["thinking"].as_str())
-                        .collect(),
-                };
-                if !reasoning.is_empty() {
-                    Stage::Thinking.emit(sink).await?;
-                    s.event("reasoning", json!({"text":reasoning})).await?;
-                    if !reply.text.is_empty() {
-                        Stage::Writing.emit(sink).await?;
-                    }
+            if emit_reasoning && !reply.reasoning.is_empty() {
+                Stage::Thinking.emit(sink).await?;
+                s.event("reasoning", json!({"text":reply.reasoning}))
+                    .await?;
+                if !reply.text.is_empty() {
+                    Stage::Writing.emit(sink).await?;
                 }
             }
             if !reply.text.is_empty() {

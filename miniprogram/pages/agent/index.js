@@ -457,10 +457,11 @@ Page({
       const answered = workbench.models.find((m) => m.provider === reply.provider && m.model === reply.model)
       const badges = [answered?.label || reply.model || currentModel.label, '已结合宝宝手记']
       if (images.length) badges.push('已识别附图')
+      const reasoning = thinking ? (turn.reasoning || (typeof reply.reasoning === 'string' ? reply.reasoning : '')) : ''
       this.setData({
         [prefix]: render({
           id: replyId, role: 'assistant', state: 'done', text: reply.message,
-          reasoning: turn.reasoning, reasoningOpen: false, actions, badges, notice,
+          reasoning, reasoningOpen: false, actions, badges, notice,
           followUps: workbench.followUps(reply.followUps, ask.text, actions, this.data.scene)
         }),
         latestDone: Math.max(index, this.data.latestDone),

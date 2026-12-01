@@ -1595,3 +1595,66 @@ async fn family_ai_access_gate_blocks_chat_stream_and_jd_page_with_403_until_adm
         StatusCode::FORBIDDEN
     );
 }
+
+#[tokio::test]
+async fn non_stream_chat_preserves_redacted_reasoning_when_enabled_and_omits_it_when_off() {
+    let step1 = oa(json!({
+        "role": "assistant",
+        "content": null,
+        "reasoning_content": "先查看手记，密钥 fixture-deepseek 不外泄。",
+        "tool_calls": [{
+            "id": "c1",
+            "type": "function",
+            "function": {"name": "skill_list", "arguments": "{}"}
+        }]
+    }));
+    let step2 = oa(json!({
+        "role": "assistant",
+        "reasoning_content": "再整理答复。",
+        "content": "今天喂养很平稳。"
+    }));
+    let step_off = oa(json!({
+        "role": "assistant",
+        "reasoning_content": "隐藏思考",
+        "content": "直接回答。"
+    }));
+    let (_up, base) = Mock::start(vec![step1, step2, step_off]).await;
+    let (_pg, a) = app(&base).await;
+
+    let with_thinking = api(
+        &a,
+        "POST",
+        "/api/v1/chat",
+        Some(json!({
+            "provider": "deepseek",
+            "model": "deepseek-v4.1-flash",
+            "thinking": true,
+            "thinkingEffort": "medium",
+            "message": "今天的喂养怎么样？"
+        })),
+    )
+    .await;
+    assert_eq!(with_thinking["provider"], "deepseek");
+    assert_eq!(with_thinking["model"], "deepseek-v4.1-flash");
+    assert_eq!(with_thinking["message"], "今天喂养很平稳。");
+    assert_eq!(
+        with_thinking["reasoning"],
+        "先查看手记，密钥 [REDACTED] 不外泄。再整理答复。"
+    );
+
+    let without_thinking = api(
+        &a,
+        "POST",
+        "/api/v1/chat",
+        Some(json!({
+            "provider": "deepseek",
+            "model": "deepseek-v4.1-flash",
+            "thinking": false,
+            "thinkingEffort": "off",
+            "message": "今天的喂养怎么样？"
+        })),
+    )
+    .await;
+    assert_eq!(without_thinking["message"], "直接回答。");
+    assert!(without_thinking.get("reasoning").is_none());
+}

@@ -342,6 +342,7 @@ pub async fn chat(turn: Prepared, sink: Option<&Sink>) -> Result<Value> {
     let mut defs = tools::specs();
     defs.append(&mut pool.tools);
     let mut answer = String::new();
+    let mut reasoning = String::new();
     let mut status = "max_steps";
     for step in 1..=steps {
         trace(
@@ -359,6 +360,9 @@ pub async fn chat(turn: Prepared, sink: Option<&Sink>) -> Result<Value> {
             effort: Some(effort),
         };
         let reply = wire::complete(app, &route, &c, sink).await?;
+        if effort.emit_reasoning() && !reply.reasoning.is_empty() {
+            reasoning.push_str(&secrets::redact(&reply.reasoning, &keys));
+        }
         if reply.calls.is_empty() {
             answer = secrets::redact(&reply.text, &keys);
             status = "completed";
@@ -492,6 +496,9 @@ pub async fn chat(turn: Prepared, sink: Option<&Sink>) -> Result<Value> {
     };
     let follow_ups = prompts::follow_ups(&text, &answer, &actions);
     let mut response = json!({"followUps":follow_ups,"sessionId":sid,"provider":route.id,"model":route.model.id,"status":status,"message":answer,"proposedActions":actions,"trace":events,"reflection":reflection});
+    if !reasoning.is_empty() {
+        response["reasoning"] = json!(reasoning);
+    }
     secrets::scrub(&mut response, &keys);
     Ok(response)
 }

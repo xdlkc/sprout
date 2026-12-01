@@ -215,8 +215,12 @@ async fn prepare_consumer(app: &App, h: &HeaderMap, v: Value) -> Result<Prepared
     agent::prepare(family, q.into()).await
 }
 fn consumer(v: Value) -> Value {
-    json!({"sessionId":v["sessionId"],"message":v["message"],"provider":v["provider"],"model":v["model"],
-        "proposedActions":v["proposedActions"],"followUps":v["followUps"]})
+    let mut out = json!({"sessionId":v["sessionId"],"message":v["message"],"provider":v["provider"],"model":v["model"],
+        "proposedActions":v["proposedActions"],"followUps":v["followUps"]});
+    if let Some(r) = v["reasoning"].as_str().filter(|s| !s.is_empty()) {
+        out["reasoning"] = json!(r);
+    }
+    out
 }
 async fn chat(State(a): State<App>, h: HeaderMap, Json(q): Json<Value>) -> Api {
     let turn = prepare_consumer(&a, &h, q).await?;

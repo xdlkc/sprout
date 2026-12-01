@@ -96,16 +96,25 @@ function checkPgEnvironment(config) {
 
 async function pgAuthRequest(config, path, data) {
   checkPgEnvironment(config)
-  const res = await httpRequest({
-    url: config.baseUrl + '/auth/v1/' + path,
-    method: 'POST',
-    header: {
-      Authorization: 'Bearer ' + config.publishableKey,
-      'x-device-id': deviceId(),
-      'Content-Type': 'application/json'
-    },
-    data
-  })
+  let res
+  try {
+    res = await httpRequest({
+      url: config.baseUrl + '/auth/v1/' + path,
+      method: 'POST',
+      header: {
+        Authorization: 'Bearer ' + config.publishableKey,
+        'x-device-id': deviceId(),
+        'Content-Type': 'application/json'
+      },
+      data
+    })
+  } catch (e) {
+    const reason = e?.errMsg || e?.message || ''
+    if (config.baseUrl?.startsWith('http://') && /url not in domain list|合法域名/i.test(reason)) {
+      throw Error('当前为 HTTP 测试服，请先在右上角「…」开启「打开调试」后再试')
+    }
+    throw e
+  }
   if (res.statusCode !== 200 || !res.data) throw Error('微信登录暂不可用')
   return res.data
 }
@@ -164,7 +173,7 @@ async function ensurePgBearer(force = false) {
     savePgSession(config, fresh)
     return fresh.accessToken
   }, (error) => {
-    if (session?.sub || config !== pgConfig) throw error
+    if (session?.sub || config !== pgConfig || /打开调试/.test(error?.message || '')) throw error
     return config.publishableKey
   }).finally(() => { config.authPending = null })
   return config.authPending
@@ -208,6 +217,23 @@ function warmHarness() {
     undefined, 15000, httpRequest, false).catch(() => {})
 }
 
+function isDevtoolsRuntime() {
+  try {
+    const platform = (typeof wx !== 'undefined' &&
+      (wx.getDeviceInfo?.()?.platform || wx.getSystemInfoSync?.()?.platform)) || ''
+    return platform === 'devtools'
+  } catch (_) {
+    return false
+  }
+}
+
+function canStreamHarness(config) {
+  if (!config?.harnessUrl || observedChunking === false) return false
+  if (!config.harnessUrl.startsWith('http://')) return true
+  // Real iOS/Android WeChat Cronet rejects or resets cleartext http:// / bare-IP enableChunked streams.
+  return isDevtoolsRuntime()
+}
+
 async function callHarness(path, { method = 'POST', data = {}, operation } = {}) {
   if (!pgConfig || !['/api/v1/chat', '/api/v1/chat/stream', '/api/v1/inventory/jd-page'].includes(path)) throw Error('智能助手服务暂未连接，请稍后再试')
   // family.js also uses the journal gateway; resolve it after module initialization.
@@ -227,11 +253,12 @@ async function callHarness(path, { method = 'POST', data = {}, operation } = {})
     if (family.wechatSubject() !== subject || family.info().familyCode !== selected.familyCode) throw Error('家庭已切换，请重新发送')
   }
   let retriedColdStart = false
-  let chunked = Boolean(operation && path.endsWith('/stream'))
+  let chunked = Boolean(operation && path.endsWith('/stream') && canStreamHarness(config))
   async function send(options, timeout) {
     for (;;) {
       checkFamily()
       const events = stream.reader(operation?.handlers)
+      let chunkSeen = false
       const request = { ...options }
       if (operation && !chunked) request.url = config.harnessUrl + '/api/v1/chat'
       if (chunked) Object.assign(request, { enableChunked: true, dataType: 'text', responseType: 'arraybuffer',
@@ -244,6 +271,7 @@ async function callHarness(path, { method = 'POST', data = {}, operation } = {})
           if (operation.stopped) return cancel()
           if (chunked) task?.onChunkReceived?.(({ data }) => {
             if (operation.stopped) return
+            chunkSeen = true
             try { checkFamily(); events.push(data) } catch (e) { cancel(e) }
           })
         })
@@ -251,10 +279,15 @@ async function callHarness(path, { method = 'POST', data = {}, operation } = {})
         checkFamily()
         if (e?.message === '回复中断，请重试') throw e
         const reason = e?.errMsg || e?.message || ''
-        if (chunked && /chunk/i.test(reason) && /not support|unsupported|不支持/i.test(reason)) {
+        const unsupportedChunk = (/chunk/i.test(reason) && /not support|unsupported|不支持/i.test(reason)) ||
+          /cronet|cleartext|err_http2|err_quic|err_spdy|protocol_error/i.test(reason)
+        if (chunked && !chunkSeen && unsupportedChunk) {
           observedChunking = false
           chunked = false
           continue
+        }
+        if (config.harnessUrl?.startsWith('http://') && /url not in domain list|合法域名/i.test(reason)) {
+          throw Error('当前为 HTTP 测试服，请先在右上角「…」开启「打开调试」后再试')
         }
         throw Error('智能助手服务暂未连接，请稍后再试')
       } finally {
@@ -308,8 +341,9 @@ async function callHarness(path, { method = 'POST', data = {}, operation } = {})
 
 function streamHarness(data, handlers = {}) {
   const operation = { stopped: false, cancel: null, handlers }
-  // Real iOS devices can deliver chunks even when both canIUse probes return false.
-  const path = observedChunking === false ? '/api/v1/chat' : '/api/v1/chat/stream'
+  // Real iOS devices can deliver chunks over HTTPS even when both canIUse probes return false,
+  // while cleartext http:// on real devices must bypass Cronet enableChunked and use /api/v1/chat.
+  const path = canStreamHarness(pgConfig) ? '/api/v1/chat/stream' : '/api/v1/chat'
   let cancelWait
   const promise = new Promise((resolve, reject) => {
     cancelWait = reject
