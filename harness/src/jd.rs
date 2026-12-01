@@ -46,7 +46,7 @@ static TRAILING_KW_JD_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\s*[,，]\s*京东\s*$").unwrap());
 static JUNK_TITLE_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r"(?i)^(?:京东(?:商城)?(?:\s*[（(]?\s*jd\.com\s*[)）]?)?(?:\s*[-—_].*)?|jd\.com|京东登录|京东注册|京东(?:安全)?验证|安全验证|风险验证|访问受限|商品详情|抱歉[，,]?您访问的商品不存在.*|您所访问的页面不存在.*|页面不存在.*|error\b.*|[345]\d\d(?:\s+.*)?|(?:正在|页面)?跳转中?[….\s]*)$",
+        r"(?i)^(?:(?:京东(?:商城)?|jd\.com|网页版|商品详情页?|正品低价|网上购物)(?:[\s,，、|｜—_-]+|$))+|^(?:京东(?:商城)?(?:\s*[（(]?\s*jd\.com\s*[)）]?)?(?:\s*[-—_].*)?|jd\.com|京东登录|京东注册|京东(?:安全)?验证|安全验证|风险验证|访问受限|商品详情页?|抱歉[，,]?您访问的商品不存在.*|您所访问的页面不存在.*|页面不存在.*|error\b.*|[345]\d\d(?:\s+.*)?|(?:正在|页面)?跳转中?[….\s]*)$",
     )
     .unwrap()
 });
@@ -657,7 +657,7 @@ mod tests {
 
         // Rejects generic JD homepage, login wall, verification, and 404 titles
         for junk in [
-            "<title>京东(JD.COM)-正品低价、品质保障、配送及时、轻松购物！</title>",
+            "<title>京东(JD.COM)-正品低价、品质保障、配送及时、轻松购物！</title><meta name=\"keywords\" content=\"京东,京东商品详情页,京东网页版商品详情\" />",
             "<title>商品详情</title>",
             "<title>京东登录</title>",
             "<title>京东验证</title>",
