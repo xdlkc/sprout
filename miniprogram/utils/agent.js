@@ -5,7 +5,40 @@ const { normalizeThinkingEffort } = require('./agent-workbench')
 const imageLimit = 5 * 1024 * 1024
 const encodedImageBudget = 18 * 1024 * 1024
 const audioLimit = 10 * 1024 * 1024
+const ttsCacheLimit = 6
 const ttsCacheRing = []
+
+function purgeTtsCache(fs, keep = 0) {
+  while (ttsCacheRing.length > keep) {
+    const old = ttsCacheRing.shift()
+    try { fs?.unlinkSync?.(old) } catch (_) {}
+  }
+}
+
+function hasCachedSpeech(path) {
+  if (!path || typeof path !== 'string') return false
+  if (path.startsWith('data:audio/')) return true
+  const fs = wx.getFileSystemManager?.()
+  if (!fs) return false
+  if (typeof fs.accessSync === 'function') {
+    try {
+      fs.accessSync(path)
+      return true
+    } catch (_) {
+      return false
+    }
+  }
+  return ttsCacheRing.includes(path)
+}
+
+function dropCachedSpeech(path) {
+  if (!path || typeof path !== 'string') return
+  const idx = ttsCacheRing.indexOf(path)
+  if (idx >= 0) ttsCacheRing.splice(idx, 1)
+  if (!path.startsWith('data:')) {
+    try { wx.getFileSystemManager?.()?.unlinkSync?.(path) } catch (_) {}
+  }
+}
 
 function withThinkingPayload(data = {}) {
   if (data.thinkingEffort === undefined && data.thinking === undefined) return data
@@ -90,23 +123,51 @@ async function synthesizeSpeech(text, key = '') {
   const clean = String(text || '').trim()
   if (!clean) throw Error('暂无可朗读内容')
   const reply = await cloud.callHarness('/api/v1/speech/tts', { data: { text: clean } })
-  if (typeof reply?.audio !== 'string' || !reply.audio) throw Error('语音合成暂未就绪，请稍后再试')
+  const raw = typeof reply?.audio === 'string'
+    ? reply.audio.replace(/^data:[^;]+;base64,/i, '').replace(/\s+/g, '')
+    : ''
+  if (!raw) throw Error('语音合成暂未就绪，请稍后再试')
+  let binary = null
+  if (typeof wx.base64ToArrayBuffer === 'function') {
+    try {
+      const buf = wx.base64ToArrayBuffer(raw)
+      if (buf && buf.byteLength > 0) binary = buf
+    } catch (_) {}
+  }
   const fs = wx.getFileSystemManager?.()
   const safe = String(key || Date.now()).replace(/[^a-zA-Z0-9_-]/g, '').slice(-32) || 'clip'
   if (fs && wx.env?.USER_DATA_PATH && (fs.writeFile || fs.writeFileSync)) {
     const dest = wx.env.USER_DATA_PATH + '/yaya-tts-' + safe + '.mp3'
-    if (fs.writeFile) await media.call((opts) => fs.writeFile(opts), { filePath: dest, data: reply.audio, encoding: 'base64' })
-    else fs.writeFileSync(dest, reply.audio, 'base64')
     const idx = ttsCacheRing.indexOf(dest)
     if (idx >= 0) ttsCacheRing.splice(idx, 1)
-    ttsCacheRing.push(dest)
-    while (ttsCacheRing.length > 8) {
-      const old = ttsCacheRing.shift()
-      try { fs.unlinkSync?.(old) } catch (_) {}
+    purgeTtsCache(fs, ttsCacheLimit - 1)
+    const writeClip = async () => {
+      try { fs.unlinkSync?.(dest) } catch (_) {}
+      if (fs.writeFile) {
+        const opts = binary
+          ? { filePath: dest, data: binary }
+          : { filePath: dest, data: raw, encoding: 'base64' }
+        await media.call((o) => fs.writeFile(o), opts)
+      } else if (binary) {
+        fs.writeFileSync(dest, binary)
+      } else {
+        fs.writeFileSync(dest, raw, 'base64')
+      }
     }
+    try {
+      await writeClip()
+    } catch (_) {
+      purgeTtsCache(fs, 0)
+      try {
+        await writeClip()
+      } catch (_) {
+        throw Error('本机存储空间不足，清理后可重试语音播报')
+      }
+    }
+    ttsCacheRing.push(dest)
     return dest
   }
-  return 'data:audio/mpeg;base64,' + reply.audio
+  return 'data:audio/mpeg;base64,' + raw
 }
 module.exports = {
   chat,
@@ -116,5 +177,7 @@ module.exports = {
   imagePayload,
   transcribeAudio,
   synthesizeSpeech,
+  hasCachedSpeech,
+  dropCachedSpeech,
   ...journal
 }

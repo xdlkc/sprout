@@ -1,29 +1,37 @@
 use crate::{
     App, Error, Result,
     platform::Platform,
-    providers::valid_model_token,
+    providers::{SpeechRoute, valid_model_token},
     security,
     store::{Family, clipped, field},
 };
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use reqwest::header::CONTENT_TYPE;
+use reqwest::header::{CONTENT_TYPE, USER_AGENT};
 use serde_json::{Value, json};
 
 const MAX_AUDIO_BYTES: usize = 10 * 1024 * 1024;
 const MAX_UPSTREAM_JSON: usize = 16 * 1024 * 1024;
 const MAX_TTS_CHARS: usize = 2400;
+const FALLBACK_CHUNK_CHARS: usize = 120;
 
 fn audio_mime(format: &str) -> Result<(&'static str, &'static str)> {
-    Ok(match format.trim().trim_start_matches('.').to_ascii_lowercase().as_str() {
-        "" | "mp3" => ("mp3", "audio/mpeg"),
-        "m4a" | "mp4" => ("m4a", "audio/mp4"),
-        "aac" => ("aac", "audio/aac"),
-        "wav" => ("wav", "audio/wav"),
-        "ogg" => ("ogg", "audio/ogg"),
-        "opus" => ("opus", "audio/opus"),
-        "flac" => ("flac", "audio/flac"),
-        _ => return Err(Error::bad("Unsupported audio format")),
-    })
+    Ok(
+        match format
+            .trim()
+            .trim_start_matches('.')
+            .to_ascii_lowercase()
+            .as_str()
+        {
+            "" | "mp3" => ("mp3", "audio/mpeg"),
+            "m4a" | "mp4" => ("m4a", "audio/mp4"),
+            "aac" => ("aac", "audio/aac"),
+            "wav" => ("wav", "audio/wav"),
+            "ogg" => ("ogg", "audio/ogg"),
+            "opus" => ("opus", "audio/opus"),
+            "flac" => ("flac", "audio/flac"),
+            _ => return Err(Error::bad("Unsupported audio format")),
+        },
+    )
 }
 
 fn decode_audio_base64(raw: &str) -> Result<Vec<u8>> {
@@ -61,12 +69,72 @@ fn decode_hex(hex: &str) -> Result<Vec<u8>> {
         }
     };
     let mut out = Vec::with_capacity(bytes.len() / 2);
-    for pair in bytes.chunks_exact(2) {
+    for pair in bytes.as_chunks::<2>().0 {
         let hi = nibble(pair[0]).ok_or_else(|| Error::upstream("Invalid hex audio byte"))?;
         let lo = nibble(pair[1]).ok_or_else(|| Error::upstream("Invalid hex audio byte"))?;
         out.push((hi << 4) | lo);
     }
     Ok(out)
+}
+
+pub(crate) fn is_valid_mp3(bytes: &[u8]) -> bool {
+    bytes.len() >= 16
+        && (bytes.starts_with(b"ID3") || (bytes[0] == 0xFF && (bytes[1] & 0xE0) == 0xE0))
+}
+
+fn strip_id3v2(bytes: &[u8]) -> &[u8] {
+    if bytes.starts_with(b"ID3") && bytes.len() > 10 {
+        let size = (((bytes[6] & 0x7F) as usize) << 21)
+            | (((bytes[7] & 0x7F) as usize) << 14)
+            | (((bytes[8] & 0x7F) as usize) << 7)
+            | ((bytes[9] & 0x7F) as usize);
+        let end = 10usize.saturating_add(size);
+        if end < bytes.len() {
+            return &bytes[end..];
+        }
+    }
+    bytes
+}
+
+fn split_tts_chunks(text: &str, max_chars: usize) -> Vec<String> {
+    let mut chunks = Vec::new();
+    let mut current = String::new();
+    let mut cur_len = 0usize;
+
+    let flush = |buf: &mut String, len: &mut usize, out: &mut Vec<String>| {
+        let trimmed = buf.trim();
+        if !trimmed.is_empty() {
+            out.push(trimmed.to_string());
+        }
+        buf.clear();
+        *len = 0;
+    };
+
+    for ch in text.chars() {
+        current.push(ch);
+        cur_len += 1;
+        let sentence_end = matches!(ch, '。' | '！' | '？' | '；' | '\n' | '!' | '?');
+        if sentence_end && cur_len >= 12 {
+            flush(&mut current, &mut cur_len, &mut chunks);
+        } else if cur_len >= max_chars {
+            if let Some((idx, sep)) = current
+                .char_indices()
+                .rev()
+                .find(|(_, c)| matches!(c, '。' | '！' | '？' | '；' | '，' | '、' | ',' | ' '))
+            {
+                let split_at = idx + sep.len_utf8();
+                let rest = current[split_at..].to_string();
+                current.truncate(split_at);
+                flush(&mut current, &mut cur_len, &mut chunks);
+                cur_len = rest.chars().count();
+                current = rest;
+            } else {
+                flush(&mut current, &mut cur_len, &mut chunks);
+            }
+        }
+    }
+    flush(&mut current, &mut cur_len, &mut chunks);
+    chunks
 }
 
 async fn read_upstream_json(mut r: reqwest::Response) -> Result<(reqwest::StatusCode, Value)> {
@@ -78,12 +146,31 @@ async fn read_upstream_json(mut r: reqwest::Response) -> Result<(reqwest::Status
         }
         bytes.extend(chunk);
     }
-    let v: Value =
-        serde_json::from_slice(&bytes).map_err(|_| Error::upstream("Invalid upstream speech JSON"))?;
+    let v: Value = serde_json::from_slice(&bytes)
+        .map_err(|_| Error::upstream("Invalid upstream speech JSON"))?;
     Ok((status, v))
 }
 
-fn check_minimax_status(status: reqwest::StatusCode, v: &Value, err_msg: &'static str) -> Result<()> {
+async fn read_upstream_bytes(
+    mut r: reqwest::Response,
+    max_bytes: usize,
+) -> Result<(reqwest::StatusCode, Vec<u8>)> {
+    let status = r.status();
+    let mut bytes = Vec::new();
+    while let Some(chunk) = r.chunk().await? {
+        if bytes.len() + chunk.len() > max_bytes {
+            return Err(Error::upstream("Upstream audio stream too large"));
+        }
+        bytes.extend(chunk);
+    }
+    Ok((status, bytes))
+}
+
+fn check_minimax_status(
+    status: reqwest::StatusCode,
+    v: &Value,
+    err_msg: &'static str,
+) -> Result<()> {
     if !status.is_success() {
         return Err(Error::upstream(err_msg));
     }
@@ -106,7 +193,7 @@ pub fn plain_speech_text(raw: &str) -> String {
             break;
         }
     }
-    let mut lines = Vec::new();
+    let mut lines: Vec<String> = Vec::new();
     for raw_line in cleaned.lines() {
         let mut line = raw_line.trim();
         if line.is_empty()
@@ -136,7 +223,16 @@ pub fn plain_speech_text(raw: &str) -> String {
             lines.push(plain.to_string());
         }
     }
-    clipped(&lines.join("。").replace("。。", "。"), MAX_TTS_CHARS)
+    let mut joined = String::new();
+    for line in lines {
+        if !joined.is_empty()
+            && !joined.ends_with(['。', '！', '？', '；', '：', '.', '!', '?', ';', ':'])
+        {
+            joined.push('。');
+        }
+        joined.push_str(&line);
+    }
+    clipped(&joined.replace("。。", "。"), MAX_TTS_CHARS)
 }
 
 fn build_asr_multipart(
@@ -186,7 +282,10 @@ pub async fn transcribe(app: &App, family: Family, v: Value) -> Result<Value> {
     let resp = route
         .post(app, &route.asr_url)?
         .header("language", "zh")
-        .header(CONTENT_TYPE, format!("multipart/form-data; boundary={boundary}"))
+        .header(
+            CONTENT_TYPE,
+            format!("multipart/form-data; boundary={boundary}"),
+        )
         .body(body)
         .send()
         .await?;
@@ -202,32 +301,20 @@ pub async fn transcribe(app: &App, family: Family, v: Value) -> Result<Value> {
     }))
 }
 
-pub async fn synthesize(app: &App, family: Family, v: Value) -> Result<Value> {
-    let clean = plain_speech_text(field(&v, "text")?);
-    if clean.is_empty() {
-        return Err(Error::bad("Empty speech text"));
-    }
-    let requested_voice = v["voice"]
-        .as_str()
-        .map(str::trim)
-        .filter(|s| !s.is_empty());
-    if let Some(voice) = requested_voice
-        && !valid_model_token(voice)
-    {
-        return Err(Error::bad("Invalid voice ID"));
-    }
-    let speed = v["speed"].as_f64().unwrap_or(1.0).clamp(0.75, 1.35);
-
-    family.rpc("readMemory", json!({})).await?;
-
-    let route = Platform::load(app).await?.config.speech()?;
-    let voice = requested_voice.unwrap_or(&route.tts_voice);
-
+async fn minimax_t2a_once(
+    app: &App,
+    route: &SpeechRoute,
+    url: &str,
+    model: &str,
+    voice: &str,
+    text: &str,
+    speed: f64,
+) -> Result<Vec<u8>> {
     let resp = route
-        .post(app, &route.tts_url)?
+        .post(app, url)?
         .json(&json!({
-            "model": route.tts_model,
-            "text": clean,
+            "model": model,
+            "text": text,
             "stream": false,
             "voice_setting": {
                 "voice_id": voice,
@@ -237,7 +324,7 @@ pub async fn synthesize(app: &App, family: Family, v: Value) -> Result<Value> {
             },
             "audio_setting": {
                 "sample_rate": 32000,
-                "bitrate": 128000,
+                "bitrate": 64000,
                 "format": "mp3",
                 "channel": 1,
             },
@@ -254,18 +341,163 @@ pub async fn synthesize(app: &App, family: Family, v: Value) -> Result<Value> {
         .filter(|s| !s.is_empty())
         .ok_or_else(|| Error::upstream("语音合成未返回音频"))?;
     let mp3 = decode_hex(hex_audio)?;
-    if mp3.is_empty() {
-        return Err(Error::upstream("语音合成返回空音频"));
+    if !is_valid_mp3(&mp3) {
+        return Err(Error::upstream("语音合成返回无效音频"));
+    }
+    Ok(mp3)
+}
+
+async fn try_minimax_tts(
+    app: &App,
+    route: &SpeechRoute,
+    requested_voice: Option<&str>,
+    text: &str,
+    speed: f64,
+) -> Result<(Vec<u8>, String, String)> {
+    let primary_voice = requested_voice.unwrap_or(&route.tts_voice);
+    match minimax_t2a_once(
+        app,
+        route,
+        &route.tts_url,
+        &route.tts_model,
+        primary_voice,
+        text,
+        speed,
+    )
+    .await
+    {
+        Ok(mp3) => return Ok((mp3, route.tts_model.clone(), primary_voice.to_string())),
+        Err(first_err) => {
+            if route.tts_model != "speech-02-turbo" || primary_voice != "female-chengshu" {
+                if let Ok(mp3) = minimax_t2a_once(
+                    app,
+                    route,
+                    &route.tts_url,
+                    "speech-02-turbo",
+                    "female-chengshu",
+                    text,
+                    speed,
+                )
+                .await
+                {
+                    return Ok((mp3, "speech-02-turbo".into(), "female-chengshu".into()));
+                }
+            }
+            if let Some(alt_url) = route.alternate_tts_url()
+                && let Ok(mp3) = minimax_t2a_once(
+                    app,
+                    route,
+                    alt_url,
+                    &route.tts_model,
+                    primary_voice,
+                    text,
+                    speed,
+                )
+                .await
+            {
+                return Ok((mp3, route.tts_model.clone(), primary_voice.to_string()));
+            }
+            Err(first_err)
+        }
+    }
+}
+
+async fn synthesize_https_fallback(
+    http: &reqwest::Client,
+    base_url: &reqwest::Url,
+    text: &str,
+    speed: f64,
+) -> Result<Vec<u8>> {
+    let chunks = split_tts_chunks(text, FALLBACK_CHUNK_CHARS);
+    if chunks.is_empty() {
+        return Err(Error::bad("Empty speech text"));
+    }
+    let spd = (speed * 5.0).round().clamp(3.0, 7.0) as u8;
+    let spd_str = spd.to_string();
+    let mut combined = Vec::new();
+    for (idx, chunk) in chunks.iter().enumerate() {
+        let mut url = base_url.clone();
+        url.query_pairs_mut()
+            .append_pair("lan", "zh")
+            .append_pair("text", chunk)
+            .append_pair("spd", &spd_str)
+            .append_pair("source", "web");
+        let resp = http
+            .get(url)
+            .header(USER_AGENT, "Mozilla/5.0 SproutTTS/1.0")
+            .send()
+            .await?;
+        let remaining = MAX_AUDIO_BYTES.saturating_sub(combined.len());
+        if remaining < 64 {
+            break;
+        }
+        let (status, bytes) = read_upstream_bytes(resp, remaining).await?;
+        if !status.is_success() || !is_valid_mp3(&bytes) {
+            return Err(Error::upstream("语音合成服务暂不可用"));
+        }
+        let slice = if idx == 0 {
+            bytes.as_slice()
+        } else {
+            strip_id3v2(&bytes)
+        };
+        combined.extend_from_slice(slice);
+    }
+    if !is_valid_mp3(&combined) {
+        return Err(Error::upstream("语音合成未返回有效音频"));
+    }
+    Ok(combined)
+}
+
+pub async fn synthesize(app: &App, family: Family, v: Value) -> Result<Value> {
+    let clean = plain_speech_text(field(&v, "text")?);
+    if clean.is_empty() {
+        return Err(Error::bad("Empty speech text"));
+    }
+    let requested_voice = v["voice"].as_str().map(str::trim).filter(|s| !s.is_empty());
+    if let Some(voice) = requested_voice
+        && !valid_model_token(voice)
+    {
+        return Err(Error::bad("Invalid voice ID"));
+    }
+    let speed = v["speed"].as_f64().unwrap_or(1.0).clamp(0.75, 1.35);
+
+    family.rpc("readMemory", json!({})).await?;
+
+    let config = Platform::load(app).await?.config;
+    let mut primary_err: Option<Error> = None;
+
+    if let Ok(route) = config.speech()
+        && route.has_key()
+    {
+        match try_minimax_tts(app, &route, requested_voice, &clean, speed).await {
+            Ok((mp3, model, voice)) => {
+                return Ok(json!({
+                    "audio": STANDARD.encode(&mp3),
+                    "format": "mp3",
+                    "mimeType": "audio/mpeg",
+                    "provider": route.id,
+                    "model": model,
+                    "voice": voice,
+                }));
+            }
+            Err(err) => primary_err = Some(err),
+        }
     }
 
-    Ok(json!({
-        "audio": STANDARD.encode(&mp3),
-        "format": "mp3",
-        "mimeType": "audio/mpeg",
-        "provider": route.id,
-        "model": route.tts_model,
-        "voice": voice,
-    }))
+    if let Some((http, fallback_url)) = config.fallback_tts_client(app)?
+        && let Ok(mp3) = synthesize_https_fallback(&http, &fallback_url, &clean, speed).await
+    {
+        return Ok(json!({
+            "audio": STANDARD.encode(&mp3),
+            "format": "mp3",
+            "mimeType": "audio/mpeg",
+            "provider": "builtin-tts",
+            "model": "zh-standard",
+            "voice": requested_voice.unwrap_or("female-warm"),
+        }));
+    }
+
+    Err(primary_err.unwrap_or_else(|| Error::upstream("语音合成服务暂不可用")))
 }
 
 #[cfg(test)]
@@ -285,8 +517,11 @@ mod tests {
     }
 
     #[test]
-    fn decodes_hex_and_validates_audio_base64() {
-        assert_eq!(decode_hex("49443303").unwrap(), vec![0x49, 0x44, 0x33, 0x03]);
+    fn decodes_hex_and_validates_audio_base64_and_mp3_headers() {
+        assert_eq!(
+            decode_hex("49443303").unwrap(),
+            vec![0x49, 0x44, 0x33, 0x03]
+        );
         assert!(decode_hex("494").is_err());
         assert!(decode_hex("ZZZZ").is_err());
 
@@ -299,5 +534,24 @@ mod tests {
             64
         );
         assert!(decode_audio_base64(&STANDARD.encode(vec![0u8; 8])).is_err());
+
+        let mut id3_mp3 = b"ID3\x04\x00\x00\x00\x00\x00\x04ABCD".to_vec();
+        id3_mp3.extend_from_slice(&[0xFF, 0xFB, 0x90, 0x64, 0, 0, 0, 0, 0, 0, 0, 0]);
+        assert!(is_valid_mp3(&id3_mp3));
+        assert_eq!(strip_id3v2(&id3_mp3)[..2], [0xFF, 0xFB]);
+
+        let mut mpeg_frame = vec![0xFF, 0xF3, 0x88, 0xC4];
+        mpeg_frame.resize(32, 0);
+        assert!(is_valid_mp3(&mpeg_frame));
+        assert!(!is_valid_mp3(b"<html>error</html>"));
+    }
+
+    #[test]
+    fn splits_long_mandarin_text_on_sentence_boundaries() {
+        let text = "第一句已经超过十二个汉字方便自然断句。第二句包含配方奶一百二十毫升与湿尿布记录！第三句也很温暖平稳。";
+        let chunks = split_tts_chunks(text, 28);
+        assert!(chunks.len() >= 2);
+        assert!(chunks.iter().all(|c| c.chars().count() <= 28));
+        assert_eq!(chunks.concat(), text);
     }
 }

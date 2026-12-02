@@ -6,6 +6,8 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- Fixed Yaya AI voice playback (`朗读` / `播报 · 开`) across real-device iOS/Android WeChat and `POST /api/v1/speech/tts` (`miniprogram/pages/agent/index.js`, `miniprogram/utils/{agent,cloud}.js`, `harness/src/{speech,providers}.rs`): configures `wx.setInnerAudioOption({ obeyMuteSwitch: false, speakerOn: true })` so speech plays through the speaker even when the iPhone hardware silent switch is enabled or after voice recording, writes binary `ArrayBuffer` MP3 clips via `wx.base64ToArrayBuffer` with 6-clip ring eviction and storage-quota retry, guards deferred `InnerAudioContext` `onCanplay`/`onPlay` startup and corrupted-file eviction on `onError`, encodes compact 64 kbps (`32 kHz`) mono MP3s, and adds multi-tier backend TTS recovery (configured MiniMax -> stock `speech-02-turbo`/`female-chengshu` -> alternate MiniMax origin -> sentence-chunked HTTPS Mandarin MP3 fallback).
+  修复芽芽智能助手真机语音播报（`朗读`／`播报 · 开`）与服务端 `POST /api/v1/speech/tts` 稳定性（`miniprogram/pages/agent/index.js`、`miniprogram/utils/{agent,cloud}.js`、`harness/src/{speech,providers}.rs`）：播放前调用 `wx.setInnerAudioOption({ obeyMuteSwitch: false, speakerOn: true })` 解决 iOS 物理静音键开启及录音后听筒占用导致的无声问题；优先通过 `wx.base64ToArrayBuffer` 写入二进制 MP3 文件，内置 6 条环形缓存上限与存储空间不足时的自动清理重试；补全 `InnerAudioContext` 的 `onCanplay`／`onPlay` 启动防竞态与 `onError` 损坏音频淘汰重合成；服务端切换为紧凑的 64 kbps（`32 kHz`）单声道 MP3 编码，并新增多级语音合成容灾回退（配置音色／模型 -> 默认 `speech-02-turbo`／`female-chengshu` -> 备用域名 -> 按句切分的 HTTPS 中文语音合成兜底）。
 - Items removed from a batch while JD recognition is running stay out of the preview and the saved batch. Removing every item clears the pending import.
   京东批量识别期间移除的商品不再出现在预览或保存结果中；移除全部商品会清除本次导入。
 

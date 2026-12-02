@@ -413,6 +413,11 @@ Page({
     if (this._speechAudio) {
       const audio = this._speechAudio
       this._speechAudio = null
+      try { audio.offCanplay?.() } catch (_) {}
+      try { audio.offPlay?.() } catch (_) {}
+      try { audio.offEnded?.() } catch (_) {}
+      try { audio.offStop?.() } catch (_) {}
+      try { audio.offError?.() } catch (_) {}
       try { audio.stop?.() } catch (_) {}
       try { audio.destroy?.() } catch (_) {}
     }
@@ -440,10 +445,19 @@ Page({
     const seq = this._speechSeq
     if (!this._ttsFiles) this._ttsFiles = new Map()
     let src = this._ttsFiles.get(replyId) || ''
+    if (src && agent.hasCachedSpeech && !agent.hasCachedSpeech(src)) {
+      this._ttsFiles.delete(replyId)
+      src = ''
+    }
     if (!src) {
+      const plainText = markdown.plain(rawText) || String(rawText || '').trim()
+      if (!plainText) {
+        if (!silentError) media.toast('暂无可朗读内容')
+        return
+      }
       this.setData({ speakingLoadingId: replyId })
       try {
-        src = await agent.synthesizeSpeech(markdown.plain(rawText), replyId)
+        src = await agent.synthesizeSpeech(plainText, replyId)
         if (seq !== this._speechSeq || this._unloaded) return
         this._ttsFiles.set(replyId, src)
       } catch (e) {
@@ -459,25 +473,53 @@ Page({
       }
     }
     if (seq !== this._speechSeq || this._unloaded) return
+    try {
+      wx.setInnerAudioOption?.({ obeyMuteSwitch: false, speakerOn: true, fail() {} })
+    } catch (_) {}
     const audio = wx.createInnerAudioContext()
     audio.obeyMuteSwitch = false
     this._speechAudio = audio
-    const finish = (failed = false) => {
+    let started = false
+    const finish = (failed = false, err = null) => {
       if (this._speechAudio !== audio) return
       this._speechAudio = null
+      try { audio.offCanplay?.() } catch (_) {}
+      try { audio.offPlay?.() } catch (_) {}
+      try { audio.offEnded?.() } catch (_) {}
+      try { audio.offStop?.() } catch (_) {}
+      try { audio.offError?.() } catch (_) {}
       try { audio.destroy?.() } catch (_) {}
-      if (!this._unloaded && this.data.speakingId === replyId) this.setData({ speakingId: '' })
+      if (!this._unloaded && (this.data.speakingId === replyId || this.data.speakingLoadingId === replyId)) {
+        this.setData({ speakingId: '', speakingLoadingId: '' })
+      }
       if (failed) {
         this._ttsFiles?.delete(replyId)
-        if (!silentError) media.toast('语音播放中断，请重试')
+        agent.dropCachedSpeech?.(src)
+        const detail = err?.errMsg || err?.message || ''
+        if (!silentError) {
+          media.toast(/10003|10004|file|format|decode/i.test(detail)
+            ? '语音文件异常，请再点一次重新合成'
+            : '语音播放中断，请重试')
+        }
       }
     }
+    audio.onPlay?.(() => { started = true })
+    audio.onCanplay?.(() => {
+      if (!started && this._speechAudio === audio) {
+        started = true
+        try { audio.play?.() } catch (_) {}
+      }
+    })
     audio.onEnded?.(() => finish(false))
     audio.onStop?.(() => finish(false))
-    audio.onError?.(() => finish(true))
+    audio.onError?.((err) => finish(true, err))
     this.setData({ speakingLoadingId: '', speakingId: replyId })
     audio.src = src
-    audio.play()
+    try {
+      audio.play()
+    } catch (err) {
+      finish(true, err)
+    }
   },
   toggleReasoning(e) {
     const i = Number(e.currentTarget.dataset.message), message = this.data.messages[i]
@@ -599,6 +641,7 @@ Page({
   submit(text, photos, title, day, clearDraft = false) {
     if (this.data.sending || this.data.picking || !this._target || (!text && !photos.length)) return
     if (!this.guardAiAccess()) return
+    this.stopSpeech()
     const current = agent.journalTarget()
     if (!agent.sameBaby(this._target, current)) return this.refreshTarget()
     const ask = {

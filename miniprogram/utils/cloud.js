@@ -332,6 +332,9 @@ async function callHarness(path, { method = 'POST', data = {}, operation } = {})
     url: config.harnessUrl + path, method, data: payloadData
   }, subject || undefined, 120000, send, true)
   checkFamily()
+  if (path.startsWith('/api/v1/speech/') && typeof reply.data === 'string') {
+    try { reply.data = JSON.parse(reply.data) } catch (_) {}
+  }
   if (reply.statusCode === 401) throw Error('请先完成微信登录验证')
   const aiDenied = reply.data?.code === 'AI_NOT_ENABLED' ||
     (reply.statusCode === 403 && typeof reply.data?.error === 'string' &&

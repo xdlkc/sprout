@@ -22,6 +22,7 @@ use tower::ServiceExt;
 #[derive(Clone)]
 struct Seen {
     path: String,
+    query: String,
     headers: HeaderMap,
     body: Value,
     raw: String,
@@ -29,6 +30,7 @@ struct Seen {
 enum MockReply {
     Json(Value),
     Sse(String),
+    Audio(Vec<u8>),
     BadRequest,
     Fail,
 }
@@ -60,6 +62,7 @@ async fn mock(
     let raw = String::from_utf8_lossy(&body).into_owned();
     s.seen.lock().unwrap().push(Seen {
         path: uri.path().into(),
+        query: uri.query().unwrap_or_default().into(),
         headers,
         body: v,
         raw,
@@ -70,6 +73,7 @@ async fn mock(
         Some(MockReply::Sse(data)) => {
             ([("content-type", "text/event-stream")], data).into_response()
         }
+        Some(MockReply::Audio(bytes)) => ([("content-type", "audio/mpeg")], bytes).into_response(),
         _ => StatusCode::SERVICE_UNAVAILABLE.into_response(),
     }
 }
@@ -1797,11 +1801,106 @@ async fn minimax_speech_asr_and_tts_enforce_family_gate_and_route_via_admin_conf
     assert_eq!(seen[1].path, "/v1/t2a_v2");
     assert_eq!(seen[1].body["model"], "speech-2.6-turbo");
     assert_eq!(seen[1].body["voice_setting"]["voice_id"], "female-tianmei");
+    assert_eq!(seen[1].body["audio_setting"]["bitrate"], 64000);
     let sent_text = seen[1].body["text"].as_str().unwrap();
     assert!(!sent_text.contains("internal"));
     assert!(!sent_text.contains("**"));
     assert!(sent_text.contains("喂养复盘"));
     assert!(sent_text.contains("今天已喝 360 ml 配方奶"));
+}
+
+#[tokio::test]
+async fn speech_tts_recovers_via_stock_minimax_profile_and_builtin_https_fallback() {
+    use base64::{Engine as _, engine::general_purpose::STANDARD};
+
+    let stock_mp3 = b"ID3\x04\x00\x00\x00\x00\x00\x04STCK\xff\xfb\x90\x64\x00\x00\x00\x00";
+    let stock_hex: String = stock_mp3.iter().map(|b| format!("{b:02x}")).collect();
+
+    let mut chunk1 = b"ID3\x04\x00\x00\x00\x00\x00\x04TAG1".to_vec();
+    chunk1.extend_from_slice(&[0xFF, 0xF3, 0x88, 0xC4, 1, 2, 3, 4, 5, 6, 7, 8]);
+    let mut chunk2 = b"ID3\x04\x00\x00\x00\x00\x00\x04TAG2".to_vec();
+    chunk2.extend_from_slice(&[0xFF, 0xF3, 0x88, 0xC4, 9, 10, 11, 12, 13, 14, 15, 16]);
+
+    let (up, base) = Mock::start(vec![
+        // 1a. Custom MiniMax model/voice rejected -> 1b. Stock MiniMax succeeds
+        MockReply::Json(json!({
+            "base_resp": {"status_code": 1004, "status_msg": "voice or model not permitted"}
+        })),
+        MockReply::Json(json!({
+            "data": {"audio": stock_hex},
+            "base_resp": {"status_code": 0, "status_msg": "success"}
+        })),
+        // 2a. MiniMax disabled -> Builtin HTTPS fallback synthesizes 2 chunks & strips 2nd ID3 header
+        MockReply::Audio(chunk1.clone()),
+        MockReply::Audio(chunk2.clone()),
+    ])
+    .await;
+    let (_pg, a) = app(&base).await;
+
+    api(
+        &a,
+        "PUT",
+        "/api/v1/providers/config",
+        Some(json!({
+            "ttsModel": "speech-2.6-hd",
+            "ttsVoice": "female-tianmei",
+            "ttsFallbackUrl": "https://vendor.test/gettts"
+        })),
+    )
+    .await;
+
+    let recovered = api(
+        &a,
+        "POST",
+        "/api/v1/speech/tts",
+        Some(json!({"text": "先试试默认回退音色。"})),
+    )
+    .await;
+    assert_eq!(recovered["provider"], "minimax");
+    assert_eq!(recovered["model"], "speech-02-turbo");
+    assert_eq!(recovered["voice"], "female-chengshu");
+    assert_eq!(
+        STANDARD
+            .decode(recovered["audio"].as_str().unwrap())
+            .unwrap(),
+        stock_mp3
+    );
+
+    // Disable MiniMax completely -> TTS still succeeds via HTTPS fallback
+    api(
+        &a,
+        "PUT",
+        "/api/v1/providers/config",
+        Some(json!({
+            "providers": [{"id": "minimax", "enabled": false}]
+        })),
+    )
+    .await;
+
+    let fallback = api(
+        &a,
+        "POST",
+        "/v1/cloudrun/anxinya-harness/api/v1/speech/tts",
+        Some(json!({
+            "text": "第一句超过十二个汉字，用来触发按句切分。第二句继续播报今日配方奶与湿尿布建议。"
+        })),
+    )
+    .await;
+    assert_eq!(fallback["provider"], "builtin-tts");
+    assert_eq!(fallback["format"], "mp3");
+    let decoded = STANDARD
+        .decode(fallback["audio"].as_str().unwrap())
+        .unwrap();
+    assert!(decoded.starts_with(b"ID3"));
+    assert!(!decoded[14..].windows(4).any(|w| w == b"TAG2"));
+    assert_eq!(decoded.len(), chunk1.len() + chunk2.len() - 14);
+
+    let seen = up.seen();
+    assert_eq!(seen.len(), 4);
+    assert_eq!(seen[2].headers["host"], "vendor.test");
+    assert_eq!(seen[2].path, "/gettts");
+    assert!(seen[2].query.contains("lan=zh"));
+    assert_eq!(seen[3].path, "/gettts");
 }
 
 #[tokio::test]

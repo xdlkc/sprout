@@ -72,7 +72,7 @@ Node 测试使用模拟网关。静态校验会在已安装独立 WCC/WCSC 编�
 
 ### 使用芽芽智能助手
 
-小程序通过 `wx.request` 访问已列入微信合法域名的云托管 OpenAPI，服务地址为 `https://<your-env-id>.api.tcloudbasegateway.com/v1/cloudrun/anxinya-harness`。对话、流式对话、语音识别与语音合成分别向该地址下的 `/api/v1/chat`、`/api/v1/chat/stream`、`/api/v1/speech/asr` 与 `/api/v1/speech/tts` 发送 POST 请求。对话请求携带 `Authorization: Bearer <wechat_jwt>`、`familyCode`、`sessionId`、`activeBabyId`、`day`、`message`、`images` 和可选的单宝宝本机草稿；语音请求复用同一微信身份与家庭权限门禁，由服务端通过 `/admin` 统一托管的 MiniMax 供应商（`asr-1.0` 与 `t2a_v2`）完成识别与合成，客户端零密钥零额外配置。[云托管 HTTP API 访问文档](https://docs.cloudbase.net/run/develop/access/sdk-api)
+小程序通过 `wx.request` 访问已列入微信合法域名的云托管 OpenAPI，服务地址为 `https://<your-env-id>.api.tcloudbasegateway.com/v1/cloudrun/anxinya-harness`。对话、流式对话、语音识别与语音合成分别向该地址下的 `/api/v1/chat`、`/api/v1/chat/stream`、`/api/v1/speech/asr` 与 `/api/v1/speech/tts` 发送 POST 请求。对话请求携带 `Authorization: Bearer <wechat_jwt>`、`familyCode`、`sessionId`、`activeBabyId`、`day`、`message`、`images` 和可选的单宝宝本机草稿；语音请求复用同一微信身份与家庭权限门禁，由服务端通过 `/admin` 统一托管的 MiniMax 供应商（`asr-1.0` 与 64 kbps `t2a_v2`，语音合成具备默认音色重试与 HTTPS 中文 MP3 自动兜底）完成识别与合成，并在小程序端通过 `wx.setInnerAudioOption` 保障 iOS 静音开关开启时扬声器正常播报，客户端零密钥零额外配置。[云托管 HTTP API 访问文档](https://docs.cloudbase.net/run/develop/access/sdk-api)
 
 打开助手时，小程序会在后台向同一服务发送 `GET /health` 唤醒实例，45 秒内最多一次。首次启动后立即发送消息时，助手会等待家庭同步，以便先登记成员身份。网关返回 HTTP 503 或 `SERVICE_NOT_READY` 时，助手会等待 1.2 秒再试一次。遇到 401 时会刷新一次令牌。超时或连接中断时，原问题、附图和部分回复会保留在同一轮对话中，方便手动重试。
 

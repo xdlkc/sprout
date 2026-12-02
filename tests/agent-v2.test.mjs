@@ -779,3 +779,135 @@ test('voice input transcribes via /api/v1/speech/asr to draft or send, and reply
   assert.equal(p.data.speakingId, '')
   assert.equal(audioInstances[1].destroyed, true)
 })
+
+test('real-device iOS/Android TTS configures wx.setInnerAudioOption, writes binary ArrayBuffer MP3, retries on quota, starts via onCanplay and recovers from decode errors', async (t) => {
+  const written = new Map()
+  const audioOptions = []
+  const audioInstances = []
+  let failNextWriteOnce = false
+
+  const h = runtime(t)
+  personal(h)
+  const family = h.util('family')
+  family.setForeground(false)
+  connectPg(h, service().client('openid-a'))
+  assert.equal(await family.sync(), true)
+
+  wx.base64ToArrayBuffer = (b64) => {
+    const buf = Buffer.from(b64, 'base64')
+    return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength)
+  }
+  wx.setInnerAudioOption = (opts) => {
+    audioOptions.push(opts)
+  }
+  const baseFs = wx.getFileSystemManager()
+  wx.getFileSystemManager = () => ({
+    ...baseFs,
+    accessSync(filePath) {
+      if (!written.has(filePath)) throw Error('ENOENT')
+    },
+    writeFile(opts) {
+      if (failNextWriteOnce) {
+        failNextWriteOnce = false
+        return opts.fail?.({ errMsg: 'writeFile:fail the maximum size of the file storage limit is exceeded' })
+      }
+      written.set(opts.filePath, opts)
+      opts.success?.({})
+    },
+    unlinkSync(filePath) {
+      written.delete(filePath)
+    }
+  })
+
+  // Simulate Android/iOS InnerAudioContext where synchronous play() before canplay waits for decoder readiness
+  let deferInitialPlay = true
+  wx.createInnerAudioContext = () => {
+    const ctx = {
+      src: '',
+      playCalls: 0,
+      playing: false,
+      destroyed: false,
+      obeyMuteSwitch: true,
+      onPlay(fn) { this._onPlay = fn },
+      onCanplay(fn) { this._onCanplay = fn },
+      onEnded(fn) { this._onEnded = fn },
+      onStop(fn) { this._onStop = fn },
+      onError(fn) { this._onError = fn },
+      play() {
+        this.playCalls++
+        if (deferInitialPlay && this.playCalls === 1) return
+        this.playing = true
+        this._onPlay?.()
+      },
+      stop() { this.playing = false; this._onStop?.() },
+      destroy() { this.playing = false; this.destroyed = true }
+    }
+    audioInstances.push(ctx)
+    return ctx
+  }
+
+  let ttsCalls = 0
+  wx.request = (o) => {
+    if (o.method === 'GET' && o.url === endpoint + '/health') return o.success({ statusCode: 200 })
+    if (o.url === endpoint + '/api/v1/speech/tts') {
+      ttsCalls++
+      // Return stringified JSON on first call to also verify defensive JSON parsing in cloud.js
+      const payload = { audio: 'data:audio/mpeg;base64,SUQzBAAAAAAPVFRTX0JJTg==\n', format: 'mp3', provider: 'builtin-tts' }
+      return o.success({ statusCode: 200, data: ttsCalls === 1 ? JSON.stringify(payload) : payload })
+    }
+    assert.equal(o.url, endpoint + '/api/v1/chat/stream')
+    const task = {
+      o,
+      onChunkReceived(cb) { this.onChunk = cb },
+      abort() { o.fail({ errMsg: 'request:fail abort' }) },
+      finish(data) {
+        this.onChunk({ data: bytes(frame('done', data)).buffer })
+        o.success({ statusCode: 200, data: new ArrayBuffer(0) })
+      }
+    }
+    queueMicrotask(() => task.finish({ message: '今天已喝 **520 ml** 配方奶。' }))
+    return task
+  }
+
+  const p = h.show('agent')
+  p.editDraft(change('帮我总结今天奶量'))
+  await p.send()
+
+  // Seed an old TTS cache file & simulate storage quota exceeded on first write -> purges old file and succeeds
+  written.set('wxfile://usr/yaya-tts-stale.mp3', { data: new ArrayBuffer(8) })
+  failNextWriteOnce = true
+
+  await p.speakReply(tap({ message: 1 }))
+  assert.equal(ttsCalls, 1)
+  assert.equal(audioOptions.length, 1)
+  assert.equal(audioOptions[0].obeyMuteSwitch, false)
+  assert.equal(audioOptions[0].speakerOn, true)
+
+  const clipPath = audioInstances[0].src
+  assert.match(clipPath, /^wxfile:\/\/usr\/yaya-tts-/)
+  const savedWrite = written.get(clipPath)
+  assert.ok(savedWrite.data instanceof ArrayBuffer)
+  assert.equal(savedWrite.encoding, undefined)
+  assert.equal(Buffer.from(savedWrite.data).subarray(0, 3).toString('ascii'), 'ID3')
+
+  // Initial synchronous play() waited for decoder -> onCanplay triggers play() cleanly once
+  assert.equal(audioInstances[0].playing, false)
+  audioInstances[0]._onCanplay?.()
+  assert.equal(audioInstances[0].playing, true)
+  assert.equal(audioInstances[0].playCalls, 2)
+  // Subsequent onCanplay events do not re-trigger play()
+  audioInstances[0]._onCanplay?.()
+  assert.equal(audioInstances[0].playCalls, 2)
+
+  // Simulate decode/file error -> evicts & unlinks bad local file, toasts friendly hint, and next tap re-synthesizes
+  audioInstances[0]._onError?.({ errCode: 10004, errMsg: 'innerAudioContext:fail format error' })
+  assert.equal(p.data.speakingId, '')
+  assert.equal(written.has(clipPath), false)
+  assert.match(h.calls.toast.at(-1), /重新合成/)
+
+  deferInitialPlay = false
+  await p.speakReply(tap({ message: 1 }))
+  assert.equal(ttsCalls, 2)
+  assert.equal(audioInstances[1].playing, true)
+  assert.equal(audioInstances[1].playCalls, 1)
+})

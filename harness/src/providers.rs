@@ -138,6 +138,10 @@ fn default_tts_model() -> String {
 fn default_tts_voice() -> String {
     "female-chengshu".into()
 }
+pub(crate) const DEFAULT_TTS_FALLBACK_URL: &str = "https://fanyi.baidu.com/gettts";
+fn default_tts_fallback_url() -> String {
+    DEFAULT_TTS_FALLBACK_URL.into()
+}
 
 pub(crate) fn valid_model_token(s: &str) -> bool {
     !s.trim().is_empty()
@@ -163,6 +167,12 @@ pub struct Config {
     pub tts_model: String,
     #[serde(default = "default_tts_voice")]
     pub tts_voice: String,
+    #[serde(
+        default = "default_tts_fallback_url",
+        rename = "ttsFallbackURL",
+        alias = "ttsFallbackUrl"
+    )]
+    pub tts_fallback_url: String,
     pub providers: Vec<Provider>,
     pub max_steps: usize,
     pub reflect_every: usize,
@@ -184,6 +194,7 @@ impl Default for Config {
             asr_model: default_asr_model(),
             tts_model: default_tts_model(),
             tts_voice: default_tts_voice(),
+            tts_fallback_url: default_tts_fallback_url(),
             max_steps: 8,
             reflect_every: 3,
             operator_prompt: crate::prompts::DEFAULT.into(),
@@ -370,6 +381,21 @@ pub struct SpeechRoute {
 }
 
 impl SpeechRoute {
+    pub(crate) fn has_key(&self) -> bool {
+        !self.key.is_empty()
+    }
+
+    pub(crate) fn alternate_tts_url(&self) -> Option<&'static str> {
+        if !self.proxy.is_empty() {
+            return None;
+        }
+        match self.tts_url.as_str() {
+            "https://api.minimax.cn/v1/t2a_v2" => Some("https://api.minimaxi.com/v1/t2a_v2"),
+            "https://api.minimaxi.com/v1/t2a_v2" => Some("https://api.minimax.cn/v1/t2a_v2"),
+            _ => None,
+        }
+    }
+
     pub(crate) fn post(&self, app: &App, url: &str) -> Result<reqwest::RequestBuilder> {
         if self.key.is_empty() {
             return Err(Error::upstream("MiniMax API key is not configured"));
@@ -569,6 +595,9 @@ impl Config {
         {
             return Err(Error::bad("Invalid speech model or voice ID"));
         }
+        if !self.tts_fallback_url.is_empty() {
+            upstream(&self.tts_fallback_url)?;
+        }
         validate_proxy(&self.proxy)?;
         let mut ids = HashSet::new();
         for p in &self.providers {
@@ -580,6 +609,29 @@ impl Config {
         self.route(None, None)?;
         self.vision()?;
         Ok(())
+    }
+
+    pub(crate) fn fallback_tts_client(
+        &self,
+        app: &App,
+    ) -> Result<Option<(reqwest::Client, reqwest::Url)>> {
+        let trimmed = self.tts_fallback_url.trim();
+        if trimmed.is_empty() {
+            return Ok(None);
+        }
+        if !self.proxy.is_empty()
+            && trimmed == DEFAULT_TTS_FALLBACK_URL
+            && crate::network::endpoint(&self.proxy).is_ok_and(|u| crate::network::local_host(&u))
+        {
+            return Ok(None);
+        }
+        let url = upstream(trimmed)?;
+        let http = if self.proxy.is_empty() {
+            app.http.clone()
+        } else {
+            crate::network::client(&app.tls, &self.proxy)?
+        };
+        Ok(Some((http, url)))
     }
 }
 
@@ -593,6 +645,8 @@ struct ConfigPatch {
     asr_model: Option<String>,
     tts_model: Option<String>,
     tts_voice: Option<String>,
+    #[serde(alias = "ttsFallbackURL")]
+    tts_fallback_url: Option<String>,
     proxy: Option<String>,
     max_steps: Option<usize>,
     reflect_every: Option<usize>,
@@ -707,6 +761,9 @@ pub async fn configure(app: &App, patch: Value) -> Result<Value> {
         }
         if let Some(v) = patch.tts_voice {
             c.tts_voice = v.trim().into();
+        }
+        if let Some(u) = patch.tts_fallback_url {
+            c.tts_fallback_url = u.trim().into();
         }
         Ok(c.public())
     })
