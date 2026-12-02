@@ -165,7 +165,14 @@ pub(crate) fn project(
     let mut records: Vec<_> = patch
         .rows("record", &baby["records"], &draft["records"])
         .into_iter()
-        .filter_map(|r| record(r, zone, midnight(first), end))
+        .filter_map(|r| {
+            let lower = if matches!(r["type"].as_str(), Some("bottle" | "breast" | "poop")) {
+                day.checked_sub_days(Days::new(13))?
+            } else {
+                first
+            };
+            record(r, zone, midnight(lower), end)
+        })
         .collect();
     records.sort_by_key(|(at, _)| *at);
     ctx["records"] = json!(records.into_iter().map(|(_, row)| row).collect::<Vec<_>>());
@@ -207,4 +214,42 @@ pub(crate) fn project(
     ctx["days"] = Value::Object(days);
     ctx["day"] = json!(day);
     Ok(ctx)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn forecast_projects_fourteen_days_but_general_records_keep_seven() {
+        let mut rows = Vec::new();
+        for (i, date) in ["2026-06-01", "2026-06-03", "2026-06-06"]
+            .iter()
+            .enumerate()
+        {
+            for (kind, extra) in [
+                ("bottle", json!({"ml":90})),
+                ("breast", json!({"minutes":15})),
+                ("poop", json!({"color":"黄色"})),
+                ("health", json!({"temp":38.5})),
+                ("growth", json!({"weight":4.0})),
+            ] {
+                let mut row = extra;
+                row["id"] = json!(format!("{kind}{i}"));
+                row["type"] = json!(kind);
+                row["day"] = json!(date);
+                row["time"] = json!("10:00");
+                rows.push(row);
+            }
+        }
+        rows.push(json!({"id":"old","type":"bottle","ml":90,"day":"2026-05-31"}));
+        let baby = json!({"id":"b","birth":"2026-05-01","records":rows});
+        let ctx = project(&baby, &Value::Null, &Value::Null, Some("2026-06-14"), None).unwrap();
+        assert_eq!(ctx["records"].as_array().unwrap().len(), 12);
+        let analysis = domain::analyze(&ctx).unwrap();
+        assert_eq!(analysis["forecast"]["poop"]["sampleCount"], 3);
+        assert_eq!(analysis["forecast"]["feeding"]["sampleCount"], 6);
+        assert_eq!(analysis["daily"]["feedingCount"], 0);
+        assert!(analysis["alerts"].as_array().unwrap().is_empty());
+        assert_eq!(analysis["growth"].as_array().unwrap().len(), 3);
+    }
 }

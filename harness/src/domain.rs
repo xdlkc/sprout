@@ -1145,13 +1145,17 @@ pub fn analyze(ctx: &Value) -> Result<Value> {
         let color = string(r, &["color", "stoolColor"])
             .unwrap_or("")
             .to_lowercase();
-        let alert = if kind == "health"
+        let stool = format!("{color} {}", r["texture"]);
+        let alert = if r["resolved"] == true || r["active"] == false {
+            None
+        } else if kind == "health"
             && num(r, &["temp", "temperatureC"]).is_some_and(|n| n >= 38.)
             && birth.is_some_and(|b| {
                 d >= b
                     && b.checked_add_months(Months::new(3))
                         .is_some_and(|end| d < end)
-            }) {
+            })
+        {
             Some((
                 "young_infant_fever",
                 "urgent",
@@ -1160,7 +1164,7 @@ pub fn analyze(ctx: &Value) -> Result<Value> {
         } else if kind == "poop"
             && ["灰白", "陶土", "acholic", "clay", "chalk", "white stool"]
                 .iter()
-                .any(|s| color.contains(s))
+                .any(|s| stool.contains(s))
         {
             Some((
                 "acholic_stool",
@@ -1170,12 +1174,18 @@ pub fn analyze(ctx: &Value) -> Result<Value> {
         } else if kind == "poop"
             && ["果冻", "currant jelly", "currant-jelly"]
                 .iter()
-                .any(|s| color.contains(s))
+                .any(|s| stool.contains(s))
         {
             Some((
                 "currant_jelly_stool",
                 "emergency",
                 "暗红果冻样大便，请立即急诊就医。",
+            ))
+        } else if kind == "poop" && stool.contains('血') {
+            Some((
+                "blood_stool",
+                "urgent",
+                "大便出现血丝或粘液血丝，请尽快联系儿科评估。",
             ))
         } else {
             None
@@ -1778,6 +1788,19 @@ mod tests {
               {"type":"health","day":"2026-04-01","temp":38.1}],
             "days":{"2026-02-24":{"meals":[{"time":"12:00","foods":["清蒸鲈鱼"]}]},
                     "2026-02-26":{"meals":[{"time":"12:00","foods":["纯牛奶","杂粮饭","未知配菜"]}]}}})
+    }
+    #[test]
+    fn mucus_blood_texture_alert_and_builtin_skill_metadata() {
+        for texture in [json!("粘液血丝"), json!(["稀", "粘液血丝"])] {
+            let c = json!({"day":"2026-06-14","baby":{"birth":"2026-05-01"},"records":[{"type":"poop","day":"2026-06-14","color":"黄色","texture":texture}]});
+            let a = analyze(&c).unwrap();
+            assert_eq!(a["alerts"][0]["code"], "blood_stool");
+            assert_eq!(a["alerts"][0]["urgency"], "urgent");
+        }
+        for &(name, content) in crate::skills::BUILTINS {
+            assert!(content.len() < 8 * 1024);
+            crate::skills::metadata(name, content).unwrap();
+        }
     }
     #[test]
     fn actual_family_export_selects_only_the_active_baby_and_preserves_partial_growth() {

@@ -268,6 +268,23 @@ pub async fn chat(turn: Prepared, sink: Option<&Sink>) -> Result<Value> {
         },
         &keys,
     );
+    let analysis = if req.baby_context.is_object() {
+        Some(crate::domain::analyze(&req.baby_context)?)
+    } else {
+        None
+    };
+    let triage = crate::triage::evaluate(&text, analysis.as_ref(), &req.baby_context);
+    let mut triage_fallback = false;
+    if triage.active() {
+        wire::Stage::Writing.emit(sink).await?;
+        if let Some(s) = sink {
+            s.event(
+                "delta",
+                json!({"text":format!("{}\n\n", triage.action_line())}),
+            )
+            .await?;
+        }
+    }
     let mut events = Vec::new();
     let mut actions = Vec::new();
     // Family members can write their own journal through the RPC. Replay only plain dialogue.
@@ -305,8 +322,27 @@ pub async fn chat(turn: Prepared, sink: Option<&Sink>) -> Result<Value> {
             max_tokens: 1200,
             effort: Some(effort),
         };
-        let result = wire::complete(app, &vision, &c, None).await?;
-        let safe = secrets::redact(&result.text, &keys);
+        let visual_system = format!("{}{}", c.system, triage.system_context());
+        let c = Completion {
+            system: &visual_system,
+            ..c
+        };
+        let result = match wire::complete(app, &vision, &c, None).await {
+            Ok(result) => Some(result),
+            Err(e) if triage.active() && triage_can_fallback(&e) => {
+                triage_fallback = true;
+                trace(
+                    &mut events,
+                    sink,
+                    "triage.fallback",
+                    json!({"source":"vision"}),
+                )
+                .await?;
+                None
+            }
+            Err(e) => return Err(e),
+        };
+        let safe = secrets::redact(&result.map(|r| r.text).unwrap_or_default(), &keys);
         let observations = serde_json::from_str::<Value>(&safe)
             .unwrap_or_else(|_| json!({"observations":clipped(&safe,5000)}));
         remembered.push_str(&format!(
@@ -338,13 +374,20 @@ pub async fn chat(turn: Prepared, sink: Option<&Sink>) -> Result<Value> {
     for error in &pool.errors {
         trace(&mut events, sink, "mcp.unavailable", error.clone()).await?;
     }
-    let system = prompts::compose(&platform, &state, &req.baby_context, &pool.prompts, &keys)?;
+    let system = format!(
+        "{}{}",
+        prompts::compose(&platform, &state, &req.baby_context, &pool.prompts, &keys)?,
+        triage.system_context()
+    );
     let mut defs = tools::specs();
     defs.append(&mut pool.tools);
     let mut answer = String::new();
     let mut reasoning = String::new();
     let mut status = "max_steps";
     for step in 1..=steps {
+        if triage_fallback {
+            break;
+        }
         trace(
             &mut events,
             sink,
@@ -359,7 +402,21 @@ pub async fn chat(turn: Prepared, sink: Option<&Sink>) -> Result<Value> {
             max_tokens: 4096,
             effort: Some(effort),
         };
-        let reply = wire::complete(app, &route, &c, sink).await?;
+        let reply = match wire::complete(app, &route, &c, sink).await {
+            Ok(reply) => reply,
+            Err(e) if triage.active() && triage_can_fallback(&e) => {
+                triage_fallback = true;
+                trace(
+                    &mut events,
+                    sink,
+                    "triage.fallback",
+                    json!({"source":"chat"}),
+                )
+                .await?;
+                break;
+            }
+            Err(e) => return Err(e),
+        };
         if effort.emit_reasoning() && !reply.reasoning.is_empty() {
             reasoning.push_str(&secrets::redact(&reply.reasoning, &keys));
         }
@@ -438,6 +495,23 @@ pub async fn chat(turn: Prepared, sink: Option<&Sink>) -> Result<Value> {
         answer = "这次先整理到这里。你可以查看已有的记录卡，或挑一件想了解的事继续聊。".into();
     }
     pool.close().await;
+    if triage_fallback {
+        answer = triage.fallback_body().into();
+        status = "completed";
+        if let Some(s) = sink {
+            s.event("delta", json!({"text":answer})).await?;
+        }
+    }
+    if triage.active() {
+        let mut body = answer.trim_start();
+        while body.starts_with("> 就医提醒") {
+            body = body
+                .split_once('\n')
+                .map(|(_, rest)| rest.trim_start())
+                .unwrap_or("");
+        }
+        answer = format!("{}\n\n{body}", triage.action_line());
+    }
     let user = secrets::redact(&remembered, &keys);
     let mut profile = crate::domain::profile_digest(crate::domain::profile(&req.baby_context)?);
     secrets::scrub(&mut profile, &keys);
@@ -496,11 +570,21 @@ pub async fn chat(turn: Prepared, sink: Option<&Sink>) -> Result<Value> {
     };
     let follow_ups = prompts::follow_ups(&text, &answer, &actions);
     let mut response = json!({"followUps":follow_ups,"sessionId":sid,"provider":route.id,"model":route.model.id,"status":status,"message":answer,"proposedActions":actions,"trace":events,"reflection":reflection});
+    if triage.active() {
+        response["triage"] = serde_json::to_value(&triage)?;
+    }
     if !reasoning.is_empty() {
         response["reasoning"] = json!(reasoning);
     }
     secrets::scrub(&mut response, &keys);
     Ok(response)
+}
+
+fn triage_can_fallback(error: &Error) -> bool {
+    !matches!(
+        error.0,
+        axum::http::StatusCode::UNAUTHORIZED | axum::http::StatusCode::FORBIDDEN
+    ) && error.1 != "Stream closed"
 }
 
 /// Select the database-owned baby before considering the device's single-baby draft.
