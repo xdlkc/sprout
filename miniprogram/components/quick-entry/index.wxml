@@ -35,6 +35,7 @@
   </button>
 </view>
 <view wx:if="{{status}}" class="muted">{{status}}</view>
+<view wx:if="{{reviewHint}}" class="quick-review" role="status">{{reviewHint}}</view>
 <text class="field-label">记录项目</text>
 <view class="tiles">
   <view wx:for="{{tiles}}" wx:key="type" class="tile" style="background:{{item.tone}}">
