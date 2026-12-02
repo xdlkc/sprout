@@ -82,6 +82,7 @@
   border-radius: 20rpx;
 }
 .sync-badge {
+  display: inline-block;
   max-width: 100%;
   text-align: left;
   line-height: 1.38;
@@ -237,4 +238,39 @@
 }
 .about-actions {
   margin-top: 18rpx;
+}
+
+.sync-box,
+.sync-badge,
+.sync-error,
+.sync-detail,
+.sync-actions,
+.sync-actions button {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.sync-actions {
+  flex-wrap: wrap;
+}
+.sync-error,
+.sync-detail {
+  margin-top: 14rpx;
+  line-height: 1.6;
+}
+.sync-error {
+  padding: 14rpx 18rpx;
+  border-radius: 14rpx;
+  color: #8c493c;
+  background: #fbede7;
+}
+.sync-box .badge.warn {
+  color: #82632f;
+  background: #f5efdb;
+}
+.sync-box .badge.err {
+  color: #8c493c;
+  background: #fbede7;
 }

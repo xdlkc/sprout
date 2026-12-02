@@ -86,9 +86,11 @@
           </view>
         </view>
         <view class="mine-block sync-box">
-          <text class="badge sync-badge {{space.connected ? 'ok' : ''}}">{{syncStatusText}}</text>
+          <text class="badge sync-badge {{space.syncStatus.state === 'error' ? 'err' : space.syncStatus.state === 'synced' ? 'ok' : 'warn'}}">{{syncStatusText}}</text>
+          <view wx:if="{{syncErrorText}}" class="sync-error">{{syncErrorText}}</view>
+          <view wx:if="{{syncPendingText}}" class="muted sync-detail">{{syncPendingText}}</view>
           <view class="actions sync-actions">
-            <button wx:if="{{!space.env}}" class="tool sync-now" bindtap="syncNow" disabled="{{familyBusy}}">{{familyBusy ? '同步中…' : '立即同步'}}</button>
+            <button wx:if="{{!space.env && space.syncStatus.state !== 'unconfigured'}}" class="tool sync-now" bindtap="syncNow" disabled="{{familyBusy || isSyncing}}">{{familyBusy || isSyncing ? '同步中…' : space.syncStatus.state === 'error' ? '立即重试' : '立即同步'}}</button>
             <button wx:if="{{space.env}}" class="tool" bindtap="openSavedSpace">打开家庭云空间</button>
             <block wx:for="{{space.archives}}" wx:key="*this">
               <button wx:if="{{item !== space.env}}" class="tool" data-archive="{{item}}" bindtap="openSavedSpace">查看本机旧手记{{space.archives.length > 1 ? ' · ' + item : ''}}</button>

@@ -7,6 +7,10 @@ let settings,
   dir,
   scope,
   connected = false,
+  syncState = 'pending',
+  lastSyncedAt = 0,
+  lastError = null,
+  networkOffline = false,
   running,
   retry,
   delay = 1200,
@@ -56,6 +60,7 @@ function read(code) {
   return cache.get(code)
 }
 function write(code, data) {
+  if (syncState === 'synced' && (data.dirty || data.joinLockedPending || data.profiles?.[dir?.identity]?.pending)) syncState = 'pending'
   const urls = data.mediaUrls || {}
   storage.write(data, key(code))
   mediaUrls.set(code, urls)
@@ -99,6 +104,11 @@ function make(snapshot, prefs, pristine = false) {
   return code
 }
 function openDirectory(migrate) {
+  connected = false
+  lastError = null
+  lastSyncedAt = 0
+  networkOffline = false
+  syncState = settings.env || cloud.available() ? 'pending' : 'unconfigured'
   scope = settings.scopes['env:' + settings.env]
   cache.clear()
   mediaUrls.clear()
@@ -137,6 +147,51 @@ function load() {
   const { space, me } = active()
   return { ...space.snapshot, active: space.activeBaby, large: me.prefs.large }
 }
+// Only fixed messages and codes leave this boundary; transport errors can contain credentials.
+function classifySyncError(err) {
+  const codes = [err?.reason, err?.code].map((v) => String(v || '').toUpperCase())
+  const statuses = [err?.statusCode, err?.status, err?.code].map(Number)
+  const message = typeof err === 'string' ? err : String(err?.errMsg || '') + ' ' + String(err?.message || '')
+  const has = (...values) => codes.some((v) => values.includes(v))
+  let category = 'unknown', code = 'SYNC_ERROR', text = '同步暂未完成，请稍后重试'
+  if ((!settings.env && !cloud.available()) || has('UNCONFIGURED')) {
+    category = 'unconfigured'; code = 'UNCONFIGURED'; text = '当前未配置云服务，已保存在本机'
+  } else if (statuses.includes(401) || has('UNAUTHORIZED', 'AUTH_401', 'IDENTITY_CHANGED') || /401|请先完成微信登录|微信登录暂不可用|微信身份已切换|微信身份不可用|unauthorized|token expired|invalid jwt/i.test(message)) {
+    category = 'auth'; code = has('IDENTITY_CHANGED') || /微信身份已切换/.test(message) ? 'IDENTITY_CHANGED' : 'AUTH_401'; text = '微信登录状态已失效，请重新登录后重试'
+  } else if (statuses.includes(403) || has('FORBIDDEN', 'FAMILY_FORBIDDEN', 'JOIN_LOCKED') || /403|forbidden|FAMILY_FORBIDDEN|请先确认加入该家庭|成员锁定|无权限/i.test(message)) {
+    category = 'forbidden'; code = 'FORBIDDEN'; text = '暂无该家庭的同步权限，请确认家庭成员身份后重试'
+  } else if (has('INVALID_MEDIA') || /INVALID_MEDIA|媒体文件|无本机媒体文件|照片路径无效|文件系统不可用/i.test(message)) {
+    category = 'media'; code = 'INVALID_MEDIA'; text = '部分媒体文件暂不可用，请检查本机照片或录音后重试'
+  } else if (statuses.includes(429) || statuses.includes(413) || has('RATE_LIMITED', 'QUOTA_EXCEEDED') || /429|quota|rate.?limit|配额|上限|空间不足|频繁/i.test(message)) {
+    category = 'quota'; code = 'QUOTA_EXCEEDED'; text = '云服务配额不足或操作过于频繁，请稍后重试'
+  } else if (Number(err?.errCode) === -601034 || has('FUNCTION_NOT_FOUND') || statuses.some((v) => v >= 500) || /request:fail|network|offline|timeout|超时|连接失败|ECONNREFUSED|ENOTFOUND|云服务暂未连接|云端同步繁忙|打开调试|502|503|504|FUNCTION_NOT_FOUND/i.test(message)) {
+    category = 'network'; code = /timeout|超时/i.test(message) ? 'TIMEOUT' : 'NETWORK_ERROR'; text = '云端暂时无法连接，已保存在本机，请检查网络后重试'
+  }
+  return { category, message: text, code, at: Date.now() }
+}
+function pendingStatus(space) {
+  const files = new Set()
+  visitMedia(space.snapshot, (row, field) => {
+    const path = row[field]
+    if (typeof path !== 'string' || !path.trim() || path.startsWith('/assets/')) return
+    if (!path.startsWith('cloud://') || (space.files?.[path] && path.split('/')[2] !== cloud.defaultEnv())) files.add(space.files?.[path] || path)
+  })
+  return {
+    pendingDirty: Boolean(space.dirty || space.joinLockedPending || space.profiles[dir.identity]?.pending || (dir.identity === settings.device && space.localMember && space.profiles[space.localMember]?.pending)),
+    pendingMediaCount: files.size
+  }
+}
+function syncStatus(space) {
+  const pending = pendingStatus(space)
+  const unconfigured = !settings.env && !cloud.available()
+  const state = unconfigured ? 'unconfigured'
+    : running != null ? 'syncing'
+    : networkOffline ? 'offline'
+    : syncState === 'error' && lastError ? 'error'
+    : pending.pendingDirty || pending.pendingMediaCount > 0 ? 'pending'
+    : syncState === 'synced' || (connected && space.linked) ? 'synced' : 'pending'
+  return { state, lastSyncedAt, ...pending, lastError: unconfigured ? null : lastError && { ...lastError } }
+}
 function info() {
   const { code, space, me, local } = active()
   return {
@@ -156,6 +211,7 @@ function info() {
         : familyName
     })),
     connected: connected && space.linked,
+    syncStatus: syncStatus(space),
     joinLocked: Boolean(space.joinLocked),
     aiEnabled: isAiEnabled(code),
     wechatAuth: !local && isWechatOpenid(dir.identity),
@@ -220,6 +276,9 @@ function validate(input) {
 }
 function markOffline() {
   connected = false
+  networkOffline = true
+  syncState = 'offline'
+  notify()
   schedule(delay)
 }
 async function previewFamily(input) {
@@ -461,8 +520,8 @@ async function synchronize() {
     if (ctx !== context()) return false
     let s = read(code)
     const me = s?.profiles[dir.identity]
-    if (code !== account().active && (!me || (!s.dirty && !me.pending))) continue
-    if (code === boot.activeFamilyCode && (!me || (s.linked && !s.dirty && !me.pending))) {
+    if (code !== account().active && (!me || (!s.dirty && !me.pending && !s.joinLockedPending))) continue
+    if (code === boot.activeFamilyCode && (!me || (s.linked && !s.dirty && !me.pending && !s.joinLockedPending))) {
       accept(boot, code)
       continue
     }
@@ -535,27 +594,42 @@ async function synchronize() {
     if (ctx !== context()) return false
     accept(reply, target, sent, acknowledged)
   }
-  connected = true
-  delay = 1200
   return true
 }
 function sync(options = {}) {
+  init()
+  if (!cloud.available()) cloud.init(settings.env)
   if (!cloud.available()) {
-    init()
-    cloud.init(settings.env)
+    syncState = settings.env ? 'offline' : 'unconfigured'
+    connected = false
+    lastError = null
+    notify()
+    return Promise.resolve(false)
   }
-  if (!cloud.available()) return Promise.resolve(false)
   if (running) return options?.force ? running.then(() => sync()) : running
   clearTimeout(retry)
   retry = null
-  running = synchronize()
+  syncState = 'syncing'
+  networkOffline = false
+  // Assign the promise before notifying, so subscribers observe the in-flight state.
+  running = Promise.resolve().then(() => synchronize())
     .then((ok) => {
-      // Pull edits from other devices while this app is in the foreground.
-      if (ok && !retry) schedule(30000)
+      if (ok) {
+        connected = true
+        delay = 1200
+        lastSyncedAt = Date.now()
+        lastError = null
+        networkOffline = false
+        const pending = pendingStatus(active().space)
+        syncState = pending.pendingDirty || pending.pendingMediaCount > 0 ? 'pending' : 'synced'
+        if (!retry) schedule(30000)
+      } else syncState = 'pending'
       return ok
     })
-    .catch(() => {
+    .catch((err) => {
       connected = false
+      lastError = classifySyncError(err)
+      syncState = 'error'
       delay = Math.min(delay * 2, 60000)
       schedule(delay)
       return false
@@ -564,6 +638,7 @@ function sync(options = {}) {
       running = null
       notify()
     })
+  notify()
   return running
 }
 function schedule(ms = 250) {
@@ -581,14 +656,21 @@ function start() {
   schedule(0)
   if (wx.onNetworkStatusChange)
     wx.onNetworkStatusChange((e) => {
-      if (e.isConnected) schedule(0)
-      else {
+      if (e.isConnected) {
+        networkOffline = false
+        if (syncState === 'offline') syncState = 'pending'
+        notify()
+        schedule(0)
+      } else {
         connected = false
+        networkOffline = true
+        syncState = 'offline'
         notify()
       }
     })
 }
 async function setEnv(value) {
+  init()
   const raw = String(value || '').trim()
   if (raw && !/^[A-Za-z0-9_-]{1,80}$/.test(raw)) throw Error('请检查云环境 ID')
   const env = raw === cloud.defaultEnv() ? '' : raw
@@ -608,6 +690,7 @@ async function setEnv(value) {
   connected = false
   openDirectory(false)
   cloud.init(env)
+  notify()
   return sync()
 }
 function setForeground(value) {

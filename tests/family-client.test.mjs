@@ -57,6 +57,8 @@ test('an unconfigured client can edit its offline journal without making cloud r
   const request = t.mock.fn()
   const h = runtime(t, { cloudConfig: {}, setupWx(wx) { wx.request = request } })
   const cloud = h.util('cloud'), family = h.util('family')
+  assert.equal(family.info().syncStatus.state, 'unconfigured')
+  assert.equal(family.info().syncStatus.lastError, null)
   assert.equal(cloud.defaultEnv(), '')
   assert.equal(cloud.available(), false)
   const store = personal(h, '本机手记')
@@ -814,6 +816,9 @@ test('upload failure syncs the record immediately, then retries its private medi
   })
   assert.equal(await f.sync(), true)
   assert.equal(s.baby().records[0].photo, original)
+  assert.equal(f.info().syncStatus.state, 'pending')
+  assert.equal(f.info().syncStatus.pendingDirty, true)
+  assert.equal(f.info().syncStatus.pendingMediaCount, 1)
   let reply = await api.call('mother', 'bootstrap')
   const baby = (data) => data.snapshot.babies.find((b) => b.id === s.baby().id)
   assert.equal(baby(reply).records[0].photo, '')
@@ -1163,4 +1168,140 @@ test('cleartext http:// signed photos download into USER_DATA_PATH for iOS ATS a
   assert.equal(await f.sync({ force: true }), true)
   assert.equal(f.mediaSource(liveId), wx.env.USER_DATA_PATH + '/anxinya-live01.jpg')
   assert.equal(f.mediaSource(missingId), missingId)
+})
+
+test('sync lifecycle notifies in flight, tracks dirty media and clears errors on recovery', async (t) => {
+  const h = runtime(t), s = personal(h), f = h.util('family')
+  const client = service().client('sync-state-parent')
+  setCloud(h, client)
+  const observed = []
+  const unsub = f.subscribe(() => observed.push(f.info().syncStatus.state))
+  let release
+  const call = h.util('cloud').call
+  h.util('cloud').call = async (...args) => {
+    if (args[0] === 'bootstrap') await new Promise((resolve) => { release = resolve })
+    return call(...args)
+  }
+  const inflight = f.sync()
+  assert.equal(f.info().syncStatus.state, 'syncing')
+  assert.equal(observed.at(-1), 'syncing')
+  await Promise.resolve()
+  release()
+  assert.equal(await inflight, true)
+  h.util('cloud').call = call
+  assert.equal(f.info().syncStatus.state, 'synced')
+  assert.ok(f.info().syncStatus.lastSyncedAt > 0)
+  assert.equal(f.info().syncStatus.lastError, null)
+  h.files.set('wxfile://one.jpg', 'image')
+  h.files.set('wxfile://two.jpg', 'image')
+  s.saveRecord({ type: 'moment', day: h.util('date').dateKey(), time: '10:00', photos: ['wxfile://one.jpg', 'wxfile://one.jpg', 'wxfile://two.jpg', '/assets/example.jpg'] })
+  const pending = f.info().syncStatus
+  assert.equal(pending.state, 'pending')
+  assert.equal(pending.pendingDirty, true)
+  assert.equal(pending.pendingMediaCount, 2)
+  assert.equal(await f.sync(), true)
+  assert.equal(f.info().syncStatus.pendingMediaCount, 0)
+  assert.equal(f.info().syncStatus.state, 'synced')
+  unsub()
+})
+
+test('network status changes mark offline and recovery schedules a sync', async (t) => {
+  let network
+  const h = runtime(t, { setupWx(wx) { wx.onNetworkStatusChange = (fn) => { network = fn } } })
+  const f = h.util('family')
+  setCloud(h, service().client('network-parent'))
+  assert.equal(await f.sync(), true)
+  network({ isConnected: false })
+  assert.equal(f.info().syncStatus.state, 'offline')
+  assert.equal(f.info().connected, false)
+  network({ isConnected: true })
+  assert.equal(f.info().syncStatus.state, 'pending')
+  h.tick(0)
+  assert.equal(f.info().syncStatus.state, 'syncing')
+  assert.equal(await f.sync(), true)
+  assert.equal(f.info().syncStatus.state, 'synced')
+})
+
+const syncErrorCases = [
+  [{ errMsg: 'request:fail https://private.test Bearer secret-token' }, 'network'],
+  [{ message: 'timeout secret-key' }, 'network'],
+  [{ errCode: -601034 }, 'network'],
+  [{ code: 'FUNCTION_NOT_FOUND' }, 'network'],
+  [{ statusCode: 503 }, 'network'],
+  [{ statusCode: 401, message: 'Bearer secret-token' }, 'auth'],
+  [{ reason: 'UNAUTHORIZED', message: 'https://private.test secret-key' }, 'auth'],
+  [{ message: 'invalid jwt secret-token' }, 'auth'],
+  [{ code: 'IDENTITY_CHANGED' }, 'auth'],
+  [{ status: 403, message: 'https://private.test' }, 'forbidden'],
+  [{ code: 'FORBIDDEN' }, 'forbidden'],
+  [{ reason: 'FAMILY_FORBIDDEN' }, 'forbidden'],
+  [{ code: 'JOIN_LOCKED' }, 'forbidden'],
+  [{ code: 'INVALID_MEDIA' }, 'media'],
+  [{ message: '无本机媒体文件' }, 'media'],
+  [{ statusCode: 413 }, 'quota'],
+  [{ code: 429 }, 'quota'],
+  [{ reason: 'RATE_LIMITED' }, 'quota'],
+  [{ message: '空间不足' }, 'quota'],
+  [{ reason: 'UNCONFIGURED' }, 'unconfigured'],
+  [{ message: 'unknown https://private.test Bearer secret-token secret-key' }, 'unknown']
+]
+for (const [error, category] of syncErrorCases) {
+  test('sync safely classifies ' + JSON.stringify(error) + ' as ' + category, async (t) => {
+    const h = runtime(t), f = h.util('family'), cloud = h.util('cloud')
+    setCloud(h, service().client('error-parent'))
+    const call = cloud.call
+    cloud.call = async () => { throw error }
+    assert.equal(await f.sync(), false)
+    const status = f.info().syncStatus
+    assert.equal(status.state, 'error')
+    assert.equal(status.lastError.category, category)
+    assert.match(status.lastError.code, /^[A-Z][A-Z0-9_]{0,31}$/)
+    assert.doesNotMatch(status.lastError.message + status.lastError.code, /https?:|Bearer|secret|token|jwt|stack/i)
+    assert.ok(status.lastError.at > 0)
+    cloud.call = call
+    assert.equal(await f.sync(), true)
+    assert.equal(f.info().syncStatus.state, 'synced')
+    assert.equal(f.info().syncStatus.lastError, null)
+  })
+}
+
+test('pending media deduplicates record, audio, photo arrays, meals and cross-environment local mappings', (t) => {
+  const h = runtime(t), f = h.util('family')
+  personal(h)
+  const code = f.code(), storage = h.util('storage')
+  const head = [...h.disk.keys()].find((key) => key.endsWith('.' + code) && h.disk.get(key)?.keys)
+  const space = storage.read(head)
+  const local = 'wxfile://shared.jpg', audio = 'wxfile://speech.mp3'
+  const foreign = 'cloud://old-env/anxinya/' + code + '/photo.jpg'
+  const uploaded = 'cloud://' + testCloudConfig.envId + '/anxinya/' + code + '/uploaded.jpg'
+  space.snapshot.babies[0].records = [{ photo: local, audio, photos: [local, foreign, uploaded, '/assets/demo.jpg', '', null] }]
+  space.snapshot.babies[0].days = { '2026-06-15': { meals: [{ photo: local }, { photo: 'wxfile://meal.jpg' }] } }
+  space.files = { [foreign]: local, [uploaded]: 'wxfile://uploaded-copy.jpg' }
+  storage.write(space, head)
+  const rebooted = h.reboot().util('family')
+  assert.equal(rebooted.info().syncStatus.pendingMediaCount, 3)
+  assert.equal(rebooted.info().syncStatus.pendingDirty, true)
+  assert.equal(rebooted.info().syncStatus.lastSyncedAt, 0)
+  assert.equal(rebooted.info().syncStatus.lastError, null)
+})
+
+test('pending member preferences and join lock changes clear after cloud acknowledgement', async (t) => {
+  const h = runtime(t), f = h.util('family'), cloud = h.util('cloud')
+  const client = service().client('pending-prefs-parent')
+  setCloud(h, client)
+  assert.equal(await f.sync(), true)
+  f.updateMember({ nickname: '新昵称' })
+  assert.equal(f.info().syncStatus.pendingDirty, true)
+  assert.equal(f.info().syncStatus.state, 'pending')
+  assert.equal(await f.sync(), true)
+  assert.equal(f.info().syncStatus.pendingDirty, false)
+  const available = cloud.available
+  cloud.available = () => false
+  await f.setJoinLock(true)
+  cloud.available = available
+  assert.equal(f.info().syncStatus.pendingDirty, true)
+  assert.equal(await f.sync(), true)
+  assert.equal(f.info().joinLocked, true)
+  assert.equal(f.info().syncStatus.pendingDirty, false)
+  assert.equal(f.info().syncStatus.state, 'synced')
 })
