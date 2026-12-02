@@ -1,20 +1,29 @@
 .add-item {
-  min-height: 62rpx;
-  border-radius: 38rpx;
+  min-height: 70rpx;
+  padding: 0 24rpx;
+  border-radius: 36rpx;
   font-size: var(--small);
 }
 .search {
   display: flex;
   align-items: center;
-  gap: 12rpx;
-  padding: 12rpx 20rpx;
+  gap: 10rpx;
+  min-height: 70rpx;
+  padding: 8rpx 18rpx;
   border: 1px solid #d7dfcf;
   background: #fffef9;
-  border-radius: 22rpx;
+  border-radius: 36rpx;
 }
 .search input {
-  min-height: 50rpx;
+  min-height: 48rpx;
   font-size: var(--text);
+}
+.elder .search,
+.elder .add-item {
+  min-height: 78rpx;
+}
+.elder .search input {
+  font-size: var(--small);
 }
 .search-clear {
   min-width: 44rpx;
@@ -22,7 +31,7 @@
   opacity: 0.65;
 }
 .categories {
-  margin: 20rpx 0 4rpx;
+  margin: 0 0 6rpx;
 }
 .cat-count {
   font-size: var(--tiny);

@@ -1,17 +1,23 @@
-<view class="head {{large ? 'big' : ''}}" style="padding-top:{{top}}px">
-  <button class="brand" bindtap="home" aria-label="安心芽首页">
-    <view class="mark"><image src="/assets/sprout.svg" /></view>
-    安心芽
+<view
+  class="head {{large ? 'big' : ''}}"
+  style="padding-top:{{inset.top}}px;padding-right:{{inset.rightPad}}px"
+>
+  <button class="brand" bindtap="home" aria-label="返回首页">
+    <view class="brand-mark"><image src="/assets/sprout.svg" mode="aspectFit" /></view>
   </button>
-  <button class="baby" bindtap="profiles" aria-label="宝宝档案">
-    <image class="icon sm" src="{{ui.baby}}" />
-    <text>{{name}}</text>
-    <text wx:if="{{demo}}" class="demo">示例</text>
-    <image class="chev" src="{{ui.down}}" />
+  <button
+    class="baby"
+    bindtap="profiles"
+    aria-label="切换宝宝档案，当前{{name}}{{ageLabel ? '，' + ageLabel : ''}}"
+  >
+    <text class="baby-label">{{name}}{{ageLabel ? ' · ' + ageLabel : ''}}</text>
+    <text wx:if="{{demo}}" class="baby-demo">示例</text>
+    <image class="chev" src="{{ui.down}}" mode="aspectFit" />
   </button>
-  <button class="family-pill" bindtap="family" aria-label="家庭空间与成员">家庭空间</button>
-  <view class="modes">
-    <button class="{{!large ? 'active' : ''}}" data-mode="normal" bindtap="mode">标准模式</button>
-    <button class="{{large ? 'active' : ''}}" data-mode="large" bindtap="mode">长辈大字版</button>
-  </view>
+  <button
+    class="mode-pill {{large ? 'active' : ''}}"
+    data-mode="{{large ? 'normal' : 'large'}}"
+    bindtap="mode"
+    aria-label="{{large ? '切换为常规字号' : '切换为大字号'}}"
+  >{{large ? '大字✓' : '大字'}}</button>
 </view>

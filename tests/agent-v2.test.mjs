@@ -143,6 +143,113 @@ test('legacy and buffered runtimes finish once, and partial transport failures s
     ['/api/v1/chat/stream', '/api/v1/chat', '/api/v1/chat'])
 })
 
+test('cleartext http:// real-device chat bypasses Cronet enableChunked, DevTools keeps SSE, and Cronet pre-chunk errors fall back to /api/v1/chat', async (t) => {
+  const httpConfig = {
+    envId: 'sprout-http-test',
+    baseUrl: 'http://127.0.0.1:19080',
+    bucket: 'anxinya',
+    cloudRunService: 'anxinya-harness',
+    wxProviderId: 'wx0000000000000001',
+    publishableKey: 'pk_test_sprout_anonymous_client_key'
+  }
+  const httpEndpoint = httpConfig.baseUrl + '/v1/cloudrun/' + httpConfig.cloudRunService
+
+  // 1. Real iOS/Android device over cleartext http:// skips enableChunked and calls /api/v1/chat directly.
+  const hPhone = runtime(t, { cloudConfig: httpConfig })
+  personal(hPhone)
+  const familyPhone = hPhone.util('family'), cloudPhone = hPhone.util('cloud')
+  familyPhone.setForeground(false)
+  const client = service().client('openid-a')
+  wx.setStorageSync('anxinya.cloud.pg_session.v1.' + httpConfig.envId, {
+    accessToken: 'fixture-access', refreshToken: 'fixture-refresh', sub: 'openid-a', expiresAt: Date.now() + 3600000
+  })
+  wx.login = ({ success }) => success({ code: 'fixture-code' })
+  wx.request = (request) => {
+    const payload = request.data.payload
+    const action = ['getFamilyState', 'saveFamilySnapshot'].includes(payload.action) ? 'syncFamily' : payload.action
+    Promise.resolve(client.rpc(action, payload)).then(
+      (reply) => request.success({ statusCode: 200, data: { ...reply, mediaFiles: [] } }),
+      request.fail
+    )
+  }
+  cloudPhone.init()
+  assert.equal(await familyPhone.sync(), true)
+  wx.getDeviceInfo = () => ({ platform: 'ios' })
+  const phoneCalls = []
+  wx.request = (o) => {
+    phoneCalls.push(o)
+    o.success({ statusCode: 200, data: { message: 'iOS HTTP 直连回复' } })
+  }
+  assert.equal((await cloudPhone.streamHarness({ message: '你好' }).promise).message, 'iOS HTTP 直连回复')
+  assert.equal(phoneCalls.length, 1)
+  assert.equal(phoneCalls[0].url, httpEndpoint + '/api/v1/chat')
+  assert.equal(phoneCalls[0].enableChunked, undefined)
+
+  // 2. End-to-end pages/agent/index on iOS + http:// renders reasoning, message, actions, followUps, and model badge.
+  const page = hPhone.show('agent'), view = renderer(hPhone)
+  const babyId = hPhone.util('store').baby().id
+  wx.request = (o) => {
+    phoneCalls.push(o)
+    if (o.url === httpEndpoint + '/health') return o.success({ statusCode: 200, data: { ok: true } })
+    o.success({
+      statusCode: 200,
+      data: {
+        sessionId: 'http-ios-session',
+        reasoning: '先核对今日瓶喂与尿布记录。',
+        message: '已帮你拟好瓶喂记录卡。',
+        provider: 'deepseek',
+        model: 'deepseek-v4.1-flash',
+        proposedActions: [{ type: 'bottle', title: '配方奶 120 ml', fields: { ml: 120, milk: '配方奶' }, babyId }],
+        followUps: ['下一觉前看哪些信号？', '今天一共记了多少奶？']
+      }
+    })
+  }
+  page.editDraft(change('刚喝了120ml奶粉'))
+  await page.send()
+  const doneMsg = page.data.messages.at(-1)
+  assert.equal(doneMsg.state, 'done')
+  assert.equal(doneMsg.reasoning, '先核对今日瓶喂与尿布记录。')
+  assert.equal(doneMsg.text, '已帮你拟好瓶喂记录卡。')
+  assert.equal(doneMsg.actions.length, 1)
+  assert.equal(doneMsg.actions[0].fields.ml, 120)
+  assert.deepEqual(doneMsg.followUps, ['下一觉前看哪些信号？', '今天一共记了多少奶？'])
+  assert.equal(doneMsg.badges[0], 'DeepSeek V4.1 Flash')
+  assert.equal(view.find(page, (n) => n.props.class === 'reasoning-header').text, '已深度思考 ▾')
+
+  // If WeChat Trial debug mode is off on cleartext http://, surface a clear debug-mode hint.
+  wx.request = (o) => o.fail({ errMsg: 'request:fail url not in domain list' })
+  await assert.rejects(cloudPhone.streamHarness({ message: '你好' }).promise, /打开调试/)
+
+  // 3. WeChat DevTools over http:// still streams SSE chunks.
+  wx.getDeviceInfo = () => ({ platform: 'devtools' })
+  const devCalls = []
+  wx.request = (o) => {
+    devCalls.push(o)
+    o.success({ statusCode: 200, data: bytes(frame('delta', { text: '开发工具流式' }) + frame('done', { message: '开发工具流式' })).buffer })
+  }
+  assert.equal((await cloudPhone.streamHarness({ message: '你好' }).promise).message, '开发工具流式')
+  assert.equal(devCalls.length, 1)
+  assert.equal(devCalls[0].url, httpEndpoint + '/api/v1/chat/stream')
+  assert.equal(devCalls[0].enableChunked, true)
+})
+
+test('Cronet pre-chunk protocol failures over HTTPS fall back transparently to /api/v1/chat', async (t) => {
+  const hHttps = runtime(t)
+  personal(hHttps)
+  await live(hHttps)
+  const cloudHttps = hHttps.util('cloud'), httpsCalls = []
+  wx.request = (o) => {
+    httpsCalls.push(o)
+    if (o.enableChunked) return o.fail({ errno: 600001, errMsg: 'request:fail errcode:-101 cronet_error_code:-101 error_msg:net::ERR_CONNECTION_RESET' })
+    o.success({ statusCode: 200, data: { message: 'Cronet 降级成功' } })
+  }
+  assert.equal((await cloudHttps.streamHarness({ message: '你好' }).promise).message, 'Cronet 降级成功')
+  assert.deepEqual(httpsCalls.map((o) => [o.url.slice(endpoint.length), Boolean(o.enableChunked)]), [
+    ['/api/v1/chat/stream', true],
+    ['/api/v1/chat', false]
+  ])
+})
+
 test('model choices and 4-level thinkingEffort persist, migrate legacy booleans and send both thinking fields', async (t) => {
   const h = runtime(t), view = renderer(h), prefsKey = 'anxinya.agent.prefs.v1'
   personal(h)
@@ -522,4 +629,153 @@ test('agent textarea disables iOS viewport push-up, tracks keyboardHeight smooth
   assert.equal(p.data.keyboardHeight, 0)
   h.keyboard(300)
   assert.equal(p.data.keyboardHeight, 0)
+})
+
+test('voice input transcribes via /api/v1/speech/asr to draft or send, and reply TTS caches local mp3, honors autoSpeak and stops cleanly', async (t) => {
+  const writtenFiles = new Map()
+  const audioInstances = []
+  const h = runtime(t)
+  personal(h)
+  const family = h.util('family')
+  family.setForeground(false)
+  connectPg(h, service().client('openid-a'))
+  assert.equal(await family.sync(), true)
+
+  const baseFs = wx.getFileSystemManager()
+  wx.getFileSystemManager = () => ({
+    ...baseFs,
+    readFile(opts) {
+      if (opts.filePath === 'wxfile://tmp/speech.mp3' && opts.encoding === 'base64') {
+        return opts.success?.({ data: 'U1BST1VUX0FVRElPX0JZVEVT' })
+      }
+      opts.fail?.(Error('ENOENT'))
+    },
+    writeFile(opts) {
+      writtenFiles.set(opts.filePath, opts.data)
+      opts.success?.({})
+    },
+    unlinkSync(filePath) {
+      writtenFiles.delete(filePath)
+    }
+  })
+  wx.createInnerAudioContext = () => {
+    const ctx = {
+      src: '',
+      playing: false,
+      destroyed: false,
+      obeyMuteSwitch: true,
+      onEnded(fn) { this._ended = fn },
+      onStop(fn) { this._stopped = fn },
+      onError(fn) { this._errored = fn },
+      play() { this.playing = true },
+      stop() { this.playing = false; this._stopped?.() },
+      destroy() { this.playing = false; this.destroyed = true }
+    }
+    audioInstances.push(ctx)
+    return ctx
+  }
+
+  const streamTasks = []
+  let asrCalls = 0, ttsCalls = 0
+  let nextAsrText = '刚喝了120ml奶粉'
+  wx.request = (o) => {
+    if (o.method === 'GET' && o.url === endpoint + '/health') return o.success({ statusCode: 200 })
+    if (o.url === endpoint + '/api/v1/speech/asr') {
+      asrCalls++
+      assert.equal(o.header.Authorization, 'Bearer fixture-access')
+      assert.equal(o.data.format, 'mp3')
+      assert.equal(o.data.audio, 'U1BST1VUX0FVRElPX0JZVEVT')
+      return o.success({ statusCode: 200, data: { text: nextAsrText, provider: 'minimax', model: 'asr-1.0' } })
+    }
+    if (o.url === endpoint + '/api/v1/speech/tts') {
+      ttsCalls++
+      assert.equal(o.header.Authorization, 'Bearer fixture-access')
+      assert.ok(!o.data.text.includes('**'))
+      return o.success({ statusCode: 200, data: { audio: 'SUQzAwAAAAAPVFRTX01QMw==', format: 'mp3', provider: 'minimax' } })
+    }
+    assert.equal(o.url, endpoint + '/api/v1/chat/stream')
+    const task = {
+      o,
+      onChunkReceived(cb) { this.onChunk = cb },
+      abort() { o.fail({ errMsg: 'request:fail abort' }) },
+      finish(data) {
+        this.onChunk({ data: bytes(frame('done', data)).buffer })
+        o.success({ statusCode: 200, data: new ArrayBuffer(0) })
+      }
+    }
+    streamTasks.push(task)
+    return task
+  }
+
+  const view = renderer(h)
+  const p = h.show('agent')
+  assert.equal(p.data.autoSpeak, false)
+  assert.equal(p.data.voiceMode, false)
+
+  // 1. Switch to voice mode, start recording, and convert speech to editable draft ("转文字")
+  p.toggleVoiceMode()
+  assert.equal(p.data.voiceMode, true)
+  await p.tapVoiceTalk()
+  assert.equal(p.data.recording, true)
+  h.tick(2000)
+  assert.equal(p.data.recordingLabel, '00:02')
+  p.voiceToDraft()
+  await flush()
+  await flush()
+  assert.equal(asrCalls, 1)
+  assert.equal(p.data.voiceMode, false)
+  assert.equal(p.data.draft, '刚喝了120ml奶粉')
+
+  // 2. Enable autoSpeak preference (persists in storage) & hold-to-talk sends voice turn directly
+  p.setData({ draft: '' })
+  p.toggleAutoSpeak()
+  assert.equal(p.data.autoSpeak, true)
+  assert.equal(wx.getStorageSync('anxinya.agent.prefs.v1').autoSpeak, true)
+
+  nextAsrText = '今天睡得怎么样？'
+  p.toggleVoiceMode()
+  p.holdVoiceStart()
+  await flush()
+  assert.equal(p.data.recording, true)
+  h.tick(600)
+  p.holdVoiceEnd()
+  await flush()
+  await flush()
+  await flush()
+  assert.equal(asrCalls, 2)
+  assert.equal(p.data.messages[0].text, '今天睡得怎么样？')
+  assert.equal(streamTasks.length, 1)
+
+  streamTasks[0].finish({ message: '**今天小睡很安稳**，累计 3.5 小时。' })
+  await flush()
+  await flush()
+  await flush()
+
+  // AutoSpeak synthesized MP3 once, cached it under USER_DATA_PATH, and started playing
+  const replyId = p.data.messages[1].id
+  assert.equal(ttsCalls, 1)
+  assert.equal(p.data.speakingId, replyId)
+  assert.equal(audioInstances.length, 1)
+  assert.equal(audioInstances[0].obeyMuteSwitch, false)
+  assert.equal(audioInstances[0].playing, true)
+  assert.match(audioInstances[0].src, /^wxfile:\/\/usr\/yaya-tts-/)
+  assert.equal(writtenFiles.size, 1)
+
+  // 3. Tapping speakReply while playing stops playback; tapping again replays from cached local MP3 without a second TTS call
+  const speakBtn = () => view.find(p, (n) => n.props.class?.includes('speak-reply'))
+  assert.ok(speakBtn())
+  p.speakReply(tap({ message: 1 }))
+  assert.equal(p.data.speakingId, '')
+  assert.equal(audioInstances[0].destroyed, true)
+
+  await p.speakReply(tap({ message: 1 }))
+  assert.equal(ttsCalls, 1)
+  assert.equal(p.data.speakingId, replyId)
+  assert.equal(audioInstances.length, 2)
+  assert.equal(audioInstances[1].playing, true)
+
+  // 4. Page hide stops active speech & destroys audio context cleanly
+  p.onHide()
+  assert.equal(p.data.speakingId, '')
+  assert.equal(audioInstances[1].destroyed, true)
 })

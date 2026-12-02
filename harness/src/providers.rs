@@ -129,6 +129,24 @@ fn preset(id: &str, name: &str, base: &str, anthropic: &str, models: &[&str]) ->
     }
 }
 
+fn default_asr_model() -> String {
+    "asr-1.0".into()
+}
+fn default_tts_model() -> String {
+    "speech-02-turbo".into()
+}
+fn default_tts_voice() -> String {
+    "female-chengshu".into()
+}
+
+pub(crate) fn valid_model_token(s: &str) -> bool {
+    !s.trim().is_empty()
+        && s.len() <= 128
+        && !s.chars().any(char::is_whitespace)
+        && !s.contains('/')
+        && s.bytes().all(|b| b.is_ascii_graphic())
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Config {
@@ -139,6 +157,12 @@ pub struct Config {
     pub default_model: String,
     pub vision_provider: String,
     pub vision_model: String,
+    #[serde(default = "default_asr_model")]
+    pub asr_model: String,
+    #[serde(default = "default_tts_model")]
+    pub tts_model: String,
+    #[serde(default = "default_tts_voice")]
+    pub tts_voice: String,
     pub providers: Vec<Provider>,
     pub max_steps: usize,
     pub reflect_every: usize,
@@ -157,6 +181,9 @@ impl Default for Config {
             default_model: "k3.1-pro".into(),
             vision_provider: "kimi".into(),
             vision_model: "k3.1-pro".into(),
+            asr_model: default_asr_model(),
+            tts_model: default_tts_model(),
+            tts_voice: default_tts_voice(),
             max_steps: 8,
             reflect_every: 3,
             operator_prompt: crate::prompts::DEFAULT.into(),
@@ -330,6 +357,36 @@ impl Route {
     }
 }
 
+pub struct SpeechRoute {
+    pub id: String,
+    pub asr_model: String,
+    pub tts_model: String,
+    pub tts_voice: String,
+    pub asr_url: String,
+    pub tts_url: String,
+    key: String,
+    user_agent: String,
+    proxy: String,
+}
+
+impl SpeechRoute {
+    pub(crate) fn post(&self, app: &App, url: &str) -> Result<reqwest::RequestBuilder> {
+        if self.key.is_empty() {
+            return Err(Error::upstream("MiniMax API key is not configured"));
+        }
+        let http = if self.proxy.is_empty() {
+            app.http.clone()
+        } else {
+            crate::network::client(&app.tls, &self.proxy)?
+        };
+        let mut r = http.post(url).bearer_auth(&self.key);
+        if !self.user_agent.is_empty() {
+            r = r.header(reqwest::header::USER_AGENT, &self.user_agent);
+        }
+        Ok(r)
+    }
+}
+
 impl Config {
     pub(crate) fn from_stored(value: Value) -> Result<Self> {
         let mut config: Self = serde_json::from_value(value)?;
@@ -451,14 +508,49 @@ impl Config {
         Ok(r)
     }
 
+    pub fn speech(&self) -> Result<SpeechRoute> {
+        let p = self.provider("minimax")?;
+        if !p.enabled {
+            return Err(Error::bad("MiniMax provider disabled"));
+        }
+        let base = p.base_url.trim_end_matches('/');
+        upstream(base)?;
+        let v1 = if base.ends_with("/v1") {
+            base.to_string()
+        } else {
+            format!("{base}/v1")
+        };
+        Ok(SpeechRoute {
+            id: p.id.clone(),
+            asr_model: self.asr_model.clone(),
+            tts_model: self.tts_model.clone(),
+            tts_voice: self.tts_voice.clone(),
+            asr_url: format!("{v1}/speech_to_text"),
+            tts_url: format!("{v1}/t2a_v2"),
+            key: p.key.clone(),
+            user_agent: p.user_agent.clone(),
+            proxy: if p.proxy.is_empty() {
+                self.proxy.clone()
+            } else {
+                p.proxy.clone()
+            },
+        })
+    }
+
     pub fn public(&self) -> Value {
         let providers: Vec<_> = self.providers.iter().map(|p| json!({
             "id":p.id,"name":p.name,"enabled":p.enabled,"protocol":p.protocol,"defaultModel":p.default_model,
             "models":p.models,"baseURL":p.base_url,"anthropicBaseURL":p.anthropic_base_url,"userAgent":p.user_agent,
             "hasKey":!p.key.is_empty(),"proxyConfigured":!p.proxy.is_empty()
         })).collect();
+        let speech_ready = self
+            .providers
+            .iter()
+            .any(|p| p.id == "minimax" && p.enabled && !p.key.is_empty());
         json!({"providers":providers,"defaultProvider":self.default_provider,"defaultModel":self.default_model,
-            "visionProvider":self.vision_provider,"visionModel":self.vision_model,"proxyConfigured":!self.proxy.is_empty(),
+            "visionProvider":self.vision_provider,"visionModel":self.vision_model,
+            "asrModel":self.asr_model,"ttsModel":self.tts_model,"ttsVoice":self.tts_voice,"speechReady":speech_ready,
+            "proxyConfigured":!self.proxy.is_empty(),
             "maxSteps":self.max_steps,"reflectEvery":self.reflect_every})
     }
 
@@ -470,6 +562,12 @@ impl Config {
             return Err(Error::bad(
                 "maxSteps must be 1–32, reflectEvery 1–1000, at most 64 providers",
             ));
+        }
+        if !valid_model_token(&self.asr_model)
+            || !valid_model_token(&self.tts_model)
+            || !valid_model_token(&self.tts_voice)
+        {
+            return Err(Error::bad("Invalid speech model or voice ID"));
         }
         validate_proxy(&self.proxy)?;
         let mut ids = HashSet::new();
@@ -492,6 +590,9 @@ struct ConfigPatch {
     default_model: Option<String>,
     vision_provider: Option<String>,
     vision_model: Option<String>,
+    asr_model: Option<String>,
+    tts_model: Option<String>,
+    tts_voice: Option<String>,
     proxy: Option<String>,
     max_steps: Option<usize>,
     reflect_every: Option<usize>,
@@ -597,6 +698,15 @@ pub async fn configure(app: &App, patch: Value) -> Result<Value> {
         }
         if let Some(model) = patch.vision_model {
             c.vision_model = model;
+        }
+        if let Some(m) = patch.asr_model {
+            c.asr_model = m.trim().into();
+        }
+        if let Some(m) = patch.tts_model {
+            c.tts_model = m.trim().into();
+        }
+        if let Some(v) = patch.tts_voice {
+            c.tts_voice = v.trim().into();
         }
         Ok(c.public())
     })

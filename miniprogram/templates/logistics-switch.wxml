@@ -1,0 +1,14 @@
+<view class="segment logistics-switch">
+  <button
+    class="{{logisticsTab === 'meals' ? 'on' : ''}}"
+    data-tab="meals"
+    aria-pressed="{{logisticsTab === 'meals'}}"
+    bindtap="switchLogistics"
+  >月子餐</button>
+  <button
+    class="{{logisticsTab === 'inventory' ? 'on' : ''}}"
+    data-tab="inventory"
+    aria-pressed="{{logisticsTab === 'inventory'}}"
+    bindtap="switchLogistics"
+  >物品登记</button>
+</view>

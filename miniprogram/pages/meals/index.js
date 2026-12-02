@@ -60,6 +60,7 @@ function glass(ml) {
 Page(
   create(2, {
     data: {
+      logisticsTab: 'meals',
       stages: food.stages,
       momStatus: ['恶露正常', '涨奶', '通畅', '情绪好'],
       quickTags: food.quickTags,
@@ -67,6 +68,14 @@ Page(
       foodIcons: catalog.foods.map((preset) => preset.icon).concat(catalog.iconFor('')),
       foodQuery: '',
       mealCombos: []
+    },
+    shown() {
+      const app = typeof getApp === 'function' && getApp()
+      if (app?.globalData) app.globalData.lastLogisticsTab = 'meals'
+    },
+    switchLogistics(e) {
+      const tab = e.currentTarget.dataset.tab
+      if (tab && tab !== this.data.logisticsTab) wx.switchTab({ url: '/pages/' + tab + '/index' })
     },
     view(b, day) {
       const d = store.dayData(b, day)

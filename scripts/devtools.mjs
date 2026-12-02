@@ -103,13 +103,20 @@ async function layout(mini, page, privacyVisible = false) {
     ]
   }
   const selectors = [
-    ...(subpages[page.path] || ['#baby-header >>> .family-pill', '#baby-header >>> .head',
-      '#baby-header >>> .modes', '#baby-header >>> button']),
-    '.screen', '.page-body', '.page-title', '.panel', '.screen >>> .drawer', '.family-code',
+    ...(subpages[page.path] || ['#baby-header >>> .head',
+      '#baby-header >>> .brand', '#baby-header >>> .baby', '#baby-header >>> .mode-pill', '#baby-header >>> button']),
+    '.screen', '.page-body', '.page-toolbar', '.panel', '.screen >>> .drawer', '.family-code',
     '.family-actions', '.screen >>> .sheet-body >>> .field', '.screen >>> .sheet-body >>> .footer',
     '.screen >>> .sheet-body >>> .chip-group', '.screen >>> .rec-card'
   ]
-  if (['pages/trends/index', 'pages/meals/index'].includes(page.path)) selectors.push('.agent-entry')
+  if (['pages/meals/index', 'pages/inventory/index'].includes(page.path))
+    selectors.push('.logistics-switch', '.logistics-switch button')
+  if (['pages/trends/index', 'pages/meals/index'].includes(page.path))
+    selectors.push('.page-toolbar .date-stepper', '.agent-entry')
+  if (page.path === 'pages/inventory/index') selectors.push('.page-toolbar .search', '.add-item')
+  if (page.path === 'pages/mine/index')
+    selectors.push('#mine-family-section', '#mine-babies-section', '#mine-prefs-section',
+      '#mine-about-section', '.mine-family-card', '.pref-volumes', '.version-badges')
   if (page.path === 'pages/home/index') selectors.push('.moments-card', '.moments-main', '.moments-write',
     '.moments-strip', '.moments-snippet', '.moments-meta', '.home-moment-thumb', '.screen >>> .moment-thumb')
   if (page.path === 'pages/trends/index') selectors.push('.growth-range', '.plot', '.point-inspector',
@@ -154,11 +161,14 @@ async function layout(mini, page, privacyVisible = false) {
 
 async function modeLeft(page, large) {
   const header = await visible(page, '#baby-header')
-  const modes = await header.$('.modes')
-  await (await modes.$$('button'))[large ? 1 : 0].tap()
-  await page.waitFor(160)
+  const pill = await visible(header, '.mode-pill')
+  if (await page.data('large') !== large) {
+    await pill.tap()
+    await waitForData(page, 'large', large)
+  }
+  await page.waitFor(120)
   assert.equal(await page.data('large'), large)
-  return Number((await modes.offset()).left)
+  return Number((await pill.offset()).left)
 }
 
 async function currentRoute(mini, route) {
@@ -748,16 +758,16 @@ async function familyFlow(mini, originalHome) {
   assert.equal(await mini.evaluate(() => require('utils/cloud.js').isPg()), true, '当前环境未使用 CloudBase PG')
   const code = initial.familyCode
   assert.match(code, /^(?=.*[A-Z])(?=.*\d)[A-Z0-9]{8}$/)
-  const header = await visible(originalHome, '#baby-header')
-  await (await header.$('.family-pill')).tap()
-  await visible(originalHome, '.family-code')
-  assert.equal((await (await originalHome.$('.family-code')).text()).trim(), code)
-  assert.equal(await (await visible(originalHome, '.sheet-end .badge')).text(), '☁️ 微信已登录 · 云同步已连接')
-  await layout(mini, originalHome)
-  await (await originalHome.$('.join-space')).tap()
-  await visible(originalHome, '.code-input')
+  const mine = await mini.switchTab('/pages/mine/index')
+  await visible(mine, '#mine-family-section .family-code')
+  assert.equal((await (await mine.$('#mine-family-section .family-code')).text()).trim(), code)
+  assert.equal(await (await visible(mine, '.sync-badge')).text(), '☁️ 微信已登录 · 云同步已连接')
+  await layout(mini, mine)
+  await (await mine.$('#mine-family-section .join-space')).tap()
+  await visible(mine, '.code-input')
   const share = await evalPage(mini, 'onShareAppMessage')
   assert.equal(share.path, '/pages/home/index?familyCode=' + code)
+  await dismissSheet(mini, mine)
   const home = await launchPage(mini, share.path)
   try {
     await visible(home, '.code-input')
@@ -1196,7 +1206,7 @@ async function e2e() {
 
     // Trends subviews and pediatric visit summary
     const trends = await mini.switchTab('/pages/trends/index')
-    await visible(trends, '.page-title')
+    await visible(trends, '.page-toolbar')
     await trends.waitFor(250)
     const viewCount = (await trends.$$('.views button')).length
     assert.equal(viewCount, 4)
@@ -1211,7 +1221,7 @@ async function e2e() {
 
     // Inventory filters, purchase link and item drawer
     const inv = await mini.switchTab('/pages/inventory/index')
-    await visible(inv, '.page-title')
+    await visible(inv, '.page-toolbar')
     await inv.waitFor(250)
     await clipboardFlow(mini, inv)
     const catBtns = await inv.$$('.categories .pill')
@@ -1230,7 +1240,7 @@ async function e2e() {
 
     for (const large of [false, true]) {
       await evalPage(mini, 'setMode', { detail: { large } })
-      for (const name of ['home', 'trends', 'meals', 'inventory']) {
+      for (const name of ['home', 'trends', 'meals', 'inventory', 'mine']) {
         const page = await mini.switchTab('/pages/' + name + '/index')
         await visible(page, '.screen')
         await page.waitFor(100)
@@ -1251,24 +1261,29 @@ async function e2e() {
             await currentRoute(mini, page.path)
           } finally { await mini.evaluate(() => getApp().restoreChatHistory()) }
         }
-        await evalPage(mini, 'openFamily')
-        await visible(page, '.family-code')
-        await layout(mini, page)
-        if (name === 'home') {
-          await (await visible(page, '.join-space')).tap()
-          await visible(page, '.code-input')
-          assert.equal(await page.data('sheet'), 'joinFamily')
-          assert.equal((await page.$$('input.field')).length, 2)
-          await visible(page, '#member-roles')
-          assert.equal(await page.$('#member-volumes'), null)
-          assert.equal(await page.$('#member-filters'), null)
-          assert.equal(await (await visible(page, '.save-member')).text(), '确认加入家庭')
+        if (name === 'mine') {
+          await visible(page, '#mine-family-section .family-code')
+          await visible(page, '.version-tag')
+        } else {
+          await evalPage(mini, 'openFamily')
+          await visible(page, '.family-code')
           await layout(mini, page)
-          await evalPage(mini, 'openMemberPrefs')
-          await visible(page, '.save-member')
-          await layout(mini, page)
+          if (name === 'home') {
+            await (await visible(page, '.join-space')).tap()
+            await visible(page, '.code-input')
+            assert.equal(await page.data('sheet'), 'joinFamily')
+            assert.equal((await page.$$('input.field')).length, 2)
+            await visible(page, '#member-roles')
+            assert.equal(await page.$('#member-volumes'), null)
+            assert.equal(await page.$('#member-filters'), null)
+            assert.equal(await (await visible(page, '.save-member')).text(), '确认加入家庭')
+            await layout(mini, page)
+            await evalPage(mini, 'openMemberPrefs')
+            await visible(page, '.save-member')
+            await layout(mini, page)
+          }
+          await dismissSheet(mini, page)
         }
-        await dismissSheet(mini, page)
         if (name === 'meals') await mealPickerFlow(mini, page)
         if (name === 'inventory') {
           await (await visible(page, '.add-item')).tap()
@@ -1295,7 +1310,7 @@ async function e2e() {
   assert.deepEqual(errors, [], '开发者工具报告了运行异常: ' + errors.join('; '))
   assert.deepEqual(consoleErrors, [], '控制台报错: ' + consoleErrors.join('; '))
   console.log('微信开发者工具 E2E 通过 · ' + measured +
-    'px · 两种字号 · 4 页签 · 成长记录与多图相册 · 亲喂与吸奶 · 芽芽智能助手云端回复与手记卡片 · 语音速记 · 百项餐食图鉴 · 新生儿档案 · 家庭邀请与偏好 · 京东剪贴板 · 底栏与横向布局')
+    'px · 两种字号 · 5 页签 · 成长记录与多图相册 · 亲喂与吸奶 · 芽芽智能助手云端回复与手记卡片 · 语音速记 · 百项餐食图鉴 · 新生儿档案 · 家庭邀请与我的设置 · 京东剪贴板 · 底栏与横向布局')
 }
 try {
   const temporary = ['/tmp', '/private/tmp'].some((dir) => projectPath === dir || projectPath.startsWith(dir + path.sep))

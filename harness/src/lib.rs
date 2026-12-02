@@ -17,5 +17,6 @@ pub mod secrets;
 pub mod security;
 pub mod selfhost;
 pub mod server;
+pub mod speech;
 pub mod tools;
 pub mod wire;

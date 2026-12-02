@@ -44,6 +44,9 @@ impl Error {
     pub fn conflict(msg: &str) -> Self {
         Self(StatusCode::CONFLICT, msg.into())
     }
+    pub fn too_many(msg: impl Into<String>) -> Self {
+        Self(StatusCode::TOO_MANY_REQUESTS, msg.into())
+    }
 }
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -282,9 +285,17 @@ impl App {
                 setting("CLOUDBASE_APIKEY"),
             )?),
         };
+        let admin_local_only = matches!(
+            setting("ANXINYA_ADMIN_LOCAL_ONLY")
+                .trim()
+                .to_ascii_lowercase()
+                .as_str(),
+            "1" | "true" | "yes" | "on"
+        );
         Self::with_security(
             backend,
-            Security::new(setting("ANXINYA_MASTER_KEY"), admin_password),
+            Security::new(setting("ANXINYA_MASTER_KEY"), admin_password)
+                .with_admin_local_only(admin_local_only),
             crate::network::system_roots(),
         )
     }

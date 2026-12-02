@@ -9,10 +9,10 @@
     <baby-header
       id="baby-header"
       name="{{babyName}}"
+      birth="{{birth}}"
       demo="{{demo}}"
       large="{{large}}"
       bind:profiles="openProfiles"
-      bind:family="openFamily"
       bind:mode="setMode"
       bind:home="goHome"
     />

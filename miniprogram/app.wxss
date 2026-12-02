@@ -96,7 +96,7 @@ button[disabled] {
 }
 .row,
 .between,
-.page-title,
+.page-toolbar,
 .section-head,
 .actions,
 .tags,
@@ -107,12 +107,13 @@ button[disabled] {
   gap: 12rpx;
 }
 .between,
-.page-title,
+.page-toolbar,
 .section-head {
   justify-content: space-between;
 }
 .row,
-.between {
+.between,
+.page-toolbar {
   min-width: 0;
 }
 .wrap,
@@ -125,16 +126,15 @@ button[disabled] {
   flex: 1;
   min-width: 0;
 }
-.page-title {
-  margin: 8rpx 0 20rpx;
-}
-.dated-title,
-.date-stepper {
-  flex-wrap: wrap;
+.page-toolbar {
+  flex-wrap: nowrap;
+  gap: 10rpx;
+  margin: 4rpx 0 16rpx;
 }
 .date-stepper {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6rpx;
 }
 .screen .date-stepper .tool, .timeline-calendar { min-height: 44px; }
@@ -142,6 +142,51 @@ button[disabled] {
   min-width: 44px;
   padding: 0 9rpx;
   font-size: calc(var(--small) + 8rpx);
+}
+.page-toolbar .date-stepper {
+  flex: 0 1 auto;
+  min-width: 0;
+  flex-wrap: nowrap;
+  gap: 6rpx;
+}
+.screen .page-toolbar .date-stepper .tool,
+.page-toolbar .agent-entry {
+  min-height: 64rpx;
+}
+.elder .page-toolbar .date-stepper .tool,
+.elder .page-toolbar .agent-entry {
+  min-height: 70rpx;
+}
+.page-toolbar .date-stepper .day-step {
+  min-width: 62rpx;
+  padding: 0 6rpx;
+  flex-shrink: 0;
+}
+.page-toolbar .open-calendar {
+  min-width: 0;
+  padding: 6rpx 12rpx;
+}
+.page-toolbar .date-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.page-toolbar .day-today {
+  flex-shrink: 0;
+  padding: 6rpx 12rpx;
+  white-space: nowrap;
+}
+.elder .page-toolbar .icon.sm {
+  width: 26rpx;
+  height: 26rpx;
+}
+.page-toolbar .search {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.page-toolbar .add-item {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 .date-center {
   display: inline-flex;
@@ -174,14 +219,10 @@ button[disabled] {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.h1,
 .hero-title {
   font-family: "Songti SC", "STSong", serif;
   font-weight: 800;
   letter-spacing: 2rpx;
-}
-.h1 {
-  font-size: calc(var(--title) + 14rpx);
 }
 .h2 {
   font-size: var(--title);
@@ -272,8 +313,7 @@ button[disabled] {
   font-size: var(--small);
   padding: 9rpx 19rpx;
 }
-.pill.on,
-.solid {
+.pill.on {
   background: var(--green);
   color: #fffef2;
   border-color: var(--green);
@@ -368,6 +408,16 @@ button[disabled] {
   box-shadow: 0 2rpx 7rpx #ccd4c5;
   border-radius: 14rpx;
   font-weight: 600;
+}
+.logistics-switch {
+  margin: 4rpx 0 14rpx;
+}
+.logistics-switch button {
+  min-height: 60rpx;
+  font-size: var(--text);
+}
+.elder .logistics-switch button {
+  min-height: 68rpx;
 }
 .field {
   display: block;

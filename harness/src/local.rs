@@ -24,6 +24,8 @@ struct LocalFamily {
     #[serde(default)]
     ai_enabled: bool,
     #[serde(default)]
+    join_locked: bool,
+    #[serde(default)]
     updated_at: String,
     #[serde(default)]
     queue: BTreeMap<i64, Value>,
@@ -40,6 +42,7 @@ impl Default for LocalFamily {
             memory_md: "# Memory\n".into(),
             pending: 0,
             ai_enabled: false,
+            join_locked: false,
             updated_at: chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string(),
             queue: Default::default(),
             next_turn: 0,
@@ -175,6 +178,7 @@ impl LocalStore {
                     "familyCode": code,
                     "familyName": code,
                     "aiEnabled": f.ai_enabled,
+                    "joinLocked": f.join_locked,
                     "babies": [],
                     "babyNames": [],
                     "memberCount": 0,
@@ -204,6 +208,31 @@ impl LocalStore {
                     "code": raw,
                     "familyCode": raw,
                     "aiEnabled": f.ai_enabled,
+                    "joinLocked": f.join_locked,
+                    "updatedAt": f.updated_at,
+                }))
+            }
+            "setFamilyJoinLock" => {
+                let raw = p["code"]
+                    .as_str()
+                    .or_else(|| p["familyCode"].as_str())
+                    .unwrap_or("")
+                    .trim()
+                    .to_ascii_uppercase();
+                let locked = p["joinLocked"]
+                    .as_bool()
+                    .or_else(|| p["join_locked"].as_bool())
+                    .unwrap_or(false);
+                let Some(f) = self.families.get_mut(&raw) else {
+                    return Err(Error::missing("FAMILY_NOT_FOUND"));
+                };
+                f.join_locked = locked;
+                f.updated_at = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
+                Ok(json!({
+                    "code": raw,
+                    "familyCode": raw,
+                    "aiEnabled": f.ai_enabled,
+                    "joinLocked": f.join_locked,
                     "updatedAt": f.updated_at,
                 }))
             }

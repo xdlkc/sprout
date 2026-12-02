@@ -24,6 +24,7 @@ struct Seen {
     path: String,
     headers: HeaderMap,
     body: Value,
+    raw: String,
 }
 enum MockReply {
     Json(Value),
@@ -56,10 +57,12 @@ async fn mock(
     body: axum::body::Bytes,
 ) -> Response {
     let v: Value = serde_json::from_slice(&body).unwrap_or_default();
+    let raw = String::from_utf8_lossy(&body).into_owned();
     s.seen.lock().unwrap().push(Seen {
         path: uri.path().into(),
         headers,
         body: v,
+        raw,
     });
     match s.replies.lock().unwrap().pop_front() {
         Some(MockReply::Json(v)) => Json(v).into_response(),
@@ -102,7 +105,10 @@ async fn request(
     path: &str,
     mut data: Option<Value>,
 ) -> (StatusCode, String) {
-    let token = if path.starts_with("/api/v1/chat") {
+    let token = if path.starts_with("/api/v1/chat")
+        || path.starts_with("/api/v1/speech")
+        || path.starts_with("/v1/cloudrun/anxinya-harness/api/v1/speech")
+    {
         if let Some(v) = data.as_mut() {
             v["familyCode"] = json!(A);
         }
@@ -1594,4 +1600,206 @@ async fn family_ai_access_gate_blocks_chat_stream_and_jd_page_with_403_until_adm
         .0,
         StatusCode::FORBIDDEN
     );
+}
+
+#[tokio::test]
+async fn non_stream_chat_preserves_redacted_reasoning_when_enabled_and_omits_it_when_off() {
+    let step1 = oa(json!({
+        "role": "assistant",
+        "content": null,
+        "reasoning_content": "先查看手记，密钥 fixture-deepseek 不外泄。",
+        "tool_calls": [{
+            "id": "c1",
+            "type": "function",
+            "function": {"name": "skill_list", "arguments": "{}"}
+        }]
+    }));
+    let step2 = oa(json!({
+        "role": "assistant",
+        "reasoning_content": "再整理答复。",
+        "content": "今天喂养很平稳。"
+    }));
+    let step_off = oa(json!({
+        "role": "assistant",
+        "reasoning_content": "隐藏思考",
+        "content": "直接回答。"
+    }));
+    let (_up, base) = Mock::start(vec![step1, step2, step_off]).await;
+    let (_pg, a) = app(&base).await;
+
+    let with_thinking = api(
+        &a,
+        "POST",
+        "/api/v1/chat",
+        Some(json!({
+            "provider": "deepseek",
+            "model": "deepseek-v4.1-flash",
+            "thinking": true,
+            "thinkingEffort": "medium",
+            "message": "今天的喂养怎么样？"
+        })),
+    )
+    .await;
+    assert_eq!(with_thinking["provider"], "deepseek");
+    assert_eq!(with_thinking["model"], "deepseek-v4.1-flash");
+    assert_eq!(with_thinking["message"], "今天喂养很平稳。");
+    assert_eq!(
+        with_thinking["reasoning"],
+        "先查看手记，密钥 [REDACTED] 不外泄。再整理答复。"
+    );
+
+    let without_thinking = api(
+        &a,
+        "POST",
+        "/api/v1/chat",
+        Some(json!({
+            "provider": "deepseek",
+            "model": "deepseek-v4.1-flash",
+            "thinking": false,
+            "thinkingEffort": "off",
+            "message": "今天的喂养怎么样？"
+        })),
+    )
+    .await;
+    assert_eq!(without_thinking["message"], "直接回答。");
+    assert!(without_thinking.get("reasoning").is_none());
+}
+
+#[tokio::test]
+async fn minimax_speech_asr_and_tts_enforce_family_gate_and_route_via_admin_config() {
+    use base64::{Engine as _, engine::general_purpose::STANDARD};
+
+    let fake_mp3 = b"ID3\x03\x00\x00\x00\x00\x0fSPROUT_TTS_MP3";
+    let hex_mp3: String = fake_mp3.iter().map(|b| format!("{b:02x}")).collect();
+
+    let (up, base) = Mock::start(vec![
+        MockReply::Json(json!({
+            "text": " 宝宝今天一共喝了多少奶？ ",
+            "duration": 2.8,
+            "base_resp": {"status_code": 0, "status_msg": "success"}
+        })),
+        MockReply::Json(json!({
+            "data": {
+                "audio": hex_mp3,
+                "status": 0,
+                "extra_info": {"audio_length": 2100}
+            },
+            "base_resp": {"status_code": 0, "status_msg": "success"}
+        })),
+    ])
+    .await;
+    let (pg, a) = app(&base).await;
+    let audio_b64 = STANDARD.encode(vec![0x55u8; 96]);
+
+    // 1. Unauthenticated & cross-family checks
+    assert_eq!(
+        send(
+            &a,
+            "POST",
+            "/api/v1/speech/asr",
+            Some(json!({"familyCode": A, "audio": audio_b64})),
+            ""
+        )
+        .await
+        .0,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        send(
+            &a,
+            "POST",
+            "/api/v1/speech/tts",
+            Some(json!({"familyCode": B, "text": "跨家庭测试"})),
+            "jwt-a"
+        )
+        .await
+        .0,
+        StatusCode::FORBIDDEN
+    );
+
+    // 2. Per-family AI gate blocks both ASR and TTS without consuming MiniMax quota
+    pg.set_ai_enabled(A, false);
+    for (path, payload) in [
+        (
+            "/api/v1/speech/asr",
+            json!({"familyCode": A, "audio": audio_b64, "format": "mp3"}),
+        ),
+        (
+            "/api/v1/speech/tts",
+            json!({"familyCode": A, "text": "未开通语音测试"}),
+        ),
+    ] {
+        let (st, raw) = send(&a, "POST", path, Some(payload), "jwt-a").await;
+        assert_eq!(st, StatusCode::FORBIDDEN, "{path}: {raw}");
+        let err: Value = serde_json::from_str(&raw).unwrap();
+        assert_eq!(err["code"], "AI_NOT_ENABLED");
+    }
+    assert!(up.seen().is_empty());
+
+    // 3. Admin configures MiniMax TTS model & default voice timbre
+    pg.set_ai_enabled(A, true);
+    let cfg = api(
+        &a,
+        "PUT",
+        "/api/v1/providers/config",
+        Some(json!({
+            "ttsModel": "speech-2.6-turbo",
+            "ttsVoice": "female-tianmei"
+        })),
+    )
+    .await;
+    assert_eq!(cfg["ttsModel"], "speech-2.6-turbo");
+    assert_eq!(cfg["ttsVoice"], "female-tianmei");
+    assert_eq!(cfg["speechReady"], true);
+
+    // 4. CloudRun whitelisted gateway ASR route uploads multipart/form-data to MiniMax
+    let asr = api(
+        &a,
+        "POST",
+        "/v1/cloudrun/anxinya-harness/api/v1/speech/asr",
+        Some(json!({"audio": audio_b64, "format": "mp3"})),
+    )
+    .await;
+    assert_eq!(asr["provider"], "minimax");
+    assert_eq!(asr["model"], "asr-1.0");
+    assert_eq!(asr["text"], "宝宝今天一共喝了多少奶？");
+
+    // 5. CloudRun whitelisted gateway TTS route strips markdown/think tags & returns MP3 base64
+    let tts = api(
+        &a,
+        "POST",
+        "/v1/cloudrun/anxinya-harness/api/v1/speech/tts",
+        Some(json!({
+            "text": "<think>internal</think>\n### 喂养复盘\n- 今天已喝 **360 ml** 配方奶"
+        })),
+    )
+    .await;
+    assert_eq!(tts["provider"], "minimax");
+    assert_eq!(tts["model"], "speech-2.6-turbo");
+    assert_eq!(tts["voice"], "female-tianmei");
+    assert_eq!(tts["format"], "mp3");
+    assert_eq!(
+        STANDARD.decode(tts["audio"].as_str().unwrap()).unwrap(),
+        fake_mp3
+    );
+
+    let seen = up.seen();
+    assert_eq!(seen.len(), 2);
+    assert_eq!(seen[0].path, "/v1/speech_to_text");
+    assert_eq!(
+        seen[0].headers.get("authorization").unwrap(),
+        "Bearer fixture-minimax"
+    );
+    assert_eq!(seen[0].headers.get("language").unwrap(), "zh");
+    assert!(seen[0].raw.contains("name=\"model\"\r\n\r\nasr-1.0"));
+    assert!(seen[0].raw.contains("filename=\"voice.mp3\""));
+
+    assert_eq!(seen[1].path, "/v1/t2a_v2");
+    assert_eq!(seen[1].body["model"], "speech-2.6-turbo");
+    assert_eq!(seen[1].body["voice_setting"]["voice_id"], "female-tianmei");
+    let sent_text = seen[1].body["text"].as_str().unwrap();
+    assert!(!sent_text.contains("internal"));
+    assert!(!sent_text.contains("**"));
+    assert!(sent_text.contains("喂养复盘"));
+    assert!(sent_text.contains("今天已喝 360 ml 配方奶"));
 }

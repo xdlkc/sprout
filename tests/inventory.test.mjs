@@ -375,3 +375,38 @@ test('non-formula fallback, postpartum & smart-care classification, and durable 
   p.action(tap({ id: bottleId, action: 'incQty' }))
   assert.equal(h.calls.toast.at(-1), '数量已更新为 2 件')
 })
+
+test('Inventory uses a compact single-line search and add-item toolbar without a redundant h1 page title', (t) => {
+  const h = runtime(t),
+    s = personal(h),
+    p = h.show('inventory'),
+    r = renderer(h)
+  s.saveItem({ cat: '纸尿裤', brand: '好奇', name: '皇家御裤', diaperSize: 'NB', size: 68, unit: '片', qty: 1 })
+  s.saveItem({ cat: '喂养器具', brand: '贝亲', name: '玻璃奶瓶', size: 1, unit: '个', qty: 1 })
+  p.refresh()
+
+  for (const large of [false, true]) {
+    p.setMode({ detail: { large } })
+    const nodes = r.render(p)
+    assert.equal(nodes.some((n) => /\b(?:h1|page-title)\b/.test(n.props.class || '')), false)
+    assert.equal(nodes.some((n) => n.tag === 'text' && n.text === '物品登记'), false)
+    assert.ok(nodes.some((n) => n.props.class === 'page-toolbar'))
+    assert.ok(nodes.some((n) => n.props.class === 'search'))
+    const addBtn = nodes.find((n) => n.props.class === 'primary add-item')
+    assert.equal(addBtn.text, '＋ 登记')
+    assert.equal(addBtn.props['aria-label'], '登记物品')
+  }
+
+  const input = r.find(p, (n) => n.tag === 'input' && n.props.placeholder === '搜索物品名称、品牌、尺码')
+  input.fire('input', { value: 'NB' })
+  assert.equal(p.data.items.length, 1)
+  assert.equal(p.data.items[0].brand, '好奇')
+  r.find(p, (n) => n.props.class?.includes('search-clear')).fire()
+  assert.equal(p.data.query, '')
+  assert.equal(p.data.items.length, 2)
+
+  r.find(p, (n) => n.props.class === 'primary add-item').fire()
+  assert.equal(p.data.sheet, 'item')
+  assert.equal(p.data.sheetTitle, '登记物品')
+  p.closeSheet()
+})

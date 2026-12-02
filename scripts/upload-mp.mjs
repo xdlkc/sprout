@@ -5,6 +5,7 @@ import { once } from 'node:events'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import clientConfig from '../miniprogram/config.js'
+import versionInfo from '../miniprogram/utils/version.js'
 import { findDevToolsCli, isWechatAppId } from './wechat-project.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -14,7 +15,8 @@ async function upload() {
     version: { type: 'string', short: 'v' },
     desc: { type: 'string', short: 'd' }
   } })
-  if (!values.version) throw Error('Usage: npm run upload:mp -- -v <version> [-d <description>]')
+  const version = (values.version ?? versionInfo.APP_VERSION ?? '').trim()
+  if (!version) throw Error('Usage: npm run upload:mp -- [-v <version>] [-d <description>]')
 
   const privateFile = path.join(root, 'project.private.config.json')
   const appid = process.env.WECHAT_APPID?.trim() ||
@@ -26,7 +28,7 @@ async function upload() {
     throw Error('Set envId, baseUrl and publishableKey in miniprogram/config.local.js for the trial build.')
   const cli = findDevToolsCli()
   if (!cli) throw Error('Set WECHAT_DEVTOOLS_CLI to the WeChat DevTools CLI executable.')
-  const args = ['upload', '--project', root, '-v', values.version]
+  const args = ['upload', '--project', root, '-v', version]
   if (values.desc) args.push('-d', values.desc)
 
   const projectFile = path.join(root, 'project.config.json')

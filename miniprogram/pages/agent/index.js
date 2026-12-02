@@ -10,6 +10,7 @@ const { uid } = require('../../utils/seed')
 const store = require('../../utils/store')
 const family = require('../../utils/family')
 const media = require('../../utils/media')
+const recorder = require('../../utils/recorder')
 
 const cardIcons = {}
 for (const key of ['meal', 'growth', 'moment', 'breast', 'bottle', 'sleep', 'poop', 'pee', 'care', 'health', 'inventory'])
@@ -18,9 +19,19 @@ const tools = {
   back: icon('left'),
   newChat: icon('plus'),
   camera: icon('cam'),
+  mic: icon('mic'),
+  micActive: icon('mic', '#294f3c'),
+  keyboard: icon('keyboard'),
+  volume: icon('volume', '#306650'),
+  wave: icon('wave', '#814936'),
+  stop: icon('stop', '#814936'),
   history: icon('clock'),
   switch: icon('down'),
   lock: icon('shield', '#6e5236')
+}
+function formatDuration(sec) {
+  const s = Math.max(0, Math.floor(sec || 0))
+  return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0')
 }
 const availableScenarios = workbench.scenarios.map(({ id, title, hint, art }) => ({ id, title, hint, art }))
 function render(message) {
@@ -37,12 +48,17 @@ Page({
     babies: [], babyIndex: 0, tools, cardIcons, scenarios: availableScenarios, prompts: [],
     models: workbench.models, currentModel: workbench.models[0],
     thinkingEfforts: workbench.thinkingEfforts, thinkingEffort: 'medium', currentEffort: workbench.thinkingEfforts[2], thinking: true,
+    autoSpeak: false, voiceMode: false, recording: false, recordingLabel: '00:00', transcribing: false,
+    speakingId: '', speakingLoadingId: '',
     familyCode: '', aiEnabled: true, refreshingAi: false,
     keyboardHeight: 0, inputFocused: false,
     messages: [], draft: '', photos: [], sending: false, picking: false, focusDraft: false,
     sheet: '', history: [], latestDone: -1, activeId: '', contextError: '', chatError: '', scrollTo: '', away: false
   },
   onLoad(options = {}) {
+    this._unloaded = false
+    this._speechSeq = 0
+    this._ttsFiles = new Map()
     this._scene = Object.prototype.hasOwnProperty.call(workbench.scenes, options.scene) ? options.scene : ''
     const capsule = wx.getMenuButtonBoundingClientRect?.(), win = wx.getWindowInfo?.()
     this.setData({
@@ -76,6 +92,8 @@ Page({
     }).exec()
   },
   onHide() {
+    this.cancelVoice()
+    this.stopSpeech()
     if (this._kbListener && wx.offKeyboardHeightChange) wx.offKeyboardHeightChange(this._kbListener)
     this._kbListener = null
     if (this.data.keyboardHeight || this.data.inputFocused || this.data.focusDraft) {
@@ -86,8 +104,10 @@ Page({
     this.persist()
   },
   onUnload() {
+    this._unloaded = true
     this.stop()
     this.onHide()
+    this._ttsFiles?.clear()
     this._session = null
   },
   persist() {
@@ -195,12 +215,16 @@ Page({
   switchBaby(e) {
     const baby = this.data.babies[Number(e.detail.value)]
     if (baby && baby.id !== this._target?.babyId) {
+      this.cancelVoice()
+      this.stopSpeech()
       store.switchBaby(baby.id)
       this.refreshTarget()
     }
   },
   resetChat() {
     if (!this._target) return
+    this.cancelVoice()
+    this.stopSpeech()
     this.stop()
     this.persist()
     this.display(sessions.blank(this.data.scene))
@@ -233,13 +257,227 @@ Page({
     const next = this.data.thinkingEffort === 'off' ? 'medium' : 'off'
     this.updatePreferences(this.data.currentModel, next)
   },
-  updatePreferences(currentModel, effortOrThinking) {
+  updatePreferences(currentModel, effortOrThinking, autoSpeak = this.data.autoSpeak) {
     const thinkingEffort = workbench.normalizeThinkingEffort(effortOrThinking)
     const currentEffort = workbench.thinkingEfforts.find((e) => e.id === thinkingEffort) || workbench.thinkingEfforts[2]
     const thinking = thinkingEffort !== 'off'
-    this.setData({ currentModel, thinkingEffort, currentEffort, thinking, sheet: '' })
-    try { workbench.savePreferences(currentModel.id, thinkingEffort) }
+    this.setData({ currentModel, thinkingEffort, currentEffort, thinking, autoSpeak: Boolean(autoSpeak), sheet: '' })
+    try { workbench.savePreferences(currentModel.id, thinkingEffort, Boolean(autoSpeak)) }
     catch (_) { this.setData({ chatError: '本机空间不足，模型偏好暂未保存' }) }
+  },
+  toggleAutoSpeak() {
+    const next = !this.data.autoSpeak
+    if (!next) this.stopSpeech()
+    this.updatePreferences(this.data.currentModel, this.data.thinkingEffort, next)
+    media.toast(next ? '已开启回复自动播报' : '已关闭回复自动播报')
+  },
+  toggleVoiceMode() {
+    if (!this.guardAiAccess()) return
+    const next = !this.data.voiceMode
+    if (!next) this.cancelVoice()
+    this.dismissKeyboard()
+    this.setData({ voiceMode: next, chatError: '' })
+  },
+  clearRecordTimer() {
+    if (this._recordTimer) {
+      clearInterval(this._recordTimer)
+      this._recordTimer = null
+    }
+  },
+  async startVoiceRecord() {
+    if (this.data.recording || this.data.transcribing || this.data.sending || this.data.picking) return false
+    if (!this.guardAiAccess()) return false
+    if (!wx.getRecorderManager) {
+      this.setData({ chatError: '当前环境不支持语音输入，请切换键盘提问' })
+      return false
+    }
+    if (this._startingVoice) return false
+    this._startingVoice = true
+    this.stopSpeech()
+    try {
+      await media.permission()
+      if (wx.authorize) await media.call((opts) => wx.authorize(opts), { scope: 'scope.record' })
+      if (this._unloaded || !this.data.voiceMode || this.data.recording || this.data.sending) return false
+      this._recordStartedSec = 0
+      this._recordSession = recorder.start({
+        duration: 60000,
+        format: 'mp3',
+        sampleRate: 16000,
+        numberOfChannels: 1,
+        encodeBitRate: 48000,
+        onStop: (tempFilePath) => this.handleRecordedVoice(tempFilePath),
+        onError: () => {
+          this.clearRecordTimer()
+          this._recordSession = null
+          this._voiceAction = ''
+          this.setData({ recording: false, recordingLabel: '00:00', chatError: '录音中断，请检查麦克风权限后重试' })
+        }
+      })
+      this.clearRecordTimer()
+      this._recordTimer = setInterval(() => {
+        this._recordStartedSec = (this._recordStartedSec || 0) + 1
+        this.setData({ recordingLabel: formatDuration(this._recordStartedSec) })
+      }, 1000)
+      this.setData({ recording: true, recordingLabel: '00:00', chatError: '' })
+      media.tactile()
+      return true
+    } catch (_) {
+      this.clearRecordTimer()
+      this._recordSession = null
+      this.setData({ recording: false, recordingLabel: '00:00', chatError: '未能开启麦克风，请允许录音权限后重试' })
+      return false
+    } finally {
+      this._startingVoice = false
+    }
+  },
+  holdVoiceStart() {
+    if (this.data.recording || this.data.transcribing || this.data.sending || this.data.picking) return
+    this._holdStartAt = Date.now()
+    this._suppressVoiceTap = true
+    this._voiceAction = 'send'
+    void this.startVoiceRecord()
+  },
+  holdVoiceEnd() {
+    if (!this._holdStartAt) return
+    const heldMs = Date.now() - this._holdStartAt
+    this._holdStartAt = 0
+    if (heldMs >= 450 && this.data.recording) {
+      this._voiceAction = 'send'
+      this._recordSession?.stop()
+    }
+    setTimeout(() => { this._suppressVoiceTap = false }, 60)
+  },
+  tapVoiceTalk() {
+    if (this._suppressVoiceTap) return
+    if (this.data.recording) {
+      this._voiceAction = 'send'
+      this._recordSession?.stop()
+      return
+    }
+    this._voiceAction = 'send'
+    return this.startVoiceRecord()
+  },
+  voiceToDraft() {
+    if (!this.data.recording) return
+    this._voiceAction = 'draft'
+    this._recordSession?.stop()
+  },
+  cancelVoice() {
+    this._holdStartAt = 0
+    this._suppressVoiceTap = false
+    this._voiceAction = ''
+    this.clearRecordTimer()
+    this._recordSession?.cancel()
+    this._recordSession = null
+    if (this.data.recording) this.setData({ recording: false, recordingLabel: '00:00' })
+  },
+  async handleRecordedVoice(tempFilePath) {
+    this.clearRecordTimer()
+    this._recordSession = null
+    const action = this._voiceAction || 'send'
+    this._voiceAction = ''
+    const session = this._session, target = this._target
+    if (!tempFilePath) {
+      this.setData({ recording: false, recordingLabel: '00:00', chatError: '未录到声音，请再试一次' })
+      return
+    }
+    this.setData({ recording: false, recordingLabel: '00:00', transcribing: true, chatError: '' })
+    try {
+      const text = await agent.transcribeAudio(tempFilePath)
+      if (this._unloaded || session !== this._session || !agent.sameBaby(target, this._target)) return
+      this.setData({ transcribing: false })
+      if (!text) {
+        this.setData({ chatError: '未听清说话内容，请靠近麦克风再试一次' })
+        return
+      }
+      if (action === 'draft') {
+        const nextDraft = this.data.draft ? this.data.draft + ' ' + text : text
+        this.setData({ draft: nextDraft, voiceMode: false, focusDraft: true, inputFocused: true })
+        this.persist()
+        return
+      }
+      return this.submit(text, this.data.photos, '', undefined, true)
+    } catch (e) {
+      if (this._unloaded || session !== this._session) return
+      const isAiGate = e?.code === 'AI_NOT_ENABLED'
+      if (isAiGate) family.setAiEnabled(false, target?.family || this.data.familyCode)
+      this.setData({
+        transcribing: false,
+        ...(isAiGate ? { aiEnabled: false, scrollTo: 'ai-gate-card' } : {}),
+        chatError: e?.message || '语音识别失败，请稍后重试'
+      })
+    }
+  },
+  stopSpeech() {
+    this._speechSeq = (this._speechSeq || 0) + 1
+    if (this._speechAudio) {
+      const audio = this._speechAudio
+      this._speechAudio = null
+      try { audio.stop?.() } catch (_) {}
+      try { audio.destroy?.() } catch (_) {}
+    }
+    if (this.data.speakingId || this.data.speakingLoadingId) {
+      this.setData({ speakingId: '', speakingLoadingId: '' })
+    }
+  },
+  speakReply(e) {
+    const msg = this.data.messages[Number(e.currentTarget.dataset.message)]
+    if (!msg || msg.role !== 'assistant' || !msg.text) return
+    if (this.data.speakingId === msg.id || this.data.speakingLoadingId === msg.id) {
+      this.stopSpeech()
+      return
+    }
+    if (!this.guardAiAccess()) return
+    return this.playReplyAudio(msg.id, msg.text)
+  },
+  async playReplyAudio(replyId, rawText, options = {}) {
+    const silentError = Boolean(options.silentError)
+    this.stopSpeech()
+    if (!wx.createInnerAudioContext) {
+      if (!silentError) media.toast('当前环境无法播放语音')
+      return
+    }
+    const seq = this._speechSeq
+    if (!this._ttsFiles) this._ttsFiles = new Map()
+    let src = this._ttsFiles.get(replyId) || ''
+    if (!src) {
+      this.setData({ speakingLoadingId: replyId })
+      try {
+        src = await agent.synthesizeSpeech(markdown.plain(rawText), replyId)
+        if (seq !== this._speechSeq || this._unloaded) return
+        this._ttsFiles.set(replyId, src)
+      } catch (e) {
+        if (seq !== this._speechSeq || this._unloaded) return
+        const isAiGate = e?.code === 'AI_NOT_ENABLED'
+        if (isAiGate) family.setAiEnabled(false, this.data.familyCode)
+        this.setData({
+          speakingLoadingId: '',
+          ...(isAiGate ? { aiEnabled: false, scrollTo: 'ai-gate-card' } : {})
+        })
+        if (!silentError) media.toast(e?.message || '语音播报暂不可用，请稍后再试')
+        return
+      }
+    }
+    if (seq !== this._speechSeq || this._unloaded) return
+    const audio = wx.createInnerAudioContext()
+    audio.obeyMuteSwitch = false
+    this._speechAudio = audio
+    const finish = (failed = false) => {
+      if (this._speechAudio !== audio) return
+      this._speechAudio = null
+      try { audio.destroy?.() } catch (_) {}
+      if (!this._unloaded && this.data.speakingId === replyId) this.setData({ speakingId: '' })
+      if (failed) {
+        this._ttsFiles?.delete(replyId)
+        if (!silentError) media.toast('语音播放中断，请重试')
+      }
+    }
+    audio.onEnded?.(() => finish(false))
+    audio.onStop?.(() => finish(false))
+    audio.onError?.(() => finish(true))
+    this.setData({ speakingLoadingId: '', speakingId: replyId })
+    audio.src = src
+    audio.play()
   },
   toggleReasoning(e) {
     const i = Number(e.currentTarget.dataset.message), message = this.data.messages[i]
@@ -251,6 +489,8 @@ Page({
   chooseThread(e) {
     const id = e.currentTarget.dataset.id
     if (id === this.data.activeId) return this.closeSheet()
+    this.cancelVoice()
+    this.stopSpeech()
     this.stop()
     this.persist()
     const thread = sessions.read(this._target).threads.find((t) => t.id === id)
@@ -314,7 +554,8 @@ Page({
     const scenario = workbench.scenarios.find((s) => s.id === e.currentTarget.dataset.id)
     if (!scenario) return
     if (scenario.id === 'log') {
-      this.setData({ draft: this.data.draft || scenario.prompt, focusDraft: true, inputFocused: true })
+      this.cancelVoice()
+      this.setData({ voiceMode: false, draft: this.data.draft || scenario.prompt, focusDraft: true, inputFocused: true })
       return
     }
     if (scenario.id === 'routine') return this.submit(scenario.prompt, [], scenario.title, dateKey())
@@ -457,15 +698,19 @@ Page({
       const answered = workbench.models.find((m) => m.provider === reply.provider && m.model === reply.model)
       const badges = [answered?.label || reply.model || currentModel.label, '已结合宝宝手记']
       if (images.length) badges.push('已识别附图')
+      const reasoning = thinking ? (turn.reasoning || (typeof reply.reasoning === 'string' ? reply.reasoning : '')) : ''
       this.setData({
         [prefix]: render({
           id: replyId, role: 'assistant', state: 'done', text: reply.message,
-          reasoning: turn.reasoning, reasoningOpen: false, actions, badges, notice,
+          reasoning, reasoningOpen: false, actions, badges, notice,
           followUps: workbench.followUps(reply.followUps, ask.text, actions, this.data.scene)
         }),
         latestDone: Math.max(index, this.data.latestDone),
         ...this.anchor()
       })
+      if (this.data.autoSpeak && reply.message.trim()) {
+        void this.playReplyAudio(replyId, reply.message, { silentError: true })
+      }
     } catch (e) {
       if (this._turn === turn) {
         const isAiGate = e?.code === 'AI_NOT_ENABLED'

@@ -37,6 +37,24 @@ module.exports = {
     copyFamilyCode() {
       media.copy(family.info().familyCode, '家庭码已复制')
     },
+    async toggleJoinLock(e) {
+      const current = Boolean(family.info().joinLocked)
+      const next = typeof e?.detail?.value === 'boolean' ? e.detail.value : !current
+      if (next === current || this.data.familyBusy) return
+      this.setData({ familyBusy: true })
+      try {
+        const applied = await family.setJoinLock(next)
+        this.refresh()
+        if (this.data.sheet === 'family') this.setData({ space: family.info() })
+        media.tactile()
+        media.toast(applied ? '已锁定新成员加入' : '已允许新成员加入')
+      } catch (err) {
+        this.refresh()
+        media.toast(err.message || '请连接云端后再修改家庭锁定')
+      } finally {
+        this.setData({ familyBusy: false })
+      }
+    },
     openLocalMember() {
       this.showSheet('memberPrefs', '添加本机照护人', {
         memberDraft: ws.memberProfile(),

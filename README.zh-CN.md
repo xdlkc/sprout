@@ -12,9 +12,9 @@
 
 1. 使用 Node.js 20 或更高版本，在仓库根目录运行 `npm ci`。`prepare` 脚本会在首次安装时创建 `miniprogram/config.local.js`。要打开手记，请在微信开发者工具中导入仓库根目录。公开项目使用 `touristappid` 进行离线开发。
 2. 在日常页的示例提示中点「录入我的宝宝」，填写昵称、出生日期、性别、出生孕周和分娩方式。默认保存时会清空当前档案的示例内容，同时移除未动过的其他示例宝宝。关闭清空开关可保留示例。档案列表也支持单独添加宝宝，或确认后删除档案。
-3. 配好云同步后，点开左上角的「家庭空间」。微信会自动静默登录，同步成功后显示「☁️ 微信已登录 · 云同步已连接」。在另一台设备上用同一微信账号打开小程序，就能看到已同步的家庭。
-   - 在这里可以查看并复制 **8 位家庭码**，也可以转发微信邀请卡片（`?familyCode=XXXXXXXX`）让其他照护人加入。
-   - 打开邀请卡片或输入家庭码，核对家庭预览，再选择自己的家庭身份。显示称呼可以留空，点「确认加入家庭」即可。加入后可在「家庭空间」的「修改我的身份与偏好」中调整个人设置。
+3. 配好云同步后，点开底栏「我的」页签，顶部的「家庭空间与身份」卡片会在微信静默登录与同步就绪后显示「☁️ 微信已登录 · 云同步已连接」。在另一台设备上用同一微信账号打开小程序，就能看到已同步的家庭。
+   - 在这里可以直接查看、复制 **8 位家庭码**，或转发微信邀请卡片（`?familyCode=XXXXXXXX`）让其他照护人加入。
+   - 打开邀请卡片或点「输入家庭码加入」，核对家庭预览并选择自己的家庭身份。显示称呼可以留空，点「确认加入家庭」即可。加入后可在「我的」页直接修改照护身份，或即时切换字号、触感震动、瓶喂快捷奶量、默认时间线筛选与芽芽语音自动播报。
    - 家庭空间可打开旧版自定义环境的本机手记。点「打开家庭云空间」即可使用统一云服务。已绑定过旧环境的手记仍保存在原本的本机空间。
 
 使用剪贴板、选照片或录音时，如果微信需要隐私授权，当前抽屉上方会弹出隐私保护指引。点指引名称可阅读全文，点「同意并继续」会接着完成刚才的操作。选择「暂不同意」后，随时可以再点原来的按钮。如果设备阻止复制，弹窗会显示完整内容。也可以直接长按家庭码、购买链接、问诊摘要中的各行文字或助手回复来选取文字。
@@ -37,15 +37,15 @@ Node 测试使用模拟网关。静态校验会在已安装独立 WCC/WCSC 编�
 ### 4. 使用芽芽智能助手
 
 1. 从日常记录的「芽芽AI」继续当前对话。「芽芽解读」和「AI识餐」分别打开生长和饮食主题的新对话。新建家庭默认关闭 AI 权限，需由管理员在 `/admin` 后台为 8 位家庭码开放权限；尚未开通时，助手页面展示「芽芽 AI 待开通」提示卡，支持一键复制家庭码与「我已开通，刷新状态」，同时日常照护记录与家庭相册同步不受影响。开通后，宝宝胶囊显示实足月龄、今日已记的瓶喂奶量、亲喂时长、睡眠和便尿次数，多宝宝家庭可点名字切换。
-2. 点输入框上方的模型胶囊，可选 DeepSeek V4.1 Flash、GLM-5.3-Flash、GLM-5.4、Kimi K3、Kimi K3.1 Pro 或 MiniMax M3.1 Flash；点「思考」胶囊可在四档思考强度（关／低／中／高，默认「中」）之间切换，本机会记住两项偏好。
-3. 可以输入问题、附上最多三张照片，也可以拍便便或产后餐盘、编辑一句话速记示例，或点选今日作息复盘。输入栏精准跟随系统键盘高度，避免双重安全区留白，弹起键盘自动滚至最新消息，点按对话区域即可收起键盘。模型发来思考内容时，卡片会在正文上方展开，正文出现后自动收起，点按可再次查看。回复中途可停止或就地重试。
-4. 回复下方的标签显示本次回答的模型。复制排版好的回复，点追问继续，或核对建议卡片的日期、时间与详情后逐张或全部记入手记。「历史」可以恢复本机为这个宝宝保存的对话，「新对话」另开一段。[产品设计](./docs/ai-assistant-v2.md)
+2. 点输入框上方的模型胶囊，可选 DeepSeek V4.1 Flash、GLM-5.3-Flash、GLM-5.4、Kimi K3、Kimi K3.1 Pro 或 MiniMax M3.1 Flash；点「思考」胶囊可在四档思考强度（关／低／中／高，默认「中」）之间切换；点「播报」胶囊可开启或关闭回复自动朗读（默认关闭，避免夜间惊醒宝宝），本机会记住三项偏好。
+3. 可以输入问题、点左侧麦克风切换按住说话或点按说话（支持一键「转文字」回填编辑框或取消录音）、附上最多三张照片，也可以拍便便或产后餐盘、编辑一句话速记示例，或点选今日作息复盘。输入栏精准跟随系统键盘高度，避免双重安全区留白，弹起键盘自动滚至最新消息，点按对话区域即可收起键盘。模型发来思考内容时，卡片会在正文上方展开，正文出现后自动收起，点按可再次查看。回复中途可停止或就地重试。
+4. 回复下方的标签显示本次回答的模型。可点「朗读／停止」收听任意已完成回复的语音播报，复制排版好的回复，点追问继续，或核对建议卡片的日期、时间与详情后逐张或全部记入手记。「历史」可以恢复本机为这个宝宝保存的对话，「新对话」另开一段。[产品设计](./docs/ai-assistant-v2.md)
 
 ## 核心功能与命令
 
 ### 核心模块说明
 
-小程序共有七个原生页面。日常记录、趋势儿保、月子餐、物品登记是四个主页签，成长记录、亲喂与吸奶、芽芽智能助手各有独立子页面。
+小程序共有八个原生页面。五个注册主页签（`home`、`trends`、`meals`、`inventory`、`mine`）承载对称五槽底栏（**日常 · 趋势 · [＋] · 后勤 · 我的**）：其中「后勤」自动记忆并通过顶部分段开关在「月子餐」与「物品登记」之间零闪烁秒切，五个主页签共用避让右上角胶囊的极简三控件单行顶栏（嫩芽回首页图标、宝宝姓名与月龄切换胶囊、单胶囊大字切换）；成长记录、亲喂与吸奶、芽芽智能助手各有独立子页面。
 
 | 模块 | 代码入口 | 核心交互控件与联动能力 |
 | --- | --- | --- |
@@ -53,9 +53,10 @@ Node 测试使用模拟网关。静态校验会在已安装独立 WCC/WCSC 编�
 | 日常记录 | [miniprogram/pages/home/index.js](./miniprogram/pages/home/index.js) | 亲喂入口与首页计时快捷操作、瓶喂毫升滑块/步进器及配方奶库存自动扣减回退、排便 7 色圆点（含胆道闭锁与果冻血便预警）及照片毛玻璃隐私开关、湿尿片计数、洗澡水温与日常护理标签、睡眠计时与补记时长预览（含半小时至三小时的快捷选项）、打针疫苗/体温（含 `<3月龄 ≥38℃` 急诊强提示）/补剂打卡、身长/体重/头围步进录入，以及自然语言速记。日常、趋势和月子餐共享日期，支持前后切换及一键回今天 |
 | 成长记录 | [成长记录页](./miniprogram/pages/moments/index.js) | 从首页打开相册，或点底栏中央的「＋」开始记录。每条可写最多 1000 字、添加最多 9 张照片，也可以只写文字或只放照片。可选择里程碑标签和日期。相册按时间倒序显示记录时的宝宝日龄与照护人，点卡片可打开完整详情抽屉并实时加载缩略图，点标签可筛选，点照片可翻看同组图片，编辑保存时严格保留 `cloud://` 原始路径。 |
 | 亲喂母乳 | [miniprogram/pages/nursing/index.js](./miniprogram/pages/nursing/index.js) | 换侧会保存刚喂完的一侧，另一侧从 `00:00` 开始。左侧喂 10 秒、右侧喂 15 秒，会生成两条记录。当天明细显示次数和左右侧累计时长。新计时建议从上次吸空侧的另一侧开始，支持暂停、重计本侧和放弃本次。可手动补记 1–45 分钟、选择过去的日期，也可在当天明细里编辑记录或确认删除。 |
-| 趋势儿保 | [miniprogram/pages/trends/index.js](./miniprogram/pages/trends/index.js) | 今日 24 小时分布条、7 日柱状图、按性别区分的 WHO `P3`/`P50`/`P97` 生长发育曲线（`Canvas 2D` 与矢量双渲染，支持早产纠正月龄切换）、0–12 月龄疫苗接种核对本，以及儿科问诊一页纸摘要卡一键复制 |
-| 月子餐 | [miniprogram/pages/meals/index.js](./miniprogram/pages/meals/index.js) | 顺产/剖宫产切换、按宝宝日龄初始化的产后 4 阶段饮食宜忌标签、`-200ml` / `+200ml` 温水打卡杯、一日六餐拍照与十类 254 项家常及月子餐食材点选（含一键月子搭配、功效筛选与自定义菜名）、五大膳食类别覆盖指示、蛋白质/铁/钙/膳食纤维动态重算，以及 48 小时内母乳饮食与宝宝粘液血丝便/湿疹交叉关联提示 |
-| 物品登记（支持京东） | [miniprogram/pages/inventory/index.js](./miniprogram/pages/inventory/index.js) | 覆盖八大母婴、看护与孕产月子品类（奶粉、纸尿裤、喂养器具、洗护医药、衣物床品、出行大件、洗浴日用、玩具早教），内置 92 项常用预设、`52码`–`90码` 衣物尺码标记、非奶粉智能回退，以及消耗品与耐用品智能区分（看护摄像机、恒温壶、推车、澡盆、连体衣等单件耐用品展示在用状态与件数步进，绝不误报余量不足）。支持单条及多链接批量智能导入（换行或空格粘贴多条京东、淘宝、拼多多链接或 SKU 时并发解析标题、预览明细、识别中也可逐行移除，并一键批量保存），京东商品可跳转官方小程序（`wx91d27dbf599dff74`），并提供奶粉开罐倒计时与体重联动纸尿裤升码提示 |
+| 趋势儿保 | [miniprogram/pages/trends/index.js](./miniprogram/pages/trends/index.js) | 单行日期切换与「芽芽解读」紧凑工具栏直连今日 24 小时分布条、7 日柱状图、按性别区分的 WHO `P3`/`P50`/`P97` 生长发育曲线（`Canvas 2D` 与矢量双渲染，支持早产纠正月龄切换）、0–12 月龄疫苗接种核对本，以及儿科问诊一页纸摘要卡一键复制 |
+| 月子餐 | [miniprogram/pages/meals/index.js](./miniprogram/pages/meals/index.js) | 顶部 `[ 月子餐 | 物品登记 ]` 后勤切换栏加单行日期切换与「AI识餐」工具栏直达顺产/剖宫产切换、按宝宝日龄初始化的产后 4 阶段饮食宜忌标签、`-200ml` / `+200ml` 温水打卡杯、一日六餐拍照与十类 254 项家常及月子餐食材点选（含一键月子搭配、功效筛选与自定义菜名）、五大膳食类别覆盖指示、蛋白质/铁/钙/膳食纤维动态重算，以及 48 小时内母乳饮食与宝宝粘液血丝便/湿疹交叉关联提示 |
+| 物品登记（支持京东） | [miniprogram/pages/inventory/index.js](./miniprogram/pages/inventory/index.js) | 顶部 `[ 月子餐 | 物品登记 ]` 后勤切换栏加单行搜索框与「＋ 登记」紧凑操作栏直连八大母婴、看护与孕产月子品类（奶粉、纸尿裤、喂养器具、洗护医药、衣物床品、出行大件、洗浴日用、玩具早教），内置 92 项常用预设、`52码`–`90码` 衣物尺码标记、非奶粉智能回退，以及消耗品与耐用品智能区分（看护摄像机、恒温壶、推车、澡盆、连体衣等单件耐用品展示在用状态与件数步进，绝不误报余量不足）。支持单条及多链接批量智能导入（换行或空格粘贴多条京东、淘宝、拼多多链接或 SKU 时并发解析标题、预览明细，识别中也可逐行移除，并一键批量保存），京东商品可跳转官方小程序（`wx91d27dbf599dff74`），并提供奶粉开罐倒计时与体重联动纸尿裤升码提示 |
+| 我的与设置 | [miniprogram/pages/mine/index.js](./miniprogram/pages/mine/index.js)、[miniprogram/utils/version.js](./miniprogram/utils/version.js) | 内联家庭空间与照护身份卡片（8 位家庭码复制与微信转发邀请、多家庭切换、立即同步、输入家庭码加入与新建独立家庭）、多宝宝档案切换与增删改、即点即生效的个性化偏好（标准／长辈字号、触感震动、`90`–`180 ml` 瓶喂快捷奶量、默认时间线筛选、与助手互通的芽芽语音自动播报），以及版本与环境徽章（`v1.5.5` 与正式版／体验版／开发版实时标识）、WHO 非医疗健康参考说明与原生隐私保护指引查看 |
 
 ### 浏览手记日历
 
@@ -71,7 +72,7 @@ Node 测试使用模拟网关。静态校验会在已安装独立 WCC/WCSC 编�
 
 ### 使用芽芽智能助手
 
-小程序通过 `wx.request` 访问已列入微信合法域名的云托管 OpenAPI，服务地址为 `https://<your-env-id>.api.tcloudbasegateway.com/v1/cloudrun/anxinya-harness`。对话和流式对话分别向该地址下的 `/api/v1/chat` 和 `/api/v1/chat/stream` 发送 POST 请求。请求携带 `Authorization: Bearer <wechat_jwt>`、`familyCode`、`sessionId`、`activeBabyId`、`day`、`message`、`images` 和可选的单宝宝本机草稿。[云托管 HTTP API 访问文档](https://docs.cloudbase.net/run/develop/access/sdk-api)
+小程序通过 `wx.request` 访问已列入微信合法域名的云托管 OpenAPI，服务地址为 `https://<your-env-id>.api.tcloudbasegateway.com/v1/cloudrun/anxinya-harness`。对话、流式对话、语音识别与语音合成分别向该地址下的 `/api/v1/chat`、`/api/v1/chat/stream`、`/api/v1/speech/asr` 与 `/api/v1/speech/tts` 发送 POST 请求。对话请求携带 `Authorization: Bearer <wechat_jwt>`、`familyCode`、`sessionId`、`activeBabyId`、`day`、`message`、`images` 和可选的单宝宝本机草稿；语音请求复用同一微信身份与家庭权限门禁，由服务端通过 `/admin` 统一托管的 MiniMax 供应商（`asr-1.0` 与 `t2a_v2`）完成识别与合成，客户端零密钥零额外配置。[云托管 HTTP API 访问文档](https://docs.cloudbase.net/run/develop/access/sdk-api)
 
 打开助手时，小程序会在后台向同一服务发送 `GET /health` 唤醒实例，45 秒内最多一次。首次启动后立即发送消息时，助手会等待家庭同步，以便先登记成员身份。网关返回 HTTP 503 或 `SERVICE_NOT_READY` 时，助手会等待 1.2 秒再试一次。遇到 401 时会刷新一次令牌。超时或连接中断时，原问题、附图和部分回复会保留在同一轮对话中，方便手动重试。
 
@@ -111,12 +112,12 @@ Node 测试使用模拟网关。静态校验会在已安装独立 WCC/WCSC 编�
 | `npm run check:mp` | 通过 [scripts/check-mp.mjs](./scripts/check-mp.mjs) 校验小程序与云函数结构、页面与组件注册、WXML/WXSS 语法、事件绑定、`< 2 MiB` 主包体积红线，并调用官方 `wcc`/`wcsc` 编译器实测编译 |
 | `npm test` | 使用 `node --test` 运行助手对话与手记卡片、页面交互、CloudBase PostgreSQL 与家庭权限隔离、双人并发合并、京东解析与异常恢复测试 |
 | `npm run prepare` | 首次使用时从模板生成客户端配置，保留已有的本机设置 |
-| `npm run upload:mp -- -v <版本号> [-d <版本说明>]` | 使用本机 AppID 和客户端配置上传体验版 |
+| `npm run upload:mp -- [-v <版本号>] [-d <版本说明>]` | 使用本机 AppID 和客户端配置上传体验版（未传 `-v` 时默认读取 [miniprogram/utils/version.js](./miniprogram/utils/version.js) 中的 `APP_VERSION`） |
 | `npm run devtools:open` | 通过 CLI 自动在微信开发者工具中打开本项目（[scripts/devtools.mjs](./scripts/devtools.mjs)） |
 | `node scripts/devtools.mjs calendar` | 使用内存手记，在 390 px 模拟器下用标准与长辈字号检查翻月、活动圆点、每日与每月摘要和布局，结束时回到今天。 |
 | `node scripts/devtools.mjs growth-moments` | 使用内存手记，在 390 px 模拟器下用两种字号检查滚动后选中测量点、首页卡片、时间线与相册的照片尺寸，以及页面横向溢出。 |
 | `node scripts/devtools.mjs agent` | 在 390 px 模拟器下用标准与长辈字号检查助手标题、六种模型、思考强度选择器与横向溢出，结束后恢复模拟器偏好。 |
-| `npm run devtools:e2e` | 验证家庭同步、邀请、照护记录、京东导入、四个页签和 254 项餐食图鉴。在 390 px 模拟器下用两种字号验证四个场景、真实网关回复、历史恢复、跨页入口与临时手记的批量入账。 |
+| `npm run devtools:e2e` | 验证家庭同步、邀请、照护记录、京东导入、五个页签和 254 项餐食图鉴。在 390 px 模拟器下用两种字号验证四个场景、真实网关回复、历史恢复、跨页入口与临时手记的批量入账。 |
 | `npm run cloud:deploy -- <环境ID>` | 维护旧版原生手记云函数的命令 |
 
 | 环境变量 | 默认值 | 说明 |
@@ -128,7 +129,8 @@ Node 测试使用模拟网关。静态校验会在已安装独立 WCC/WCSC 编�
 | `PORT` | `9000` | 在所有网卡监听 HTTP，通过 `serve --bind <address:port>` 可覆盖 |
 | `DATABASE_URL` | *（未设置）* | 启用单机自托管模式，通过 TCP 直连 PostgreSQL 17（`postgres://...`），替代 `CLOUDBASE_GATEWAY_URL` 与 `CLOUDBASE_APIKEY` |
 | `DATABASE_APP_ROLE` | `anxinya_app` | 自托管事务内通过 `SET LOCAL ROLE` 切换的非超级用户 `NOBYPASSRLS` 数据库角色 |
-| `SPROUT_PUBLISHABLE_KEY` | 自托管必填 | 用于 `/auth/v1/*` 登录换票及临时匿名 `anxinya_rpc` 请求的公开客户端密钥 |
+| `SPROUT_PUBLISHABLE_KEY` | 自托管必填 | 用于 `/auth/v1/*` 微信登录换票请求的公开客户端密钥 |
+| `SPROUT_ALLOW_ANON_RPC` | 配置 `WECHAT_APPID` 与 `WECHAT_SECRET` 时默认 `false` | 仅在未配置微信密钥的本机离线联调下设为 `true`；`false` 强制要求 `/v1/rdb/rest/rpc/anxinya_rpc` 携带已验证的微信登录 JWT |
 | `SPROUT_JWT_SECRET` | 服务端密钥（`>= 32` 字节） | 自托管模式下签发访问／刷新 JWT 与本地媒体下载链接的独立 HMAC-SHA256 密钥 |
 | `SPROUT_MEDIA_DIR` | `/var/lib/sprout/media` | 自托管模式未配置 `SPROUT_COS_*` 时，按家庭隔离存储媒体附件（`<familyCode>/<name>`）的本机目录 |
 | `SPROUT_PUBLIC_BASE_URL` | *（取自 `Host`）* | 生成 `fullSignedURL` 时可选指定的对外基准域名（如 `https://sprout.example.com`） |
@@ -142,6 +144,7 @@ Node 测试使用模拟网关。静态校验会在已安装独立 WCC/WCSC 编�
 | `CLOUDBASE_APIKEY` | 服务端密钥 | CloudBase 模式下管理平台配置及查看指定家庭时使用的 service-role 密钥 |
 | `ANXINYA_MASTER_KEY` | 服务端密钥 | 用于派生 AES-256-GCM 加密密钥，须高熵且稳定 |
 | `ANXINYA_ADMIN_PASSWORD` | 服务端密钥 | 控制台密码、管理 API 的 Bearer 凭据及会话签名密钥 |
+| `ANXINYA_ADMIN_LOCAL_ONLY` | `false`（`deploy/selfhost/` 默认 `true`） | 对携带反向代理头或非本机回环 `Host` 的 `/admin` 及管理 API 请求返回 HTTP `404`，使后台仅可通过本机 SSH 隧道（`127.0.0.1:9000`）访问 |
 | `WECHAT_CLOUD_ENV` | *（空）* | 运行 `npm run cloud:deploy` 时默认使用的微信 `wx.cloud` 环境 ID（未通过命令行参数传入时生效） |
 
 ### 单台 Linux 服务器自托管部署
@@ -155,15 +158,15 @@ Node 测试使用模拟网关。静态校验会在已安装独立 WCC/WCSC 编�
    ```
    [`init-db.sh`](./deploy/selfhost/init-db.sh) 会自动启用 `pgcrypto`，创建非超级用户 `NOBYPASSRLS` 角色（`anxinya_app`、`anxinya_owner`、`anon`、`authenticated`、`service_role`），按文件名顺序执行 [`cloudbase/migrations/*.sql`](./cloudbase/migrations)，并强制开启 `FORCE ROW LEVEL SECURITY`。PostgreSQL 仅监听本机回环地址 `127.0.0.1:5432`。
 3. 域名备案完成前可保留 `SPROUT_DOMAIN=:80` 通过公网 IP 先行验证；域名解析生效后，改为 `SPROUT_DOMAIN=sprout.example.com` 与 `SPROUT_PUBLIC_BASE_URL=https://sprout.example.com`，[`Caddyfile`](./deploy/selfhost/Caddyfile) 会自动申请并续期 Let's Encrypt HTTPS 证书，并以 `flush_interval -1` 无缓冲转发 SSE 流式响应。
-4. 在 `miniprogram/config.local.js` 中设置 `envId: 'sprout-selfhost'`、`baseUrl: 'https://sprout.example.com'` 及与 `SPROUT_PUBLISHABLE_KEY` 一致的 `publishableKey`，并在微信公众平台将 `https://sprout.example.com` 加入 `request` 和 `downloadFile` 合法域名。浏览器打开 `https://sprout.example.com/admin` 即可配置大模型供应商密钥。
+4. 在 `miniprogram/config.local.js` 中设置 `envId: 'sprout-selfhost'`、`baseUrl: 'https://sprout.example.com'` 及与 `SPROUT_PUBLISHABLE_KEY` 一致的 `publishableKey`，并在微信公众平台将 `https://sprout.example.com` 加入 `request` 和 `downloadFile` 合法域名。自托管默认将 `anxinya-harness` 绑定在宿主机 `127.0.0.1:9000` 并在 `Caddyfile` 公网入口屏蔽 `/admin`；通过 SSH 隧道（`ssh -L 9000:127.0.0.1:9000 user@server`）访问 `http://127.0.0.1:9000/admin` 即可配置大模型密钥、家庭 AI 权限与成员加入锁。家人到齐后也可直接在小程序「我的」页开启「锁定新成员加入」。
 
 ### 部署与管理云托管服务
 
 1. 在自己的 CloudBase 环境中使用 PostgreSQL 17。新数据库按文件名顺序执行 SQL 迁移。已有部署只执行尚未应用的迁移，并保留线上函数原有的令牌哈希前缀，以便继续识别临时家庭身份。[SQL 迁移](./cloudbase/migrations)
 2. 执行 `docker build -t anxinya-harness harness` 构建镜像。按上表设置环境变量，部署云托管服务 `anxinya-harness`，容器端口设为 `9000`，为小程序启用云托管 OpenAPI 访问。将环境 HTTPS 域名的 `/admin`、`/api/v1/*` 和 `/health` 路由至同一服务，供浏览器访问。健康检查固定返回 `{"ok":true,"service":"anxinya-harness","runtime":"rust"}`。[Dockerfile](./harness/Dockerfile)
 3. 打开 `https://<your-cloudrun-domain>/admin`，登录并填写所用供应商签发的 API 密钥。平台对话和视觉模型均默认使用 Kimi `k3.1-pro`。出厂配置中，用户端可选的六种模型都可直接接收图片。服务端访问 `api.deepseek.com` 时，将对外标识 `deepseek-v4.1-flash` 映射为 `deepseek-v4-flash`。使用原始端点且保留出厂模型列表的旧配置会自动获得新预设。已自定义列表的运营者可按需添加并启用模型 ID。控制台也支持自定义 HTTPS OpenAI／Anthropic 端点、HTTP(S) 出站代理和八个 token 的连通测试。供应商密钥加密保存在 PostgreSQL 中，应妥善备份主密钥。
-4. 在控制台编辑提示词、全局技能，回滚技能修订，配置 stdio／HTTP MCP，一键开放或关闭指定家庭的芽芽 AI 权限（`AI 已开放`／`AI 未开放`），或选择家庭查看记忆、搜索历史与回滚修订。多模态试验区使用临时会话，并支持四档思考强度（关／低／中／高）。外部 MCP 供运营试验区或离线 CLI 使用，消费者工具使用已验证的家庭数据。
-5. `POST /api/v1/admin/login` 接收 `{"password":"…"}`，返回有效期 12 小时的签名 Cookie，带有 `HttpOnly; SameSite=Strict`，HTTPS 下另有 `Secure`。`GET /api/v1/admin/session` 查询登录状态，`POST /api/v1/admin/logout` 清除 Cookie。自动化管理可携带 `Authorization: Bearer <admin-password>`。更换管理密码会使已有会话失效。
+4. 在控制台编辑提示词、全局技能，回滚技能修订，配置 stdio／HTTP MCP，一键开放或关闭指定家庭的芽芽 AI 权限（`AI 已开放`／`AI 未开放`）及新成员加入锁（`PUT /api/v1/admin/families/{code}/join-lock`），或选择家庭查看记忆、搜索历史与回滚修订。多模态试验区使用临时会话，并支持四档思考强度（关／低／中／高）。外部 MCP 供运营试验区或离线 CLI 使用，消费者工具使用已验证的家庭数据。
+5. `POST /api/v1/admin/login` 接收 `{"password":"…"}`（内置防暴力破解滑动窗口限流），返回有效期 12 小时的签名 Cookie，带有 `HttpOnly; SameSite=Strict`，HTTPS 下另有 `Secure`。`GET /api/v1/admin/session` 查询登录状态，`POST /api/v1/admin/logout` 清除 Cookie。自动化管理可携带 `Authorization: Bearer <admin-password>`。更换管理密码会使已有会话失效。
 
 消费者使用公开密钥和调用者的微信 JWT 调用 `anxinya_family_agent_rpc`。平台配置与技能使用 service role 调用 `anxinya_platform_admin_rpc`。运营者选择具体家庭后，使用授权的 `adminOverride` 访问家庭 RPC。开发时显式指定 `--data-dir <dir>` 可使用本机 JSON 存储。旧版本机 SQLite 数据缺少可验证的家庭归属，应单独备份。
 
@@ -191,16 +194,16 @@ Node 测试使用模拟网关。静态校验会在已安装独立 WCC/WCSC 编�
 │   ├── app.js                     # 应用生命周期、分享家庭码捕获与云存储启动引导
 │   ├── app.json                   # WebView 渲染器、页面路由、全局组件与自定义 tabBar 配置
 │   ├── app.wxss                   # 鼠尾草绿与暖米色视觉变量及长辈大字模式样式
-│   ├── custom-tab-bar/            # 四页签 + 居中凸起「+」速记按钮自定义导航栏
+│   ├── custom-tab-bar/            # 五槽对称底栏（日常 · 趋势 ·「＋」· 后勤 · 我的）
 │   ├── assets/                    # 本地矢量插画与示例 WebP 图片资源
 │   ├── components/                # calendar-picker、date-field、baby-header、bottom-sheet 及手记录入组件
-│   ├── pages/                     # home、trends、meals、inventory 四个页签及 moments、nursing、agent 子页面
-│   ├── templates/                 # 共享 WXML 模板（手记、家庭与日期切换）
-│   └── utils/                     # 领域模块（family、family-page、workspace、cloud、store、storage、inventory、records、who）
+│   ├── pages/                     # home、trends、meals、inventory、mine 五个页签及 moments、nursing、agent 子页面
+│   ├── templates/                 # 共享 WXML 模板（手记、家庭、日期切换与后勤双页切换）
+│   └── utils/                     # 领域模块（family、family-page、workspace、cloud、store、storage、inventory、records、who、version）
 ├── scripts/
 │   ├── check-mp.mjs               # 结构完整性、AST、云函数语法、主包体积与官方 WCC/WCSC 编译审计
 │   └── devtools.mjs               # 微信开发者工具 CLI 启动、云函数部署与真机模拟器 E2E 脚本
-└── tests/                         # 自动化测试（home、trends-meals、inventory、jd、family-client、family-cloud、audit）
+└── tests/                         # 自动化测试（home、trends-meals、inventory、mine、jd、family-client、family-cloud、audit）
 ```
 
 ## 开发者联调与上线准备

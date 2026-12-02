@@ -726,14 +726,18 @@
         cfg = await api("providers");
         const d = selector(false, cfg.defaultProvider, cfg.defaultModel),
           v = selector(true, cfg.visionProvider, cfg.visionModel), proxy = proxyField(cfg.proxyConfigured, false),
+          ttsModel = select(["speech-02-turbo", "speech-02-hd", "speech-2.6-turbo", "speech-2.6-hd"], cfg.ttsModel || "speech-02-turbo"),
+          ttsVoice = select(["female-chengshu", "female-tianmei", "presenter_female", "male-qn-jingying"], cfg.ttsVoice || "female-chengshu"),
           steps = input(cfg.maxSteps, "number"), every = input(cfg.reflectEvery, "number");
-        const active = panel("对话与图像",
+        const active = panel("对话、图像与语音",
           wrap("fields", field("默认对话厂商", d.choice), field("默认对话模型", d.models),
-            field("视觉厂商", v.choice), field("多模态视觉模型", v.models)),
+            field("视觉厂商", v.choice), field("多模态视觉模型", v.models),
+            field("MiniMax 语音合成模型", ttsModel), field("默认播报音色", ttsVoice)),
           button("保存选择", async () => {
             await put("providers/config", { defaultProvider: d.choice.value, defaultModel: d.models.value,
-              visionProvider: v.choice.value, visionModel: v.models.value });
-            await reload("对话与视觉模型已保存");
+              visionProvider: v.choice.value, visionModel: v.models.value,
+              ttsModel: ttsModel.value, ttsVoice: ttsVoice.value });
+            await reload("对话、视觉与语音设置已保存");
           }, true));
         active.classList.add("route");
         const cards = wrap("cards");
@@ -910,12 +914,18 @@
         for (const f of families) {
           const code = f.familyCode || f.code || "";
           const enabled = Boolean(f.aiEnabled);
+          const locked = Boolean(f.joinLocked);
           const babyList = (f.babies || f.babyNames || []).filter(Boolean);
           const babyLabel = babyList.length ? babyList.join("、") : (f.familyName || "未命名宝宝");
           const badge = txt(
             "span",
             enabled ? "AI 已开放" : "AI 未开放",
             "badge " + (enabled ? "ai-on" : "ai-off"),
+          );
+          const lockBadge = txt(
+            "span",
+            locked ? "已锁加入" : "开放加入",
+            "badge " + (locked ? "ai-on" : "ai-off"),
           );
           const toggleBtn = button(
             enabled ? "关闭 AI" : "开放 AI",
@@ -928,6 +938,16 @@
             !enabled,
           );
           if (enabled) toggleBtn.classList.add("warn");
+          const lockBtn = button(
+            locked ? "解除锁定" : "锁定加入",
+            async () => {
+              await put("admin/families/" + encodeURIComponent(code) + "/join-lock", {
+                joinLocked: !locked,
+              });
+              await reload((!locked ? "已锁定家庭 " : "已解锁家庭 ") + code + " 的新成员加入");
+            },
+          );
+          if (locked) lockBtn.classList.add("warn");
           const inspectBtn = button(
             selectedFamily === code ? "正在查看记忆" : "查看记忆",
             async () => {
@@ -938,7 +958,7 @@
           cards.append(
             wrap(
               "card",
-              wrap("bar", txt("h3", code, "mono"), badge),
+              wrap("bar", txt("h3", code, "mono"), wrap("row", badge, lockBadge)),
               txt("div", "宝宝：" + babyLabel),
               txt(
                 "p",
@@ -950,7 +970,7 @@
                 "最近活跃：" + (f.updatedAt ? f.updatedAt + " UTC" : "暂无记录"),
                 "fam-meta",
               ),
-              wrap("actions", toggleBtn, inspectBtn),
+              wrap("actions", toggleBtn, lockBtn, inspectBtn),
             ),
           );
         }

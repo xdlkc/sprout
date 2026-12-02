@@ -488,24 +488,31 @@ test('local families preserve separate babies, records, stock, meal slots, vacci
   assert.equal(f2.info().member.nickname, '爸爸')
   await assert.rejects(() => f2.switchFamily('NOPE1234'), /加入/)
 })
-test('all four tabs share an invite and joining applies defaults for the final role', async (t) => {
+test('all five tabs share an invite without a header family pill and joining applies defaults for the final role', async (t) => {
   const h = runtime(t),
     f = h.util('family')
   personal(h, '芽宝')
   const code = f.info().familyCode
   const view = renderer(h)
-  for (const tab of ['home', 'trends', 'meals', 'inventory']) {
+  for (const tab of ['home', 'trends', 'meals', 'inventory', 'mine']) {
     const p = h.show(tab)
-    view.find(p, (n) => n.props.class === 'family-pill').fire()
-    assert.equal(p.data.sheet, 'family')
-    assert.ok(view.find(p, (n) => n.props['open-type'] === 'share'))
+    assert.equal(view.render(p).some((n) => n.props.class?.includes('family-pill')), false)
     assert.deepEqual(p.onShareAppMessage(), {
       title: '邀请加入「芽宝」家庭照护空间 · 家庭码 ' + code,
       path: '/pages/home/index?familyCode=' + code
     })
-    p.copyFamilyCode()
-    assert.equal(h.calls.clipboard.at(-1), code)
-    p.closeSheet()
+    if (tab === 'mine') {
+      assert.ok(view.find(p, (n) => n.props['open-type'] === 'share'))
+      view.find(p, (n) => n.props.class === 'tool copy-code').fire()
+      assert.equal(h.calls.clipboard.at(-1), code)
+    } else {
+      p.openFamily()
+      assert.equal(p.data.sheet, 'family')
+      assert.ok(view.find(p, (n) => n.props['open-type'] === 'share'))
+      p.copyFamilyCode()
+      assert.equal(h.calls.clipboard.at(-1), code)
+      p.closeSheet()
+    }
   }
   f.createFamily()
   const p = h.show('home')

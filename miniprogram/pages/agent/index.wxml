@@ -80,7 +80,13 @@
           <text wx:if="{{msg.notice}}" class="muted">{{msg.notice}}</text>
           <view wx:if="{{msg.state === 'done'}}" class="reply-tools">
             <view class="context-badges"><text wx:for="{{msg.badges}}" wx:key="*this" class="badge">{{item}}</text></view>
-            <button class="copy-reply" data-message="{{mi}}" catchtap="copyReply">复制</button>
+            <view class="reply-actions">
+              <button class="speak-reply {{speakingId === msg.id ? 'active' : ''}}" data-message="{{mi}}" catchtap="speakReply" disabled="{{speakingLoadingId && speakingLoadingId !== msg.id}}">
+                <image class="reply-tool-icon" src="{{speakingId === msg.id ? tools.stop : tools.volume}}" mode="aspectFit" />
+                <text>{{speakingLoadingId === msg.id ? '合成中…' : speakingId === msg.id ? '停止' : '朗读'}}</text>
+              </button>
+              <button class="copy-reply" data-message="{{mi}}" catchtap="copyReply">复制</button>
+            </view>
           </view>
           <view wx:if="{{msg.state === 'stopped' || msg.state === 'failed'}}" class="retry-row">
             <text>{{msg.state === 'stopped' ? '回复已停止' : msg.error}}</text>
@@ -117,17 +123,40 @@
     <view class="composer-toolbar">
       <button class="model-pill" bindtap="openModelSheet" aria-label="选择模型，当前为{{currentModel.label}}">{{currentModel.label}}<image class="pill-chevron" src="{{tools.switch}}" mode="aspectFit" /></button>
       <button class="thinking-pill {{thinkingEffort !== 'off' ? 'active' : ''}}" bindtap="openThinkingSheet" aria-label="选择思考强度，当前为{{currentEffort.label}}">思考 · {{currentEffort.short}}<image class="pill-chevron" src="{{tools.switch}}" mode="aspectFit" /></button>
+      <button class="voice-pill {{autoSpeak ? 'active' : ''}}" bindtap="toggleAutoSpeak" aria-label="自动朗读回复，当前已{{autoSpeak ? '开启' : '关闭'}}">播报 · {{autoSpeak ? '开' : '关'}}</button>
       <button wx:if="{{messages.length}}" class="toolbar-clear" bindtap="resetChat" aria-label="清空当前对话">清空</button>
     </view>
+    <view wx:if="{{recording || transcribing}}" class="voice-bar">
+      <view class="voice-status">
+        <view wx:if="{{recording}}" class="voice-dot"></view>
+        <text>{{transcribing ? '芽芽正在识别语音…' : '正在倾听 ' + recordingLabel}}</text>
+      </view>
+      <view wx:if="{{recording}}" class="voice-bar-actions">
+        <button class="voice-cancel" catchtap="cancelVoice">取消</button>
+        <button class="voice-to-text" catchtap="voiceToDraft">转文字</button>
+      </view>
+    </view>
     <view class="composer-box {{inputFocused ? 'composer-box-focused' : ''}} {{!familyCode || !aiEnabled ? 'composer-box-locked' : ''}}" bindtap="tapComposerBox">
-      <button class="attach" catchtap="addPhotos" aria-label="从相机或相册添加照片" disabled="{{sending || picking || photos.length >= 3 || !familyCode || !aiEnabled}}"><image src="{{tools.camera}}" /></button>
-      <textarea class="question" placeholder="{{familyCode && !aiEnabled ? '开通家庭 AI 权限后即可向芽芽提问…' : '问芽芽，或说说想记的事…'}}"
-        value="{{draft}}" focus="{{focusDraft}}" disabled="{{!familyCode || !aiEnabled}}"
-        adjust-position="{{false}}" show-confirm-bar="{{false}}" hold-keyboard="{{false}}" cursor-spacing="16"
-        maxlength="8000" auto-height bindinput="editDraft" bindfocus="focusInput" bindblur="blurDraft"
-        bindkeyboardheightchange="onKeyboardHeightChange" />
-      <button wx:if="{{sending}}" class="stop" catchtap="stop">停止</button>
-      <button wx:else class="send" disabled="{{contextError || picking || !familyCode || !aiEnabled || (!draft && !photos.length)}}" catchtap="send">发送</button>
+      <button class="attach" catchtap="addPhotos" aria-label="从相机或相册添加照片" disabled="{{sending || picking || recording || transcribing || photos.length >= 3 || !familyCode || !aiEnabled}}"><image src="{{tools.camera}}" /></button>
+      <button class="voice-mode {{voiceMode ? 'active' : ''}}" catchtap="toggleVoiceMode" aria-label="{{voiceMode ? '切换键盘输入' : '切换语音输入'}}" disabled="{{sending || picking || transcribing || !familyCode || !aiEnabled}}"><image src="{{voiceMode ? tools.keyboard : tools.mic}}" /></button>
+      <block wx:if="{{voiceMode}}">
+        <button class="voice-talk {{recording ? 'recording' : ''}}" disabled="{{contextError || sending || picking || transcribing || !familyCode || !aiEnabled}}"
+          bindtouchstart="holdVoiceStart" bindtouchend="holdVoiceEnd" bindtouchcancel="cancelVoice" catchtap="tapVoiceTalk">
+          <image class="voice-talk-icon" src="{{recording ? tools.wave : tools.micActive}}" mode="aspectFit" />
+          <text>{{transcribing ? '正在识别语音…' : recording ? '松开发送 · 或点此发送' : '按住说话，或点一下说'}}</text>
+        </button>
+        <button wx:if="{{sending}}" class="stop" catchtap="stop">停止</button>
+        <button wx:elif="{{photos.length && !recording && !transcribing}}" class="send" disabled="{{contextError || picking || !familyCode || !aiEnabled}}" catchtap="send">发送</button>
+      </block>
+      <block wx:else>
+        <textarea class="question" placeholder="{{familyCode && !aiEnabled ? '开通家庭 AI 权限后即可向芽芽提问…' : '问芽芽，或说说想记的事…'}}"
+          value="{{draft}}" focus="{{focusDraft}}" disabled="{{!familyCode || !aiEnabled}}"
+          adjust-position="{{false}}" show-confirm-bar="{{false}}" hold-keyboard="{{false}}" cursor-spacing="16"
+          maxlength="8000" auto-height bindinput="editDraft" bindfocus="focusInput" bindblur="blurDraft"
+          bindkeyboardheightchange="onKeyboardHeightChange" />
+        <button wx:if="{{sending}}" class="stop" catchtap="stop">停止</button>
+        <button wx:else class="send" disabled="{{contextError || picking || !familyCode || !aiEnabled || (!draft && !photos.length)}}" catchtap="send">发送</button>
+      </block>
     </view>
   </view>
   <bottom-sheet id="model-sheet" visible="{{sheet === 'model'}}" title="选择模型" large="{{large}}" bind:dismiss="closeSheet">

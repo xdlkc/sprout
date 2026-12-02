@@ -87,9 +87,9 @@ function formatBatchRow(draft, idx, resolving = false) {
   }
 }
 
-Page(
-  create(3, {
+const pageDef = create(3, {
     data: {
+      logisticsTab: 'inventory',
       categories: ['全部', ...inv.categories],
       categoryTabs: [{ name: '全部', count: 0 }, ...inv.categories.map((name) => ({ name, count: 0 }))],
       itemCats: inv.categories,
@@ -107,6 +107,14 @@ Page(
       batchItems: [],
       resolvingJd: false,
       moreFields: false
+    },
+    shown() {
+      const app = typeof getApp === 'function' && getApp()
+      if (app?.globalData) app.globalData.lastLogisticsTab = 'inventory'
+    },
+    switchLogistics(e) {
+      const tab = e.currentTarget.dataset.tab
+      if (tab && tab !== this.data.logisticsTab) wx.switchTab({ url: '/pages/' + tab + '/index' })
     },
     view(b) {
       const q = this.data.query.trim().toLowerCase(),
@@ -515,5 +523,9 @@ Page(
     copyLink() {
       if (this.data.selectedItem.url) media.copy(this.data.selectedItem.url, '已复制')
     }
-  })
-)
+})
+pageDef.syncBar = function () {
+  const bar = this.getTabBar && this.getTabBar()
+  if (bar) bar.setData({ selected: 3, large: store.load().large, covered: Boolean(this.data.sheet) })
+}
+Page(pageDef)

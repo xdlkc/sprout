@@ -105,6 +105,11 @@ test('structural checks reject broken native project fixtures', async (t) => {
       app.pages = app.pages.filter((p) => p !== 'pages/agent/index')
       return JSON.stringify(app)
     }, /芽芽智能助手子页面/],
+    ['require the mine tab page', 'miniprogram/app.json', (x) => {
+      const app = JSON.parse(x)
+      app.pages = app.pages.filter((p) => p !== 'pages/mine/index')
+      return JSON.stringify(app)
+    }, /缺少主页签|tabBar/],
     ['reject nursing replacing an existing tab', 'miniprogram/app.json', (x) => {
       const app = JSON.parse(x)
       app.tabBar.list[2].pagePath = 'pages/nursing/index'

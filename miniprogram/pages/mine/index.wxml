@@ -1,0 +1,249 @@
+<page-meta page-style="{{sheet ? 'overflow:hidden' : ''}}" />
+<view class="screen {{large ? 'elder' : ''}}">
+  <view wx:if="{{startupError}}" class="startup-error panel">
+    <text class="h3">手记暂时无法读取</text>
+    <view class="muted group">{{startupError}}</view>
+    <button class="primary" bindtap="retryJournal">重新读取</button>
+  </view>
+  <block wx:else>
+    <baby-header
+      id="baby-header"
+      name="{{babyName}}"
+      birth="{{birth}}"
+      demo="{{demo}}"
+      large="{{large}}"
+      bind:profiles="openProfiles"
+      bind:mode="setMode"
+      bind:home="goHome"
+    />
+    <view class="page-body mine-body">
+      <view id="mine-family-section" class="card mine-card">
+        <view class="between card-head">
+          <view class="card-title-group">
+            <view class="card-icon-badge"><image class="icon sm" src="{{ui.heart}}" mode="aspectFit" /></view>
+            <text class="h2">家庭空间与身份</text>
+          </view>
+        </view>
+        <view class="between caregiver-bar">
+          <view class="caregiver-info">
+            <text class="muted">我的照护身份</text>
+            <view class="h3 caregiver-name">{{caregiverLabel}}</view>
+          </view>
+          <button class="tool member-edit" bindtap="openMemberPrefs">修改身份</button>
+        </view>
+        <view class="family-card mine-family-card">
+          <text class="field-label">8位家庭码</text>
+          <text class="family-code" user-select>{{space.familyCode}}</text>
+          <view class="actions">
+            <button class="tool copy-code" bindtap="copyFamilyCode">复制家庭码</button>
+            <button class="tool share-family" open-type="share">微信邀请家人</button>
+          </view>
+          <view class="between join-lock-row">
+            <view class="fill">
+              <view class="row wrap join-lock-head">
+                <text class="pref-title">锁定新成员加入</text>
+                <text wx:if="{{space.joinLocked}}" class="badge ok">已锁门</text>
+              </view>
+              <view class="muted pref-desc">{{space.joinLocked ? '仅现有成员可同步，凭家庭码无法新加入' : '家人到齐后建议开启，防止家庭码外泄被陌生人加入'}}</view>
+            </view>
+            <switch
+              id="mine-join-lock-switch"
+              class="pref-switch-ctrl"
+              color="#306650"
+              checked="{{space.joinLocked}}"
+              disabled="{{familyBusy}}"
+              bindchange="toggleJoinLock"
+            />
+          </view>
+        </view>
+        <view class="mine-block">
+          <view class="between block-head">
+            <text class="field-label no-gap">家庭成员（{{space.members.length}}）</text>
+            <button wx:if="{{space.local}}" class="tool add-local-member" bindtap="openLocalMember">添加本机照护人</button>
+          </view>
+          <view class="tags">
+            <block wx:for="{{space.members}}" wx:key="id">
+              <button
+                wx:if="{{space.local && space.members.length > 1}}"
+                class="pill {{item.self ? 'on' : ''}}"
+                data-id="{{item.id}}"
+                bindtap="localMemberTap"
+              >{{item.nickname}}{{item.self ? '（我）' : ''}}</button>
+              <text wx:else class="badge ok">{{item.nickname}}{{item.self ? '（我）' : ''}}</text>
+            </block>
+          </view>
+        </view>
+        <view wx:if="{{space.families.length > 1}}" class="mine-block">
+          <text class="field-label">切换家庭</text>
+          <view class="actions">
+            <button
+              wx:for="{{space.families}}"
+              wx:key="familyCode"
+              class="pill family-switch-pill {{space.familyCode === item.familyCode ? 'on' : ''}}"
+              data-code="{{item.familyCode}}"
+              bindtap="switchSpace"
+            >{{item.familyName}} · {{item.familyCode}}</button>
+          </view>
+        </view>
+        <view class="mine-block sync-box">
+          <text class="badge sync-badge {{space.connected ? 'ok' : ''}}">{{syncStatusText}}</text>
+          <view class="actions sync-actions">
+            <button wx:if="{{!space.env}}" class="tool sync-now" bindtap="syncNow" disabled="{{familyBusy}}">{{familyBusy ? '同步中…' : '立即同步'}}</button>
+            <button wx:if="{{space.env}}" class="tool" bindtap="openSavedSpace">打开家庭云空间</button>
+            <block wx:for="{{space.archives}}" wx:key="*this">
+              <button wx:if="{{item !== space.env}}" class="tool" data-archive="{{item}}" bindtap="openSavedSpace">查看本机旧手记{{space.archives.length > 1 ? ' · ' + item : ''}}</button>
+            </block>
+          </view>
+        </view>
+        <view class="actions family-actions mine-family-actions">
+          <button class="secondary join-space" bindtap="openJoin">输入家庭码加入</button>
+          <button class="tool new-space" bindtap="newFamily">新建独立家庭</button>
+        </view>
+      </view>
+
+      <view id="mine-babies-section" class="card mine-card">
+        <view class="between card-head">
+          <view class="card-title-group">
+            <view class="card-icon-badge"><image class="icon sm" src="{{ui.baby}}" mode="aspectFit" /></view>
+            <text class="h2">宝宝档案管理</text>
+          </view>
+          <button class="tool add-baby" bindtap="editProfile">＋ 添加宝宝</button>
+        </view>
+        <view class="baby-list">
+          <view wx:for="{{babyProfiles}}" wx:key="id" class="baby-row {{item.active ? 'active' : ''}}">
+            <button class="baby-select" data-id="{{item.id}}" bindtap="switchProfile">
+              <view class="row wrap">
+                <text class="h3 profile-name">{{item.name}}</text>
+                <text wx:if="{{item.active}}" class="badge ok">当前</text>
+                <text wx:if="{{item.demo}}" class="tag">示例</text>
+              </view>
+              <text class="muted baby-meta">{{item.birth}} 出生 · {{item.ageLabel}} · {{item.sexLabel}} · {{item.delivery}}</text>
+            </button>
+            <view class="baby-ops">
+              <button class="tool baby-edit" data-id="{{item.id}}" bindtap="editProfile">编辑</button>
+              <button wx:if="{{item.canDelete}}" class="tool baby-delete" data-id="{{item.id}}" bindtap="confirmDeleteProfile">删除</button>
+            </view>
+          </view>
+        </view>
+      </view>
+
+      <view id="mine-prefs-section" class="card mine-card">
+        <view class="between card-head">
+          <view class="card-title-group">
+            <view class="card-icon-badge"><image class="icon sm" src="{{ui.sun}}" mode="aspectFit" /></view>
+            <text class="h2">个性化偏好</text>
+          </view>
+        </view>
+        <view id="mine-size-group" class="pref-item">
+          <view class="between pref-head">
+            <text class="pref-title">界面字号</text>
+            <text class="muted">{{large ? '长辈大字版' : '标准模式'}}</text>
+          </view>
+          <view class="segment">
+            <button class="{{!large ? 'on' : ''}}" data-size="normal" aria-pressed="{{!large}}" bindtap="prefSizeTap">标准模式</button>
+            <button class="{{large ? 'on' : ''}}" data-size="large" aria-pressed="{{large}}" bindtap="prefSizeTap">长辈大字版</button>
+          </view>
+        </view>
+        <view class="between pref-item pref-switch-row">
+          <view class="fill">
+            <text class="pref-title">触感震动</text>
+            <view class="muted pref-desc">记录保存与快捷操作时提供轻柔触感反馈</view>
+          </view>
+          <switch
+            id="mine-haptic-switch"
+            class="pref-switch-ctrl"
+            color="#306650"
+            checked="{{prefs.haptic}}"
+            data-field="haptic"
+            bindchange="prefHapticChange"
+          />
+        </view>
+        <view id="mine-volume-group" class="pref-item">
+          <view class="between pref-head">
+            <text class="pref-title">瓶喂快捷奶量</text>
+            <text class="muted digit">{{prefs.defaultBottleMl}} ml</text>
+          </view>
+          <view class="pref-volumes">
+            <button
+              wx:for="{{volumeOptions}}"
+              wx:key="ml"
+              class="pill soft {{prefs.defaultBottleMl === item.ml ? 'on' : ''}}"
+              data-ml="{{item.ml}}"
+              aria-pressed="{{prefs.defaultBottleMl === item.ml}}"
+              bindtap="prefVolumeTap"
+            >{{item.label}}</button>
+          </view>
+        </view>
+        <view id="mine-filter-group" class="pref-item">
+          <view class="between pref-head">
+            <text class="pref-title">默认时间线筛选</text>
+            <text class="muted">{{prefs.defaultFilter}}</text>
+          </view>
+          <view class="segment">
+            <button
+              wx:for="{{filterOptions}}"
+              wx:key="*this"
+              class="{{prefs.defaultFilter === item ? 'on' : ''}}"
+              data-filter="{{item}}"
+              aria-pressed="{{prefs.defaultFilter === item}}"
+              bindtap="prefFilterTap"
+            >{{item}}</button>
+          </view>
+        </view>
+        <view class="pref-item">
+          <view class="between pref-switch-row">
+            <view class="fill">
+              <text class="pref-title">芽芽 AI 语音自动播报</text>
+              <view class="muted pref-desc">开启后，芽芽智能助手生成回复会自动朗读</view>
+            </view>
+            <switch
+              id="mine-autospeak-switch"
+              class="pref-switch-ctrl"
+              color="#306650"
+              checked="{{autoSpeak}}"
+              data-field="autoSpeak"
+              bindchange="toggleAutoSpeak"
+            />
+          </view>
+          <button class="secondary full agent-shortcut" bindtap="openAgent">打开芽芽智能助手</button>
+        </view>
+      </view>
+
+      <view id="mine-about-section" class="card mine-card">
+        <view class="between about-head">
+          <view class="about-brand">
+            <view class="about-logo"><image src="/assets/sprout.svg" mode="aspectFit" /></view>
+            <view class="fill">
+              <text class="h2">安芽记 · Sprout</text>
+              <text class="muted about-tagline">温暖克制的家庭育儿日常手记</text>
+            </view>
+          </view>
+          <view class="version-badges">
+            <text class="badge ok version-tag">{{versionInfo.displayVersion}}</text>
+            <text class="badge env-tag">{{versionInfo.envLabel}}</text>
+          </view>
+        </view>
+        <text class="field-label">近期版本亮点</text>
+        <view class="highlight-list">
+          <view wx:for="{{highlights}}" wx:key="*this" class="highlight-item">
+            <text class="bullet highlight-dot"></text>
+            <text class="fill">{{item}}</text>
+          </view>
+        </view>
+        <view class="disclaimer-box">
+          健康参考说明：安芽记基于世界卫生组织（WHO）儿童生长标准与公开儿科照护指南提供日常记录与趋势参考，不构成医疗诊断或治疗建议。若宝宝出现发热、精神萎靡、排便异常等不适，请及时前往正规医院儿科门急诊就医。
+        </view>
+        <view class="actions about-actions">
+          <button class="tool privacy-btn" bindtap="openPrivacyContract">
+            <image class="icon sm" src="{{ui.shield}}" mode="aspectFit" />
+            查看隐私保护指引
+          </button>
+        </view>
+      </view>
+    </view>
+    <bottom-sheet visible="{{!!sheet}}" title="{{sheetTitle}}" large="{{large}}" bind:dismiss="closeSheet">
+      <include src="../../templates/journal.wxml" />
+    </bottom-sheet>
+  </block>
+</view>
+<privacy-prompt id="privacy-prompt" large="{{large}}" />

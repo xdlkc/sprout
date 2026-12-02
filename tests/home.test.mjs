@@ -117,7 +117,7 @@ test('date arrows and return to today share the selected day across tabs and sto
   assert.equal(h.show('home').data.day, today)
 })
 
-test('App, four native tab pages, example profiles, global date, large text and the center button', (t) => {
+test('App, five native tab pages, example profiles, global date, large text and the center button', (t) => {
   const h = runtime(t),
     home = h.show('home')
   assert.equal(home.data.babyName, '小芽')
@@ -131,12 +131,12 @@ test('App, four native tab pages, example profiles, global date, large text and 
   const date = h.util('date')
   const past = date.shift(date.dateKey(), -1)
   home.dateChange(change(past))
-  for (const [index, name] of ['home', 'trends', 'meals', 'inventory'].entries()) {
+  for (const [index, name] of ['home', 'trends', 'meals', 'inventory', 'mine'].entries()) {
     const p = h.show(name),
       bar = p.getTabBar()
     assert.equal(p.data.day, past)
     assert.equal(p.data.large, true)
-    assert.deepEqual([bar.data.selected, bar.data.large], [[0, 1, 3, 4][index], true])
+    assert.deepEqual([bar.data.selected, bar.data.large], [[0, 1, 3, 3, 4][index], true])
     bar.tap(tap({ page: 'quick' }))
     assert.equal(p.data.sheet, 'quick')
     assert.equal(bar.data.covered, true)
@@ -480,4 +480,67 @@ test('retroactive feeding and sleep persist on selected dates and split sleep ac
   assert.throws(() => s.timer('sleep', 'start', { day: '2026-06-12' }), /历史日期/)
   p.statTap(tap({ index: 3 }))
   assert.equal(p.data.detailRows.length, 1)
+})
+
+test('compact baby-header renders single-line controls without brand text or family pill and dispatches home, profile and mode events', (t) => {
+  const h = runtime(t, {
+    setupWx(wx) {
+      wx.getWindowInfo = () => ({ pixelRatio: 2, windowWidth: 390, windowHeight: 844, statusBarHeight: 47 })
+      wx.getMenuButtonBoundingClientRect = () => ({ top: 51, bottom: 83, left: 296, height: 32 })
+    }
+  })
+  const home = h.show('home'),
+    view = renderer(h),
+    date = h.util('date')
+
+  const headerNodes = (page) => {
+    const all = view.render(page)
+    const host = all.find((n) => n.tag === 'baby-header')
+    assert.ok(host?.component)
+    return { host, comp: host.component, inner: all.filter((n) => n.owner === host.component) }
+  }
+
+  const first = headerNodes(home)
+  assert.deepEqual(first.comp.data.inset, { top: 51, height: 32, rightPad: 102 })
+  assert.equal(first.inner.some((n) => /安心芽|标准模式|长辈大字版|家庭空间/.test(n.text || '')), false)
+  assert.equal(first.inner.some((n) => /\b(?:modes|family-pill)\b/.test(n.props.class || '')), false)
+
+  const babyLabel = first.inner.find((n) => n.props.class === 'baby-label')
+  assert.match(babyLabel.text, /^小芽 · \S+/)
+  assert.equal(first.inner.find((n) => n.props.class === 'baby-demo')?.text, '示例')
+
+  // Single-pill text-size toggle switches between standard and large modes across tabs
+  const modePill = first.inner.find((n) => n.props.class?.trim() === 'mode-pill')
+  assert.equal(modePill.text, '大字')
+  assert.equal(modePill.dataset.mode, 'large')
+  modePill.fire()
+  assert.equal(home.data.large, true)
+
+  const elder = headerNodes(home)
+  const activeModePill = elder.inner.find((n) => n.props.class?.trim() === 'mode-pill active')
+  assert.equal(activeModePill.text, '大字✓')
+  assert.equal(activeModePill.dataset.mode, 'normal')
+  activeModePill.fire()
+  assert.equal(home.data.large, false)
+
+  // Baby profile capsule opens the profiles sheet
+  headerNodes(home).inner.find((n) => n.props.class === 'baby').fire()
+  assert.equal(home.data.sheet, 'profiles')
+  home.closeSheet()
+
+  // Sprout brand button returns from Trends on a historical date back to Home on today
+  const past = date.shift(home.data.today, -2)
+  const trends = h.show('trends')
+  trends.dateChange(change(past))
+  assert.equal(trends.data.day, past)
+  headerNodes(trends).inner.find((n) => n.props.class === 'brand').fire()
+  assert.equal(h.current(), home)
+  assert.equal(home.data.day, home.data.today)
+
+  // Converting to a personal baby updates ageLabel and hides the demo badge
+  personal(h, '小满儿')
+  home.refresh()
+  const personalHeader = headerNodes(home)
+  assert.equal(personalHeader.inner.find((n) => n.props.class === 'baby-label').text, '小满儿 · 2个月4天')
+  assert.equal(personalHeader.inner.some((n) => n.props.class === 'baby-demo'), false)
 })

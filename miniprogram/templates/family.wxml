@@ -6,6 +6,13 @@
       <button class="tool" bindtap="copyFamilyCode">复制家庭码</button>
       <button class="tool" open-type="share">微信转发邀请家人</button>
     </view>
+    <view class="between group">
+      <view class="fill">
+        <text class="field-label">锁定新成员加入</text>
+        <view class="muted">{{space.joinLocked ? '已锁门：凭家庭码无法新加入' : '开启后仅现有成员可同步'}}</view>
+      </view>
+      <switch id="sheet-join-lock-switch" color="#306650" checked="{{space.joinLocked}}" disabled="{{familyBusy}}" bindchange="toggleJoinLock" />
+    </view>
   </view>
   <view class="group">
     <text class="field-label">家庭成员</text>

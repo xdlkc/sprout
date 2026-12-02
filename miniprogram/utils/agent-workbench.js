@@ -39,12 +39,19 @@ function preferences() {
     currentModel: models.find((m) => m.id === saved?.modelId) || models[0],
     thinkingEffort,
     currentEffort,
-    thinking: thinkingEffort !== 'off'
+    thinking: thinkingEffort !== 'off',
+    autoSpeak: Boolean(saved?.autoSpeak)
   }
 }
-function savePreferences(modelId, effortOrThinking) {
+function savePreferences(modelId, effortOrThinking, autoSpeak) {
   const thinkingEffort = normalizeThinkingEffort(effortOrThinking)
-  wx.setStorageSync(prefsKey, { modelId, thinkingEffort, thinking: thinkingEffort !== 'off' })
+  let nextAutoSpeak = autoSpeak
+  if (typeof nextAutoSpeak !== 'boolean') {
+    try { nextAutoSpeak = Boolean(wx.getStorageSync(prefsKey)?.autoSpeak) } catch (_) { nextAutoSpeak = false }
+  }
+  const payload = { modelId, thinkingEffort, thinking: thinkingEffort !== 'off' }
+  if (nextAutoSpeak) payload.autoSpeak = true
+  wx.setStorageSync(prefsKey, payload)
 }
 
 const scenes = {

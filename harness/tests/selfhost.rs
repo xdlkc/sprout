@@ -102,6 +102,15 @@ struct Fixture {
 
 impl Fixture {
     async fn start(public_base_url: &str, app_role: &str) -> Self {
+        Self::start_opts(public_base_url, app_role, false, false).await
+    }
+
+    async fn start_opts(
+        public_base_url: &str,
+        app_role: &str,
+        allow_anon_rpc: bool,
+        admin_local_only: bool,
+    ) -> Self {
         let pg = PgWireServer::start().await;
         let (wx, wx_url) = WxMock::start().await;
         let media_dir = TempDir::new().unwrap();
@@ -115,13 +124,15 @@ impl Fixture {
             wechat_appid: WX_APPID.into(),
             wechat_secret: WX_SECRET.into(),
             wechat_api_url: wx_url,
+            allow_anon_rpc,
             cos: None,
         }
         .validated(ADMIN_PASS)
         .unwrap();
         let app = App::with_security(
             StoreBackend::SelfHost(Box::new(SelfHost::new(cfg).unwrap())),
-            Security::new(MASTER_KEY.into(), ADMIN_PASS.into()),
+            Security::new(MASTER_KEY.into(), ADMIN_PASS.into())
+                .with_admin_local_only(admin_local_only),
             vendor_tls::roots(),
         )
         .unwrap();
@@ -239,6 +250,7 @@ fn selfhost_config_enforces_secret_separation_length_and_non_superuser_role() {
         wechat_appid: WX_APPID.into(),
         wechat_secret: WX_SECRET.into(),
         wechat_api_url: "https://api.weixin.qq.com/sns/jscode2session".into(),
+        allow_anon_rpc: false,
         cos: None,
     };
 
@@ -403,7 +415,28 @@ async fn wechat_auth_exchange_single_use_ticket_refresh_rotation_and_tamper_reje
 #[tokio::test]
 async fn direct_postgres_enforces_local_role_jwt_claims_provisional_migration_and_cross_family_rls()
 {
-    let f = Fixture::start("https://sprout.example.com", "anxinya_app").await;
+    // Default production configuration (`allow_anon_rpc = false`) rejects publishableKey on anxinya_rpc
+    let strict = Fixture::start("https://sprout.example.com", "anxinya_app").await;
+    let (st_anon, _, err_anon) = strict
+        .json_req(
+            "POST",
+            "/v1/rdb/rest/rpc/anxinya_rpc",
+            Some(PUB_KEY),
+            &[],
+            Some(json!({
+                "payload": {
+                    "action": "previewFamily",
+                    "familyCode": "ALPHA001",
+                    "clientToken": "ax_scripted_token_attempt_1234567890"
+                }
+            })),
+        )
+        .await;
+    assert_eq!(st_anon, StatusCode::UNAUTHORIZED, "{err_anon}");
+    assert_eq!(err_anon["error"], "WECHAT_AUTH_REQUIRED");
+    assert!(strict.pg.transactions().is_empty());
+
+    let f = Fixture::start_opts("https://sprout.example.com", "anxinya_app", true, false).await;
     let client_token = "ax_provisional_device_token_1234567890";
 
     // 1. Provisional anonymous device creates family ALPHA001 using publishableKey
@@ -1052,4 +1085,224 @@ async fn public_base_url_override_jd_page_alias_and_selfhost_secret_scrubbing() 
     assert!(!msg.contains(JWT_SECRET), "{msg}");
     assert!(!msg.contains(WX_SECRET), "{msg}");
     assert!(!msg.contains("test-pg-secret"), "{msg}");
+}
+
+#[tokio::test]
+async fn join_lock_rate_limiting_and_admin_local_only_surface_hardening() {
+    let f = Fixture::start_opts("https://sprout.example.com", "anxinya_app", false, true).await;
+
+    let mother = f.login_wechat("wx-lock-m", "oLock_Mother").await;
+    let mother_jwt = mother["access_token"].as_str().unwrap();
+    let father = f.login_wechat("wx-lock-d", "oLock_Father").await;
+    let father_jwt = father["access_token"].as_str().unwrap();
+    let stranger = f.login_wechat("wx-lock-s", "oLock_Stranger").await;
+    let stranger_jwt = stranger["access_token"].as_str().unwrap();
+
+    // 1. Mother creates family LOCKED01, Father joins while unlocked, then Mother enables join lock
+    let (st, _, created) = f
+        .json_req(
+            "POST",
+            "/v1/rdb/rest/rpc/anxinya_rpc",
+            Some(mother_jwt),
+            &[("x-forwarded-for", "203.0.113.10")],
+            Some(json!({
+                "payload": {
+                    "action": "createFamily",
+                    "familyCode": "LOCKED01",
+                    "snapshot": {"babies": [{"id": "b1", "name": "晨宝", "records": [], "days": {}}]}
+                }
+            })),
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(created["joinLocked"], false);
+
+    let (st, _, joined_dad) = f
+        .json_req(
+            "POST",
+            "/v1/rdb/rest/rpc/anxinya_rpc",
+            Some(father_jwt),
+            &[("x-forwarded-for", "203.0.113.11")],
+            Some(json!({
+                "payload": {
+                    "action": "joinFamily",
+                    "familyCode": "LOCKED01",
+                    "member": {"role": "爸爸", "nickname": "晨爸"}
+                }
+            })),
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(joined_dad["members"].as_array().unwrap().len(), 2);
+
+    // Outsider cannot lock someone else's family
+    let (st, _, denied_lock) = f
+        .json_req(
+            "POST",
+            "/v1/rdb/rest/rpc/anxinya_rpc",
+            Some(stranger_jwt),
+            &[("x-forwarded-for", "198.51.100.77")],
+            Some(json!({
+                "payload": {"action": "setJoinLock", "familyCode": "LOCKED01", "joinLocked": true}
+            })),
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(denied_lock["error"]["code"], "FORBIDDEN");
+
+    // Mother locks family
+    let (st, _, locked_state) = f
+        .json_req(
+            "POST",
+            "/v1/rdb/rest/rpc/anxinya_rpc",
+            Some(mother_jwt),
+            &[("x-forwarded-for", "203.0.113.10")],
+            Some(json!({
+                "payload": {"action": "setJoinLock", "familyCode": "LOCKED01", "joinLocked": true}
+            })),
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(locked_state["joinLocked"], true);
+
+    // Outsider with leaked code is blocked on BOTH previewFamily (no baby name leaked!) and joinFamily
+    for action in ["previewFamily", "joinFamily"] {
+        let (st, _, blocked) = f
+            .json_req(
+                "POST",
+                "/v1/rdb/rest/rpc/anxinya_rpc",
+                Some(stranger_jwt),
+                &[("x-forwarded-for", "198.51.100.77")],
+                Some(json!({"payload": {"action": action, "familyCode": "LOCKED01"}})),
+            )
+            .await;
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(
+            blocked["error"]["code"], "FAMILY_LOCKED",
+            "{action}: {blocked}"
+        );
+        assert!(blocked.get("babyNames").is_none());
+    }
+
+    // Existing member Father can still preview & idempotently re-sync joinFamily while locked
+    let (st, _, dad_rejoin) = f
+        .json_req(
+            "POST",
+            "/v1/rdb/rest/rpc/anxinya_rpc",
+            Some(father_jwt),
+            &[("x-forwarded-for", "203.0.113.11")],
+            Some(json!({
+                "payload": {
+                    "action": "joinFamily",
+                    "familyCode": "LOCKED01",
+                    "member": {"role": "爸爸", "nickname": "大晨爸"}
+                }
+            })),
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(dad_rejoin["member"]["nickname"], "大晨爸");
+
+    // 2. Family code enumeration rate limit triggers after 15 attempts even if client spoofs leading X-Forwarded-For
+    for attempt in 0..16 {
+        let spoofed_xff = format!("10.0.0.{attempt}, 198.51.100.99");
+        let (st, _, resp) = f
+            .json_req(
+                "POST",
+                "/v1/rdb/rest/rpc/anxinya_rpc",
+                Some(stranger_jwt),
+                &[("x-forwarded-for", &spoofed_xff)],
+                Some(json!({"payload": {"action": "previewFamily", "familyCode": "MISSING9"}})),
+            )
+            .await;
+        assert_eq!(st, StatusCode::OK);
+        if attempt >= 13 {
+            // Stranger already used 2 attempts above + 13 here = 15 total; 16th (attempt=13) hits RATE_LIMITED!
+            assert_eq!(
+                resp["error"]["code"], "RATE_LIMITED",
+                "attempt {attempt}: {resp}"
+            );
+        }
+    }
+
+    // 3. Admin local-only blocks proxied / public Host requests with 404, while allowing SSH tunnel (Host: 127.0.0.1:9000)
+    let (st_root, _, root_pub) = f
+        .json_req(
+            "GET",
+            "/",
+            None,
+            &[
+                ("x-forwarded-for", "203.0.113.50"),
+                ("host", "82.156.44.233"),
+            ],
+            None,
+        )
+        .await;
+    assert_eq!(st_root, StatusCode::OK);
+    assert_eq!(root_pub["ok"], true);
+
+    for blocked_uri in ["/admin", "/api/v1/admin/families", "/api/v1/providers"] {
+        let (st_ext, _, _) = f
+            .json_req(
+                "GET",
+                blocked_uri,
+                Some(ADMIN_PASS),
+                &[("x-forwarded-for", "203.0.113.50")],
+                None,
+            )
+            .await;
+        assert_eq!(st_ext, StatusCode::NOT_FOUND, "proxied {blocked_uri}");
+
+        let (st_host, _, _) = f
+            .json_req(
+                "GET",
+                blocked_uri,
+                Some(ADMIN_PASS),
+                &[("host", "sprout.example.com")],
+                None,
+            )
+            .await;
+        assert_eq!(
+            st_host,
+            StatusCode::NOT_FOUND,
+            "non-loopback host {blocked_uri}"
+        );
+    }
+
+    // SSH tunnel access (Host: 127.0.0.1:9000, no proxy headers) succeeds and can toggle joinLock
+    let (st_tun, _, unlocked_by_admin) = f
+        .json_req(
+            "PUT",
+            "/api/v1/admin/families/LOCKED01/join-lock",
+            Some(ADMIN_PASS),
+            &[("host", "127.0.0.1:9000")],
+            Some(json!({"joinLocked": false})),
+        )
+        .await;
+    assert_eq!(st_tun, StatusCode::OK, "{unlocked_by_admin}");
+    assert_eq!(unlocked_by_admin["joinLocked"], false);
+
+    // 4. Admin login brute-force rate limit locks out after 8 wrong passwords -> HTTP 429
+    for i in 0..8 {
+        let (st_bad, _, _) = f
+            .json_req(
+                "POST",
+                "/api/v1/admin/login",
+                None,
+                &[("host", "127.0.0.1:9000")],
+                Some(json!({"password": format!("wrong-pass-{i}")})),
+            )
+            .await;
+        assert_eq!(st_bad, StatusCode::UNAUTHORIZED);
+    }
+    let (st_locked, _, err_locked) = f
+        .json_req(
+            "POST",
+            "/api/v1/admin/login",
+            None,
+            &[("host", "127.0.0.1:9000")],
+            Some(json!({"password": ADMIN_PASS})),
+        )
+        .await;
+    assert_eq!(st_locked, StatusCode::TOO_MANY_REQUESTS, "{err_locked}");
 }
