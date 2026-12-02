@@ -177,7 +177,7 @@ Page({
     }
   },
   goFamilySetup() {
-    wx.switchTab({ url: '/pages/home/index' })
+    wx.switchTab({ url: '/pages/mine/index' })
   },
   copyGateCode() {
     if (this.data.familyCode) media.copy(this.data.familyCode, '家庭码已复制')
@@ -202,7 +202,7 @@ Page({
   },
   guardAiAccess() {
     if (!this.data.familyCode) {
-      media.toast('请先前往首页创建或加入家庭空间')
+      media.toast('请先前往「我的」页创建或加入家庭空间')
       return false
     }
     if (!this.data.aiEnabled) {

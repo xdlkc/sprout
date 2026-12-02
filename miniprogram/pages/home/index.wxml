@@ -49,9 +49,6 @@
               <text class="num digit">{{item.value}}</text>
               <text class="unit">{{item.unit}}</text>
             </view>
-            <view wx:if="{{index === 0}}" class="progress">
-              <view class="progress-fill" style="width:{{milkPercent}}%;background:#cf916c"></view>
-            </view>
           </button>
         </view>
       </view>
@@ -98,7 +95,7 @@
               <text wx:if="{{forecast.feeding.nextWindow}}" class="forecast-window digit">{{forecast.feeding.nextWindow}}</text>
             </view>
             <view wx:if="{{forecast.feeding.volume.ready}}" class="forecast-sub">
-              <text>预计单次 {{forecast.feeding.volume.nextBottleMl}} ml · 全天约 {{forecast.feeding.volume.predictedTotalMl}} ml{{forecast.feeding.volume.remainingMl > 0 ? ' · 还需约 ' + forecast.feeding.volume.remainingMl + ' ml' : ''}}</text>
+              <text>预计单次 {{forecast.feeding.volume.nextBottleMl}} ml · 近期全天参考约 {{forecast.feeding.volume.predictedTotalMl}} ml（非摄入目标，按需喂养）</text>
             </view>
           </view>
           <view class="forecast-row forecast-row-poop">
@@ -161,7 +158,7 @@
               class="micro"
               data-type="{{item.type}}"
               catchtap="quickLog"
-              aria-label="快速记录{{item.label}}"
+              aria-label="快速记录 {{item.type === 'bottle' ? defaultBottleMl + ' ml 瓶喂' : item.label}}"
             >
               <view>＋</view>
             </button>
@@ -228,23 +225,21 @@
               <text class="muted">昼夜喂养间隔</text>
               <text>白天约 {{forecast.feeding.dayIntervalMin}} 分钟 / 夜间约 {{forecast.feeding.nightIntervalMin}} 分钟</text>
             </view>
-            <view class="forecast-kv">
+            <view wx:if="{{forecast.feeding.volume.ready}}" class="forecast-kv">
               <text class="muted">单次瓶喂参考</text>
               <text class="digit">{{forecast.feeding.volume.nextBottleMl}} ml（{{forecast.feeding.volume.rangeMl[0]}}–{{forecast.feeding.volume.rangeMl[1]}} ml）</text>
             </view>
           </view>
-          <view class="forecast-milk-box">
+          <view wx:if="{{forecast.feeding.volume.ready}}" class="forecast-milk-box">
             <view class="between wrap forecast-milk-head">
-              <text class="muted">全天瓶喂进度</text>
-              <text class="digit">已喝 {{forecast.feeding.volume.loggedMl}} / 预计 {{forecast.feeding.volume.predictedTotalMl}} ml</text>
-            </view>
-            <view class="progress">
-              <view class="progress-fill" style="width:{{forecast.feeding.volume.progressPercent}}%;background:#cf916c"></view>
+              <text class="muted">近期瓶喂参考</text>
+              <text class="digit">已记录 {{forecast.feeding.volume.loggedMl}} ml · 近期全天参考约 {{forecast.feeding.volume.predictedTotalMl}} ml</text>
             </view>
             <view wx:if="{{forecast.feeding.volume.remainingMl > 0}}" class="forecast-milk-sub muted">
-              今日预计还需约 {{forecast.feeding.volume.remainingMl}} ml
+              按近期记录参考，后续瓶喂可能约 {{forecast.feeding.volume.remainingMl}} ml（非摄入目标，按需喂养）
             </view>
           </view>
+          <view wx:if="{{!forecast.feeding.volume.ready}}" class="muted">暂无瓶喂样本，亲喂请按需喂养。</view>
           <view class="forecast-schedule-block">
             <view class="between wrap forecast-schedule-head">
               <text class="field-label">今日喂奶时刻预估</text>

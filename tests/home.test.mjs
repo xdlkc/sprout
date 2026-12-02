@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import { runtime, tap, choice, change, personal } from './runtime.mjs'
 import { renderer } from './templates.mjs'
 
@@ -178,6 +179,7 @@ test('all eight logger tiles open, controls edit, saved records reach the timeli
       if (type === 'bottle') logger.choose(choice('milk', '瓶喂母乳'))
       if (type === 'pee') logger.picker(change(true, { field: 'red' }))
       if (type === 'care') logger.choose(choice('care', '抚触', true))
+      if (type === 'growth') logger.choose(choice('weight', 5.2))
       if (type === 'health') logger.choose(choice('site', '右大腿'))
       r.find(
         home,
@@ -299,6 +301,9 @@ test('Home shows the age without a D3 toggle, and Health records supplements and
   assert.ok(hero.some((n) => n.props.class === 'age'))
   assert.equal(hero.some((n) => n.props.class === 'd3'), false)
   p.quickLog(tap({ type: 'health' }))
+  const supplementForm = h.logger(p)
+  supplementForm.choose(choice('sub', '喂补剂/药'))
+  supplementForm.save()
   const supplement = s.baby().records[0]
   assert.deepEqual([supplement.sub, supplement.med], ['喂补剂/药', '维生素D3'])
   p.dateChange(change('2026-06-14'))
@@ -595,7 +600,7 @@ test('Home smart forecast card refreshes cleanly once per minute, opens the deta
     assert.match(texts, /今日智能预测/)
     assert.match(texts, /规律稳定/)
     assert.match(texts, /下次 12:00/)
-    assert.match(texts, /预计单次 120 ml · 全天约 \d+ ml · 还需约 \d+ ml/)
+    assert.match(texts, /预计单次 120 ml · 近期全天参考约 \d+ ml（非摄入目标，按需喂养）/)
     assert.match(texts, /今日预计 2–\d+ 次/)
     assert.match(texts, /常在喂奶后 15–45 分钟内排便/)
   }
@@ -631,7 +636,7 @@ test('Home smart forecast card refreshes cleanly once per minute, opens the deta
   assert.ok(sheetNodes.some((n) => n.props.class?.includes('drawer elder')))
   assert.match(sheetTexts, /白天约 180 分钟 \/ 夜间约 360 分钟/)
   assert.match(sheetTexts, /\d+–\d+ ml/)
-  assert.match(sheetTexts, /已喝 360 \/ 预计 \d+ ml/)
+  assert.match(sheetTexts, /已记录 360 ml · 近期全天参考约 \d+ ml/)
   assert.match(sheetTexts, /今日喂奶时刻预估/)
   assert.ok(sheetNodes.some((n) => n.text === '已记录'))
   assert.ok(sheetNodes.some((n) => n.text === '预计'))
@@ -679,4 +684,48 @@ test('Home smart forecast card refreshes cleanly once per minute, opens the deta
   const blankSheetTexts = view.render(home).map((n) => n.text).filter(Boolean).join(' | ')
   assert.match(blankSheetTexts, /记录 1–2 次喂奶后将自动推算今日时刻表/)
   assert.match(blankSheetTexts, /积累更多排便记录后展示常见时段/)
+})
+
+test('quickLog avoids fabricated clinical defaults, removes milk targets, and fixes app/agent branding & navigation', (t) => {
+  const h = runtime(t), s = personal(h), home = h.show('home'), view = renderer(h)
+  assert.equal(home.data.milkPercent, undefined)
+  const homeNodes = view.render(home)
+  assert.equal(homeNodes.some((n) => n.props.class === 'progress'), false)
+  assert.doesNotMatch(homeNodes.map((n) => n.text).filter(Boolean).join(' '), /还需约/)
+
+  const bottleMicro = view.find(home, (n) => n.props.class === 'micro' && n.dataset.type === 'bottle')
+  assert.match(bottleMicro.props['aria-label'], /120 ml 瓶喂/)
+  bottleMicro.fire()
+  assert.equal(h.calls.toast.at(-1), '已记 120 ml 瓶喂')
+
+  home.quickLog(tap({ type: 'poop' }))
+  const poop = s.baby().records.at(-1)
+  assert.deepEqual([poop.type, poop.color, poop.texture, poop.amount], ['poop', '', [], ''])
+  assert.equal(home.data.rows.find((r) => r.id === poop.id).value, '便便（未填性状）')
+
+  const beforeCount = s.baby().records.length
+  home.quickLog(tap({ type: 'growth' }))
+  assert.equal(home.data.sheet, 'log')
+  assert.equal(home.data.request.type, 'growth')
+  assert.equal(s.baby().records.length, beforeCount)
+  home.closeSheet()
+
+  home.quickLog(tap({ type: 'health' }))
+  assert.equal(home.data.sheet, 'log')
+  assert.equal(home.data.request.type, 'health')
+  assert.equal(s.baby().records.length, beforeCount)
+  home.closeSheet()
+
+  const appJson = JSON.parse(fs.readFileSync(new URL('../miniprogram/app.json', import.meta.url), 'utf8'))
+  assert.equal(appJson.window.navigationBarTitleText, '安芽记')
+
+  const agentWxml = fs.readFileSync(new URL('../miniprogram/pages/agent/index.wxml', import.meta.url), 'utf8')
+  assert.match(agentWxml, /前往底部「我的」页创建或加入家庭照护空间/)
+  assert.doesNotMatch(agentWxml, /前往首页顶部家庭入口/)
+
+  const switched = []
+  wx.switchTab = (opts) => switched.push(opts.url)
+  wx.navigateTo({ url: '/pages/agent/index' })
+  h.current().goFamilySetup()
+  assert.deepEqual(switched, ['/pages/mine/index'])
 })

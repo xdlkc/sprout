@@ -5,7 +5,6 @@ const { mediaSource } = require('./family')
 const { breastFields, oppositeSide } = require('./timers')
 const { doses } = require('./vaccines')
 const growthKeys = ['weight', 'length', 'head']
-const growthDefaults = { weight: 4.5, length: 54, head: 36 }
 
 function onDay(b, day) {
   return b.records.filter((r) => dateKey(r.at) === day).sort((a, c) => c.at - a.at)
@@ -33,10 +32,10 @@ function latestMeasure(b, key, until = Infinity) {
 }
 function growthFields(b, at, record = {}) {
   const measured = growthKeys.filter((key) => Number.isFinite(record[key]))
-  const fields = { growthKeys: measured.length ? measured : [...growthKeys] }
+  const fields = { growthKeys: measured.length ? measured : [], growthRefs: {} }
   for (const key of growthKeys) {
-    const source = measured.includes(key) ? record : latestMeasure(b, key, at)
-    fields[key] = source ? source[key] : growthDefaults[key]
+    fields[key] = measured.includes(key) ? record[key] : null
+    fields.growthRefs[key] = latestMeasure(b, key, at)?.[key] ?? null
   }
   return fields
 }
@@ -72,7 +71,7 @@ function draft(b, type, day, now = Date.now(), way = '亲喂') {
   const sleepStart = Math.max(minStart, sleepEnd - 3600000)
   const fields = {
     bottle: { milk: item ? '配方奶' : '瓶喂母乳', itemId: item ? item.id : '', ml: 120, flags: [] },
-    poop: { color: '黄金色', texture: ['软糊'], amount: '中量', photo: '', private: true },
+    poop: { color: '', texture: [], amount: '', photo: '', private: true },
     pee: { weight: '正常', urine: '清亮', red: false },
     care: { care: ['洗澡'], bathTemp: 37.5 },
     sleep: {
@@ -90,7 +89,7 @@ function draft(b, type, day, now = Date.now(), way = '亲喂') {
       dose: '',
       site: '左臂',
       reaction: ['无反应'],
-      temp: 36.7,
+      temp: null,
       med: '维生素D3',
       rash: false,
       eczema: false
@@ -106,7 +105,7 @@ function editable(b, r) {
     time: timeKey(r.at),
     mode: '手动补记'
   }
-  if (r.type === 'growth') return { ...d, ...growthFields(b, r.at, r) }
+  if (r.type === 'growth') return { ...d, ...growthFields(b, r.at, r), growthKeys: growthKeys.filter((k) => Number.isFinite(r[k])).length ? growthKeys.filter((k) => Number.isFinite(r[k])) : [...growthKeys] }
   if (r.type === 'breast') {
     d.minutes = breastMinutes(r)
     if (r.way !== '吸奶器') d.drained = r.drained || r.side
@@ -129,6 +128,7 @@ function alerts(d, b) {
   if (
     d.type === 'health' &&
     d.sub === '量体温' &&
+    Number.isFinite(d.temp) &&
     d.temp >= 38 &&
     (d.day || dateKey(d.at)) < addMonths(b.birth, 3)
   )
@@ -188,7 +188,7 @@ function prepare(b, d, old) {
     case 'bottle':
       Object.assign(r, {
         milk: d.milk,
-        ml: number(d.ml, 10, 240, '奶量'),
+        ml: number(d.ml, 5, 500, '奶量'),
         flags: d.flags,
         itemId: d.milk === '配方奶' ? d.itemId : '',
         used: 0
@@ -196,9 +196,9 @@ function prepare(b, d, old) {
       break
     case 'poop':
       Object.assign(r, {
-        color: d.color,
-        texture: d.texture,
-        amount: d.amount,
+        color: d.color || '',
+        texture: d.texture || [],
+        amount: d.amount || '',
         photo: d.photo,
         private: Boolean(d.private)
       })
@@ -216,12 +216,12 @@ function prepare(b, d, old) {
       break
     case 'health':
       r.sub = d.sub
-      if (d.sub === '量体温')
-        Object.assign(r, {
-          temp: number(d.temp, 36, 40.5, '体温'),
-          rash: Boolean(d.rash),
-          eczema: Boolean(d.eczema)
-        })
+      if (d.sub === '量体温') {
+        Object.assign(r, { rash: Boolean(d.rash), eczema: Boolean(d.eczema) })
+        if (d.temp == null || d.temp === '') {
+          if (!r.rash && !r.eczema) throw Error('请填写实测体温')
+        } else r.temp = number(d.temp, 34, 42.5, '体温')
+      }
       else if (d.sub === '喂补剂/药') r.med = d.med
       else {
         const dose = doses.find((v) => v.name === d.vaccine && v.id === d.dose)
@@ -236,7 +236,7 @@ function prepare(b, d, old) {
       }
       break
     case 'growth': {
-      const keys = Array.isArray(d.growthKeys)
+      const keys = Array.isArray(d.growthKeys) && d.growthKeys.length > 0
         ? growthKeys.filter((k) => d.growthKeys.includes(k))
         : growthKeys.filter((k) => d[k] != null && d[k] !== '')
       if (!keys.length) throw Error('请至少选择一项生长测量')
@@ -322,8 +322,8 @@ function describe(r) {
       tags = [r.milk, ...r.flags]
       break
     case 'poop':
-      value = r.color
-      tags = [...r.texture, r.amount]
+      value = r.color || (r.texture?.length || r.amount ? '便便' : '便便（未填性状）')
+      tags = [...(r.texture || []), r.amount]
       break
     case 'pee':
       value = r.weight
@@ -338,7 +338,7 @@ function describe(r) {
       tags = [r.method, (dateKey(r.at) !== dateKey(r.end) ? '跨夜 ' : '') + timeKey(r.at) + '–' + timeKey(r.end)]
       break
     case 'health':
-      value = r.sub === '量体温' ? r.temp + '℃' : r.sub === '喂补剂/药' ? r.med : r.vaccine
+      value = r.sub === '量体温' ? (Number.isFinite(r.temp) ? r.temp + '℃' : [r.rash ? '皮疹' : '', r.eczema ? '湿疹' : ''].filter(Boolean).join(' · ') || '体温/皮肤记录') : r.sub === '喂补剂/药' ? r.med : r.vaccine
       tags = [r.sub, r.site, ...(r.reaction || []), r.rash ? '皮疹' : '', r.eczema ? '湿疹' : '']
       break
     case 'growth':

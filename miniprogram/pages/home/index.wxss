@@ -134,10 +134,6 @@
   font-size: var(--tiny);
   font-weight: 450;
 }
-.stat .progress {
-  height: 5rpx;
-  width: 80%;
-}
 .micro {
   position: absolute;
   right: 0;

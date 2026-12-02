@@ -39,8 +39,10 @@ test('growth defaults use the last finite value per metric as of the draft or or
   const h = runtime(t), s = personal(h), rec = h.util('records'), date = h.util('date')
   const day = date.dateKey(), yesterday = date.shift(day, -1)
   const initial = rec.draft(s.baby(), 'growth', yesterday)
-  assert.deepEqual(initial.growthKeys, keys)
-  s.saveRecord(initial)
+  assert.deepEqual(initial.growthKeys, [])
+  assert.deepEqual(measured(initial), { weight: null, length: null, head: null })
+  assert.throws(() => s.saveRecord(initial), /请至少选择/)
+  s.saveRecord({ ...initial, weight: 4.5, length: 54, head: 36 })
   assert.deepEqual(measured(s.baby().records[0]), { weight: 4.5, length: 54, head: 36 })
 
   const base = { type: 'growth', day }
@@ -50,22 +52,23 @@ test('growth defaults use the last finite value per metric as of the draft or or
   s.saveRecord({ ...base, time: '14:00', length: 59, head: 39 })
   const b = s.baby()
   const atNoon = rec.draft(b, 'growth', day, date.epoch(day, '12:01'))
-  assert.deepEqual(atNoon.growthKeys, keys)
-  assert.deepEqual(measured(atNoon), { weight: 5.2, length: 58, head: 38.5 })
+  assert.deepEqual(atNoon.growthKeys, [])
+  assert.deepEqual(atNoon.growthRefs, { weight: 5.2, length: 58, head: 38.5 })
+  assert.deepEqual(measured(atNoon), { weight: null, length: null, head: null })
   const original = b.records.find((r) => r.id === id)
   const edit = rec.editable(b, original)
   assert.deepEqual(edit.growthKeys, ['weight'])
-  assert.deepEqual(measured(edit), measured(atNoon))
+  assert.deepEqual(measured(edit), { weight: 5.2, length: null, head: null })
   const empty = rec.editable(b, { ...base, at: date.epoch(yesterday), weight: null, head: NaN })
   assert.deepEqual(empty.growthKeys, keys)
-  assert.deepEqual(measured(empty), { weight: 4.5, length: 54, head: 36 })
+  assert.deepEqual(measured(empty), { weight: null, length: null, head: null })
 
   for (const fields of [{ growthKeys: [] }, { growthKeys: ['other'] }, { weight: '', length: null }])
     assert.throws(() => s.saveRecord({ ...base, time: '12:00', ...fields }, id), /请至少选择一项生长测量/)
   assert.throws(() => s.saveRecord({ ...edit, growthKeys: ['length'], length: 29 }, id), /请检查身长/)
   assert.throws(() => s.saveRecord({ ...base, time: '12:00', growthKeys: ['head'] }, id), /请检查头围/)
   assert.deepEqual(s.baby().records.find((r) => r.id === id), original)
-  s.saveRecord({ ...edit, growthKeys: ['head', 'other', 'head'], length: -1 }, id)
+  s.saveRecord({ ...edit, growthKeys: ['head', 'other', 'head'], head: 38.5, length: -1 }, id)
   assert.deepEqual(measured(s.baby().records.find((r) => r.id === id)), { head: 38.5 })
 })
 
@@ -108,7 +111,7 @@ for (const large of [false, true]) {
     assert.deepEqual(controls(view, page), ['length'])
     press('身长')
     press('✓ 保存修改')
-    assert.equal(h.calls.toast.at(-1), '请至少选择一项生长测量')
+    assert.equal(h.calls.toast.at(-1), '请至少录入一项生长测量数值')
     assert.deepEqual(measured(s.baby().records[0]), { weight: 5.2, head: 38.5 })
     press('身长')
     setValue('length', 280)
@@ -116,6 +119,11 @@ for (const large of [false, true]) {
     assert.equal(s.baby().records[0].id, id)
     assert.deepEqual(measured(s.baby().records[0]), { length: 58 })
     quickAdd()
+    assert.deepEqual(controls(view, page), keys)
+    press('✓ 保存记录')
+    assert.deepEqual(s.baby().records.map(measured), [{ length: 58 }])
+    press('沿用上次 58 cm')
+    press('✓ 保存记录')
     assert.deepEqual(s.baby().records.map(measured), [{ length: 58 }, { length: 58 }])
   })
 }
@@ -131,6 +139,7 @@ test('each WHO curve opens a single-metric form and draws only recorded points i
     assert.ok(view.render(page).some((n) => n.text === '暂无' + label + '记录'))
     press('＋ 仅记' + label)
     assert.deepEqual(controls(view, page), [key])
+    view.find(page, (n) => n.tag === 'slider' && n.owner.data.field === key).fire('change', { value: 50 })
     press('✓ 保存记录')
     const points = page.data.points
     assert.deepEqual(points.map((p) => p.id), [s.baby().records.at(-1).id])
@@ -274,6 +283,10 @@ test('single and combined spoken measurements reach the logger with matching val
     for (const k of keys) if (k in fields) assert.equal(d[k], fields[k], phrase)
     if (fields.weight === 5.25)
       assert.equal(view.find(page, (n) => n.tag === 'number-control').component.data.exactShown, '5.25 kg')
+    for (const k of expected) if (!Number.isFinite(d[k])) {
+      view.find(page, (n) => n.tag === 'slider' && n.owner.data.field === k).fire('change', { value: 50 })
+      d[k] = view.find(page, (n) => n.tag === 'logger-form').component.data.d[k]
+    }
     button(view, page, '✓ 保存记录').fire()
     assert.deepEqual(measured(s.baby().records.at(-1)), Object.fromEntries(expected.map((k) => [k, d[k]])))
   }

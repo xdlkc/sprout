@@ -32,8 +32,8 @@ Component({
         ...(old ? records.editable(b, old) : records.draft(b, request.type, request.day)),
         ...request.values
       }
-      if (!old && d.type === 'growth' && request.values && !Array.isArray(request.values.growthKeys)) {
-        const provided = records.growthKeys.filter((key) => request.values[key] !== undefined)
+      if (!old && d.type === 'growth' && !Array.isArray(request.values?.growthKeys)) {
+        const provided = records.growthKeys.filter((key) => Number.isFinite(request.values?.[key]))
         d.growthKeys = provided.length ? provided : [...records.growthKeys]
       }
       const active = b.timers[d.type]
@@ -96,7 +96,10 @@ Component({
             const value = d[m.key]
             return {
               ...m, active: d.growthKeys.includes(m.key),
-              readout: Number.isFinite(value) && value !== round(value) ? value + ' ' + m.unit : ''
+              cursor: Number.isFinite(value) ? value : d.growthRefs?.[m.key] ?? ({ weight: 4.5, length: 54, head: 36 })[m.key],
+              reference: d.growthRefs?.[m.key],
+              unconfirmed: !Number.isFinite(value),
+              readout: !Number.isFinite(value) ? (d.growthRefs?.[m.key] != null ? '参考上次 ' + d.growthRefs[m.key] + ' ' + m.unit : '未填 · 滑动录入') : value !== round(value) ? value + ' ' + m.unit : ''
             }
           })
         }),
@@ -179,6 +182,10 @@ Component({
         k === key ? !selected.includes(k) : selected.includes(k)
       ))
     },
+    confirmGrowth(e) {
+      const key = e.currentTarget.dataset.key
+      this.update(key, this.data.d.growthRefs[key])
+    },
     growthPreset(e) {
       this.update('growthKeys', e.currentTarget.dataset.preset === 'weight' ? ['weight'] : records.growthKeys)
     },
@@ -239,7 +246,12 @@ Component({
       if (this._saved) return
       if (store.baby().id !== this._babyId) return media.toast('宝宝档案已切换，请重新打开记录')
       try {
-        const d = this.data.d
+        const d = { ...this.data.d }
+        if (d.type === 'growth') {
+          d.growthKeys = d.growthKeys.filter((k) => Number.isFinite(d[k]))
+          if (!d.growthKeys.length) return media.toast('请至少录入一项生长测量数值')
+        }
+        if (d.type === 'health' && d.sub === '量体温' && d.temp == null && !d.rash && !d.eczema) return media.toast('请填写实测体温')
         store.saveRecord(d, this.data.request.id)
         this._saved = true
         media.tactile()
