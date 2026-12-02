@@ -50,6 +50,15 @@
 .mine-family-card {
   margin-bottom: 18rpx;
 }
+.join-lock-row {
+  margin-top: 18rpx;
+  padding-top: 16rpx;
+  border-top: 1px dashed #d6e0cf;
+  gap: 16rpx;
+}
+.join-lock-head {
+  gap: 10rpx;
+}
 .mine-block {
   margin-top: 20rpx;
 }

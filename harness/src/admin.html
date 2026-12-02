@@ -914,12 +914,18 @@
         for (const f of families) {
           const code = f.familyCode || f.code || "";
           const enabled = Boolean(f.aiEnabled);
+          const locked = Boolean(f.joinLocked);
           const babyList = (f.babies || f.babyNames || []).filter(Boolean);
           const babyLabel = babyList.length ? babyList.join("、") : (f.familyName || "未命名宝宝");
           const badge = txt(
             "span",
             enabled ? "AI 已开放" : "AI 未开放",
             "badge " + (enabled ? "ai-on" : "ai-off"),
+          );
+          const lockBadge = txt(
+            "span",
+            locked ? "已锁加入" : "开放加入",
+            "badge " + (locked ? "ai-on" : "ai-off"),
           );
           const toggleBtn = button(
             enabled ? "关闭 AI" : "开放 AI",
@@ -932,6 +938,16 @@
             !enabled,
           );
           if (enabled) toggleBtn.classList.add("warn");
+          const lockBtn = button(
+            locked ? "解除锁定" : "锁定加入",
+            async () => {
+              await put("admin/families/" + encodeURIComponent(code) + "/join-lock", {
+                joinLocked: !locked,
+              });
+              await reload((!locked ? "已锁定家庭 " : "已解锁家庭 ") + code + " 的新成员加入");
+            },
+          );
+          if (locked) lockBtn.classList.add("warn");
           const inspectBtn = button(
             selectedFamily === code ? "正在查看记忆" : "查看记忆",
             async () => {
@@ -942,7 +958,7 @@
           cards.append(
             wrap(
               "card",
-              wrap("bar", txt("h3", code, "mono"), badge),
+              wrap("bar", txt("h3", code, "mono"), wrap("row", badge, lockBadge)),
               txt("div", "宝宝：" + babyLabel),
               txt(
                 "p",
@@ -954,7 +970,7 @@
                 "最近活跃：" + (f.updatedAt ? f.updatedAt + " UTC" : "暂无记录"),
                 "fam-meta",
               ),
-              wrap("actions", toggleBtn, inspectBtn),
+              wrap("actions", toggleBtn, lockBtn, inspectBtn),
             ),
           );
         }

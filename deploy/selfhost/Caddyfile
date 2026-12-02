@@ -9,6 +9,11 @@
 		max_size 22MB
 	}
 
+	# Admin console & management APIs are bound strictly to 127.0.0.1:9000 on the host
+	# (access via SSH tunnel: `ssh -L 9000:127.0.0.1:9000 user@server` -> http://127.0.0.1:9000/admin).
+	@admin_blocked path /admin /admin/* /api/v1/admin/* /api/v1/providers /api/v1/providers/* /api/v1/prompts /api/v1/skills /api/v1/skills/* /api/v1/mcp /api/v1/mcp/*
+	respond @admin_blocked "Not Found" 404
+
 	reverse_proxy anxinya-harness:9000 {
 		# Disable response buffering so /api/v1/chat/stream and
 		# /v1/cloudrun/anxinya-harness/api/v1/chat/stream flush SSE chunks immediately.

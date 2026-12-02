@@ -63,8 +63,17 @@ fn cookie(uri: &Uri, headers: &HeaderMap, value: &str, age: i64) -> Result<Heade
     .map_err(|_| Error::admin())
 }
 async fn protect(State(app): State<App>, req: Request, next: Next) -> Result<Response> {
+    if app.security.blocks_admin_request(req.headers()) {
+        return Err(Error::missing("NOT_FOUND"));
+    }
     if !authenticated(&app, req.headers()) {
         return Err(Error::admin());
+    }
+    Ok(next.run(req).await)
+}
+async fn admin_surface_guard(State(app): State<App>, req: Request, next: Next) -> Result<Response> {
+    if app.security.blocks_admin_request(req.headers()) {
+        return Err(Error::missing("NOT_FOUND"));
     }
     Ok(next.run(req).await)
 }
@@ -95,6 +104,7 @@ pub fn router(app: App) -> Router {
         .merge(management.clone())
         .route("/families", get(families))
         .route("/families/{code}/ai-access", put(set_family_ai_access))
+        .route("/families/{code}/join-lock", put(set_family_join_lock))
         .route("/families/{code}/memory", get(family_memory))
         .route("/families/{code}/recall", get(family_search))
         .route("/families/{code}/evolution", get(family_evolution))
@@ -125,15 +135,21 @@ pub fn router(app: App) -> Router {
         .route("/api/v1/speech/tts", post(speech_tts))
         .route("/api/v1/chat", post(chat))
         .route("/api/v1/chat/stream", post(stream));
-    let mut root = Router::new()
-        .merge(protected)
-        .merge(consumer_routes.clone())
-        .nest("/v1/cloudrun/anxinya-harness", consumer_routes)
-        .route("/", get(|| async { Redirect::temporary("/admin") }))
+    let admin_entry = Router::new()
         .route("/admin", get(console))
         .route("/api/v1/admin/login", post(login))
         .route("/api/v1/admin/logout", post(logout))
-        .route("/api/v1/admin/session", get(session));
+        .route("/api/v1/admin/session", get(session))
+        .route_layer(middleware::from_fn_with_state(
+            app.clone(),
+            admin_surface_guard,
+        ));
+    let mut root = Router::new()
+        .merge(protected)
+        .merge(admin_entry)
+        .merge(consumer_routes.clone())
+        .nest("/v1/cloudrun/anxinya-harness", consumer_routes)
+        .route("/", get(index_entry));
     if app.selfhost().is_some() {
         let storages = Router::new()
             .route(
@@ -166,6 +182,17 @@ pub fn router(app: App) -> Router {
         .layer(middleware::from_fn(headers))
         .with_state(app)
 }
+async fn index_entry(State(app): State<App>, h: HeaderMap) -> Response {
+    if app.security.blocks_admin_request(&h) {
+        (
+            [(header::CONTENT_TYPE, "application/json")],
+            r#"{"ok":true,"service":"anxinya-harness"}"#,
+        )
+            .into_response()
+    } else {
+        Redirect::temporary("/admin").into_response()
+    }
+}
 async fn console(State(app): State<App>, h: HeaderMap) -> Html<&'static str> {
     Html(if authenticated(&app, &h) {
         include_str!("admin.html")
@@ -179,13 +206,17 @@ async fn login(
     h: HeaderMap,
     Json(v): Json<Value>,
 ) -> Result<Response> {
+    let now = chrono::Utc::now().timestamp();
+    app.security.check_admin_login(&h, now)?;
     if !app
         .security
         .password_matches(v["password"].as_str().unwrap_or(""))
     {
+        app.security.record_admin_login_failure(&h, now);
         return Err(Error::admin());
     }
-    let token = app.security.session(chrono::Utc::now().timestamp())?;
+    app.security.clear_admin_login_failures(&h);
+    let token = app.security.session(now)?;
     Ok((
         [(header::SET_COOKIE, cookie(&uri, &h, &token, SESSION_TTL)?)],
         Json(json!({"authenticated":true})),
@@ -375,6 +406,27 @@ async fn set_family_ai_access(
         a.platform_rpc(
             "setFamilyAiAccess",
             json!({"code": family.code, "aiEnabled": body.ai_enabled}),
+        )
+        .await?,
+        &Platform::load(&a).await?.secrets(&a),
+    )
+}
+#[derive(Deserialize)]
+struct FamilyJoinLockPatch {
+    #[serde(rename = "joinLocked", alias = "join_locked")]
+    join_locked: bool,
+}
+async fn set_family_join_lock(
+    State(a): State<App>,
+    Path(c): Path<String>,
+    Json(body): Json<FamilyJoinLockPatch>,
+) -> Api {
+    let family = a.admin_family(&c)?;
+    let _lock = a.lock(&format!("family:{}", family.code)).await?;
+    safe(
+        a.platform_rpc(
+            "setFamilyJoinLock",
+            json!({"code": family.code, "joinLocked": body.join_locked}),
         )
         .await?,
         &Platform::load(&a).await?.secrets(&a),

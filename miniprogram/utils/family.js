@@ -156,6 +156,7 @@ function info() {
         : familyName
     })),
     connected: connected && space.linked,
+    joinLocked: Boolean(space.joinLocked),
     aiEnabled: isAiEnabled(code),
     wechatAuth: !local && isWechatOpenid(dir.identity),
     env: settings.env === cloud.defaultEnv() ? '' : settings.env,
@@ -264,11 +265,18 @@ function accept(reply, localCode, sent, acknowledged) {
     : readAiFlag(code) ?? readAiFlag(localCode)
   if (typeof aiEnabled === 'boolean') writeAiFlag(code, aiEnabled)
   aiChecked.add(code)
+  const joinLocked = space.joinLockedPending
+    ? Boolean(space.joinLocked)
+    : typeof reply.joinLocked === 'boolean'
+      ? reply.joinLocked
+      : Boolean(space.joinLocked)
   const cloudEnv = cloud.defaultEnv()
   write(code, {
     files: referencedFiles(snapshot, { ...space.files, ...sent?.files }),
     mediaUrls: keptMediaUrls,
     ...(typeof aiEnabled === 'boolean' ? { aiEnabled } : {}),
+    joinLocked,
+    joinLockedPending: Boolean(space.joinLockedPending),
     ...(cloudEnv ? { cloudEnv } : {}),
     snapshot,
     generation: space.generation || 1,
@@ -477,10 +485,12 @@ async function synchronize() {
     s = read(code)
     // Reserve an offline workspace before uploading media. A collision receives a different code.
     if (!s.linked) {
+      const pendingJoinLock = Boolean(s.joinLockedPending)
       reply = await memberCall('createFamily', {
         familyCode: code,
         creationId: s.creationId,
         member: me,
+        ...(s.joinLocked ? { joinLocked: true } : {}),
         snapshot: {
           babies: s.snapshot.babies.map(({ id, name, birth, gest, sex, stage, delivery }) => ({
             id,
@@ -494,10 +504,25 @@ async function synchronize() {
         }
       })
       if (ctx !== context()) return false
+      if (pendingJoinLock) {
+        const beforeAccept = read(code)
+        if (beforeAccept) write(code, { ...beforeAccept, joinLockedPending: false })
+      }
       accept(reply, code, null, me)
     }
     const target = reply?.activeFamilyCode || code
     s = read(target)
+    if (s.linked && s.joinLockedPending) {
+      const desiredLock = Boolean(s.joinLocked)
+      reply = await memberCall('setJoinLock', { familyCode: target, joinLocked: desiredLock })
+      if (ctx !== context()) return false
+      const latest = read(target)
+      if (latest && Boolean(latest.joinLocked) === desiredLock) {
+        write(target, { ...latest, joinLockedPending: false })
+      }
+      accept(reply, target)
+      s = read(target)
+    }
     let sent = null
     if (s.dirty) {
       sent = { generation: s.generation, ...(await cloud.uploadMedia(target, s.snapshot, boot.openid, s.files)) }
@@ -611,6 +636,41 @@ function isAiEnabled(targetCode) {
   if (!c) return false
   return readAiFlag(c) !== false
 }
+async function setJoinLock(locked) {
+  const { code, space } = active(),
+    nextLocked = Boolean(locked),
+    id = dir.identity,
+    ctx = context()
+  if (!space.linked || !cloud.available()) {
+    write(code, { ...space, joinLocked: nextLocked, joinLockedPending: true, pristine: false })
+    notify()
+    schedule()
+    return nextLocked
+  }
+  if (running) await running
+  if (scope !== ctx.split('/')[0]) throw Error('云环境已切换，请重试')
+  const current = read(code)
+  if (!current?.linked) {
+    write(code, { ...current, joinLocked: nextLocked, joinLockedPending: true, pristine: false })
+    notify()
+    schedule()
+    return nextLocked
+  }
+  const reply = await cloud.call(
+    'setJoinLock',
+    { familyCode: code, joinLocked: nextLocked },
+    isWechatOpenid(id) ? id : undefined
+  )
+  if (scope !== ctx.split('/')[0]) throw Error('云环境已切换，请重试')
+  identify(reply.openid)
+  const beforeAccept = read(code)
+  if (beforeAccept) write(code, { ...beforeAccept, joinLockedPending: false })
+  accept(reply, code)
+  connected = true
+  notify()
+  return Boolean(reply.joinLocked)
+}
+
 function setAiEnabled(enabled, targetCode) {
   const c = targetCode ? validate(targetCode) : currentCode()
   if (!c) return
@@ -686,6 +746,7 @@ module.exports = {
   hasAiStatus,
   isAiEnabled,
   setAiEnabled,
+  setJoinLock,
   wechatSubject() {
     init()
     return isWechatOpenid(dir.identity) ? dir.identity : ''

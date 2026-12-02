@@ -38,6 +38,23 @@
             <button class="tool copy-code" bindtap="copyFamilyCode">复制家庭码</button>
             <button class="tool share-family" open-type="share">微信邀请家人</button>
           </view>
+          <view class="between join-lock-row">
+            <view class="fill">
+              <view class="row wrap join-lock-head">
+                <text class="pref-title">锁定新成员加入</text>
+                <text wx:if="{{space.joinLocked}}" class="badge ok">已锁门</text>
+              </view>
+              <view class="muted pref-desc">{{space.joinLocked ? '仅现有成员可同步，凭家庭码无法新加入' : '家人到齐后建议开启，防止家庭码外泄被陌生人加入'}}</view>
+            </view>
+            <switch
+              id="mine-join-lock-switch"
+              class="pref-switch-ctrl"
+              color="#306650"
+              checked="{{space.joinLocked}}"
+              disabled="{{familyBusy}}"
+              bindchange="toggleJoinLock"
+            />
+          </view>
         </view>
         <view class="mine-block">
           <view class="between block-head">

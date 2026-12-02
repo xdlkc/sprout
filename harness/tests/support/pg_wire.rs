@@ -35,6 +35,7 @@ struct FamilyRow {
     family_name: String,
     baby_names: Value,
     ai_enabled: bool,
+    join_locked: bool,
     snapshot: Value,
     revision: i64,
     user_md: String,
@@ -373,6 +374,7 @@ fn build_family_result(st: &State, code: &str, openid: &str) -> Value {
         "familyName": fam.family_name,
         "babyNames": fam.baby_names,
         "aiEnabled": fam.ai_enabled,
+        "joinLocked": fam.join_locked,
         "revision": fam.revision,
         "member": {
             "id": me.id,
@@ -498,6 +500,7 @@ fn execute_sql(
                             "familyCode": code,
                             "familyName": f.family_name,
                             "aiEnabled": f.ai_enabled,
+                            "joinLocked": f.join_locked,
                             "babies": f.baby_names,
                             "babyNames": f.baby_names,
                             "memberCount": st.members.keys().filter(|(c, _)| c == code).count(),
@@ -529,6 +532,30 @@ fn execute_sql(
                     "code": code,
                     "familyCode": code,
                     "aiEnabled": fam.ai_enabled,
+                    "joinLocked": fam.join_locked,
+                    "updatedAt": "2026-11-30 09:00:00",
+                })
+            }
+            "setFamilyJoinLock" => {
+                let code = payload["code"]
+                    .as_str()
+                    .or_else(|| payload["familyCode"].as_str())
+                    .unwrap_or("")
+                    .trim()
+                    .to_ascii_uppercase();
+                let locked = payload["joinLocked"]
+                    .as_bool()
+                    .or_else(|| payload["join_locked"].as_bool())
+                    .unwrap_or(false);
+                let Some(fam) = st.families.get_mut(&code) else {
+                    return Err("FAMILY_NOT_FOUND".into());
+                };
+                fam.join_locked = locked;
+                json!({
+                    "code": code,
+                    "familyCode": code,
+                    "aiEnabled": fam.ai_enabled,
+                    "joinLocked": fam.join_locked,
                     "updatedAt": "2026-11-30 09:00:00",
                 })
             }
@@ -656,12 +683,17 @@ fn execute_sql(
                 } else {
                     baby_names.join("、")
                 };
+                let join_locked = payload["joinLocked"]
+                    .as_bool()
+                    .or_else(|| payload["join_locked"].as_bool())
+                    .unwrap_or(false);
                 st.families.insert(
                     code.clone(),
                     FamilyRow {
                         family_name,
                         baby_names: json!(baby_names),
                         ai_enabled: false,
+                        join_locked,
                         snapshot,
                         revision: 1,
                         user_md: "# User\n".into(),
@@ -688,9 +720,37 @@ fn execute_sql(
                 );
                 build_family_result(&st, &code, &openid)
             }
+            "previewFamily" => {
+                let Some(fam) = st.families.get(&code) else {
+                    return Ok(
+                        json!({"error":{"code":"NOT_FOUND","message":"未找到这个家庭码"}})
+                            .to_string(),
+                    );
+                };
+                let is_member = st.members.contains_key(&(code.clone(), openid.clone()));
+                if fam.join_locked && !is_member {
+                    json!({"error":{"code":"FAMILY_LOCKED","message":"该家庭已开启成员锁定，请让家人先在「我的」页解锁后再加入"}})
+                } else {
+                    let count = st.members.keys().filter(|(c, _)| c == &code).count();
+                    json!({
+                        "familyCode": code,
+                        "familyName": fam.family_name,
+                        "babyNames": fam.baby_names,
+                        "memberCount": count,
+                        "joinLocked": fam.join_locked,
+                    })
+                }
+            }
             "joinFamily" => {
-                if !st.families.contains_key(&code) {
-                    json!({"error":{"code":"NOT_FOUND","message":"未找到这个家庭码"}})
+                let Some(fam) = st.families.get(&code) else {
+                    return Ok(
+                        json!({"error":{"code":"NOT_FOUND","message":"未找到这个家庭码"}})
+                            .to_string(),
+                    );
+                };
+                let already_member = st.members.contains_key(&(code.clone(), openid.clone()));
+                if fam.join_locked && !already_member {
+                    json!({"error":{"code":"FAMILY_LOCKED","message":"该家庭已开启成员锁定，请让家人先在「我的」页解锁后再加入"}})
                 } else {
                     let role = payload["member"]["role"]
                         .as_str()
@@ -710,6 +770,19 @@ fn execute_sql(
                         },
                     );
                     build_family_result(&st, &code, &openid)
+                }
+            }
+            "setJoinLock" => {
+                if !st.members.contains_key(&(code.clone(), openid.clone())) {
+                    json!({"error":{"code":"FORBIDDEN","message":"请先确认加入该家庭"}})
+                } else if let Some(fam) = st.families.get_mut(&code) {
+                    fam.join_locked = payload["joinLocked"]
+                        .as_bool()
+                        .or_else(|| payload["join_locked"].as_bool())
+                        .unwrap_or(false);
+                    build_family_result(&st, &code, &openid)
+                } else {
+                    json!({"error":{"code":"NOT_FOUND","message":"未找到这个家庭码"}})
                 }
             }
             "bootstrap" => {

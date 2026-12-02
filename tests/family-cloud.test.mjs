@@ -229,3 +229,43 @@ test('JD resolver follows bounded JD redirects and returns the canonical product
   }
   assert.equal(requests, 1)
 })
+
+test('setJoinLock blocks outsiders on previewFamily and joinFamily without blocking existing members', async () => {
+  const api = service()
+  const { activeFamilyCode: code, joinLocked: initialLocked } = await api.call('mother', 'createFamily', {
+    familyCode: 'LOCK2345',
+    snapshot: fresh()
+  })
+  assert.equal(initialLocked, false)
+
+  // Father joins before lock
+  const dadJoined = await api.call('father', 'joinFamily', { familyCode: code, member: { role: '爸爸' } })
+  assert.equal(dadJoined.members.length, 2)
+
+  // Outsider cannot toggle join lock
+  assert.equal((await api.call('stranger', 'setJoinLock', { familyCode: code, joinLocked: true })).error.code, 'FORBIDDEN')
+
+  // Mother enables join lock
+  const locked = await api.call('mother', 'setJoinLock', { familyCode: code, joinLocked: true })
+  assert.equal(locked.joinLocked, true)
+
+  // Outsider cannot preview baby names or join while locked
+  const previewDenied = await api.call('stranger', 'previewFamily', { familyCode: code })
+  assert.equal(previewDenied.error.code, 'FAMILY_LOCKED')
+  assert.equal(previewDenied.babyNames, undefined)
+  assert.equal((await api.call('stranger', 'joinFamily', { familyCode: code })).error.code, 'FAMILY_LOCKED')
+
+  // Existing member Father can still preview, sync, and idempotently update joinFamily
+  const dadPreview = await api.call('father', 'previewFamily', { familyCode: code })
+  assert.equal(dadPreview.joinLocked, true)
+  const dadSync = await api.call('father', 'syncFamily', { familyCode: code })
+  assert.equal(dadSync.joinLocked, true)
+  const dadRejoin = await api.call('father', 'joinFamily', { familyCode: code, member: { role: '爸爸', nickname: '宝爸' } })
+  assert.equal(dadRejoin.member.nickname, '宝爸')
+
+  // Unlocking allows Grandma to join
+  const unlocked = await api.call('father', 'setJoinLock', { familyCode: code, joinLocked: false })
+  assert.equal(unlocked.joinLocked, false)
+  const grandmaJoined = await api.call('grandma', 'joinFamily', { familyCode: code, member: { role: '奶奶' } })
+  assert.equal(grandmaJoined.members.length, 3)
+})

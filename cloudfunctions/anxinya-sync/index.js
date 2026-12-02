@@ -75,11 +75,11 @@ async function metadata(code) {
   const { data } = await db
     .collection(FAMILIES)
     .where({ _id: code })
-    .field({ _openid: true, familyName: true, babyNames: true })
+    .field({ _openid: true, familyName: true, babyNames: true, joinLocked: true })
     .limit(1)
     .get()
   if (!data[0] || data[0]._openid) deny('NOT_FOUND', '未找到这个家庭码')
-  return summary(code, data[0])
+  return { ...summary(code, data[0]), joinLocked: Boolean(data[0].joinLocked) }
 }
 function summary(code, f) {
   return { familyCode: code, familyName: f.familyName, babyNames: f.babyNames }
@@ -145,6 +145,7 @@ async function result(code, openid) {
     openid,
     activeFamilyCode: code,
     ...summary(code, f),
+    joinLocked: Boolean(f.joinLocked),
     member: { ...publicMember(m), prefs: m.prefs },
     members: list.map(publicMember),
     snapshot: f.snapshot,
@@ -183,7 +184,13 @@ async function create(event, openid) {
     for (let n = 0; n < 20; n++) {
       if (!(await getDoc(familyRef(tx, candidate)))) {
         familyFiles(candidate, snapshot)
-        await familyRef(tx, candidate).set({ data: { ...names(snapshot), snapshot } })
+        await familyRef(tx, candidate).set({
+          data: {
+            ...names(snapshot),
+            snapshot,
+            ...(event.joinLocked ? { joinLocked: true } : {})
+          }
+        })
         await memberRef(tx, candidate, openid).set({
           data: {
             familyCode: candidate,
@@ -216,7 +223,9 @@ async function dispatch(event, openid) {
   let code = familyCode(event.familyCode)
   if (event.action === 'bootstrap') {
     const mine = await members({ openid })
-    const families = await Promise.all(mine.map((m) => metadata(m.familyCode)))
+    const families = (await Promise.all(mine.map((m) => metadata(m.familyCode)))).map(
+      ({ familyCode: c, familyName, babyNames }) => ({ familyCode: c, familyName, babyNames })
+    )
     if (event.familyCode && !mine.some((m) => m.familyCode === code))
       deny('FORBIDDEN', '请先确认加入该家庭')
     const preferred = familyCode(event.preferredFamilyCode)
@@ -226,23 +235,33 @@ async function dispatch(event, openid) {
   }
   if (!code) deny('INVALID_CODE', '请输入含数字和字母的8位家庭码')
   if (event.action === 'previewFamily') {
-    const f = await metadata(code)
+    const { joinLocked, ...f } = await metadata(code)
+    if (joinLocked && !(await getDoc(memberRef(db, code, openid))))
+      deny('FAMILY_LOCKED', '该家庭已开启成员锁定，请让家人先在「我的」页解锁后再加入')
     const count = await db
       .collection(MEMBERS)
       .where({ familyCode: code, _openid: db.command.exists(false) })
       .count()
-    return { ...f, memberCount: count.total }
+    return { ...f, memberCount: count.total, ...(joinLocked ? { joinLocked: true } : {}) }
   }
   await db.runTransaction(async (tx) => {
     const ref = memberRef(tx, code, openid)
     if (event.action === 'joinFamily') {
-      await family(tx, code)
+      const f = await family(tx, code)
       const previous = await getDoc(ref)
+      if (!previous && f.joinLocked)
+        deny('FAMILY_LOCKED', '该家庭已开启成员锁定，请让家人先在「我的」页解锁后再加入')
       await ref.set({ data: { openid, familyCode: code, ...memberProfile(event.member, previous || {}) } })
       return
     }
     const me = await membership(tx, code, openid)
-    if (event.action === 'updateMember') {
+    if (event.action === 'setJoinLock') {
+      const current = await family(tx, code)
+      const next = { ...current }
+      delete next._id
+      next.joinLocked = Boolean(event.joinLocked)
+      await familyRef(tx, code).set({ data: next })
+    } else if (event.action === 'updateMember') {
       await ref.set({ data: { openid, familyCode: code, ...memberProfile(event.member, me) } })
     } else if (event.action === 'syncFamily') {
       if (!event.snapshot) return
@@ -250,7 +269,13 @@ async function dispatch(event, openid) {
       const snapshot = mergeFamily(current.snapshot, event.snapshot)
       if (!snapshot.babies.length) deny('INVALID_SNAPSHOT', '家庭至少需要一份宝宝档案')
       familyFiles(code, snapshot)
-      await familyRef(tx, code).set({ data: { snapshot, ...names(snapshot) } })
+      await familyRef(tx, code).set({
+        data: {
+          snapshot,
+          ...names(snapshot),
+          ...(current.joinLocked ? { joinLocked: true } : {})
+        }
+      })
     } else deny('INVALID_ACTION', '未知操作')
   })
   return result(code, openid)

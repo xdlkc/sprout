@@ -129,7 +129,8 @@ Node 测试使用模拟网关。静态校验会在已安装独立 WCC/WCSC 编�
 | `PORT` | `9000` | 在所有网卡监听 HTTP，通过 `serve --bind <address:port>` 可覆盖 |
 | `DATABASE_URL` | *（未设置）* | 启用单机自托管模式，通过 TCP 直连 PostgreSQL 17（`postgres://...`），替代 `CLOUDBASE_GATEWAY_URL` 与 `CLOUDBASE_APIKEY` |
 | `DATABASE_APP_ROLE` | `anxinya_app` | 自托管事务内通过 `SET LOCAL ROLE` 切换的非超级用户 `NOBYPASSRLS` 数据库角色 |
-| `SPROUT_PUBLISHABLE_KEY` | 自托管必填 | 用于 `/auth/v1/*` 登录换票及临时匿名 `anxinya_rpc` 请求的公开客户端密钥 |
+| `SPROUT_PUBLISHABLE_KEY` | 自托管必填 | 用于 `/auth/v1/*` 微信登录换票请求的公开客户端密钥 |
+| `SPROUT_ALLOW_ANON_RPC` | 配置 `WECHAT_APPID` 与 `WECHAT_SECRET` 时默认 `false` | 仅在未配置微信密钥的本机离线联调下设为 `true`；`false` 强制要求 `/v1/rdb/rest/rpc/anxinya_rpc` 携带已验证的微信登录 JWT |
 | `SPROUT_JWT_SECRET` | 服务端密钥（`>= 32` 字节） | 自托管模式下签发访问／刷新 JWT 与本地媒体下载链接的独立 HMAC-SHA256 密钥 |
 | `SPROUT_MEDIA_DIR` | `/var/lib/sprout/media` | 自托管模式未配置 `SPROUT_COS_*` 时，按家庭隔离存储媒体附件（`<familyCode>/<name>`）的本机目录 |
 | `SPROUT_PUBLIC_BASE_URL` | *（取自 `Host`）* | 生成 `fullSignedURL` 时可选指定的对外基准域名（如 `https://sprout.example.com`） |
@@ -143,6 +144,7 @@ Node 测试使用模拟网关。静态校验会在已安装独立 WCC/WCSC 编�
 | `CLOUDBASE_APIKEY` | 服务端密钥 | CloudBase 模式下管理平台配置及查看指定家庭时使用的 service-role 密钥 |
 | `ANXINYA_MASTER_KEY` | 服务端密钥 | 用于派生 AES-256-GCM 加密密钥，须高熵且稳定 |
 | `ANXINYA_ADMIN_PASSWORD` | 服务端密钥 | 控制台密码、管理 API 的 Bearer 凭据及会话签名密钥 |
+| `ANXINYA_ADMIN_LOCAL_ONLY` | `false`（`deploy/selfhost/` 默认 `true`） | 对携带反向代理头或非本机回环 `Host` 的 `/admin` 及管理 API 请求返回 HTTP `404`，使后台仅可通过本机 SSH 隧道（`127.0.0.1:9000`）访问 |
 | `WECHAT_CLOUD_ENV` | *（空）* | 运行 `npm run cloud:deploy` 时默认使用的微信 `wx.cloud` 环境 ID（未通过命令行参数传入时生效） |
 
 ### 单台 Linux 服务器自托管部署
@@ -156,15 +158,15 @@ Node 测试使用模拟网关。静态校验会在已安装独立 WCC/WCSC 编�
    ```
    [`init-db.sh`](./deploy/selfhost/init-db.sh) 会自动启用 `pgcrypto`，创建非超级用户 `NOBYPASSRLS` 角色（`anxinya_app`、`anxinya_owner`、`anon`、`authenticated`、`service_role`），按文件名顺序执行 [`cloudbase/migrations/*.sql`](./cloudbase/migrations)，并强制开启 `FORCE ROW LEVEL SECURITY`。PostgreSQL 仅监听本机回环地址 `127.0.0.1:5432`。
 3. 域名备案完成前可保留 `SPROUT_DOMAIN=:80` 通过公网 IP 先行验证；域名解析生效后，改为 `SPROUT_DOMAIN=sprout.example.com` 与 `SPROUT_PUBLIC_BASE_URL=https://sprout.example.com`，[`Caddyfile`](./deploy/selfhost/Caddyfile) 会自动申请并续期 Let's Encrypt HTTPS 证书，并以 `flush_interval -1` 无缓冲转发 SSE 流式响应。
-4. 在 `miniprogram/config.local.js` 中设置 `envId: 'sprout-selfhost'`、`baseUrl: 'https://sprout.example.com'` 及与 `SPROUT_PUBLISHABLE_KEY` 一致的 `publishableKey`，并在微信公众平台将 `https://sprout.example.com` 加入 `request` 和 `downloadFile` 合法域名。浏览器打开 `https://sprout.example.com/admin` 即可配置大模型供应商密钥。
+4. 在 `miniprogram/config.local.js` 中设置 `envId: 'sprout-selfhost'`、`baseUrl: 'https://sprout.example.com'` 及与 `SPROUT_PUBLISHABLE_KEY` 一致的 `publishableKey`，并在微信公众平台将 `https://sprout.example.com` 加入 `request` 和 `downloadFile` 合法域名。自托管默认将 `anxinya-harness` 绑定在宿主机 `127.0.0.1:9000` 并在 `Caddyfile` 公网入口屏蔽 `/admin`；通过 SSH 隧道（`ssh -L 9000:127.0.0.1:9000 user@server`）访问 `http://127.0.0.1:9000/admin` 即可配置大模型密钥、家庭 AI 权限与成员加入锁。家人到齐后也可直接在小程序「我的」页开启「锁定新成员加入」。
 
 ### 部署与管理云托管服务
 
 1. 在自己的 CloudBase 环境中使用 PostgreSQL 17。新数据库按文件名顺序执行 SQL 迁移。已有部署只执行尚未应用的迁移，并保留线上函数原有的令牌哈希前缀，以便继续识别临时家庭身份。[SQL 迁移](./cloudbase/migrations)
 2. 执行 `docker build -t anxinya-harness harness` 构建镜像。按上表设置环境变量，部署云托管服务 `anxinya-harness`，容器端口设为 `9000`，为小程序启用云托管 OpenAPI 访问。将环境 HTTPS 域名的 `/admin`、`/api/v1/*` 和 `/health` 路由至同一服务，供浏览器访问。健康检查固定返回 `{"ok":true,"service":"anxinya-harness","runtime":"rust"}`。[Dockerfile](./harness/Dockerfile)
 3. 打开 `https://<your-cloudrun-domain>/admin`，登录并填写所用供应商签发的 API 密钥。平台对话和视觉模型均默认使用 Kimi `k3.1-pro`。出厂配置中，用户端可选的六种模型都可直接接收图片。服务端访问 `api.deepseek.com` 时，将对外标识 `deepseek-v4.1-flash` 映射为 `deepseek-v4-flash`。使用原始端点且保留出厂模型列表的旧配置会自动获得新预设。已自定义列表的运营者可按需添加并启用模型 ID。控制台也支持自定义 HTTPS OpenAI／Anthropic 端点、HTTP(S) 出站代理和八个 token 的连通测试。供应商密钥加密保存在 PostgreSQL 中，应妥善备份主密钥。
-4. 在控制台编辑提示词、全局技能，回滚技能修订，配置 stdio／HTTP MCP，一键开放或关闭指定家庭的芽芽 AI 权限（`AI 已开放`／`AI 未开放`），或选择家庭查看记忆、搜索历史与回滚修订。多模态试验区使用临时会话，并支持四档思考强度（关／低／中／高）。外部 MCP 供运营试验区或离线 CLI 使用，消费者工具使用已验证的家庭数据。
-5. `POST /api/v1/admin/login` 接收 `{"password":"…"}`，返回有效期 12 小时的签名 Cookie，带有 `HttpOnly; SameSite=Strict`，HTTPS 下另有 `Secure`。`GET /api/v1/admin/session` 查询登录状态，`POST /api/v1/admin/logout` 清除 Cookie。自动化管理可携带 `Authorization: Bearer <admin-password>`。更换管理密码会使已有会话失效。
+4. 在控制台编辑提示词、全局技能，回滚技能修订，配置 stdio／HTTP MCP，一键开放或关闭指定家庭的芽芽 AI 权限（`AI 已开放`／`AI 未开放`）及新成员加入锁（`PUT /api/v1/admin/families/{code}/join-lock`），或选择家庭查看记忆、搜索历史与回滚修订。多模态试验区使用临时会话，并支持四档思考强度（关／低／中／高）。外部 MCP 供运营试验区或离线 CLI 使用，消费者工具使用已验证的家庭数据。
+5. `POST /api/v1/admin/login` 接收 `{"password":"…"}`（内置防暴力破解滑动窗口限流），返回有效期 12 小时的签名 Cookie，带有 `HttpOnly; SameSite=Strict`，HTTPS 下另有 `Secure`。`GET /api/v1/admin/session` 查询登录状态，`POST /api/v1/admin/logout` 清除 Cookie。自动化管理可携带 `Authorization: Bearer <admin-password>`。更换管理密码会使已有会话失效。
 
 消费者使用公开密钥和调用者的微信 JWT 调用 `anxinya_family_agent_rpc`。平台配置与技能使用 service role 调用 `anxinya_platform_admin_rpc`。运营者选择具体家庭后，使用授权的 `adminOverride` 访问家庭 RPC。开发时显式指定 `--data-dir <dir>` 可使用本机 JSON 存储。旧版本机 SQLite 数据缺少可验证的家庭归属，应单独备份。
 

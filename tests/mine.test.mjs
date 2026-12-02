@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { runtime, personal, tap, change } from './runtime.mjs'
+import { service, connectPg } from './cloud-runtime.mjs'
 import { renderer } from './templates.mjs'
 
 test('five-slot custom-tab-bar remembers lastLogisticsTab and switches instantly between Meals and Inventory', (t) => {
@@ -176,6 +177,15 @@ test('Mine manages Family Space, baby profiles, version badges and privacy contr
   view.find(mine, (n) => n.props.class === 'tool copy-code').fire()
   assert.equal(h.calls.clipboard.at(-1), initialCode)
 
+  // Toggle family join-lock switch inline on Mine
+  assert.equal(mine.data.space.joinLocked, false)
+  await view.find(mine, (n) => n.props.id === 'mine-join-lock-switch').fire('change', { value: true })
+  assert.equal(mine.data.space.joinLocked, true)
+  assert.equal(f.info().joinLocked, true)
+  await view.find(mine, (n) => n.props.id === 'mine-join-lock-switch').fire('change', { value: false })
+  assert.equal(mine.data.space.joinLocked, false)
+  assert.equal(f.info().joinLocked, false)
+
   view.find(mine, (n) => n.props.class === 'tool member-edit').fire()
   assert.equal(mine.data.sheet, 'memberPrefs')
   view.find(mine, (n) => n.owner.data.field === 'role' && n.dataset.v === '爸爸').fire()
@@ -229,4 +239,40 @@ test('Mine manages Family Space, baby profiles, version badges and privacy contr
   delete wx.openPrivacyContract
   view.find(mine, (n) => n.props.class === 'tool privacy-btn').fire()
   assert.match(h.calls.toast.at(-1), /暂不支持/)
+})
+
+test('Mine join-lock switch syncs to cloud and blocks outsider joinFamily until unlocked', async (t) => {
+  const api = service()
+  const momDevice = runtime(t)
+  connectPg(momDevice, api.client('openid-mom-lock'))
+  const momFamily = momDevice.util('family')
+  await momFamily.sync()
+  const code = momFamily.info().familyCode
+  const momView = renderer(momDevice)
+  const momMine = momDevice.show('mine')
+
+  assert.equal(momMine.data.space.joinLocked, false)
+  await momView.find(momMine, (n) => n.props.id === 'mine-join-lock-switch').fire('change', { value: true })
+  assert.equal(momMine.data.space.joinLocked, true)
+  assert.match(momDevice.calls.toast.at(-1), /已锁定新成员加入/)
+
+  // Outsider device attempts to preview & join locked family
+  const outsider = runtime(t, { reboot: true })
+  connectPg(outsider, api.client('openid-outsider-lock'))
+  const outFamily = outsider.util('family')
+  await outFamily.sync()
+  const outMine = outsider.show('mine')
+  await outMine.openJoin(code)
+  assert.equal(outMine.data.preview, null)
+  assert.match(outMine.data.previewHint, /成员锁定/)
+  await assert.rejects(() => outFamily.joinFamily(code, { role: '月嫂' }), /成员锁定/)
+
+  // Mom unlocks via cloud service -> outsider can now preview and join
+  await api.call('openid-mom-lock', 'setJoinLock', { familyCode: code, joinLocked: false })
+
+  await outMine.previewCode()
+  assert.equal(outMine.data.preview.familyCode, code)
+  await outFamily.joinFamily(code, { role: '月嫂', nickname: '张姐' })
+  assert.equal(outFamily.info().familyCode, code)
+  assert.equal(outFamily.info().members.length, 2)
 })

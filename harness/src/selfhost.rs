@@ -1,6 +1,6 @@
 use crate::{
     App, Error, Result,
-    security::{constant_match, random_id},
+    security::{SlidingRateLimiter, client_ip_key, constant_match, random_id},
     store::{atomic_write, field, private_dir},
 };
 use axum::{
@@ -31,6 +31,10 @@ const PROVIDER_TICKET_TTL_SECS: i64 = 300;
 const DEFAULT_MEDIA_TTL_SECS: i64 = 3600;
 const MAX_MEDIA_BYTES: usize = 20 * 1024 * 1024;
 const POOL_SIZE: usize = 16;
+const FAMILY_CODE_RATE_WINDOW_SECS: i64 = 300;
+const FAMILY_CODE_MAX_ATTEMPTS: usize = 15;
+const WECHAT_AUTH_RATE_WINDOW_SECS: i64 = 300;
+const WECHAT_AUTH_MAX_ATTEMPTS: usize = 30;
 const DEFAULT_WECHAT_URL: &str = "https://api.weixin.qq.com/sns/jscode2session";
 
 #[derive(Clone, Debug, Default)]
@@ -53,6 +57,7 @@ pub struct SelfHostConfig {
     pub wechat_appid: String,
     pub wechat_secret: String,
     pub wechat_api_url: String,
+    pub allow_anon_rpc: bool,
     pub cos: Option<CosConfig>,
 }
 
@@ -119,6 +124,17 @@ impl SelfHostConfig {
                 })
             }
         };
+        let wechat_appid: String = get("WECHAT_APPID").trim().into();
+        let wechat_secret: String = get("WECHAT_SECRET").trim().into();
+        let allow_anon_rpc = match get("SPROUT_ALLOW_ANON_RPC")
+            .trim()
+            .to_ascii_lowercase()
+            .as_str()
+        {
+            "1" | "true" | "yes" | "on" => true,
+            "0" | "false" | "no" | "off" => false,
+            _ => wechat_appid.is_empty() || wechat_secret.is_empty(),
+        };
         Self {
             database_url: get("DATABASE_URL").trim().into(),
             app_role,
@@ -126,9 +142,10 @@ impl SelfHostConfig {
             jwt_secret: get("SPROUT_JWT_SECRET"),
             media_dir,
             public_base_url: get("SPROUT_PUBLIC_BASE_URL").trim().into(),
-            wechat_appid: get("WECHAT_APPID").trim().into(),
-            wechat_secret: get("WECHAT_SECRET").trim().into(),
+            wechat_appid,
+            wechat_secret,
             wechat_api_url: wechat_api_url.trim().into(),
+            allow_anon_rpc,
             cos,
         }
         .validated(&get("ANXINYA_ADMIN_PASSWORD"))
@@ -384,8 +401,11 @@ pub struct SelfHost {
     wechat_appid: String,
     wechat_secret: String,
     wechat_api_url: String,
+    allow_anon_rpc: bool,
     cos: Option<CosStorage>,
     used_provider_tokens: Mutex<HashMap<String, i64>>,
+    family_code_limiter: SlidingRateLimiter,
+    wechat_auth_limiter: SlidingRateLimiter,
 }
 
 impl SelfHost {
@@ -432,8 +452,17 @@ impl SelfHost {
             wechat_appid: cfg.wechat_appid,
             wechat_secret: cfg.wechat_secret,
             wechat_api_url: cfg.wechat_api_url,
+            allow_anon_rpc: cfg.allow_anon_rpc,
             cos,
             used_provider_tokens: Mutex::new(HashMap::new()),
+            family_code_limiter: SlidingRateLimiter::new(
+                FAMILY_CODE_RATE_WINDOW_SECS,
+                FAMILY_CODE_MAX_ATTEMPTS,
+            ),
+            wechat_auth_limiter: SlidingRateLimiter::new(
+                WECHAT_AUTH_RATE_WINDOW_SECS,
+                WECHAT_AUTH_MAX_ATTEMPTS,
+            ),
         })
     }
 
@@ -914,6 +943,11 @@ pub async fn auth_provider_token(
     Json(v): Json<Value>,
 ) -> Result<Json<Value>> {
     let sh = require_publishable(&app, &headers)?;
+    let now_check = chrono::Utc::now().timestamp();
+    let auth_ip = format!("ip:{}", client_ip_key(&headers));
+    if !sh.wechat_auth_limiter.allow(&auth_ip, now_check) {
+        return Err(Error::too_many("登录请求过于频繁，请稍后再试"));
+    }
     let code = field(&v, "provider_code")?;
     if !valid_provider_code(code) {
         return Err(Error::bad("Invalid provider_code"));
@@ -981,6 +1015,10 @@ pub async fn auth_signin_with_provider(
     let sh = require_publishable(&app, &headers)?;
     let ticket = field(&v, "provider_token")?;
     let now = chrono::Utc::now().timestamp();
+    let auth_ip = format!("ip:{}", client_ip_key(&headers));
+    if !sh.wechat_auth_limiter.allow(&auth_ip, now) {
+        return Err(Error::too_many("登录请求过于频繁，请稍后再试"));
+    }
     let claims = sh.verify_jwt(ticket, "provider_token", now)?;
     let jti = claims["jti"].as_str().ok_or_else(Error::wechat)?;
     let exp = claims["exp"].as_i64().ok_or_else(Error::wechat)?;
@@ -1029,18 +1067,48 @@ pub async fn rdb_anxinya_rpc(
         .filter(|p| p.is_object())
         .ok_or_else(|| Error::bad("Expected object payload"))?;
 
-    let claims = if constant_match(token, &sh.publishable_key) {
-        json!({"role": "anon"})
+    let now = chrono::Utc::now().timestamp();
+    let (claims, subject_key) = if constant_match(token, &sh.publishable_key) {
+        if !sh.allow_anon_rpc {
+            return Err(Error::wechat());
+        }
+        let ctok = payload["clientToken"]
+            .as_str()
+            .unwrap_or("")
+            .trim()
+            .chars()
+            .take(64)
+            .collect::<String>();
+        (json!({"role": "anon"}), format!("anon:{ctok}"))
     } else {
-        let now = chrono::Utc::now().timestamp();
         let jwt = sh.verify_access_jwt(token, now)?;
         let sub = jwt["sub"].as_str().ok_or_else(Error::wechat)?;
-        json!({
-            "role": "authenticated",
-            "sub": sub,
-            "app_metadata": {"provider": "wx_micro_app"}
-        })
+        (
+            json!({
+                "role": "authenticated",
+                "sub": sub,
+                "app_metadata": {"provider": "wx_micro_app"}
+            }),
+            format!("sub:{sub}"),
+        )
     };
+
+    if matches!(
+        payload["action"].as_str(),
+        Some("previewFamily" | "joinFamily")
+    ) {
+        let ip_key = format!("ip:{}", client_ip_key(&headers));
+        if !sh.family_code_limiter.allow(&ip_key, now)
+            || !sh.family_code_limiter.allow(&subject_key, now)
+        {
+            return Ok(Json(json!({
+                "error": {
+                    "code": "RATE_LIMITED",
+                    "message": "尝试过于频繁，请稍后再试"
+                }
+            })));
+        }
+    }
 
     Ok(Json(sh.journal_rpc(&claims, payload).await?))
 }
