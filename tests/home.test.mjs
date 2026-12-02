@@ -117,7 +117,7 @@ test('date arrows and return to today share the selected day across tabs and sto
   assert.equal(h.show('home').data.day, today)
 })
 
-test('App, four native tab pages, example profiles, global date, large text and the center button', (t) => {
+test('App, five native tab pages, example profiles, global date, large text and the center button', (t) => {
   const h = runtime(t),
     home = h.show('home')
   assert.equal(home.data.babyName, '小芽')
@@ -131,12 +131,12 @@ test('App, four native tab pages, example profiles, global date, large text and 
   const date = h.util('date')
   const past = date.shift(date.dateKey(), -1)
   home.dateChange(change(past))
-  for (const [index, name] of ['home', 'trends', 'meals', 'inventory'].entries()) {
+  for (const [index, name] of ['home', 'trends', 'meals', 'inventory', 'mine'].entries()) {
     const p = h.show(name),
       bar = p.getTabBar()
     assert.equal(p.data.day, past)
     assert.equal(p.data.large, true)
-    assert.deepEqual([bar.data.selected, bar.data.large], [[0, 1, 3, 4][index], true])
+    assert.deepEqual([bar.data.selected, bar.data.large], [[0, 1, 3, 3, 4][index], true])
     bar.tap(tap({ page: 'quick' }))
     assert.equal(p.data.sheet, 'quick')
     assert.equal(bar.data.covered, true)
@@ -482,7 +482,7 @@ test('retroactive feeding and sleep persist on selected dates and split sleep ac
   assert.equal(p.data.detailRows.length, 1)
 })
 
-test('compact baby-header renders single-line controls without duplicate brand text and dispatches home, profile, family and mode events', (t) => {
+test('compact baby-header renders single-line controls without brand text or family pill and dispatches home, profile and mode events', (t) => {
   const h = runtime(t, {
     setupWx(wx) {
       wx.getWindowInfo = () => ({ pixelRatio: 2, windowWidth: 390, windowHeight: 844, statusBarHeight: 47 })
@@ -502,8 +502,8 @@ test('compact baby-header renders single-line controls without duplicate brand t
 
   const first = headerNodes(home)
   assert.deepEqual(first.comp.data.inset, { top: 51, height: 32, rightPad: 102 })
-  assert.equal(first.inner.some((n) => /安心芽|标准模式|长辈大字版/.test(n.text || '')), false)
-  assert.equal(first.inner.some((n) => n.props.class?.includes('modes')), false)
+  assert.equal(first.inner.some((n) => /安心芽|标准模式|长辈大字版|家庭空间/.test(n.text || '')), false)
+  assert.equal(first.inner.some((n) => /\b(?:modes|family-pill)\b/.test(n.props.class || '')), false)
 
   const babyLabel = first.inner.find((n) => n.props.class === 'baby-label')
   assert.match(babyLabel.text, /^小芽 · \S+/)
@@ -523,13 +523,9 @@ test('compact baby-header renders single-line controls without duplicate brand t
   activeModePill.fire()
   assert.equal(home.data.large, false)
 
-  // Baby profile capsule and Family Space capsule open their respective sheets
+  // Baby profile capsule opens the profiles sheet
   headerNodes(home).inner.find((n) => n.props.class === 'baby').fire()
   assert.equal(home.data.sheet, 'profiles')
-  home.closeSheet()
-
-  headerNodes(home).inner.find((n) => n.props.class === 'family-pill').fire()
-  assert.equal(home.data.sheet, 'family')
   home.closeSheet()
 
   // Sprout brand button returns from Trends on a historical date back to Home on today

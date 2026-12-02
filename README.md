@@ -12,9 +12,9 @@ A fresh checkout keeps the journal on the device. Configure either a single self
 
 1. With Node.js 20 or newer, run `npm ci` from the repository root. The `prepare` hook creates `miniprogram/config.local.js` on first install. To open the journal, import the repository root in WeChat DevTools. The public project uses `touristappid` for offline development.
 2. On the Daily Care sample banner, choose **录入我的宝宝** (Enter my baby) to set a nickname, birth date, sex, gestational age and delivery mode. Saving clears the selected sample journal and removes untouched sample siblings. Turn off the clear-samples switch to keep the example. The profile list also supports adding a separate baby and confirming profile deletion.
-3. Once cloud sync is configured, open **Family Space** in the single-line top bar (alongside the sprout home mark, active baby & age switcher, and one-tap **大字** large-text pill). The badge confirms when WeChat has signed in silently and cloud sync is connected. Open the Mini-Program with the same WeChat account on another device to find your synced families.
-   - The drawer shows your 8-character Family Code and lets you share an invite card (`?familyCode=XXXXXXXX`) with another caregiver.
-   - To join, open an invite or enter the code, check the family preview and choose your role. Add a display name if you like, then tap **确认加入家庭** (Join family). After joining, open **Family Space → Edit my identity and preferences** to change your settings.
+3. Once cloud sync is configured, open the **Mine** (`我的`) tab on the bottom bar. Its **Family Space & Identity** card confirms when WeChat has signed in silently and cloud sync is connected. Open the Mini-Program with the same WeChat account on another device to find your synced families.
+   - The card shows your 8-character Family Code and lets you copy it or share an invite card (`?familyCode=XXXXXXXX`) with another caregiver.
+   - To join, open an invite or tap **输入家庭码加入** (Enter Family Code to Join), check the family preview and choose your role. Add a display name if you like, then tap **确认加入家庭** (Join family). After joining, edit your identity or adjust live preferences (font size, haptics, quick bottle volume, default timeline filter, and Yaya auto-speak) directly on the **Mine** tab.
    - Family Space keeps journals from earlier custom environments in local archives. Open the family cloud space to use the shared service. Previously linked journals retain their original local scope.
 
 When WeChat asks for privacy consent to use the clipboard, choose a photo or record audio, the privacy guide opens above the current drawer. Tap its title to read it. Agreeing continues the action you started. If you decline, tap the same action whenever you want to try again. If the device blocks a copy, a dialog displays the full text. You can also long-press the family code, purchase link, visit-summary lines or assistant replies to select text.
@@ -45,7 +45,7 @@ The Node tests use a synthetic gateway. The static check also runs the standalon
 
 ### Feature Modules
 
-The app has seven native pages. Daily Care, Trends, Meals and Inventory are tabs sharing a compact single-line global context bar (sprout home mark, baby & age capsule, Family Space, and one-pill text-size toggle aligned beside the WeChat capsule), while Trends, Meals and Inventory omit duplicate page titles in favor of single-line first-screen toolbars. Growth Moments, Nursing and the AI assistant open as subpages.
+The app has eight native pages. Five registered tabs (`home`, `trends`, `meals`, `inventory`, `mine`) power a symmetric five-slot bottom bar (**Daily · Trends · [＋] · Logistics · Mine**): **Logistics** remembers and switches instantly between Postpartum Meals and Supply Inventory via a top segmented control, while all five tabs share a slim single-line context header (sprout home mark, active baby & age capsule, and one-pill text-size toggle aligned beside the WeChat capsule). Growth Moments, Nursing and the AI assistant open as subpages.
 
 | Module | Entry | Core Interactive Controls |
 | --- | --- | --- |
@@ -54,8 +54,9 @@ The app has seven native pages. Daily Care, Trends, Meals and Inventory are tabs
 | Growth Moments | [Growth Moments page](./miniprogram/pages/moments/index.js) | Open the album from Daily Care, or start an entry from the center ＋. Save a note of up to 1,000 characters, up to nine photos, or both. Add milestone tags and a date. The album shows the baby’s age at each entry, the caregiver and the newest moments first. Tap a moment card to open its full detail sheet with live-resolved thumbnails, tap a tag to filter, or tap any photo to browse its gallery while preserving raw `cloud://` paths on edits. |
 | Nursing | [miniprogram/pages/nursing/index.js](./miniprogram/pages/nursing/index.js) | Switching sides saves the completed side and starts the other at `00:00`. Ten seconds on the left and fifteen on the right produce two records. The daily list shows the count and time on each side. Start on the suggested side opposite the last drained side, pause, reset the current side, or discard it. Manual entry supports 1–45 minutes, including past dates. Use the daily list to edit a record or confirm its deletion. |
 | Trends & Clinic | [miniprogram/pages/trends/index.js](./miniprogram/pages/trends/index.js) | Single-line date stepper + **芽芽解读** toolbar above 24-hour daily distribution lanes, 7-day bar charts, sex-specific WHO `P3`/`P50`/`P97` growth curves (`Canvas 2D` + SVG fallback) with premature corrected-age switch, 0-12 month immunization checklist, and one-tap clipboard export of a pediatric clinic summary card |
-| Postpartum Meals | [miniprogram/pages/meals/index.js](./miniprogram/pages/meals/index.js) | Single-line date stepper + **AI识餐** toolbar above vaginal vs. C-section delivery toggle, 4 postpartum stages initially selected from the baby’s age, `-200ml` / `+200ml` hydration tracker, 6 meal slots with 254 everyday & postpartum foods across 10 categories, 1-tap meal combos & efficacy filters, a 5-group dietary diversity bar, live protein/iron/calcium/fiber recalculation, and 48-hour maternal diet to infant symptom correlation |
-| Supply Inventory (JD Supported) | [miniprogram/pages/inventory/index.js](./miniprogram/pages/inventory/index.js) | Single-line inline search + **＋ 登记** toolbar above all 8 baby, nursery & postpartum categories (formula, diapers, feeding gear, skincare & meds, apparel & bedding, travel gear, bath & household, toys & early learning) with 92 presets, clothing size tags (`52`–`90`), non-formula fallback, and smart consumable vs. durable UX so single-unit durables (baby cameras, kettles, strollers, bathtubs, clothes) show in-use status and quantity steppers without false low-stock alerts. Supports both single-item and multi-link batch smart import (concurrently resolving multiple pasted JD/Taobao/PDD links or SKUs with per-row preview and one-tap batch save), opens JD items in the official WeChat Mini-Program (`wx91d27dbf599dff74`), and tracks opened-formula countdowns and weight-linked diaper warnings |
+| Postpartum Meals | [miniprogram/pages/meals/index.js](./miniprogram/pages/meals/index.js) | Top `[ 月子餐 | 物品登记 ]` logistics switch plus single-line date stepper + **AI识餐** toolbar above vaginal vs. C-section delivery toggle, 4 postpartum stages initially selected from the baby’s age, `-200ml` / `+200ml` hydration tracker, 6 meal slots with 254 everyday & postpartum foods across 10 categories, 1-tap meal combos & efficacy filters, a 5-group dietary diversity bar, live protein/iron/calcium/fiber recalculation, and 48-hour maternal diet to infant symptom correlation |
+| Supply Inventory (JD Supported) | [miniprogram/pages/inventory/index.js](./miniprogram/pages/inventory/index.js) | Top `[ 月子餐 | 物品登记 ]` logistics switch plus single-line inline search + **＋ 登记** toolbar above all 8 baby, nursery & postpartum categories (formula, diapers, feeding gear, skincare & meds, apparel & bedding, travel gear, bath & household, toys & early learning) with 92 presets, clothing size tags (`52`–`90`), non-formula fallback, and smart consumable vs. durable UX so single-unit durables (baby cameras, kettles, strollers, bathtubs, clothes) show in-use status and quantity steppers without false low-stock alerts. Supports both single-item and multi-link batch smart import (concurrently resolving multiple pasted JD/Taobao/PDD links or SKUs with per-row preview and one-tap batch save), opens JD items in the official WeChat Mini-Program (`wx91d27dbf599dff74`), and tracks opened-formula countdowns and weight-linked diaper warnings |
+| Mine & Settings | [miniprogram/pages/mine/index.js](./miniprogram/pages/mine/index.js), [miniprogram/utils/version.js](./miniprogram/utils/version.js) | Inline Family Space & caregiver identity card (8-character Family Code copy/share, multi-family switch, manual sync, join/create family), multi-baby profile switcher & editor, instant-apply caregiver preferences (standard/large text, haptics, `90`–`180 ml` quick bottle volume, default timeline filter, and Yaya auto-speak synced with the assistant), plus brand/release info (`v1.5.5` with live WeChat `正式版`/`体验版`/`开发版` badge), WHO non-diagnostic disclaimer, and native privacy guide viewer |
 
 ### Browse the journal calendar
 
@@ -111,12 +112,12 @@ In **Trends → WHO growth curve**, choose 1 week, 1 month, 3 months, 6 months o
 | `npm run check:mp` | Validates Mini-Program & Cloud Function structure, page/component registration, WXML/WXSS syntax, handler bindings, `< 2 MiB` client bundle budget, and WeChat `wcc`/`wcsc` compilation via [scripts/check-mp.mjs](./scripts/check-mp.mjs) |
 | `npm test` | Executes the assistant chat and journal-card tests, behavioral tests, CloudBase PostgreSQL and family isolation, concurrent merge, JD parser, and compiler-fixture tests via `node --test` |
 | `npm run prepare` | Copies the client template on first use and preserves existing local settings |
-| `npm run upload:mp -- -v <version> [-d <description>]` | Uploads an experience build using the local AppID and client settings |
+| `npm run upload:mp -- [-v <version>] [-d <description>]` | Uploads an experience build using the local AppID and client settings (defaults `-v` to `APP_VERSION` in [miniprogram/utils/version.js](./miniprogram/utils/version.js)) |
 | `npm run devtools:open` | Opens this project in WeChat DevTools via CLI ([scripts/devtools.mjs](./scripts/devtools.mjs)) |
 | `node scripts/devtools.mjs calendar` | Checks month navigation, activity dots, daily and monthly summaries, and 390 px layout in both text sizes with an in-memory journal. Returns to today. |
 | `node scripts/devtools.mjs growth-moments` | Checks growth point selection after scrolling, photo sizes on Daily Care, the timeline and the album, and horizontal overflow at 390 px in both text sizes using an in-memory journal. |
 | `node scripts/devtools.mjs agent` | Checks the assistant title, six model choices, thinking effort selector and horizontal overflow at 390 px in both text sizes. Restores the simulator’s preferences. |
-| `npm run devtools:e2e` | Checks family sync, invites, care entry, JD imports, four tabs and the 254-food picker. At 390 px both text sizes exercise the four scenarios, a live gateway reply, history restoration, contextual entries and confirmed batch saves in a disposable journal. |
+| `npm run devtools:e2e` | Checks family sync, invites, care entry, JD imports, five tabs and the 254-food picker. At 390 px both text sizes exercise the four scenarios, a live gateway reply, history restoration, contextual entries and confirmed batch saves in a disposable journal. |
 | `npm run cloud:deploy -- <env-id>` | Maintenance command for the archived native journal function |
 
 | Environment Variable | Default | Description |
@@ -191,16 +192,16 @@ Before the first successful WeChat sign-in, a device can sync under a provisiona
 │   ├── app.js                     # App lifecycle, invite query capture & family/cloud bootstrap
 │   ├── app.json                   # WebView renderer, routes, global components & custom tabBar
 │   ├── app.wxss                   # Design tokens, sage-and-cream palette & elder large-text rules
-│   ├── custom-tab-bar/            # 4-tab bar with elevated center "+" quick-entry trigger
+│   ├── custom-tab-bar/            # Symmetric 5-slot bar (Daily · Trends · "+" · Logistics · Mine)
 │   ├── assets/                    # Local SVG illustrations & sample WebP media
 │   ├── components/                # calendar-picker, date-field, baby-header, bottom-sheet and journal entry controls
-│   ├── pages/                     # home, trends, meals, inventory (tabs), moments, nursing and agent (subpages)
-│   ├── templates/                 # Shared WXML templates (journal, family & date stepper)
-│   └── utils/                     # Domain modules (family, family-page, workspace, cloud, store, storage, inventory, records, who)
+│   ├── pages/                     # home, trends, meals, inventory, mine (tabs), moments, nursing and agent (subpages)
+│   ├── templates/                 # Shared WXML templates (journal, family, date stepper & logistics switch)
+│   └── utils/                     # Domain modules (family, family-page, workspace, cloud, store, storage, inventory, records, who, version)
 ├── scripts/
 │   ├── check-mp.mjs               # Structural, AST, cloud function, bundle-size & WCC/WCSC compiler audit
 │   └── devtools.mjs               # WeChat DevTools CLI launcher, cloud deployer & live simulator E2E runner
-└── tests/                         # Automated tests (home, trends-meals, inventory, jd, family-client, family-cloud, audit)
+└── tests/                         # Automated tests (home, trends-meals, inventory, mine, jd, family-client, family-cloud, audit)
 ```
 
 ## Developer Verification & Release Setup

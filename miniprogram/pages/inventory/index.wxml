@@ -13,11 +13,11 @@
       demo="{{demo}}"
       large="{{large}}"
       bind:profiles="openProfiles"
-      bind:family="openFamily"
       bind:mode="setMode"
       bind:home="goHome"
     />
     <view class="page-body">
+      <include src="../../templates/logistics-switch.wxml" />
       <view class="page-toolbar">
         <view class="search">
           <image class="icon sm" src="{{ui.find}}" />

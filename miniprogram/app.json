@@ -1,5 +1,14 @@
 {
-  "pages": ["pages/home/index", "pages/trends/index", "pages/meals/index", "pages/inventory/index", "pages/nursing/index", "pages/agent/index", "pages/moments/index"],
+  "pages": [
+    "pages/home/index",
+    "pages/trends/index",
+    "pages/meals/index",
+    "pages/inventory/index",
+    "pages/mine/index",
+    "pages/nursing/index",
+    "pages/agent/index",
+    "pages/moments/index"
+  ],
   "window": {
     "navigationStyle": "custom",
     "navigationBarTitleText": "安心芽",
@@ -18,11 +27,11 @@
     "list": [
       {
         "pagePath": "pages/home/index",
-        "text": "日常记录"
+        "text": "日常"
       },
       {
         "pagePath": "pages/trends/index",
-        "text": "趋势儿保"
+        "text": "趋势"
       },
       {
         "pagePath": "pages/meals/index",
@@ -31,6 +40,10 @@
       {
         "pagePath": "pages/inventory/index",
         "text": "物品登记"
+      },
+      {
+        "pagePath": "pages/mine/index",
+        "text": "我的"
       }
     ]
   },

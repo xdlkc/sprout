@@ -13,11 +13,11 @@
       demo="{{demo}}"
       large="{{large}}"
       bind:profiles="openProfiles"
-      bind:family="openFamily"
       bind:mode="setMode"
       bind:home="goHome"
     />
     <view class="page-body">
+      <include src="../../templates/logistics-switch.wxml" />
       <view class="page-toolbar">
         <include src="../../templates/date-stepper.wxml" />
         <button class="tool agent-entry" data-scene="meals" bindtap="openAgent">AI识餐</button>
