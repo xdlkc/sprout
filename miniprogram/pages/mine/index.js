@@ -5,12 +5,7 @@ const ws = require('../../utils/workspace')
 const workbench = require('../../utils/agent-workbench')
 const { dateKey } = require('../../utils/date')
 const media = require('../../utils/media')
-
-const ENV_LABELS = {
-  release: '正式版',
-  trial: '体验版',
-  develop: '开发版'
-}
+const { getVersionInfo } = require('../../utils/version')
 
 const HIGHLIGHTS = [
   '芽芽语音对话与播报：支持语音提问转文字，回复可自动或点按朗读',
@@ -20,27 +15,6 @@ const HIGHLIGHTS = [
 ]
 
 const VOLUME_OPTIONS = ws.volumes.map((ml) => ({ ml, label: ml + ' ml' }))
-
-function resolveVersionInfo() {
-  try {
-    const mod = require('../../utils/version')
-    if (mod && typeof mod.getVersionInfo === 'function') return mod.getVersionInfo()
-  } catch (_) {}
-  let info
-  try {
-    if (typeof wx !== 'undefined') info = wx.getAccountInfoSync?.()?.miniProgram
-  } catch (_) {}
-  const rawVersion = typeof info?.version === 'string' ? info.version.trim().replace(/^[vV]/, '') : ''
-  const version = rawVersion || '1.5.5'
-  const rawEnv = typeof info?.envVersion === 'string' ? info.envVersion.trim() : ''
-  const envVersion = Object.prototype.hasOwnProperty.call(ENV_LABELS, rawEnv) ? rawEnv : 'release'
-  return {
-    version,
-    envVersion,
-    envLabel: ENV_LABELS[envVersion],
-    displayVersion: 'v' + version
-  }
-}
 
 function formatSyncStatus(space) {
   if (space.env) return '📱 旧版手记 · 仅保存在本机'
@@ -72,7 +46,7 @@ const pageDef = create(4, {
       defaultFilter: ws.filters[0]
     },
     autoSpeak: false,
-    versionInfo: resolveVersionInfo()
+    versionInfo: getVersionInfo()
   },
   view() {
     const state = store.load()
@@ -96,12 +70,11 @@ const pageDef = create(4, {
       babyProfiles,
       prefs: { ...space.member.prefs },
       autoSpeak: Boolean(wb.autoSpeak),
-      versionInfo: resolveVersionInfo()
+      versionInfo: getVersionInfo()
     }
   },
   prefSizeTap(e) {
-    const ds = e?.currentTarget?.dataset || {}
-    const nextLarge = ds.size ? ds.size === 'large' : Boolean(ds.large)
+    const nextLarge = e?.currentTarget?.dataset?.size === 'large'
     if (nextLarge !== this.data.large) {
       this.run(() => store.large(nextLarge), '')
     }
