@@ -37,6 +37,7 @@ Component({
     recording: false,
     voice: '',
     status: '',
+    reviewHint: '',
     actualToday: '',
     otherDay: '',
     targetDay: '',
@@ -61,6 +62,13 @@ Component({
     }
   },
   methods: {
+    updateReview(result) {
+      if (result === undefined) {
+        const day = this.data.targetDay || this.data.day || dateKey()
+        result = parse(this.data.phrase, day, this.data.birth)
+      }
+      this.setData({ reviewHint: result && result.needsReview ? result.reviewHint : '' })
+    },
     syncTargetDay() {
       const actualToday = validDay(this.data.today) ? this.data.today : dateKey()
       const pageDay = validDay(this.data.day) ? this.data.day : actualToday
@@ -76,12 +84,14 @@ Component({
         todayLabel: prettyDay(actualToday),
         otherLabel: otherDay ? prettyDay(otherDay) : ''
       })
+      this.updateReview()
     },
     selectTargetDay(e) {
       const day = e.currentTarget.dataset.day
       if (!validDay(day)) return
       this._manualTarget = day
       this.setData({ targetDay: day })
+      this.updateReview()
     },
     writeMoment() {
       const targetDay = this.data.targetDay || this.data.day || dateKey()
@@ -89,9 +99,11 @@ Component({
     },
     input(e) {
       this.setData({ phrase: e.detail.value })
+      this.updateReview()
     },
     example(e) {
       this.setData({ phrase: e.currentTarget.dataset.v })
+      this.updateReview()
     },
     pick(e) {
       const type = e.currentTarget.dataset.type
@@ -102,12 +114,14 @@ Component({
       }
       const targetDay = this.data.targetDay || this.data.day || dateKey()
       const parsed = this.data.phrase.trim() ? parse(this.data.phrase, targetDay, this.data.birth) : null
+      this.updateReview(parsed)
       const extra = parsed && parsed.type === type ? parsed : {}
       this.triggerEvent('select', { day: targetDay, ...extra, type, audio: this.data.voice })
     },
     parse() {
       const targetDay = this.data.targetDay || this.data.day || dateKey()
       const result = parse(this.data.phrase, targetDay, this.data.birth)
+      this.updateReview(result)
       if (!result) {
         const msg = this.data.voice ? '请点选下方记录项目以保存这段语音' : '请输入一条记录，或选择下面的项目'
         this.setData({ status: msg })

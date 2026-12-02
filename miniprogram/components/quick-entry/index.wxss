@@ -19,3 +19,25 @@
   background: #faeddf;
   color: #71523d;
 }
+
+:host, view, button, input, text {
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.quick-review {
+  margin: 14rpx 0;
+  padding: 14rpx 18rpx;
+  border-radius: 16rpx;
+  background: #f9efd8;
+  color: #71523d;
+  font-size: var(--small);
+}
+.footer {
+  margin-left: 0;
+  margin-right: 0;
+  padding-left: 0;
+  padding-right: 0;
+}
