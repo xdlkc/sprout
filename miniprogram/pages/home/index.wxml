@@ -78,6 +78,44 @@
           </button>
         </view>
       </view>
+      <view wx:if="{{forecast.isToday}}" id="home-forecast-card" class="forecast-card" bindtap="openForecast">
+        <view class="forecast-head">
+          <view class="forecast-title-row">
+            <image class="icon sm" src="{{ui.sprout}}" />
+            <text class="h3">今日智能预测</text>
+            <text class="badge {{forecast.confidence === 'high' ? 'ok' : ''}}">{{forecast.confidenceLabel}}</text>
+          </view>
+          <button class="forecast-more" catchtap="openForecast">详情 ›</button>
+        </view>
+        <view class="forecast-rows">
+          <view class="forecast-row">
+            <view class="forecast-row-top">
+              <text class="forecast-kicker">喂奶与奶量</text>
+              <text class="forecast-status">{{forecast.feeding.statusText}}</text>
+            </view>
+            <view class="forecast-primary">
+              <text class="forecast-main digit">下次 {{forecast.feeding.nextTime || '待推算'}}</text>
+              <text wx:if="{{forecast.feeding.nextWindow}}" class="forecast-window digit">{{forecast.feeding.nextWindow}}</text>
+            </view>
+            <view wx:if="{{forecast.feeding.volume.ready}}" class="forecast-sub">
+              <text>预计单次 {{forecast.feeding.volume.nextBottleMl}} ml · 全天约 {{forecast.feeding.volume.predictedTotalMl}} ml{{forecast.feeding.volume.remainingMl > 0 ? ' · 还需约 ' + forecast.feeding.volume.remainingMl + ' ml' : ''}}</text>
+            </view>
+          </view>
+          <view class="forecast-row forecast-row-poop">
+            <view class="forecast-row-top">
+              <text class="forecast-kicker">排便规律</text>
+              <text class="forecast-status">{{forecast.poop.statusText}}</text>
+            </view>
+            <view class="forecast-primary">
+              <text class="forecast-main">今日预计 {{forecast.poop.expectedCountText}}</text>
+              <text wx:if="{{forecast.poop.nextWindow}}" class="forecast-window digit">参考 {{forecast.poop.nextWindow}}</text>
+            </view>
+            <view wx:if="{{forecast.poop.postFeedHint}}" class="forecast-tags">
+              <text class="tag forecast-hint">{{forecast.poop.postFeedHint}}</text>
+            </view>
+          </view>
+        </view>
+      </view>
       <view class="moments-card" bindtap="openMoments">
         <view class="moments-heading">
           <button class="moments-main" aria-label="打开成长记录" catchtap="openMoments">
@@ -169,6 +207,93 @@
         <view wx:if="{{!detailRows.length}}" class="empty">暂无记录</view>
         <view class="footer">
           <button class="primary" data-type="{{detailType}}" bindtap="logTap">＋ 添加记录</button>
+        </view>
+      </block>
+      <block wx:if="{{sheet === 'forecast'}}">
+        <view class="between forecast-sheet-meta">
+          <text class="muted">{{dateLabel}} · 近 {{forecast.sampleDays || 0}} 天记录推算</text>
+          <text class="badge {{forecast.confidence === 'high' ? 'ok' : ''}}">{{forecast.confidenceLabel}}</text>
+        </view>
+        <view class="panel forecast-detail-panel">
+          <view class="between wrap">
+            <text class="h3">喂奶与奶量</text>
+            <text class="tag">{{forecast.feeding.statusText}}</text>
+          </view>
+          <view class="forecast-kv-list">
+            <view class="forecast-kv">
+              <text class="muted">下次喂奶参考</text>
+              <text class="digit">{{forecast.feeding.nextTime || '待推算'}}{{forecast.feeding.nextWindow ? '（' + forecast.feeding.nextWindow + '）' : ''}}</text>
+            </view>
+            <view class="forecast-kv">
+              <text class="muted">昼夜喂养间隔</text>
+              <text>白天约 {{forecast.feeding.dayIntervalMin}} 分钟 / 夜间约 {{forecast.feeding.nightIntervalMin}} 分钟</text>
+            </view>
+            <view class="forecast-kv">
+              <text class="muted">单次瓶喂参考</text>
+              <text class="digit">{{forecast.feeding.volume.nextBottleMl}} ml（{{forecast.feeding.volume.rangeMl[0]}}–{{forecast.feeding.volume.rangeMl[1]}} ml）</text>
+            </view>
+          </view>
+          <view class="forecast-milk-box">
+            <view class="between wrap forecast-milk-head">
+              <text class="muted">全天瓶喂进度</text>
+              <text class="digit">已喝 {{forecast.feeding.volume.loggedMl}} / 预计 {{forecast.feeding.volume.predictedTotalMl}} ml</text>
+            </view>
+            <view class="progress">
+              <view class="progress-fill" style="width:{{forecast.feeding.volume.progressPercent}}%;background:#cf916c"></view>
+            </view>
+            <view wx:if="{{forecast.feeding.volume.remainingMl > 0}}" class="forecast-milk-sub muted">
+              今日预计还需约 {{forecast.feeding.volume.remainingMl}} ml
+            </view>
+          </view>
+          <view class="forecast-schedule-block">
+            <view class="between wrap forecast-schedule-head">
+              <text class="field-label">今日喂奶时刻预估</text>
+              <text class="muted">已记 {{forecast.feeding.loggedCount}} 次 · 预计余 {{forecast.feeding.remainingCount}} 次</text>
+            </view>
+            <view wx:if="{{forecast.feeding.schedule.length}}" class="forecast-schedule">
+              <view
+                wx:for="{{forecast.feeding.schedule}}"
+                wx:key="key"
+                class="forecast-slot {{item.actual ? 'is-actual' : 'is-predicted'}}"
+              >
+                <text class="tag {{item.actual ? 'ok' : 'forecast-pred-tag'}}">{{item.actual ? '已记录' : '预计'}}</text>
+                <text class="forecast-slot-time digit">{{item.actual ? item.time : (item.window || item.time)}}</text>
+                <text class="forecast-slot-label">{{item.label}}{{!item.actual && item.expectedMl ? ' · 约 ' + item.expectedMl + ' ml' : ''}}</text>
+              </view>
+            </view>
+            <view wx:else class="muted">记录 1–2 次喂奶后将自动推算今日时刻表</view>
+          </view>
+        </view>
+        <view class="panel forecast-detail-panel">
+          <view class="between wrap">
+            <text class="h3">排便规律</text>
+            <text class="badge">{{forecast.poop.patternLabel}}</text>
+          </view>
+          <view class="forecast-kv-list">
+            <view class="forecast-kv">
+              <text class="muted">今日预计次数</text>
+              <text>{{forecast.poop.expectedCountText}}（已记 {{forecast.poop.loggedCount}} 次）</text>
+            </view>
+            <view class="forecast-kv">
+              <text class="muted">当前状态</text>
+              <text>{{forecast.poop.statusText}}</text>
+            </view>
+          </view>
+          <view class="forecast-peaks">
+            <text class="field-label">高发时段</text>
+            <view wx:if="{{forecast.poop.peakWindows.length}}" class="tags">
+              <text wx:for="{{forecast.poop.peakWindows}}" wx:key="*this" class="tag forecast-peak-pill digit">{{item}}</text>
+            </view>
+            <text wx:else class="muted">积累更多排便记录后展示常见时段</text>
+          </view>
+          <view wx:if="{{forecast.poop.postFeedHint}}" class="forecast-reflex">
+            <text class="tag ok">{{forecast.poop.postFeedHint}}</text>
+          </view>
+        </view>
+        <view class="forecast-note muted">{{forecast.note}}</view>
+        <view class="footer">
+          <button class="secondary" data-scene="forecast" bindtap="openAgent">芽芽解读</button>
+          <button class="primary" data-type="bottle" bindtap="logTap">去记喂奶</button>
         </view>
       </block>
     </bottom-sheet>

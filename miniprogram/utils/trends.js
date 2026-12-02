@@ -1,4 +1,5 @@
 const rec = require('./records')
+const forecast = require('./forecast')
 const { groups } = require('./catalog')
 const { dateKey, timeKey, epoch, shift, days } = require('./date')
 const barMetrics = ['奶量ml', '排便次数', '睡眠时长']
@@ -6,7 +7,9 @@ const barColors = ['#cf916c', '#cca755', '#ad99b5']
 function lanes(b, day) {
   const start = epoch(day),
     end = epoch(shift(day, 1)),
-    span = end - start
+    span = end - start,
+    predicted = forecast.laneForecasts(b, day),
+    laneForecasts = [predicted.feedBlocks || [], predicted.poopBlocks || [], [], []]
   return ['喝奶', '便尿', '睡眠', '护理'].map((label, i) => {
     const blocks = []
     b.records
@@ -28,7 +31,13 @@ function lanes(b, day) {
           })
         })
       })
-    return { label, filter: i + 1, color: ['#cf916c', '#82a6b6', '#b5a0bc', '#709478'][i], blocks }
+    return {
+      label,
+      filter: i + 1,
+      color: ['#cf916c', '#82a6b6', '#b5a0bc', '#709478'][i],
+      blocks,
+      forecastBlocks: laneForecasts[i]
+    }
   })
 }
 function week(b, day, metric) {

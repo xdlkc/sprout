@@ -1803,3 +1803,138 @@ async fn minimax_speech_asr_and_tts_enforce_family_gate_and_route_via_admin_conf
     assert!(sent_text.contains("喂养复盘"));
     assert!(sent_text.contains("今天已喝 360 ml 配方奶"));
 }
+
+#[tokio::test]
+async fn baby_context_analyze_forecasts_feeding_windows_milk_volume_and_poop_rhythm_end_to_end() {
+    let (up, base) = Mock::start(vec![
+        tool("baby_context_analyze", json!({})),
+        text("预计下次喂奶在 15:45–16:15 左右，单次约 120 ml，全天预计约 780 ml，请结合宝宝信号优先按需喂养。"),
+    ])
+    .await;
+    let (pg, a) = app(&base).await;
+    pg.snapshot(
+        A,
+        json!({
+            "babies": [{
+                "id": "sprout",
+                "name": "芽芽",
+                "birth": "2026-04-15",
+                "sex": "girls",
+                "records": [
+                    // 2026-06-12 (completed day: 6 bottles = 720 ml)
+                    {"id": "f1", "type": "bottle", "ml": 120, "day": "2026-06-12", "time": "07:00"},
+                    {"id": "p1", "type": "poop", "color": "金黄色", "day": "2026-06-12", "time": "07:25"},
+                    {"id": "f2", "type": "bottle", "ml": 120, "day": "2026-06-12", "time": "10:00"},
+                    {"id": "f3", "type": "bottle", "ml": 125, "day": "2026-06-12", "time": "13:00"},
+                    {"id": "f4", "type": "bottle", "ml": 115, "day": "2026-06-12", "time": "16:00"},
+                    {"id": "f5", "type": "bottle", "ml": 120, "day": "2026-06-12", "time": "19:00"},
+                    {"id": "p2", "type": "poop", "color": "金黄色", "day": "2026-06-12", "time": "19:30"},
+                    {"id": "f6", "type": "bottle", "ml": 120, "day": "2026-06-12", "time": "22:00"},
+                    // 2026-06-13 (completed day: night 270m, day 180m, 1 direct breast + 6 bottles = 720 ml, 1 pump excluded)
+                    {"id": "f7", "type": "bottle", "ml": 120, "day": "2026-06-13", "time": "02:30"},
+                    {"id": "f8", "type": "bottle", "ml": 120, "day": "2026-06-13", "time": "07:00"},
+                    {"id": "p3", "type": "poop", "color": "金黄色", "day": "2026-06-13", "time": "07:30"},
+                    {"id": "f9", "type": "breast", "way": "亲喂", "side": "左侧", "minutes": 15, "day": "2026-06-13", "time": "10:00"},
+                    {"id": "pump1", "type": "breast", "way": "吸奶器", "side": "双侧", "pumpedMl": 150, "day": "2026-06-13", "time": "11:15"},
+                    {"id": "f10", "type": "bottle", "ml": 120, "day": "2026-06-13", "time": "13:00"},
+                    {"id": "f11", "type": "bottle", "ml": 125, "day": "2026-06-13", "time": "16:00"},
+                    {"id": "f12", "type": "bottle", "ml": 115, "day": "2026-06-13", "time": "19:00"},
+                    {"id": "p4", "type": "poop", "color": "金黄色", "day": "2026-06-13", "time": "19:25"},
+                    {"id": "f13", "type": "bottle", "ml": 120, "day": "2026-06-13", "time": "22:00"},
+                    // 2026-06-14 (today up to 13:00 local / 05:00Z: 4 bottles = 480 ml, 1 pump excluded, 2 poops)
+                    {"id": "f14", "type": "bottle", "ml": 120, "day": "2026-06-14", "time": "02:30"},
+                    {"id": "f15", "type": "bottle", "ml": 120, "day": "2026-06-14", "time": "07:00"},
+                    {"id": "p5", "type": "poop", "color": "金黄色", "day": "2026-06-14", "time": "07:20"},
+                    {"id": "f16", "type": "bottle", "ml": 120, "day": "2026-06-14", "time": "10:00"},
+                    {"id": "pump2", "type": "breast", "way": "吸奶器", "side": "右侧", "pumpedMl": 110, "day": "2026-06-14", "time": "11:30"},
+                    {"id": "p6", "type": "poop", "color": "金黄色", "day": "2026-06-14", "time": "11:50"},
+                    {"id": "f17", "type": "bottle", "ml": 120, "at": "2026-06-14T05:00:00Z"}
+                ]
+            }]
+        }),
+    );
+
+    let reply = api(
+        &a,
+        "POST",
+        "/api/v1/chat",
+        Some(json!({
+            "activeBabyId": "sprout",
+            "day": "2026-06-14",
+            "message": "帮我预测一下今天接下来的喂奶时间、奶量和排便时段"
+        })),
+    )
+    .await;
+    assert!(reply["message"].as_str().unwrap().contains("15:45–16:15"));
+    assert!(reply["message"].as_str().unwrap().contains("按需喂养"));
+
+    let seen = up.seen();
+    assert_eq!(seen.len(), 2);
+
+    // Verify tool description & prompt guidance instruct the model to ground predictions in forecast
+    let analyze_spec = seen[0].body["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["function"]["name"] == "baby_context_analyze")
+        .unwrap();
+    assert!(
+        analyze_spec["function"]["description"]
+            .as_str()
+            .unwrap()
+            .contains("forecast")
+    );
+    let system_prompt = seen[0].body["messages"][0]["content"].as_str().unwrap();
+    assert!(system_prompt.contains("forecast"));
+    assert!(system_prompt.contains("按需喂养"));
+
+    // Verify the deterministic baby_context_analyze tool output returned to the LLM
+    let tool_msg = seen[1].body["messages"].as_array().unwrap().last().unwrap();
+    let analyzed: Value = serde_json::from_str(tool_msg["content"].as_str().unwrap()).unwrap();
+    let forecast = &analyzed["forecast"];
+
+    // Feeding intervals, 吸奶器 exclusion, UTC+8 HH:mm math & remaining windows
+    let feeding = &forecast["feeding"];
+    assert_eq!(feeding["ready"], true);
+    assert_eq!(feeding["sampleCount"], 17); // 19 feed/breast rows minus 2 吸奶器 rows = 17
+    assert_eq!(feeding["dayIntervalMinutes"], 180);
+    assert_eq!(feeding["nightIntervalMinutes"], 270);
+    assert_eq!(feeding["typicalIntervalMinutes"], 203);
+    assert_eq!(feeding["lastFeedTime"], "13:00");
+    assert_eq!(feeding["predictedNextWindow"], "15:45–16:15");
+    assert_eq!(
+        feeding["predictedRemainingWindows"],
+        json!(["15:45–16:15", "18:45–19:15", "21:45–22:15"])
+    );
+
+    // Single-bottle & full-day milk volume (ml)
+    let vol = &feeding["volume"];
+    assert_eq!(vol["nextBottleMl"], 120);
+    assert_eq!(vol["singleBottleRangeMl"], json!([110, 130]));
+    assert_eq!(vol["todayLoggedMl"], 480);
+    assert_eq!(vol["avgCompletedDayMl"], 720);
+    let pred_total = vol["predictedTodayTotalMl"].as_i64().unwrap();
+    assert_eq!(pred_total % 10, 0);
+    assert!((720..=840).contains(&pred_total), "pred_total={pred_total}");
+    assert_eq!(
+        vol["predictedRemainingMl"].as_i64().unwrap(),
+        pred_total - 480
+    );
+
+    // Poop pattern, circular-smoothed 2h peak windows & post-feed gastrocolic correlation
+    let poop = &forecast["poop"];
+    assert_eq!(poop["ready"], true);
+    assert_eq!(poop["sampleCount"], 6);
+    assert_eq!(poop["pattern"], "daily_multi");
+    assert_eq!(poop["avgPerDay"], 2.0);
+    assert!(poop["typicalIntervalHours"].as_f64().unwrap() > 0.0);
+    assert_eq!(poop["todayLoggedCount"], 2);
+    assert_eq!(poop["expectedTodayRange"], json!([2, 3]));
+    assert_eq!(
+        poop["peakWindows"],
+        json!(["07:00–09:00", "11:00–13:00", "19:00–21:00"])
+    );
+    // 5 of 6 poops followed a baby feed within 45m; p6 followed 吸奶器 (excluded) -> 83%
+    assert_eq!(poop["postFeedWithin45mPercent"], 83);
+    assert!(forecast["note"].as_str().unwrap().contains("优先按需喂养"));
+}

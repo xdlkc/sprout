@@ -2,7 +2,9 @@
 //! and the 100 reference servings in food-catalog.js (meals catalog 2445517).
 //! Free-text aliases can flag exposure timing. Only catalog servings have nutrient estimates.
 use crate::{Error, Result, store::field};
-use chrono::{DateTime, Datelike, Days, FixedOffset, Local, Months, NaiveDate, TimeZone, Utc};
+use chrono::{
+    DateTime, Datelike, Days, FixedOffset, Local, Months, NaiveDate, TimeZone, Timelike, Utc,
+};
 use serde_json::{Value, json};
 use std::sync::LazyLock;
 static WHO: LazyLock<Value> =
@@ -515,6 +517,492 @@ fn symptom(kind: &str, r: &Value) -> Option<&'static str> {
 fn overlap(start: i64, end: i64, lo: i64, hi: i64) -> i64 {
     end.min(hi).saturating_sub(start.max(lo)).max(0)
 }
+#[derive(Clone, Copy)]
+struct FeedSample {
+    ts: i64,
+    end_ts: i64,
+    day: NaiveDate,
+    bottle_ml: Option<f64>,
+}
+#[derive(Clone, Copy)]
+struct PoopSample {
+    ts: i64,
+    day: NaiveDate,
+}
+fn recency_weight(sample_day: NaiveDate, day: NaiveDate) -> f64 {
+    let age = (day - sample_day).num_days();
+    if age <= 2 {
+        3.0
+    } else if age <= 6 {
+        2.0
+    } else {
+        1.0
+    }
+}
+fn round_step(v: f64, step: i64) -> i64 {
+    ((v / step as f64).round() as i64) * step
+}
+fn percentile_sorted(sorted: &[f64], p: f64) -> f64 {
+    if sorted.is_empty() {
+        return 0.0;
+    }
+    if sorted.len() == 1 {
+        return sorted[0];
+    }
+    let idx = p * (sorted.len() - 1) as f64;
+    let lo = idx.floor() as usize;
+    let hi = idx.ceil() as usize;
+    sorted[lo] + (sorted[hi] - sorted[lo]) * idx.fract()
+}
+fn winsorize_weighted(items: &mut [(f64, f64)]) {
+    if items.len() < 4 {
+        return;
+    }
+    let mut sorted: Vec<f64> = items.iter().map(|x| x.0).collect();
+    sorted.sort_by(f64::total_cmp);
+    let q1 = percentile_sorted(&sorted, 0.25);
+    let q3 = percentile_sorted(&sorted, 0.75);
+    let iqr = (q3 - q1).max(15.0);
+    let min_bound = (q1 - 1.5 * iqr).max(25.0);
+    let max_bound = (q3 + 1.5 * iqr).min(660.0);
+    for item in items {
+        item.0 = item.0.clamp(min_bound, max_bound);
+    }
+}
+fn weighted_mean(items: &[(f64, f64)]) -> Option<f64> {
+    if items.is_empty() {
+        return None;
+    }
+    let (sum_vw, sum_w) = items
+        .iter()
+        .fold((0.0, 0.0), |(sv, sw), &(v, w)| (sv + v * w, sw + w));
+    (sum_w > 0.0).then_some(sum_vw / sum_w)
+}
+fn hhmm(ts: i64, zone: FixedOffset) -> String {
+    let dt = zone.timestamp_millis_opt(ts).single().unwrap();
+    format!("{:02}:{:02}", dt.hour(), dt.minute())
+}
+fn local_hour(ts: i64, zone: FixedOffset) -> u32 {
+    zone.timestamp_millis_opt(ts).single().unwrap().hour()
+}
+fn is_daytime_hour(hour: u32) -> bool {
+    (6..=21).contains(&hour)
+}
+fn compute_forecast(
+    zone: FixedOffset,
+    day: NaiveDate,
+    lo: i64,
+    birth: Option<NaiveDate>,
+    earliest_care_day: Option<NaiveDate>,
+    mut feeds: Vec<FeedSample>,
+    mut poops: Vec<PoopSample>,
+) -> Value {
+    let hi = lo + 24 * HOUR;
+    feeds.sort_by_key(|f| f.ts);
+    poops.sort_by_key(|p| p.ts);
+
+    let feed_count = feeds.len();
+    let feeding_ready = feed_count >= 2;
+    let age_days = birth.map(|b| (day - b).num_days().max(0)).unwrap_or(60);
+    let (default_day_min, default_night_min) = if age_days < 30 {
+        (150_i64, 180_i64)
+    } else if age_days <= 90 {
+        (180, 240)
+    } else if age_days <= 180 {
+        (210, 300)
+    } else {
+        (240, 360)
+    };
+
+    let raw_intervals: Vec<(f64, f64, bool)> = feeds
+        .windows(2)
+        .filter_map(|pair| {
+            let mins = (pair[1].ts - pair[0].ts) as f64 / 60_000.0;
+            (25.0..=660.0).contains(&mins).then(|| {
+                (
+                    mins,
+                    recency_weight(pair[1].day, day),
+                    is_daytime_hour(local_hour(pair[0].ts, zone)),
+                )
+            })
+        })
+        .collect();
+
+    let mut day_iv: Vec<(f64, f64)> = raw_intervals
+        .iter()
+        .filter(|x| x.2)
+        .map(|&(m, w, _)| (m, w))
+        .collect();
+    let mut night_iv: Vec<(f64, f64)> = raw_intervals
+        .iter()
+        .filter(|x| !x.2)
+        .map(|&(m, w, _)| (m, w))
+        .collect();
+    winsorize_weighted(&mut day_iv);
+    winsorize_weighted(&mut night_iv);
+    let mut all_iv = Vec::with_capacity(day_iv.len() + night_iv.len());
+    all_iv.extend_from_slice(&day_iv);
+    all_iv.extend_from_slice(&night_iv);
+
+    let typical_interval_min = if feeding_ready {
+        weighted_mean(&all_iv)
+            .map(|m| m.round() as i64)
+            .unwrap_or(default_day_min)
+    } else {
+        default_day_min
+    };
+    let day_interval_min = if feeding_ready {
+        weighted_mean(&day_iv)
+            .map(|m| m.round() as i64)
+            .unwrap_or(typical_interval_min)
+    } else {
+        default_day_min
+    };
+    let night_interval_min = if feeding_ready {
+        weighted_mean(&night_iv)
+            .map(|m| m.round() as i64)
+            .unwrap_or_else(|| default_night_min.max(day_interval_min))
+    } else {
+        default_night_min
+    };
+
+    let half_win_min = if raw_intervals.len() >= 2 {
+        let mut sorted: Vec<f64> = raw_intervals.iter().map(|x| x.0).collect();
+        sorted.sort_by(f64::total_cmp);
+        let med = percentile_sorted(&sorted, 0.5);
+        let mut devs: Vec<f64> = sorted.iter().map(|v| (v - med).abs()).collect();
+        devs.sort_by(f64::total_cmp);
+        let mad = percentile_sorted(&devs, 0.5);
+        round_step((mad * 1.4826).max(15.0), 5).clamp(15, 30)
+    } else {
+        15
+    };
+
+    let step_feed = |ts: i64| -> i64 {
+        let mins = if is_daytime_hour(local_hour(ts, zone)) {
+            day_interval_min
+        } else {
+            night_interval_min
+        };
+        ts + mins * 60_000
+    };
+    let fmt_window = |center: i64| -> String {
+        format!(
+            "{}–{}",
+            hhmm(center - half_win_min * 60_000, zone),
+            hhmm(center + half_win_min * 60_000, zone)
+        )
+    };
+
+    let last_feed_time = feeds.last().map(|f| hhmm(f.ts, zone));
+    let mut first_next_ts = None;
+    let mut predicted_next_window = None;
+    let mut predicted_remaining_windows = Vec::new();
+    if feeding_ready && let Some(last) = feeds.last() {
+        let next_ts = if last.ts >= lo {
+            step_feed(last.ts)
+        } else if lo - last.ts <= 12 * HOUR {
+            let mut cur = step_feed(last.ts);
+            while cur < lo {
+                cur = step_feed(cur);
+            }
+            cur
+        } else {
+            lo + 7 * HOUR
+        };
+        first_next_ts = Some(next_ts);
+        predicted_next_window = Some(fmt_window(next_ts));
+        let mut cur = next_ts;
+        while cur < hi && predicted_remaining_windows.len() < 12 {
+            if cur >= lo {
+                predicted_remaining_windows.push(fmt_window(cur));
+            }
+            cur = step_feed(cur);
+        }
+    }
+
+    let bottles: Vec<(i64, NaiveDate, f64)> = feeds
+        .iter()
+        .filter_map(|f| Some((f.ts, f.day, f.bottle_ml?)))
+        .collect();
+    let today_logged_ml = bottles
+        .iter()
+        .filter(|b| b.1 == day)
+        .map(|b| b.2)
+        .sum::<f64>()
+        .round() as i64;
+
+    let (
+        next_bottle_ml,
+        single_bottle_range_ml,
+        avg_completed_day_ml,
+        predicted_today_total_ml,
+        predicted_remaining_ml,
+    ) = if bottles.is_empty() {
+        (0_i64, [0_i64, 0_i64], 0_i64, 0_i64, 0_i64)
+    } else {
+        let target_daytime = first_next_ts
+            .map(|ts| is_daytime_hour(local_hour(ts, zone)))
+            .unwrap_or(true);
+        let bucket_items: Vec<(f64, f64)> = bottles
+            .iter()
+            .filter(|&&(ts, _, _)| is_daytime_hour(local_hour(ts, zone)) == target_daytime)
+            .map(|&(_, d, ml)| (ml, recency_weight(d, day)))
+            .collect();
+        let all_bottle_items: Vec<(f64, f64)> = bottles
+            .iter()
+            .map(|&(_, d, ml)| (ml, recency_weight(d, day)))
+            .collect();
+        let mean_ml = if bucket_items.len() >= 3 {
+            weighted_mean(&bucket_items).unwrap()
+        } else {
+            weighted_mean(&all_bottle_items).unwrap()
+        };
+        let next_ml = round_step(mean_ml, 5).max(10);
+
+        let range = if bottles.len() >= 3 {
+            let mut mls: Vec<f64> = bottles.iter().map(|b| b.2).collect();
+            mls.sort_by(f64::total_cmp);
+            let mut r_lo = round_step(percentile_sorted(&mls, 0.25), 5)
+                .min(next_ml)
+                .max(10);
+            let mut r_hi = round_step(percentile_sorted(&mls, 0.75), 5).max(next_ml);
+            if r_hi - r_lo < 10 {
+                r_lo = (next_ml - 10).max(10);
+                r_hi = next_ml + 10;
+            }
+            [r_lo, r_hi]
+        } else {
+            [
+                round_step((next_ml as f64 - 15.0).max(10.0), 5),
+                round_step(next_ml as f64 + 15.0, 5),
+            ]
+        };
+
+        let mut per_day = std::collections::BTreeMap::<NaiveDate, (usize, f64)>::new();
+        for &(_, d, ml) in &bottles {
+            if d < day {
+                let entry = per_day.entry(d).or_insert((0, 0.0));
+                entry.0 += 1;
+                entry.1 += ml;
+            }
+        }
+        let completed_multi: Vec<(f64, f64)> = per_day
+            .iter()
+            .filter(|(_, (c, _))| *c >= 2)
+            .map(|(&d, &(_, total))| (total, recency_weight(d, day)))
+            .collect();
+        let completed_any: Vec<(f64, f64)> = per_day
+            .iter()
+            .map(|(&d, &(_, total))| (total, recency_weight(d, day)))
+            .collect();
+        let avg_day_ml = weighted_mean(if !completed_multi.is_empty() {
+            &completed_multi
+        } else {
+            &completed_any
+        })
+        .map(|v| v.round() as i64)
+        .unwrap_or(0);
+
+        let est_remaining_slots = if feeding_ready {
+            predicted_remaining_windows.len() as f64
+        } else {
+            let mut slots = 0_usize;
+            let mut cur = feeds
+                .last()
+                .map(|f| step_feed(f.ts.max(lo)))
+                .unwrap_or(lo + 7 * HOUR);
+            while cur < hi && slots < 10 {
+                if cur >= lo {
+                    slots += 1;
+                }
+                cur = step_feed(cur);
+            }
+            slots as f64
+        };
+
+        let recent_feeds: Vec<&FeedSample> = feeds
+            .iter()
+            .filter(|f| (day - f.day).num_days() <= 6)
+            .collect();
+        let share_pool = if recent_feeds.is_empty() {
+            feeds.iter().collect::<Vec<_>>()
+        } else {
+            recent_feeds
+        };
+        let bottle_share = share_pool.iter().filter(|f| f.bottle_ml.is_some()).count() as f64
+            / share_pool.len().max(1) as f64;
+
+        let schedule_proj =
+            today_logged_ml as f64 + est_remaining_slots * bottle_share * next_ml as f64;
+        let today_feed_count = feeds.iter().filter(|f| f.day == day).count();
+        let blended = if avg_day_ml > 0 && today_feed_count > 0 {
+            0.65 * schedule_proj + 0.35 * avg_day_ml as f64
+        } else if avg_day_ml > 0 {
+            0.40 * schedule_proj + 0.60 * avg_day_ml as f64
+        } else {
+            schedule_proj
+        };
+        let min_ceil10 = if today_logged_ml > 0 {
+            ((today_logged_ml + 9) / 10) * 10
+        } else {
+            0
+        };
+        let total_ml = round_step(blended, 10).max(min_ceil10);
+        let rem_ml = (total_ml - today_logged_ml).max(0);
+        (next_ml, range, avg_day_ml, total_ml, rem_ml)
+    };
+
+    let poop_count = poops.len();
+    let poop_ready = poop_count >= 2;
+    let today_poop_count = poops.iter().filter(|p| p.day == day).count();
+    let start_day = [earliest_care_day, poops.first().map(|p| p.day)]
+        .into_iter()
+        .flatten()
+        .min()
+        .unwrap_or(day);
+    let span_days = ((day - start_day).num_days() + 1).clamp(1, 14) as f64;
+    let avg_per_day = if poop_count == 0 {
+        0.0
+    } else {
+        ((poop_count as f64 / span_days) * 10.0).round() / 10.0
+    };
+    let typical_interval_hours = if poop_ready {
+        let mut hrs: Vec<f64> = poops
+            .windows(2)
+            .map(|w| (w[1].ts - w[0].ts) as f64 / 3_600_000.0)
+            .filter(|&h| h >= 0.25)
+            .collect();
+        if hrs.is_empty() {
+            hrs = poops
+                .windows(2)
+                .map(|w| (w[1].ts - w[0].ts) as f64 / 3_600_000.0)
+                .filter(|&h| h > 0.0)
+                .collect();
+        }
+        if hrs.is_empty() {
+            None
+        } else {
+            hrs.sort_by(f64::total_cmp);
+            let slice = if hrs.len() >= 4 {
+                &hrs[1..hrs.len() - 1]
+            } else {
+                &hrs[..]
+            };
+            let mean = slice.iter().sum::<f64>() / slice.len() as f64;
+            Some((mean * 10.0).round() / 10.0)
+        }
+    } else {
+        None
+    };
+
+    let pattern = if !poop_ready {
+        "insufficient"
+    } else if avg_per_day >= 1.8 {
+        "daily_multi"
+    } else if avg_per_day >= 0.75 && typical_interval_hours.is_none_or(|h| h <= 32.0) {
+        "daily_regular"
+    } else {
+        "multi_day"
+    };
+    let (exp_lo, exp_hi) = match pattern {
+        "daily_multi" => {
+            let lo_c = (avg_per_day.floor() as i64).max(2);
+            let hi_c = (avg_per_day.ceil() as i64 + 1).max(lo_c + 1);
+            (lo_c, hi_c)
+        }
+        "daily_regular" => (1, 2),
+        "multi_day" => (0, 1),
+        _ => (0, 2),
+    };
+    let expected_today_range = [exp_lo, exp_hi.max(today_poop_count as i64)];
+
+    let mut peak_windows = Vec::new();
+    if poop_ready {
+        let mut bins = [0.0_f64; 24];
+        for p in &poops {
+            let h = local_hour(p.ts, zone) as usize % 24;
+            bins[h] += recency_weight(p.day, day);
+        }
+        let mut smoothed = [0.0_f64; 24];
+        for h in 0..24 {
+            smoothed[h] = 0.25 * bins[(h + 23) % 24] + 0.50 * bins[h] + 0.25 * bins[(h + 1) % 24];
+        }
+        let mut candidates: Vec<(usize, f64)> = (0..24)
+            .filter(|&h| bins[h] + bins[(h + 1) % 24] > 0.0)
+            .map(|h| (h, smoothed[h] + smoothed[(h + 1) % 24] + 0.05 * bins[h]))
+            .collect();
+        candidates.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        let best = candidates.first().map(|c| c.1).unwrap_or(0.0);
+        let mut chosen_hours: Vec<usize> = Vec::new();
+        for (h, score) in candidates {
+            if chosen_hours.len() >= 3 || score < best * 0.2 {
+                break;
+            }
+            if !chosen_hours.iter().any(|&ch| {
+                let diff = h.abs_diff(ch);
+                diff.min(24 - diff) < 2
+            }) {
+                chosen_hours.push(h);
+            }
+        }
+        chosen_hours.sort_unstable();
+        for h in chosen_hours {
+            if h == 22 {
+                peak_windows.push("22:00–24:00".to_string());
+            } else {
+                peak_windows.push(format!("{h:02}:00–{:02}:00", (h + 2) % 24));
+            }
+        }
+    }
+
+    let post_feed_within_45m_percent = if poops.is_empty() {
+        0_i64
+    } else {
+        let matched = poops
+            .iter()
+            .filter(|p| {
+                feeds.iter().any(|f| {
+                    p.ts >= f.ts && (p.ts - f.ts <= 45 * 60_000 || p.ts - f.end_ts <= 45 * 60_000)
+                })
+            })
+            .count();
+        ((matched as f64 / poops.len() as f64) * 100.0).round() as i64
+    };
+
+    json!({
+        "feeding": {
+            "ready": feeding_ready,
+            "sampleCount": feed_count,
+            "typicalIntervalMinutes": typical_interval_min,
+            "dayIntervalMinutes": day_interval_min,
+            "nightIntervalMinutes": night_interval_min,
+            "lastFeedTime": last_feed_time,
+            "predictedNextWindow": predicted_next_window,
+            "predictedRemainingWindows": predicted_remaining_windows,
+            "volume": {
+                "nextBottleMl": next_bottle_ml,
+                "singleBottleRangeMl": single_bottle_range_ml,
+                "todayLoggedMl": today_logged_ml,
+                "avgCompletedDayMl": avg_completed_day_ml,
+                "predictedTodayTotalMl": predicted_today_total_ml,
+                "predictedRemainingMl": predicted_remaining_ml
+            }
+        },
+        "poop": {
+            "ready": poop_ready,
+            "sampleCount": poop_count,
+            "pattern": pattern,
+            "avgPerDay": avg_per_day,
+            "typicalIntervalHours": typical_interval_hours,
+            "todayLoggedCount": today_poop_count,
+            "expectedTodayRange": expected_today_range,
+            "peakWindows": peak_windows,
+            "postFeedWithin45mPercent": post_feed_within_45m_percent
+        },
+        "note": "基于近期喂养与排便记录统计推算，仅供日常照护安排参考，非医疗诊断；请结合宝宝饥饿与饱足信号优先按需喂养。"
+    })
+}
 pub(crate) fn journal_date(ctx: &Value) -> Result<(FixedOffset, NaiveDate)> {
     let offset = ctx["utcOffsetMinutes"]
         .as_i64()
@@ -561,6 +1049,9 @@ pub fn analyze(ctx: &Value) -> Result<Value> {
     let mut moments = Vec::new();
     let mut alerts = Vec::new();
     let mut symptoms = Vec::new();
+    let mut forecast_feeds = Vec::new();
+    let mut forecast_poops = Vec::new();
+    let mut earliest_care_day: Option<NaiveDate> = None;
     for (kind, r) in rows(ctx, p) {
         let Some(ts) = at(r, zone) else { continue };
         let Some(d) = local_day(ts, zone) else {
@@ -607,6 +1098,38 @@ pub fn analyze(ctx: &Value) -> Result<Value> {
         }
         if d > day {
             continue;
+        }
+        if (day - d).num_days() < 14 {
+            earliest_care_day = Some(earliest_care_day.map_or(d, |prev| prev.min(d)));
+            match kind {
+                "bottle" => {
+                    if let Some(ml) = num(r, &["ml", "volumeMl"]).filter(|&v| v > 0.0) {
+                        forecast_feeds.push(FeedSample {
+                            ts,
+                            end_ts: ts,
+                            day: d,
+                            bottle_ml: Some(ml),
+                        });
+                    }
+                }
+                "breast" if r["way"] != "吸奶器" => {
+                    let dur_ms = num(r, &["minutes"])
+                        .map(|m| (m.max(0.0) * 60_000.0) as i64)
+                        .or_else(|| r["duration"].as_i64().map(|ms| ms.max(0)))
+                        .unwrap_or(0)
+                        .min(45 * 60_000);
+                    forecast_feeds.push(FeedSample {
+                        ts,
+                        end_ts: ts + dur_ms,
+                        day: d,
+                        bottle_ml: None,
+                    });
+                }
+                "poop" => {
+                    forecast_poops.push(PoopSample { ts, day: d });
+                }
+                _ => {}
+            }
         }
         if kind == "moment" && (day - d).num_days() < 7 {
             moments.push((
@@ -711,9 +1234,18 @@ pub fn analyze(ctx: &Value) -> Result<Value> {
     moments.sort_by_key(|(ts, _)| std::cmp::Reverse(*ts));
     let recent_moments: Vec<_> = moments.into_iter().take(8).map(|(_, row)| row).collect();
     let [protein, iron, calcium, fiber] = macros.map(|v| (v * 100.).round() / 100.);
+    let forecast = compute_forecast(
+        zone,
+        day,
+        lo,
+        birth,
+        earliest_care_day,
+        forecast_feeds,
+        forecast_poops,
+    );
     Ok(
         json!({"day":day,"utcOffsetMinutes":offset,"profile":profile_digest(p),"daily":{"bottleMl":bottle,"feedingCount":feeds,"breastMinutes":breast,"pumpedMl":pumped_ml,"pumpedCount":pumped_count,"sleepMinutes":sleep as f64/60000.,"pee":pee,"poop":poop},
-        "growth":growths,"recentMoments":recent_moments,"alerts":alerts,"maternalIntake":{"protein":protein,"iron":iron,"calcium":calcium,"fiber":fiber,"units":{"protein":"g","iron":"mg","calcium":"mg","fiber":"g"},"unknownFoods":unknown},"correlations":correlations,"correlationWindowHours":48}),
+        "forecast":forecast,"growth":growths,"recentMoments":recent_moments,"alerts":alerts,"maternalIntake":{"protein":protein,"iron":iron,"calcium":calcium,"fiber":fiber,"units":{"protein":"g","iron":"mg","calcium":"mg","fiber":"g"},"unknownFoods":unknown},"correlations":correlations,"correlationWindowHours":48}),
     )
 }
 pub const KINDS: [&str; 11] = [
@@ -1567,5 +2099,71 @@ mod tests {
         assert_eq!(pot["fields"]["unit"], "个");
         assert_eq!(pot["fields"]["size"], 1.0);
         assert_eq!(pot["fields"]["consumable"], false);
+    }
+
+    #[test]
+    fn forecast_handles_empty_profiles_breastfed_babies_multi_day_poop_and_midnight_peaks() {
+        // 1. Empty / new baby profile (< 2 samples) -> ready=false, pattern="insufficient"
+        let empty = analyze(&json!({
+            "day": "2026-06-14",
+            "utcOffsetMinutes": 480,
+            "baby": {"id": "b1", "birth": "2026-05-25"},
+            "records": []
+        }))
+        .unwrap();
+        assert_eq!(empty["forecast"]["feeding"]["ready"], false);
+        assert_eq!(empty["forecast"]["feeding"]["sampleCount"], 0);
+        assert_eq!(empty["forecast"]["feeding"]["dayIntervalMinutes"], 150);
+        assert_eq!(empty["forecast"]["feeding"]["nightIntervalMinutes"], 180);
+        assert_eq!(empty["forecast"]["feeding"]["lastFeedTime"], Value::Null);
+        assert_eq!(
+            empty["forecast"]["feeding"]["predictedNextWindow"],
+            Value::Null
+        );
+        assert_eq!(
+            empty["forecast"]["feeding"]["predictedRemainingWindows"],
+            json!([])
+        );
+        assert_eq!(empty["forecast"]["feeding"]["volume"]["nextBottleMl"], 0);
+        assert_eq!(
+            empty["forecast"]["feeding"]["volume"]["predictedTodayTotalMl"],
+            0
+        );
+        assert_eq!(empty["forecast"]["poop"]["ready"], false);
+        assert_eq!(empty["forecast"]["poop"]["pattern"], "insufficient");
+        assert_eq!(empty["forecast"]["poop"]["peakWindows"], json!([]));
+
+        // 2. Exclusively breastfed + multi-day ("攒肚") poop pattern + circular cross-midnight 23:00–01:00 peak
+        let ebf = analyze(&json!({
+            "day": "2026-06-14",
+            "utcOffsetMinutes": 480,
+            "baby": {"id": "b2", "birth": "2026-03-10"},
+            "records": [
+                {"type": "breast", "way": "亲喂", "side": "左侧", "minutes": 15, "day": "2026-06-09", "time": "09:00"},
+                {"type": "poop", "color": "金黄色", "day": "2026-06-09", "time": "23:40"},
+                {"type": "breast", "way": "亲喂", "side": "右侧", "minutes": 15, "day": "2026-06-13", "time": "23:50"},
+                {"type": "poop", "color": "金黄色", "day": "2026-06-14", "time": "00:20"},
+                {"type": "breast", "way": "亲喂", "side": "左侧", "minutes": 12, "day": "2026-06-14", "time": "08:00"},
+                {"type": "breast", "way": "吸奶器", "side": "双侧", "pumpedMl": 120, "day": "2026-06-14", "time": "09:30"},
+                {"type": "breast", "way": "亲喂", "side": "右侧", "minutes": 14, "day": "2026-06-14", "time": "11:30"}
+            ]
+        }))
+        .unwrap();
+        assert_eq!(ebf["forecast"]["feeding"]["ready"], true);
+        assert_eq!(ebf["forecast"]["feeding"]["sampleCount"], 4);
+        assert_eq!(ebf["forecast"]["feeding"]["lastFeedTime"], "11:30");
+        assert_eq!(ebf["forecast"]["feeding"]["volume"]["nextBottleMl"], 0);
+        assert_eq!(
+            ebf["forecast"]["feeding"]["volume"]["predictedTodayTotalMl"],
+            0
+        );
+        assert_eq!(ebf["forecast"]["poop"]["ready"], true);
+        assert_eq!(ebf["forecast"]["poop"]["pattern"], "multi_day");
+        assert_eq!(ebf["forecast"]["poop"]["expectedTodayRange"], json!([0, 1]));
+        assert_eq!(
+            ebf["forecast"]["poop"]["peakWindows"],
+            json!(["23:00–01:00"])
+        );
+        assert_eq!(ebf["forecast"]["poop"]["postFeedWithin45mPercent"], 50);
     }
 }

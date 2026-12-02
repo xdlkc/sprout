@@ -58,7 +58,8 @@ const scenes = {
   home: ['今天的喂养和睡眠怎么样？', '吸奶器与亲喂怎么安排？'],
   meals: ['哺乳期今天还可以补哪类食物？', '帮我看看今天的六餐搭配'],
   growth: ['解读宝宝最近的生长曲线', '整理下次儿保要带的测量记录'],
-  moments: ['回顾宝宝最近的小进步', '帮我把今天的第一次写成手记']
+  moments: ['回顾宝宝最近的小进步', '帮我把今天的第一次写成手记'],
+  forecast: ['结合近期规律帮我看看下一顿喂养安排', '宝宝最近的奶量与排便节律稳定吗？']
 }
 const scenarios = [
   { id: 'poop', title: '拍照识便', hint: '选图发送，看颜色质地', art: art('poop'),
@@ -95,7 +96,7 @@ function followUps(supplied, question, actions, scene) {
   if (/便便|大便|排便|便尿|尿布|poop|pee/.test(topic)) suggestions = ['下次换尿布要观察什么？', '今天的便尿次数是多少？']
   else if (/餐|食材|meal|营养/.test(topic) || scene === 'meals') suggestions = ['下一餐怎样搭配？', '今天还缺哪类食物？']
   else if (/曲线|体重|儿保|growth/.test(topic) || scene === 'growth') suggestions = ['下次测量要注意什么？', '帮我整理儿保问题']
-  else if (/奶|睡|作息|sleep|bottle|breast/.test(topic)) suggestions = ['下一次小睡前看什么信号？', '今天一共喝了多少奶？']
+  else if (/奶|睡|作息|节律|预测|sleep|bottle|breast/.test(topic) || scene === 'forecast') suggestions = ['下一次小睡前看什么信号？', '今天一共喝了多少奶？']
   else if (scene === 'moments') suggestions = scenes.moments
   const items = Array.isArray(supplied) ? supplied.filter((s) => typeof s === 'string' && s.trim() && s.length <= 40).map((s) => s.trim()) : []
   return [...new Set([...items, ...suggestions, '下一次要补记什么？', '帮我列个观察清单'])].filter((s) => s !== question).slice(0, items.length >= 3 ? 3 : 2)

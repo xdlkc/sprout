@@ -44,7 +44,7 @@ pub fn specs() -> Vec<Value> {
         ),
         spec(
             "baby_context_analyze",
-            "Analyze the verified active baby's journal, including recent milestone text and tags, growth bands, daily totals, nutrition, exposure timing and urgent signs.",
+            "Analyze the verified active baby's journal, including deterministic feeding/milk-volume/poop forecast (day/night intervals, next & remaining today windows, single-bottle & full-day ml, poop pattern, peak windows & post-feed reflex, excluding breast-pump sessions), recent milestone text and tags, growth bands, daily totals, nutrition, exposure timing and urgent signs.",
             json!({}),
             &[],
         ),

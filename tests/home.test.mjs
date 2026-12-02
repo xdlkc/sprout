@@ -544,3 +544,139 @@ test('compact baby-header renders single-line controls without brand text or fam
   assert.equal(personalHeader.inner.find((n) => n.props.class === 'baby-label').text, '小满儿 · 2个月4天')
   assert.equal(personalHeader.inner.some((n) => n.props.class === 'baby-demo'), false)
 })
+
+test('Home smart forecast card refreshes cleanly once per minute, opens the detail sheet, hides on past dates and supports Elder mode', (t) => {
+  const h = runtime(t, { now: new Date(2026, 5, 15, 10, 30).getTime() })
+  const date = h.util('date'),
+    rec = h.util('records'),
+    today = date.dateKey(),
+    s = personal(h, '安安', { birth: date.shift(today, -60) }),
+    view = renderer(h)
+
+  for (let offset = -5; offset <= -1; offset++) {
+    const d = date.shift(today, offset)
+    for (const time of ['00:00', '06:00', '09:00', '12:00', '15:00', '18:00', '21:00']) {
+      s.saveRecord({ ...rec.draft(s.baby(), 'bottle', d), day: d, time, milk: '配方奶', ml: 120 })
+    }
+    s.saveRecord({ ...rec.draft(s.baby(), 'poop', d), day: d, time: '09:25' })
+    s.saveRecord({ ...rec.draft(s.baby(), 'poop', d), day: d, time: '15:25' })
+  }
+  for (const time of ['00:00', '06:00', '09:00']) {
+    s.saveRecord({ ...rec.draft(s.baby(), 'bottle', today), day: today, time, milk: '配方奶', ml: 120 })
+  }
+  s.saveRecord({ ...rec.draft(s.baby(), 'poop', today), day: today, time: '09:25' })
+
+  const home = h.show('home')
+  assert.equal(home.data.forecast.isToday, true)
+  assert.equal(home.data.forecast.confidenceLabel, '规律稳定')
+  assert.equal(home.data.forecast.feeding.nextTime, '12:00')
+  assert.equal(home.data.forecast.feeding.dayIntervalMin, 180)
+  assert.equal(home.data.forecast.feeding.nightIntervalMin, 360)
+  assert.equal(home.data.forecast.poop.postFeedHint, '常在喂奶后 15–45 分钟内排便')
+
+  // Card placement: below active timer-banner and above moments-card
+  s.timer('sleep', 'start', { day: today })
+  home.refresh()
+  const ordered = view.render(home)
+  const timerIdx = ordered.findIndex((n) => n.props.class === 'timer-banner')
+  const cardIdx = ordered.findIndex((n) => n.props.id === 'home-forecast-card')
+  const momentsIdx = ordered.findIndex((n) => n.props.class === 'moments-card')
+  assert.ok(timerIdx >= 0 && cardIdx > timerIdx && momentsIdx > cardIdx)
+  s.timer('sleep', 'cancel')
+  home.refresh()
+
+  // Card content in both Standard and Elder modes
+  for (const large of [false, true]) {
+    home.setMode({ detail: { large } })
+    const nodes = view.render(home)
+    const texts = nodes.map((n) => n.text).filter(Boolean).join(' | ')
+    assert.equal(nodes.find((n) => n.props.class?.startsWith('screen')).props.class.includes('elder'), large)
+    assert.ok(nodes.some((n) => n.props.id === 'home-forecast-card'))
+    assert.match(texts, /今日智能预测/)
+    assert.match(texts, /规律稳定/)
+    assert.match(texts, /下次 12:00/)
+    assert.match(texts, /预计单次 120 ml · 全天约 \d+ ml · 还需约 \d+ ml/)
+    assert.match(texts, /今日预计 2–\d+ 次/)
+    assert.match(texts, /常在喂奶后 15–45 分钟内排便/)
+  }
+  home.setMode({ detail: { large: false } })
+
+  // Clean 1-minute refresh without every-second setData when no timer is active
+  assert.equal(home.data.timers.length, 0)
+  const initialCountdown = home.data.forecast.feeding.countdownMinutes
+  let setDataCalls = 0
+  const rawSetData = home.setData
+  home.setData = function (...args) {
+    setDataCalls++
+    return rawSetData.apply(this, args)
+  }
+  try {
+    h.tick(59000)
+    assert.equal(setDataCalls, 0)
+    h.tick(1000)
+    assert.equal(setDataCalls, 1)
+    assert.equal(home.data.forecast.feeding.countdownMinutes, initialCountdown - 1)
+  } finally {
+    home.setData = rawSetData
+  }
+
+  // Open Forecast Detail Bottom-Sheet via 详情 ›
+  view.find(home, (n) => n.tag === 'button' && n.text === '详情 ›').fire()
+  assert.equal(home.data.sheet, 'forecast')
+  assert.equal(home.data.sheetTitle, '今日智能预测')
+
+  home.setMode({ detail: { large: true } })
+  const sheetNodes = view.render(home)
+  const sheetTexts = sheetNodes.map((n) => n.text).filter(Boolean).join(' | ')
+  assert.ok(sheetNodes.some((n) => n.props.class?.includes('drawer elder')))
+  assert.match(sheetTexts, /白天约 180 分钟 \/ 夜间约 360 分钟/)
+  assert.match(sheetTexts, /\d+–\d+ ml/)
+  assert.match(sheetTexts, /已喝 360 \/ 预计 \d+ ml/)
+  assert.match(sheetTexts, /今日喂奶时刻预估/)
+  assert.ok(sheetNodes.some((n) => n.text === '已记录'))
+  assert.ok(sheetNodes.some((n) => n.text === '预计'))
+  assert.match(sheetTexts, /每日多次/)
+  assert.match(sheetTexts, /高发时段/)
+  assert.ok(home.data.forecast.poop.peakWindows.every((w) => sheetTexts.includes(w)))
+  assert.ok(sheetTexts.includes(home.data.forecast.note))
+
+  // Footer button: 芽芽解读 opens pages/agent/index with scene === 'forecast'
+  view.find(home, (n) => n.tag === 'button' && n.text === '芽芽解读' && n.dataset.scene === 'forecast').fire()
+  assert.equal(h.current().route, 'pages/agent/index')
+  assert.equal(h.current().data.scene, 'forecast')
+  assert.match(h.current().data.prompts[0], /喂养/)
+  wx.navigateBack()
+  assert.equal(h.current(), home)
+
+  // Footer button: 去记喂奶 opens bottle logger
+  home.openForecast()
+  view.find(home, (n) => n.tag === 'button' && n.text === '去记喂奶' && n.dataset.type === 'bottle').fire()
+  assert.equal(home.data.sheet, 'log')
+  assert.equal(home.data.request.type, 'bottle')
+  home.closeSheet()
+
+  // Switching to a past date hides the forecast card; returning to today restores it
+  home.dateChange(change(date.shift(today, -1)))
+  assert.equal(home.data.forecast.isToday, false)
+  assert.equal(view.render(home).some((n) => n.props.id === 'home-forecast-card'), false)
+  home.goToday()
+  assert.equal(home.data.forecast.isToday, true)
+  assert.equal(view.render(home).some((n) => n.props.id === 'home-forecast-card'), true)
+
+  // Active nursing updates statusText; blank newborn renders empty-state fallbacks cleanly
+  s.timer('breast', 'start', { day: today })
+  home.refresh()
+  assert.equal(home.data.forecast.feeding.statusText, '正在亲喂中')
+  s.timer('breast', 'cancel')
+
+  personal(h, '新宝', { birth: today })
+  home.refresh()
+  assert.equal(home.data.forecast.confidenceLabel, '样本积累中')
+  const blankTexts = view.render(home).map((n) => n.text).filter(Boolean).join(' | ')
+  assert.match(blankTexts, /下次 待推算/)
+  assert.doesNotMatch(blankTexts, /预计单次/)
+  home.openForecast()
+  const blankSheetTexts = view.render(home).map((n) => n.text).filter(Boolean).join(' | ')
+  assert.match(blankSheetTexts, /记录 1–2 次喂奶后将自动推算今日时刻表/)
+  assert.match(blankSheetTexts, /积累更多排便记录后展示常见时段/)
+})

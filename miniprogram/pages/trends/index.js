@@ -1,6 +1,7 @@
 const { create } = require('../../utils/page')
 const store = require('../../utils/store')
 const records = require('../../utils/records')
+const forecast = require('../../utils/forecast')
 const trends = require('../../utils/trends')
 const who = require('../../utils/who')
 const vaccines = require('../../utils/vaccines')
@@ -25,12 +26,14 @@ Page(
       zooms: who.zooms,
       corrected: false,
       point: '',
-      canvasReady: false
+      canvasReady: false,
+      forecast: { isToday: false }
     },
     view(b, day) {
       if (this.data.viewIndex === 0)
         return {
           lanes: trends.lanes(b, day),
+          forecast: forecast.predict(b, day),
           stats: records.stats(b, day),
           rows: records.filterDay(b, day, 0).slice(0, 5)
         }

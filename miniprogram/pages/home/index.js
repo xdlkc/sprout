@@ -2,6 +2,7 @@ const { create } = require('../../utils/page')
 const store = require('../../utils/store')
 const family = require('../../utils/family')
 const rec = require('../../utils/records')
+const forecast = require('../../utils/forecast')
 const { previewPhotos } = require('../../utils/media')
 const timers = require('../../utils/timers')
 const { openNursing, runTimer } = require('../../utils/timer-page')
@@ -16,8 +17,18 @@ const metrics = [
 ]
 Page(
   create(0, {
-    data: { tiles, filters, momentArt: art('moment'), filter: 0, statIndex: 0, timers: [], rows: [] },
+    data: {
+      tiles,
+      filters,
+      momentArt: art('moment'),
+      filter: 0,
+      statIndex: 0,
+      timers: [],
+      rows: [],
+      forecast: { isToday: false }
+    },
     view(b, day) {
+      this._forecastAt = Date.now()
       const s = rec.stats(b, day)
       const values = [s.ml, s.breast, s.poop + ' / ' + s.pee, s.sleep]
       const moments = rec.recentMoments(b.records), latest = moments[0]
@@ -52,15 +63,18 @@ Page(
           value: values[i]
         })),
         timers: Object.values(b.timers).map((t) => timers.display(t)),
+        forecast: forecast.predict(b, day),
         rows: rec.filterDay(b, day, this.data.filter)
       }
     },
     shown() {
       this.hidden()
       if (family.needsMediaSync()) family.sync()
+      this._forecastAt = Date.now()
       this._interval = setInterval(() => {
         const now = dateKey()
         if (now !== this.data.today) {
+          this._forecastAt = Date.now()
           if (!this.data.sheet) {
             if (this.data.day === this.data.today) {
               getApp().globalData.day = now
@@ -68,14 +82,29 @@ Page(
             }
             this.refresh()
           } else {
-            this.setData({ today: now })
+            this.setData({ today: now, forecast: forecast.predict(store.baby(), this.data.day) })
           }
-        } else if (this.data.timers.length)
-          this.setData({ timers: Object.values(store.baby().timers).map((t) => timers.display(t)) })
+          return
+        }
+        const patch = {}
+        if (this.data.timers.length) {
+          patch.timers = Object.values(store.baby().timers).map((t) => timers.display(t))
+        }
+        if (Date.now() - this._forecastAt >= 60000) {
+          this._forecastAt = Date.now()
+          if (this.data.day === now) patch.forecast = forecast.predict(store.baby(), this.data.day)
+        }
+        if (Object.keys(patch).length) this.setData(patch)
       }, 1000)
     },
     hidden() {
       clearInterval(this._interval)
+    },
+    openForecast() {
+      this._forecastAt = Date.now()
+      this.showSheet('forecast', '今日智能预测', {
+        forecast: forecast.predict(store.baby(), this.data.day)
+      })
     },
     openMoments(e) {
       wx.navigateTo({ url: '/pages/moments/index' + (e.currentTarget.dataset.compose ? '?compose=1' : '') })

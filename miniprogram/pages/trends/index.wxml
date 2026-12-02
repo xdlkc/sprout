@@ -34,9 +34,16 @@
       </view>
       <block wx:if="{{viewIndex === 0}}">
         <view class="panel">
-          <view class="between">
+          <view class="between wrap">
             <text class="h3">24 小时分布</text>
             <text class="badge">{{stats.count}} 条记录</text>
+          </view>
+          <view wx:if="{{forecast.isToday}}" class="lane-legend">
+            <view class="legend-dots" aria-hidden="true">
+              <view class="legend-swatch solid"></view>
+              <view class="legend-swatch dashed"></view>
+            </view>
+            <text class="lane-legend-text">实色 已记录 · 虚框 智能预测</text>
           </view>
           <view class="axis">
             <text>0时</text>
@@ -48,9 +55,21 @@
           <view wx:for="{{lanes}}" wx:key="label" class="lane">
             <button data-filter="{{item.filter}}" bindtap="toHome">{{item.label}}</button>
             <view class="track">
+              <block wx:if="{{forecast.isToday}}">
+                <view
+                  wx:for="{{item.forecastBlocks}}"
+                  wx:for-item="pred"
+                  wx:for-index="predIndex"
+                  wx:key="key"
+                  class="block24-forecast"
+                  style="left:{{pred.left}}%;width:{{pred.width}}%;border-color:{{item.color}}"
+                  aria-label="{{pred.label}}"
+                ></view>
+              </block>
               <button
                 wx:for="{{item.blocks}}"
                 wx:for-item="part"
+                wx:for-index="partIndex"
                 wx:key="key"
                 class="block24"
                 style="left:{{part.left}}%;width:{{part.width}}%;background:{{item.color}}"
@@ -73,6 +92,40 @@
               睡眠
               <text>{{stats.sleep}} 小时</text>
             </button>
+          </view>
+        </view>
+        <view wx:if="{{forecast.isToday}}" id="trends-forecast-panel" class="panel trends-forecast">
+          <view class="between wrap trends-forecast-head">
+            <text class="h3">智能节律与奶量预测</text>
+            <text class="badge {{forecast.confidence === 'high' ? 'ok' : ''}}">{{forecast.confidenceLabel}}</text>
+          </view>
+          <view class="trends-forecast-rows">
+            <view class="trends-forecast-item">
+              <view class="between wrap">
+                <text class="trends-forecast-kicker">喂奶与奶量</text>
+                <text class="muted">{{forecast.feeding.statusText}}</text>
+              </view>
+              <view class="trends-forecast-line">
+                <text class="digit">下次 {{forecast.feeding.nextTime || '待推算'}}{{forecast.feeding.nextWindow ? '（' + forecast.feeding.nextWindow + '）' : ''}}</text>
+                <text class="muted">白天约 {{forecast.feeding.dayIntervalMin}} 分钟 · 夜间约 {{forecast.feeding.nightIntervalMin}} 分钟</text>
+              </view>
+              <view wx:if="{{forecast.feeding.volume.ready}}" class="trends-forecast-sub">
+                <text>预计单次 {{forecast.feeding.volume.nextBottleMl}} ml（{{forecast.feeding.volume.rangeMl[0]}}–{{forecast.feeding.volume.rangeMl[1]}} ml） · 全天约 {{forecast.feeding.volume.predictedTotalMl}} ml</text>
+              </view>
+            </view>
+            <view class="trends-forecast-item">
+              <view class="between wrap">
+                <text class="trends-forecast-kicker">排便规律</text>
+                <text class="tag">{{forecast.poop.patternLabel}}</text>
+              </view>
+              <view class="trends-forecast-line">
+                <text>今日预计 {{forecast.poop.expectedCountText}} · {{forecast.poop.statusText}}</text>
+              </view>
+              <view wx:if="{{forecast.poop.peakWindows.length || forecast.poop.postFeedHint}}" class="tags trends-forecast-tags">
+                <text wx:for="{{forecast.poop.peakWindows}}" wx:key="*this" class="tag digit">{{item}}</text>
+                <text wx:if="{{forecast.poop.postFeedHint}}" class="tag ok">{{forecast.poop.postFeedHint}}</text>
+              </view>
+            </view>
           </view>
         </view>
         <view class="section">

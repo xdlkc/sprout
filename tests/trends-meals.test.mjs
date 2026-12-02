@@ -274,3 +274,65 @@ test('Trends and Meals use a compact single-line page-toolbar without redundant 
     assert.equal(h.current(), page)
   }
 })
+
+test('Trends 24h distribution renders dashed forecast markers, legend and summary panel on today across Standard and Elder modes and hides them on past dates', (t) => {
+  const h = runtime(t, { now: new Date(2026, 5, 15, 10, 30).getTime() }),
+    date = h.util('date'),
+    rec = h.util('records'),
+    today = date.dateKey(),
+    past = date.shift(today, -1),
+    s = personal(h, '果果', { birth: date.shift(today, -60) }),
+    r = renderer(h)
+
+  for (let offset = -4; offset <= -1; offset++) {
+    const d = date.shift(today, offset)
+    for (const time of ['00:00', '06:00', '09:00', '12:00', '15:00', '18:00', '21:00']) {
+      s.saveRecord({ ...rec.draft(s.baby(), 'bottle', d), day: d, time, milk: '配方奶', ml: 120 })
+    }
+    s.saveRecord({ ...rec.draft(s.baby(), 'poop', d), day: d, time: '09:20' })
+    s.saveRecord({ ...rec.draft(s.baby(), 'poop', d), day: d, time: '15:25' })
+  }
+  for (const time of ['00:00', '06:00', '09:00']) {
+    s.saveRecord({ ...rec.draft(s.baby(), 'bottle', today), day: today, time, milk: '配方奶', ml: 120 })
+  }
+  s.saveRecord({ ...rec.draft(s.baby(), 'poop', today), day: today, time: '09:25' })
+
+  const tr = h.show('trends')
+  assert.equal(tr.data.viewIndex, 0)
+  assert.equal(tr.data.forecast.isToday, true)
+  assert.ok(tr.data.lanes[0].forecastBlocks.length > 0)
+  assert.ok(tr.data.lanes[1].forecastBlocks.length > 0)
+  assert.deepEqual(tr.data.lanes[2].forecastBlocks, [])
+  assert.deepEqual(tr.data.lanes[3].forecastBlocks, [])
+
+  for (const b of [...tr.data.lanes[0].forecastBlocks, ...tr.data.lanes[1].forecastBlocks]) {
+    assert.ok(b.left >= 0 && b.width > 0 && b.left + b.width <= 100.1)
+  }
+
+  for (const large of [false, true]) {
+    tr.setMode({ detail: { large } })
+    const nodes = r.render(tr)
+    const texts = nodes.map((n) => n.text).filter(Boolean).join(' | ')
+    assert.equal(nodes.find((n) => n.props.class?.startsWith('screen')).props.class.includes('elder'), large)
+    assert.ok(nodes.some((n) => n.text === '实色 已记录 · 虚框 智能预测'))
+    const predNodes = nodes.filter((n) => n.props.class === 'block24-forecast')
+    assert.equal(
+      predNodes.length,
+      tr.data.lanes[0].forecastBlocks.length + tr.data.lanes[1].forecastBlocks.length
+    )
+    assert.ok(nodes.some((n) => n.props.id === 'trends-forecast-panel'))
+    assert.match(texts, /智能节律与奶量预测/)
+    assert.match(texts, /下次 12:00/)
+    assert.match(texts, /预计单次 120 ml/)
+    assert.match(texts, /常在喂奶后 15–45 分钟内排便/)
+  }
+
+  // Historical dates suppress forecast markers, legend, and summary panel
+  tr.dateChange(change(past))
+  assert.equal(tr.data.forecast.isToday, false)
+  assert.ok(tr.data.lanes.every((lane) => lane.forecastBlocks.length === 0))
+  const pastNodes = r.render(tr)
+  assert.equal(pastNodes.some((n) => n.props.class === 'block24-forecast'), false)
+  assert.equal(pastNodes.some((n) => n.text === '实色 已记录 · 虚框 智能预测'), false)
+  assert.equal(pastNodes.some((n) => n.props.id === 'trends-forecast-panel'), false)
+})
