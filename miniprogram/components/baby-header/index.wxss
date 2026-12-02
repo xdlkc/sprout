@@ -19,7 +19,6 @@
 }
 .brand,
 .baby,
-.family-pill,
 .mode-pill {
   display: inline-flex;
   align-items: center;
@@ -29,7 +28,6 @@
 }
 .brand:active,
 .baby:active,
-.family-pill:active,
 .mode-pill:active {
   opacity: 0.88;
   transform: scale(0.98);
@@ -92,18 +90,6 @@
   height: 18rpx;
   opacity: 0.72;
 }
-.family-pill {
-  flex: none;
-  justify-content: center;
-  padding: 0 14rpx;
-  border-radius: 30rpx;
-  background: #e6efdf;
-  border: 1px solid #d2dfca;
-  color: #2f5941;
-  font-size: 22rpx;
-  font-weight: 650;
-  white-space: nowrap;
-}
 .mode-pill {
   flex: none;
   justify-content: center;
@@ -124,7 +110,6 @@
 }
 .big .brand,
 .big .baby,
-.big .family-pill,
 .big .mode-pill {
   height: 62rpx;
 }
@@ -141,10 +126,6 @@
 .big .chev {
   width: 20rpx;
   height: 20rpx;
-}
-.big .family-pill {
-  padding: 0 12rpx;
-  font-size: 25rpx;
 }
 .big .mode-pill {
   padding: 0 11rpx;

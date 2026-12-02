@@ -14,7 +14,6 @@
     <text wx:if="{{demo}}" class="baby-demo">示例</text>
     <image class="chev" src="{{ui.down}}" mode="aspectFit" />
   </button>
-  <button class="family-pill" bindtap="family" aria-label="家庭空间与成员">家庭空间</button>
   <button
     class="mode-pill {{large ? 'active' : ''}}"
     data-mode="{{large ? 'normal' : 'large'}}"

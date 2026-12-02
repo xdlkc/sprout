@@ -71,9 +71,6 @@ Component({
       const ageLabel = resolveAge(this.data)
       if (ageLabel !== this.data.ageLabel) this.setData({ ageLabel })
     },
-    family() {
-      this.triggerEvent('family')
-    },
     profiles() {
       this.triggerEvent('profiles')
     },

@@ -409,6 +409,16 @@ button[disabled] {
   border-radius: 14rpx;
   font-weight: 600;
 }
+.logistics-switch {
+  margin: 4rpx 0 14rpx;
+}
+.logistics-switch button {
+  min-height: 60rpx;
+  font-size: var(--text);
+}
+.elder .logistics-switch button {
+  min-height: 68rpx;
+}
 .field {
   display: block;
   width: 100%;
