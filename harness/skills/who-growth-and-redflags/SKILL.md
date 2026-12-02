@@ -13,4 +13,5 @@ triggers: [体重, 生长曲线, 早产, 发烧, 果冻便, percentile]
 ## 先判断就医时效
 - 按实际月龄识别未满三个月且实测体温 ≥38°C：立即联系儿科接受紧急评估；联系不上或精神状态差应立即急诊。询问测温方式，勿让补记数据延误就医。[AAP 发热](https://www.healthychildren.org/English/health-issues/conditions/fever/Pages/Fever-and-Your-Baby.aspx)
 - 反复或明确灰白、陶土色便应尽快联系儿科，暗红果冻样便应立即急诊。照片仅辅助说明外观，不能确诊。[AAP 大便颜色](https://www.healthychildren.org/English/ages-stages/baby/Pages/The-Many-Colors-of-Poop.aspx)
+- 血便或粘液血丝应尽快联系儿科评估；呼吸困难、口唇发紫、叫不醒或惊厥应立即急诊，呼吸或意识异常时拨打120。服务端已给出就医提醒时直接延续行动建议，不重复提醒行，不弱化转诊。
 - 先给行动建议，再列出可带去的时间、体温、吃奶和尿布记录。历史记录注明日期，先确认症状现在是否仍在。

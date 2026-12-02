@@ -33,6 +33,7 @@ enum MockReply {
     Audio(Vec<u8>),
     BadRequest,
     Fail,
+    Wait(Arc<tokio::sync::Notify>),
 }
 #[derive(Clone, Default)]
 struct Mock {
@@ -67,7 +68,13 @@ async fn mock(
         body: v,
         raw,
     });
-    match s.replies.lock().unwrap().pop_front() {
+    let reply = s.replies.lock().unwrap().pop_front();
+    match reply {
+        Some(MockReply::Wait(release)) => {
+            release.notified().await;
+            Json(json!({"choices":[{"message":{"role":"assistant","content":"请立即急诊。"}}]}))
+                .into_response()
+        }
         Some(MockReply::Json(v)) => Json(v).into_response(),
         Some(MockReply::BadRequest) => StatusCode::BAD_REQUEST.into_response(),
         Some(MockReply::Sse(data)) => {
@@ -2036,4 +2043,215 @@ async fn baby_context_analyze_forecasts_feeding_windows_milk_volume_and_poop_rhy
     // 5 of 6 poops followed a baby feed within 45m; p6 followed 吸奶器 (excluded) -> 83%
     assert_eq!(poop["postFeedWithin45mPercent"], 83);
     assert!(forecast["note"].as_str().unwrap().contains("优先按需喂养"));
+}
+
+#[tokio::test]
+async fn deterministic_triage_precedes_llm_and_survives_upstream_failures() {
+    for stream in [false, true] {
+        for failed in [false, true] {
+            let reply = if failed {
+                MockReply::Fail
+            } else {
+                text("请立即急诊，并带上记录。")
+            };
+            let (up, base) = Mock::start(vec![reply]).await;
+            let (_pg, a) = app(&base).await;
+            let path = if stream {
+                "/api/v1/chat/stream"
+            } else {
+                "/api/v1/chat"
+            };
+            let (status, body) = request(
+                &a,
+                "POST",
+                path,
+                Some(json!({"provider":"deepseek","message":"现在呼吸困难"})),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+            assert!(!body.contains("event: error"), "{body}");
+            if stream {
+                let delta = body
+                    .split("event: delta\ndata: ")
+                    .nth(1)
+                    .unwrap()
+                    .split('\n')
+                    .next()
+                    .unwrap();
+                let delta: Value = serde_json::from_str(delta).unwrap();
+                assert!(delta["text"].as_str().unwrap().starts_with("> 就医提醒："));
+                assert!(body.contains("event: done"));
+            } else {
+                let response: Value = serde_json::from_str(&body).unwrap();
+                assert!(
+                    response["message"]
+                        .as_str()
+                        .unwrap()
+                        .starts_with("> 就医提醒：")
+                );
+                assert_eq!(response["followUps"][0], "就医时带哪些记录？");
+                if failed {
+                    assert!(
+                        response["message"]
+                            .as_str()
+                            .unwrap()
+                            .contains("在线服务暂时不可用")
+                    );
+                }
+            }
+            let seen = up.seen();
+            assert!(
+                seen[0]
+                    .body
+                    .to_string()
+                    .contains("Deterministic triage assessment")
+            );
+            assert!(seen[0].body.to_string().contains("breathing_distress"));
+        }
+    }
+}
+
+#[tokio::test]
+async fn urgent_triage_survives_broken_sse() {
+    let (up, base) = Mock::start(vec![MockReply::Sse("data: {broken}\n\n".into())]).await;
+    let (_pg, a) = app(&base).await;
+    let (status, body) = request(
+        &a,
+        "POST",
+        "/api/v1/chat/stream",
+        Some(json!({"provider":"deepseek","message":"宝宝果冻便"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("就医提醒"));
+    assert!(body.contains("在线服务暂时不可用"));
+    assert!(body.contains("event: done"));
+    assert!(!body.contains("event: error"));
+    assert_eq!(up.seen().len(), 1);
+}
+
+#[tokio::test]
+async fn triage_delta_arrives_while_vendor_is_still_blocked() {
+    use futures_util::StreamExt;
+    let release = Arc::new(tokio::sync::Notify::new());
+    let (_up, base) = Mock::start(vec![MockReply::Wait(release.clone())]).await;
+    let (_pg, a) = app(&base).await;
+    let response = server::router(a)
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/chat/stream")
+                .header("authorization", "Bearer jwt-a")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    json!({"familyCode":A,"provider":"deepseek","message":"宝宝抽搐"}).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let mut stream = response.into_body().into_data_stream();
+    let mut received = String::new();
+    tokio::time::timeout(std::time::Duration::from_secs(2), async {
+        while let Some(chunk) = stream.next().await {
+            received.push_str(&String::from_utf8_lossy(&chunk.unwrap()));
+            if received.contains("event: delta") {
+                break;
+            }
+        }
+    })
+    .await
+    .expect("triage must not wait for vendor completion");
+    assert!(received.contains("> 就医提醒："));
+    release.notify_one();
+    while let Some(chunk) = stream.next().await {
+        received.push_str(&String::from_utf8_lossy(&chunk.unwrap()));
+    }
+    assert!(received.contains("event: done"));
+}
+
+#[tokio::test]
+async fn triage_survives_vision_failure_and_removes_duplicate_leading_card() {
+    let (up, base) = Mock::start(vec![
+        MockReply::Fail,
+        text("> 就医提醒：模型提醒\n\n请立即就医。"),
+    ])
+    .await;
+    let (_pg, a) = app(&base).await;
+    let (status, body) = request(&a, "POST", "/api/v1/chat", Some(json!({
+        "provider":"deepseek", "message":"宝宝血便", "images":[{"url":"https://example.com/photo.jpg"}]
+    }))).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let response: Value = serde_json::from_str(&body).unwrap();
+    assert!(
+        response["message"]
+            .as_str()
+            .unwrap()
+            .contains("在线服务暂时不可用")
+    );
+    assert_eq!(up.seen().len(), 1);
+    let (status, body) = request(
+        &a,
+        "POST",
+        "/api/v1/chat",
+        Some(json!({"provider":"deepseek","message":"血便"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let response: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(
+        response["message"]
+            .as_str()
+            .unwrap()
+            .matches("> 就医提醒")
+            .count(),
+        1
+    );
+    assert!(
+        response["message"]
+            .as_str()
+            .unwrap()
+            .ends_with("请立即就医。")
+    );
+}
+
+#[tokio::test]
+async fn young_infant_record_fever_is_triaged_before_chat_and_saved_on_failure() {
+    let (up, base) = Mock::start(vec![MockReply::Fail, text("请带好记录。")]).await;
+    let (_pg, a) = app(&base).await;
+    let (status, body) = request(
+        &a,
+        "POST",
+        "/api/v1/chat",
+        Some(json!({
+            "provider":"deepseek", "message":"帮我看看今天的记录", "day":"2026-06-14",
+            "babyContext":{"baby":{"id":"baby","birth":"2026-05-01"},
+                "records":[{"type":"health","day":"2026-06-14","temp":38.5}]}
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let response: Value = serde_json::from_str(&body).unwrap();
+    let message = response["message"].as_str().unwrap();
+    assert!(message.starts_with("> 就医提醒：未满三个月"));
+    assert!(message.contains("在线服务暂时不可用"));
+    assert!(up.seen()[0].body.to_string().contains("young_infant_fever"));
+    let (status, _) = request(
+        &a,
+        "POST",
+        "/api/v1/chat",
+        Some(json!({
+            "provider":"deepseek", "message":"要带哪些记录？", "sessionId":response["sessionId"]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let seen = up.seen();
+    assert!(
+        seen[1].body["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|m| { m["role"] == "assistant" && m["content"] == message })
+    );
 }
