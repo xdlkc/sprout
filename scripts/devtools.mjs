@@ -104,12 +104,14 @@ async function layout(mini, page, privacyVisible = false) {
   }
   const selectors = [
     ...(subpages[page.path] || ['#baby-header >>> .family-pill', '#baby-header >>> .head',
-      '#baby-header >>> .modes', '#baby-header >>> button']),
-    '.screen', '.page-body', '.page-title', '.panel', '.screen >>> .drawer', '.family-code',
+      '#baby-header >>> .brand', '#baby-header >>> .baby', '#baby-header >>> .mode-pill', '#baby-header >>> button']),
+    '.screen', '.page-body', '.page-toolbar', '.panel', '.screen >>> .drawer', '.family-code',
     '.family-actions', '.screen >>> .sheet-body >>> .field', '.screen >>> .sheet-body >>> .footer',
     '.screen >>> .sheet-body >>> .chip-group', '.screen >>> .rec-card'
   ]
-  if (['pages/trends/index', 'pages/meals/index'].includes(page.path)) selectors.push('.agent-entry')
+  if (['pages/trends/index', 'pages/meals/index'].includes(page.path))
+    selectors.push('.page-toolbar .date-stepper', '.agent-entry')
+  if (page.path === 'pages/inventory/index') selectors.push('.page-toolbar .search', '.add-item')
   if (page.path === 'pages/home/index') selectors.push('.moments-card', '.moments-main', '.moments-write',
     '.moments-strip', '.moments-snippet', '.moments-meta', '.home-moment-thumb', '.screen >>> .moment-thumb')
   if (page.path === 'pages/trends/index') selectors.push('.growth-range', '.plot', '.point-inspector',
@@ -154,11 +156,14 @@ async function layout(mini, page, privacyVisible = false) {
 
 async function modeLeft(page, large) {
   const header = await visible(page, '#baby-header')
-  const modes = await header.$('.modes')
-  await (await modes.$$('button'))[large ? 1 : 0].tap()
-  await page.waitFor(160)
+  const pill = await visible(header, '.mode-pill')
+  if (await page.data('large') !== large) {
+    await pill.tap()
+    await waitForData(page, 'large', large)
+  }
+  await page.waitFor(120)
   assert.equal(await page.data('large'), large)
-  return Number((await modes.offset()).left)
+  return Number((await pill.offset()).left)
 }
 
 async function currentRoute(mini, route) {
@@ -1196,7 +1201,7 @@ async function e2e() {
 
     // Trends subviews and pediatric visit summary
     const trends = await mini.switchTab('/pages/trends/index')
-    await visible(trends, '.page-title')
+    await visible(trends, '.page-toolbar')
     await trends.waitFor(250)
     const viewCount = (await trends.$$('.views button')).length
     assert.equal(viewCount, 4)
@@ -1211,7 +1216,7 @@ async function e2e() {
 
     // Inventory filters, purchase link and item drawer
     const inv = await mini.switchTab('/pages/inventory/index')
-    await visible(inv, '.page-title')
+    await visible(inv, '.page-toolbar')
     await inv.waitFor(250)
     await clipboardFlow(mini, inv)
     const catBtns = await inv.$$('.categories .pill')

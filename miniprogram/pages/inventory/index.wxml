@@ -9,6 +9,7 @@
     <baby-header
       id="baby-header"
       name="{{babyName}}"
+      birth="{{birth}}"
       demo="{{demo}}"
       large="{{large}}"
       bind:profiles="openProfiles"
@@ -17,16 +18,15 @@
       bind:home="goHome"
     />
     <view class="page-body">
-      <view class="page-title">
-        <text class="h1">物品登记</text>
-        <button class="primary add-item" bindtap="itemEdit">＋ 登记物品</button>
-      </view>
-      <view class="search">
-        <image class="icon" src="{{ui.find}}" />
-        <input class="fill" placeholder="搜索物品名称、品牌、尺码" value="{{query}}" bindinput="search" />
-        <button wx:if="{{query}}" class="icon-btn search-clear" aria-label="清空搜索" bindtap="clearSearch">
-          <image class="icon sm" src="{{ui.close}}" />
-        </button>
+      <view class="page-toolbar">
+        <view class="search">
+          <image class="icon sm" src="{{ui.find}}" />
+          <input class="fill" placeholder="搜索物品名称、品牌、尺码" value="{{query}}" bindinput="search" />
+          <button wx:if="{{query}}" class="icon-btn search-clear" aria-label="清空搜索" bindtap="clearSearch">
+            <image class="icon sm" src="{{ui.close}}" />
+          </button>
+        </view>
+        <button class="primary add-item" aria-label="登记物品" bindtap="itemEdit">＋ 登记</button>
       </view>
       <scroll-view class="scroll-row categories" scroll-x>
         <button

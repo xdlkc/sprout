@@ -481,3 +481,70 @@ test('retroactive feeding and sleep persist on selected dates and split sleep ac
   p.statTap(tap({ index: 3 }))
   assert.equal(p.data.detailRows.length, 1)
 })
+
+test('compact baby-header renders single-line controls without duplicate brand text and dispatches home, profile, family and mode events', (t) => {
+  const h = runtime(t, {
+    setupWx(wx) {
+      wx.getWindowInfo = () => ({ pixelRatio: 2, windowWidth: 390, windowHeight: 844, statusBarHeight: 47 })
+      wx.getMenuButtonBoundingClientRect = () => ({ top: 51, bottom: 83, left: 296, height: 32 })
+    }
+  })
+  const home = h.show('home'),
+    view = renderer(h),
+    date = h.util('date')
+
+  const headerNodes = (page) => {
+    const all = view.render(page)
+    const host = all.find((n) => n.tag === 'baby-header')
+    assert.ok(host?.component)
+    return { host, comp: host.component, inner: all.filter((n) => n.owner === host.component) }
+  }
+
+  const first = headerNodes(home)
+  assert.deepEqual(first.comp.data.inset, { top: 51, height: 32, rightPad: 102 })
+  assert.equal(first.inner.some((n) => /安心芽|标准模式|长辈大字版/.test(n.text || '')), false)
+  assert.equal(first.inner.some((n) => n.props.class?.includes('modes')), false)
+
+  const babyLabel = first.inner.find((n) => n.props.class === 'baby-label')
+  assert.match(babyLabel.text, /^小芽 · \S+/)
+  assert.equal(first.inner.find((n) => n.props.class === 'baby-demo')?.text, '示例')
+
+  // Single-pill text-size toggle switches between standard and large modes across tabs
+  const modePill = first.inner.find((n) => n.props.class?.trim() === 'mode-pill')
+  assert.equal(modePill.text, '大字')
+  assert.equal(modePill.dataset.mode, 'large')
+  modePill.fire()
+  assert.equal(home.data.large, true)
+
+  const elder = headerNodes(home)
+  const activeModePill = elder.inner.find((n) => n.props.class?.trim() === 'mode-pill active')
+  assert.equal(activeModePill.text, '大字✓')
+  assert.equal(activeModePill.dataset.mode, 'normal')
+  activeModePill.fire()
+  assert.equal(home.data.large, false)
+
+  // Baby profile capsule and Family Space capsule open their respective sheets
+  headerNodes(home).inner.find((n) => n.props.class === 'baby').fire()
+  assert.equal(home.data.sheet, 'profiles')
+  home.closeSheet()
+
+  headerNodes(home).inner.find((n) => n.props.class === 'family-pill').fire()
+  assert.equal(home.data.sheet, 'family')
+  home.closeSheet()
+
+  // Sprout brand button returns from Trends on a historical date back to Home on today
+  const past = date.shift(home.data.today, -2)
+  const trends = h.show('trends')
+  trends.dateChange(change(past))
+  assert.equal(trends.data.day, past)
+  headerNodes(trends).inner.find((n) => n.props.class === 'brand').fire()
+  assert.equal(h.current(), home)
+  assert.equal(home.data.day, home.data.today)
+
+  // Converting to a personal baby updates ageLabel and hides the demo badge
+  personal(h, '小满儿')
+  home.refresh()
+  const personalHeader = headerNodes(home)
+  assert.equal(personalHeader.inner.find((n) => n.props.class === 'baby-label').text, '小满儿 · 2个月4天')
+  assert.equal(personalHeader.inner.some((n) => n.props.class === 'baby-demo'), false)
+})

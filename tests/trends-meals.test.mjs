@@ -235,3 +235,42 @@ test('maternal food and baby symptoms correlate only in chronological order with
   p.saveMeal()
   assert.equal(p.data.matches.length, 0)
 })
+
+test('Trends and Meals use a compact single-line page-toolbar without redundant h1 titles while keeping date stepper and AI entries interactive', (t) => {
+  const h = runtime(t),
+    date = h.util('date'),
+    today = date.dateKey(),
+    past = date.shift(today, -1)
+  personal(h, '禾禾', { birth: date.shift(today, -10) })
+  const r = renderer(h)
+
+  for (const [name, label, scene] of [['trends', '芽芽解读', 'growth'], ['meals', 'AI识餐', 'meals']]) {
+    const page = h.show(name)
+    for (const large of [false, true]) {
+      page.setMode({ detail: { large } })
+      const nodes = r.render(page)
+      assert.equal(nodes.some((n) => /\b(?:h1|page-title|dated-title)\b/.test(n.props.class || '')), false)
+      assert.equal(nodes.some((n) => n.tag === 'text' && ['趋势儿保', '月子餐'].includes(n.text)), false)
+      assert.ok(nodes.some((n) => n.props.class === 'page-toolbar'))
+      assert.ok(nodes.some((n) => n.props.class === 'date-stepper'))
+      const agentBtn = nodes.find((n) => n.props.class === 'tool agent-entry')
+      assert.equal(agentBtn.text, label)
+      assert.equal(agentBtn.dataset.scene, scene)
+    }
+
+    // Step day backward, open calendar sheet, return to today, and open scene-specific AI assistant
+    r.find(page, (n) => n.props.class === 'tool day-step' && Number(n.dataset.by) === -1).fire()
+    assert.equal(page.data.day, past)
+    r.find(page, (n) => n.props.class?.includes('open-calendar')).fire()
+    assert.equal(page.data.sheet, 'calendar')
+    page.closeSheet()
+    r.find(page, (n) => n.props.class === 'tool day-today').fire()
+    assert.equal(page.data.day, today)
+
+    r.find(page, (n) => n.props.class === 'tool agent-entry').fire()
+    assert.equal(h.current().route, 'pages/agent/index')
+    assert.equal(h.current().data.scene, scene)
+    wx.navigateBack()
+    assert.equal(h.current(), page)
+  }
+})

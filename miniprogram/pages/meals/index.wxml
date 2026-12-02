@@ -9,6 +9,7 @@
     <baby-header
       id="baby-header"
       name="{{babyName}}"
+      birth="{{birth}}"
       demo="{{demo}}"
       large="{{large}}"
       bind:profiles="openProfiles"
@@ -17,12 +18,11 @@
       bind:home="goHome"
     />
     <view class="page-body">
-      <view class="page-title dated-title">
-        <view class="actions"><text class="h1">月子餐</text>
-          <button class="tool agent-entry" data-scene="meals" bindtap="openAgent">AI识餐</button></view>
+      <view class="page-toolbar">
         <include src="../../templates/date-stepper.wxml" />
+        <button class="tool agent-entry" data-scene="meals" bindtap="openAgent">AI识餐</button>
       </view>
-      <view class="panel">
+      <view class="panel stage-panel">
         <view class="segment">
           <button
             wx:for="{{deliveries}}"

@@ -9,6 +9,7 @@
     <baby-header
       id="baby-header"
       name="{{babyName}}"
+      birth="{{birth}}"
       demo="{{demo}}"
       large="{{large}}"
       bind:profiles="openProfiles"
@@ -17,10 +18,9 @@
       bind:home="goHome"
     />
     <view class="page-body">
-      <view class="page-title dated-title">
-        <view class="actions"><text class="h1">趋势儿保</text>
-          <button class="tool agent-entry" data-scene="growth" bindtap="openAgent">芽芽解读</button></view>
+      <view class="page-toolbar">
         <include src="../../templates/date-stepper.wxml" />
+        <button class="tool agent-entry" data-scene="growth" bindtap="openAgent">芽芽解读</button>
       </view>
       <view class="segment views">
         <button
