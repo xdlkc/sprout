@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { createRequire } from 'node:module'
 import assert from 'node:assert/strict'
 import { runtime, personal, tap, change } from './runtime.mjs'
 import { service, connectPg } from './cloud-runtime.mjs'
@@ -275,4 +276,96 @@ test('Mine join-lock switch syncs to cloud and blocks outsider joinFamily until 
   await outFamily.joinFamily(code, { role: '月嫂', nickname: '张姐' })
   assert.equal(outFamily.info().familyCode, code)
   assert.equal(outFamily.info().members.length, 2)
+})
+
+test('Mine unconfigured journal has truthful status and no sync button', async (t) => {
+  const h = runtime(t, { cloudConfig: {} })
+  personal(h, '小芽')
+  const mine = h.show('mine'), view = renderer(h)
+  assert.match(mine.data.syncStatusText, /未配置云服务.*本机离线手记模式/)
+  assert.doesNotMatch(mine.data.syncStatusText, /联网后自动多端同步/)
+  assert.equal(mine.data.syncPendingText, '')
+  assert.equal(view.render(mine).some((n) => n.props.class?.includes('sync-now')), false)
+  await mine.syncNow()
+  assert.equal(h.calls.toast.at(-1), '当前未配置云服务，已保存在本机')
+})
+
+test('Mine renders syncing, pending, error and retry recovery with sync times', async (t) => {
+  const h = runtime(t), s = personal(h), f = h.util('family'), cloud = h.util('cloud')
+  connectPg(h, service().client('mine-sync-parent'))
+  const mine = h.show('mine'), view = renderer(h)
+  const call = cloud.call
+  let release
+  cloud.call = async (...args) => {
+    if (args[0] === 'bootstrap') await new Promise((resolve) => { release = resolve })
+    return call(...args)
+  }
+  const inflight = mine.syncNow()
+  assert.match(mine.data.syncStatusText, /同步中…/)
+  assert.equal(view.find(mine, (n) => n.props.class === 'tool sync-now').props.disabled, true)
+  await Promise.resolve()
+  release()
+  await inflight
+  cloud.call = call
+  assert.match(mine.data.syncStatusText, /刚刚同步/)
+  f.setForeground(false)
+  h.tick(61000)
+  mine.refresh()
+  assert.match(mine.data.syncStatusText, /15:30 已同步/)
+  h.files.set('wxfile://mine.jpg', 'image')
+  s.saveRecord({ type: 'moment', day: h.util('date').dateKey(), time: '10:00', photos: ['wxfile://mine.jpg'] })
+  mine.refresh()
+  assert.match(mine.data.syncStatusText, /本地更改待上传.*1 张照片待上传/)
+  cloud.call = async () => { throw { errMsg: 'request:fail https://private.test Bearer secret-token' } }
+  await mine.syncNow()
+  assert.match(mine.data.syncStatusText, /⚠️ 同步异常/)
+  assert.match(view.find(mine, (n) => n.props.class === 'sync-error').text, /检查网络/)
+  assert.doesNotMatch(mine.data.syncErrorText, /private|Bearer|secret/)
+  assert.match(mine.data.syncPendingText, /本地更改待上传.*1 张照片待上传/)
+  assert.equal(view.find(mine, (n) => n.props.class === 'tool sync-now').text, '立即重试')
+  assert.equal(h.calls.toast.at(-1), f.info().syncStatus.lastError.message)
+  cloud.call = call
+  await view.find(mine, (n) => n.props.class === 'tool sync-now').fire()
+  assert.equal(f.info().syncStatus.state, 'synced')
+  assert.equal(mine.data.syncErrorText, '')
+  assert.match(mine.data.syncStatusText, /刚刚同步/)
+  assert.equal(h.calls.toast.at(-1), '家庭已同步')
+})
+
+test('Mine status formatting covers archives, offline, media-only pending and sync time boundaries', (t) => {
+  const h = runtime(t)
+  h.show('mine')
+  // Read the public helper while preserving normal Page registration through the runtime.
+  const require = createRequire(import.meta.url)
+  const { formatSyncStatus } = require('../miniprogram/pages/mine/index.js')
+  const now = Date.now(), status = (state, extra = {}) => ({ syncStatus: { state, ...extra } })
+  assert.equal(formatSyncStatus({ env: 'archive', connected: true }), '📱 旧版手记 · 仅保存在本机')
+  assert.equal(formatSyncStatus(status('offline')), '📡 当前网络不可用')
+  assert.equal(formatSyncStatus(status('syncing')), '☁️ 同步中…')
+  assert.equal(formatSyncStatus(status('error')), '⚠️ 同步异常')
+  assert.equal(formatSyncStatus(status('pending', { pendingMediaCount: 3 })), '⏳ 3 张照片待上传')
+  assert.equal(formatSyncStatus(status('pending')), '⏳ 本地更改待上传')
+  assert.equal(formatSyncStatus(status('synced', { lastSyncedAt: 0 })), '☁️ 已同步')
+  assert.match(formatSyncStatus(status('synced', { lastSyncedAt: now - 59999 }), now), /刚刚同步/)
+  assert.equal(formatSyncStatus(status('synced', { lastSyncedAt: now - 60000 }), now), '☁️ 15:29 已同步')
+})
+
+test('Mine keeps pending details in offline and syncing states, and reports incomplete photo uploads', async (t) => {
+  let network
+  const h = runtime(t, { setupWx(wx) { wx.onNetworkStatusChange = (fn) => { network = fn } } })
+  const client = service().client('mine-media-parent')
+  connectPg(h, { ...client, upload: async () => { throw Error('offline') } })
+  const s = personal(h), f = h.util('family'), mine = h.show('mine'), view = renderer(h)
+  h.files.set('wxfile://pending.jpg', 'image')
+  s.saveRecord({ type: 'moment', day: h.util('date').dateKey(), time: '10:00', photos: ['wxfile://pending.jpg'] })
+  network({ isConnected: false })
+  assert.match(mine.data.syncStatusText, /当前网络不可用/)
+  assert.match(mine.data.syncPendingText, /1 张照片待上传/)
+  const sync = mine.syncNow()
+  assert.match(mine.data.syncStatusText, /同步中…/)
+  assert.match(mine.data.syncPendingText, /1 张照片待上传/)
+  await sync
+  assert.equal(f.info().syncStatus.state, 'pending')
+  assert.match(h.calls.toast.at(-1), /文字已同步，还有 1 张照片待上传/)
+  assert.match(view.find(mine, (n) => n.props.class?.includes('sync-badge')).text, /1 张照片待上传/)
 })

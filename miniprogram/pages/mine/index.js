@@ -16,12 +16,25 @@ const HIGHLIGHTS = [
 
 const VOLUME_OPTIONS = ws.volumes.map((ml) => ({ ml, label: ml + ' ml' }))
 
-function formatSyncStatus(space) {
+function pendingSyncText(status = {}) {
+  return [status.pendingDirty ? '本地更改待上传' : '', status.pendingMediaCount > 0 ? status.pendingMediaCount + ' 张照片待上传' : ''].filter(Boolean).join(' · ')
+}
+function formatSyncStatus(space, now = Date.now()) {
   if (space.env) return '📱 旧版手记 · 仅保存在本机'
-  if (space.connected) {
-    return space.wechatAuth ? '☁️ 微信已登录 · 云同步已连接' : '☁️ 云同步已连接 · CloudBase'
+  const status = space.syncStatus || {}
+  const detail = pendingSyncText(status)
+  if (status.state === 'unconfigured') return '📱 未配置云服务 · 本机离线手记模式'
+  if (status.state === 'syncing') return '☁️ 同步中…'
+  if (status.state === 'offline') return '📡 当前网络不可用'
+  if (status.state === 'error') return '⚠️ 同步异常'
+  if (status.state === 'pending') return '⏳ ' + (detail || '本地更改待上传')
+  if (status.state === 'synced' || space.connected) {
+    if (!status.lastSyncedAt) return '☁️ 已同步'
+    if (now - status.lastSyncedAt < 60000) return '☁️ 已同步 · 刚刚同步'
+    const date = new Date(status.lastSyncedAt)
+    return '☁️ ' + String(date.getHours()).padStart(2, '0') + ':' + String(date.getMinutes()).padStart(2, '0') + ' 已同步'
   }
-  return '📱 本地模式 · 联网后自动多端同步'
+  return '⏳ 本地更改待上传'
 }
 
 function formatCaregiver(member) {
@@ -38,6 +51,9 @@ const pageDef = create(4, {
     highlights: HIGHLIGHTS,
     caregiverLabel: '',
     syncStatusText: '',
+    syncErrorText: '',
+    syncPendingText: '',
+    isSyncing: false,
     babyProfiles: [],
     prefs: {
       large: false,
@@ -67,6 +83,9 @@ const pageDef = create(4, {
     return {
       caregiverLabel: formatCaregiver(space.member),
       syncStatusText: formatSyncStatus(space),
+      syncErrorText: !space.env && space.syncStatus?.state === 'error' ? space.syncStatus.lastError?.message || '' : '',
+      syncPendingText: !space.env && !['pending', 'unconfigured'].includes(space.syncStatus?.state) ? pendingSyncText(space.syncStatus) : '',
+      isSyncing: space.syncStatus?.state === 'syncing',
       babyProfiles,
       prefs: { ...space.member.prefs },
       autoSpeak: Boolean(wb.autoSpeak),
@@ -167,3 +186,4 @@ pageDef.openAgent = function (e = {}) {
 }
 
 Page(pageDef)
+module.exports = { formatSyncStatus }

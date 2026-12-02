@@ -169,7 +169,11 @@ module.exports = {
       try {
         const ok = await family.sync()
         this.refresh()
-        media.toast(ok ? '家庭已同步' : '已保存在本机，稍后自动重试')
+        const status = family.info().syncStatus
+        media.toast(ok
+          ? status.pendingMediaCount > 0 ? '文字已同步，还有 ' + status.pendingMediaCount + ' 张照片待上传' : '家庭已同步'
+          : status.state === 'unconfigured' ? '当前未配置云服务，已保存在本机'
+          : status.lastError?.message || '已保存在本机，稍后自动重试')
       } catch (e) {
         media.toast(e.message)
       } finally {
