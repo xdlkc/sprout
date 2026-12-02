@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- Items removed from a batch while JD recognition is running stay out of the preview and the saved batch. Removing every item clears the pending import.
+  京东批量识别期间移除的商品不再出现在预览或保存结果中；移除全部商品会清除本次导入。
+
 ### Security
 
 - Hardened self-hosted authentication, family join controls, brute-force rate limiting, and `/admin` exposure (`20261202160000_harden_family_join_and_auth.sql`, `harness/src/{security,selfhost,server}.rs`, `deploy/selfhost/`, `miniprogram/pages/mine/`):
