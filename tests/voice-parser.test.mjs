@@ -132,3 +132,42 @@ test('quick-entry wrapping constraints apply without font-mode exceptions', () =
   for (const declaration of ['max-width: 100%', 'box-sizing: border-box', 'overflow-wrap: anywhere', 'word-break: break-word'])
     assert.ok(css.includes(declaration))
 })
+
+test('quick-entry voice outputs integrate cleanly with logger-form and records.prepare', (t) => {
+  const h = runtime(t), s = personal(h), view = renderer(h)
+  const home = h.show('home')
+  const openVoice = (phrase) => {
+    home.openQuick()
+    const quick = view.find(home, (n) => n.tag === 'quick-entry').component
+    quick.input(change(phrase))
+    quick.parse()
+    return view.find(home, (n) => n.tag === 'logger-form').component
+  }
+
+  let form = openVoice('发烧了')
+  assert.equal(form.data.d.temp, null)
+  const countBeforeTemp = s.baby().records.length
+  form.save()
+  assert.equal(s.baby().records.length, countBeforeTemp)
+  assert.equal(h.calls.toast.at(-1), '请填写实测体温')
+  form.choose({ detail: { field: 'temp', value: 38.4 } })
+  form.save()
+  assert.equal(s.baby().records.at(-1).temp, 38.4)
+
+  form = openVoice('体温41度')
+  assert.equal(form.data.d.temp, 41)
+  form.save()
+  assert.equal(s.baby().records.at(-1).temp, 41)
+
+  form = openVoice('拉了便便')
+  assert.deepEqual([form.data.d.color, form.data.d.texture, form.data.d.amount], ['', [], ''])
+  form.save()
+  const savedPoop = s.baby().records.at(-1)
+  assert.deepEqual([savedPoop.color, savedPoop.texture, savedPoop.amount], ['', [], ''])
+  assert.equal(home.data.rows.find((r) => r.id === savedPoop.id).value, '便便（未填性状）')
+
+  form = openVoice('喝奶85毫升')
+  assert.equal(form.data.d.ml, 85)
+  form.save()
+  assert.equal(s.baby().records.at(-1).ml, 85)
+})
