@@ -50,7 +50,7 @@ test('forecast.js stays pure CommonJS under 320 lines and handles empty or newbo
   assert.equal(blank.confidenceLabel, '样本积累中')
   assert.equal(blank.sampleDays, 0)
   assert.equal(blank.feeding.ready, false)
-  assert.equal(blank.feeding.statusText, '再记 1–2 次喂奶即可生成专属规律')
+  assert.equal(blank.feeding.statusText, '样本积累中')
   assert.equal(blank.feeding.volume.ready, false)
   assert.equal(blank.feeding.volume.fromHistory, false)
   assert.equal(blank.feeding.volume.predictedTotalMl, 0)
@@ -70,10 +70,8 @@ test('forecast.js stays pure CommonJS under 320 lines and handles empty or newbo
     const res = forecast.predict({ birth: shift(today, -age), records: [] }, today, now)
     assert.equal(res.feeding.dayIntervalMin, expDay)
     assert.equal(res.feeding.nightIntervalMin, expNight)
-    assert.equal(res.feeding.volume.nextBottleMl, expMl)
-    assert.equal(res.feeding.volume.rangeMl.length, 2)
-    assert.ok(res.feeding.volume.rangeMl[0] >= 10 && res.feeding.volume.rangeMl[0] % 5 === 0)
-    assert.ok(res.feeding.volume.rangeMl[1] > res.feeding.volume.rangeMl[0] && res.feeding.volume.rangeMl[1] % 5 === 0)
+    assert.equal(res.feeding.volume.nextBottleMl, null)
+    assert.deepEqual(res.feeding.volume.rangeMl, [])
   }
 })
 
@@ -411,3 +409,12 @@ test('medium confidence, single-bottle projection, day/night bottle buckets, and
   assert.ok(lanes.poopBlocks[0].left + lanes.poopBlocks[0].width <= 100)
 })
 
+
+test('breastfeeding without bottle samples never produces bottle volume targets; sparse intervals stay low confidence', () => {
+  const day = '2026-06-15', now = epoch(day, '12:00')
+  const records = [-5, -3, -1, 0].map((lag) => ({ type: 'breast', at: epoch(shift(day, lag), '08:00'), duration: 600000 }))
+  const f = forecast.predict({ birth: '2026-04-01', records }, day, now)
+  assert.equal(f.confidence, 'low')
+  assert.equal(f.confidenceLabel, '样本积累中')
+  assert.deepEqual([f.feeding.volume.nextBottleMl, f.feeding.volume.rangeMl, f.feeding.volume.predictedTotalMl, f.feeding.volume.remainingMl, f.feeding.volume.progressPercent], [null, [], 0, 0, 0])
+})

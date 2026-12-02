@@ -15,7 +15,6 @@ function quantile(sorted, q) {
   return sorted[base] + rest * (sorted[Math.min(sorted.length - 1, base + 1)] - sorted[base])
 }
 const ageIntervalDefaults = (age) => (age < 30 ? [150, 180] : age <= 90 ? [180, 240] : age <= 180 ? [210, 300] : [240, 360])
-const ageBottleDefault = (age) => (age < 14 ? 60 : age < 30 ? 90 : age <= 90 ? 120 : age <= 180 ? 150 : 180)
 
 function weightedRobustMean(items) {
   if (!items.length) return null
@@ -125,11 +124,11 @@ function predict(baby, day, now = Date.now()) {
       nextWindow = formatWindow(nextAt, halfWin)
       countdownMinutes = Math.round((nextAt - now) / 60000)
     }
-    feedStatus = activeNursing ? '正在亲喂中' : !feedReady ? '再记 1–2 次喂奶即可生成专属规律'
+    feedStatus = activeNursing ? '正在亲喂中' : !feedReady ? '样本积累中'
       : countdownMinutes > 15 ? formatCountdown(countdownMinutes)
         : countdownMinutes >= -15 ? '预计喂奶时段内' : '较平时推迟约 ' + Math.abs(countdownMinutes) + ' 分钟'
   } else {
-    feedStatus = feedReady ? '当日平均间隔约 ' + round(typicalIntervalMin / 60, 1) + ' 小时' : '记录不足'
+    feedStatus = feedReady ? '当日平均间隔约 ' + round(typicalIntervalMin / 60, 1) + ' 小时' : '样本积累中'
   }
 
   const bottleSamples = feedRows.filter((r) => r.type === 'bottle'), volReady = bottleSamples.length > 0
@@ -138,8 +137,8 @@ function predict(baby, day, now = Date.now()) {
   const chosenBottles = bucketBottles.length >= 3 ? bucketBottles : bottleSamples
   const rawNextMl = volReady
     ? weightedRobustMean(chosenBottles.map((r) => ({ value: Number(r.ml), weight: recencyWeight(r.at, targetDay) })))
-    : ageBottleDefault(ageDays)
-  const nextBottleMl = Math.max(10, roundTo(rawNextMl, 5))
+    : null
+  const nextBottleMl = volReady ? Math.max(5, roundTo(rawNextMl, 5)) : null
   const sortedMl = chosenBottles.map((r) => Number(r.ml)).sort((a, b) => a - b)
   const q25 = quantile(sortedMl, 0.25), q75 = quantile(sortedMl, 0.75)
   const useIqr = chosenBottles.length >= 4 && q75 - q25 >= 15
@@ -263,8 +262,8 @@ function predict(baby, day, now = Date.now()) {
             : peakWindows[0] ? '常见时段 ' + peakWindows[0] : patternLabel
 
   const sampleDays = new Set(feedRows.concat(poopRows).map((r) => dateKey(r.at))).size
-  const [confidence, confidenceLabel] = sampleDays >= 5 ? ['high', '规律稳定']
-    : sampleDays >= 2 ? ['medium', '初见规律'] : ['low', '样本积累中']
+  const [confidence, confidenceLabel] = sampleDays >= 5 && intervals.length >= 2 ? ['high', '规律稳定']
+    : sampleDays >= 2 && intervals.length >= 2 ? ['medium', '初见规律'] : ['low', '样本积累中']
 
   return {
     day: targetDay, isToday, ready: feedReady || poopReady, confidence, confidenceLabel, sampleDays,
@@ -274,7 +273,7 @@ function predict(baby, day, now = Date.now()) {
       countdownMinutes, statusText: feedStatus, loggedCount, remainingCount, expectedCount: loggedCount + remainingCount,
       schedule, volume: {
         ready: volReady, fromHistory: volReady, sampleCount: bottleSamples.length, bottleShare: round(bottleShare, 2),
-        nextBottleMl, rangeMl: [minMl, maxMl], loggedMl, avgDailyMl, predictedTotalMl, remainingMl, progressPercent
+        nextBottleMl, rangeMl: volReady ? [minMl, maxMl] : [], loggedMl, avgDailyMl, predictedTotalMl, remainingMl, progressPercent
       }
     },
     poop: {

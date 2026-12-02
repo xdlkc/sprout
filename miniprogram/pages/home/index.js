@@ -55,7 +55,7 @@ Page(
         dateFull: prettyDay(day, true),
         count: s.count,
         pumpedMl: s.pumpedMl,
-        milkPercent: Math.min(100, s.ml / 6),
+        defaultBottleMl: family.info().member.prefs.defaultBottleMl,
         stats: metrics.map(([label, unit, name, color], i) => ({
           label,
           unit,
@@ -133,18 +133,13 @@ Page(
         else this.run(() => store.timer(type, 'start', { day }), '已开始' + labels[type] + '计时')
         return
       }
+      if (['growth', 'health'].includes(type)) { this.openLog(type); return }
       const d = rec.draft(b, type, day)
       if (type === 'bottle') d.ml = family.info().member.prefs.defaultBottleMl
-      if (type === 'health') d.sub = '喂补剂/药'
-      if (type === 'growth') {
-        const last = rec.latest(b, type, d.at) || {}
-        d.growthKeys = rec.growthKeys.filter((key) => Number.isFinite(last[key]))
-        if (!d.growthKeys.length) return this.openLog(type)
-      }
       if (this.data.filter > 0 && !groups[this.data.filter].includes(type)) {
         this.setData({ filter: 0 })
       }
-      const label = (day !== dateKey() ? '已补记 ' + prettyDay(day) : '已记') + ' · ' + labels[type]
+      const label = type === 'bottle' ? (day !== dateKey() ? '已补记 ' + prettyDay(day) + ' · ' : '已记 ') + d.ml + ' ml 瓶喂' : (day !== dateKey() ? '已补记 ' + prettyDay(day) : '已记') + ' · ' + labels[type]
       this.run(() => store.saveRecord(d), label)
     },
     openTimer(e) {

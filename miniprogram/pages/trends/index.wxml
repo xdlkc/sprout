@@ -110,7 +110,7 @@
                 <text class="muted">白天约 {{forecast.feeding.dayIntervalMin}} 分钟 · 夜间约 {{forecast.feeding.nightIntervalMin}} 分钟</text>
               </view>
               <view wx:if="{{forecast.feeding.volume.ready}}" class="trends-forecast-sub">
-                <text>预计单次 {{forecast.feeding.volume.nextBottleMl}} ml（{{forecast.feeding.volume.rangeMl[0]}}–{{forecast.feeding.volume.rangeMl[1]}} ml） · 全天约 {{forecast.feeding.volume.predictedTotalMl}} ml</text>
+                <text>预计单次 {{forecast.feeding.volume.nextBottleMl}} ml（{{forecast.feeding.volume.rangeMl[0]}}–{{forecast.feeding.volume.rangeMl[1]}} ml） · 近期全天参考约 {{forecast.feeding.volume.predictedTotalMl}} ml（按需喂养）</text>
               </view>
             </view>
             <view class="trends-forecast-item">

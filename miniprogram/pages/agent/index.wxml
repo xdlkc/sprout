@@ -25,8 +25,8 @@
       <view wx:if="{{!familyCode}}" id="ai-gate-card" class="ai-gate-card">
         <view class="ai-gate-badge"><image src="{{tools.lock}}" mode="aspectFit" /><text>家庭空间待绑定</text></view>
         <text class="ai-gate-title">请先创建或加入家庭空间</text>
-        <text class="ai-gate-desc">前往首页顶部家庭入口创建或加入家庭照护空间后，即可使用芽芽 AI 助手。</text>
-        <button class="primary ai-gate-refresh" catchtap="goFamilySetup">前往首页家庭空间</button>
+        <text class="ai-gate-desc">前往底部「我的」页创建或加入家庭照护空间后，即可使用芽芽 AI 助手。</text>
+        <button class="primary ai-gate-refresh" catchtap="goFamilySetup">前往「我的」页创建或加入</button>
       </view>
       <view wx:elif="{{!aiEnabled}}" id="ai-gate-card" class="ai-gate-card">
         <view class="ai-gate-badge"><image src="{{tools.lock}}" mode="aspectFit" /><text>芽芽 AI 待开通</text></view>
