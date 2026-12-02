@@ -630,3 +630,152 @@ test('agent textarea disables iOS viewport push-up, tracks keyboardHeight smooth
   h.keyboard(300)
   assert.equal(p.data.keyboardHeight, 0)
 })
+
+test('voice input transcribes via /api/v1/speech/asr to draft or send, and reply TTS caches local mp3, honors autoSpeak and stops cleanly', async (t) => {
+  const writtenFiles = new Map()
+  const audioInstances = []
+  const h = runtime(t)
+  personal(h)
+  const family = h.util('family')
+  family.setForeground(false)
+  connectPg(h, service().client('openid-a'))
+  assert.equal(await family.sync(), true)
+
+  const baseFs = wx.getFileSystemManager()
+  wx.getFileSystemManager = () => ({
+    ...baseFs,
+    readFile(opts) {
+      if (opts.filePath === 'wxfile://tmp/speech.mp3' && opts.encoding === 'base64') {
+        return opts.success?.({ data: 'U1BST1VUX0FVRElPX0JZVEVT' })
+      }
+      opts.fail?.(Error('ENOENT'))
+    },
+    writeFile(opts) {
+      writtenFiles.set(opts.filePath, opts.data)
+      opts.success?.({})
+    },
+    unlinkSync(filePath) {
+      writtenFiles.delete(filePath)
+    }
+  })
+  wx.createInnerAudioContext = () => {
+    const ctx = {
+      src: '',
+      playing: false,
+      destroyed: false,
+      obeyMuteSwitch: true,
+      onEnded(fn) { this._ended = fn },
+      onStop(fn) { this._stopped = fn },
+      onError(fn) { this._errored = fn },
+      play() { this.playing = true },
+      stop() { this.playing = false; this._stopped?.() },
+      destroy() { this.playing = false; this.destroyed = true }
+    }
+    audioInstances.push(ctx)
+    return ctx
+  }
+
+  const streamTasks = []
+  let asrCalls = 0, ttsCalls = 0
+  let nextAsrText = '刚喝了120ml奶粉'
+  wx.request = (o) => {
+    if (o.method === 'GET' && o.url === endpoint + '/health') return o.success({ statusCode: 200 })
+    if (o.url === endpoint + '/api/v1/speech/asr') {
+      asrCalls++
+      assert.equal(o.header.Authorization, 'Bearer fixture-access')
+      assert.equal(o.data.format, 'mp3')
+      assert.equal(o.data.audio, 'U1BST1VUX0FVRElPX0JZVEVT')
+      return o.success({ statusCode: 200, data: { text: nextAsrText, provider: 'minimax', model: 'asr-1.0' } })
+    }
+    if (o.url === endpoint + '/api/v1/speech/tts') {
+      ttsCalls++
+      assert.equal(o.header.Authorization, 'Bearer fixture-access')
+      assert.ok(!o.data.text.includes('**'))
+      return o.success({ statusCode: 200, data: { audio: 'SUQzAwAAAAAPVFRTX01QMw==', format: 'mp3', provider: 'minimax' } })
+    }
+    assert.equal(o.url, endpoint + '/api/v1/chat/stream')
+    const task = {
+      o,
+      onChunkReceived(cb) { this.onChunk = cb },
+      abort() { o.fail({ errMsg: 'request:fail abort' }) },
+      finish(data) {
+        this.onChunk({ data: bytes(frame('done', data)).buffer })
+        o.success({ statusCode: 200, data: new ArrayBuffer(0) })
+      }
+    }
+    streamTasks.push(task)
+    return task
+  }
+
+  const view = renderer(h)
+  const p = h.show('agent')
+  assert.equal(p.data.autoSpeak, false)
+  assert.equal(p.data.voiceMode, false)
+
+  // 1. Switch to voice mode, start recording, and convert speech to editable draft ("转文字")
+  p.toggleVoiceMode()
+  assert.equal(p.data.voiceMode, true)
+  await p.tapVoiceTalk()
+  assert.equal(p.data.recording, true)
+  h.tick(2000)
+  assert.equal(p.data.recordingLabel, '00:02')
+  p.voiceToDraft()
+  await flush()
+  await flush()
+  assert.equal(asrCalls, 1)
+  assert.equal(p.data.voiceMode, false)
+  assert.equal(p.data.draft, '刚喝了120ml奶粉')
+
+  // 2. Enable autoSpeak preference (persists in storage) & hold-to-talk sends voice turn directly
+  p.setData({ draft: '' })
+  p.toggleAutoSpeak()
+  assert.equal(p.data.autoSpeak, true)
+  assert.equal(wx.getStorageSync('anxinya.agent.prefs.v1').autoSpeak, true)
+
+  nextAsrText = '今天睡得怎么样？'
+  p.toggleVoiceMode()
+  p.holdVoiceStart()
+  await flush()
+  assert.equal(p.data.recording, true)
+  h.tick(600)
+  p.holdVoiceEnd()
+  await flush()
+  await flush()
+  await flush()
+  assert.equal(asrCalls, 2)
+  assert.equal(p.data.messages[0].text, '今天睡得怎么样？')
+  assert.equal(streamTasks.length, 1)
+
+  streamTasks[0].finish({ message: '**今天小睡很安稳**，累计 3.5 小时。' })
+  await flush()
+  await flush()
+  await flush()
+
+  // AutoSpeak synthesized MP3 once, cached it under USER_DATA_PATH, and started playing
+  const replyId = p.data.messages[1].id
+  assert.equal(ttsCalls, 1)
+  assert.equal(p.data.speakingId, replyId)
+  assert.equal(audioInstances.length, 1)
+  assert.equal(audioInstances[0].obeyMuteSwitch, false)
+  assert.equal(audioInstances[0].playing, true)
+  assert.match(audioInstances[0].src, /^wxfile:\/\/usr\/yaya-tts-/)
+  assert.equal(writtenFiles.size, 1)
+
+  // 3. Tapping speakReply while playing stops playback; tapping again replays from cached local MP3 without a second TTS call
+  const speakBtn = () => view.find(p, (n) => n.props.class?.includes('speak-reply'))
+  assert.ok(speakBtn())
+  p.speakReply(tap({ message: 1 }))
+  assert.equal(p.data.speakingId, '')
+  assert.equal(audioInstances[0].destroyed, true)
+
+  await p.speakReply(tap({ message: 1 }))
+  assert.equal(ttsCalls, 1)
+  assert.equal(p.data.speakingId, replyId)
+  assert.equal(audioInstances.length, 2)
+  assert.equal(audioInstances[1].playing, true)
+
+  // 4. Page hide stops active speech & destroys audio context cleanly
+  p.onHide()
+  assert.equal(p.data.speakingId, '')
+  assert.equal(audioInstances[1].destroyed, true)
+})

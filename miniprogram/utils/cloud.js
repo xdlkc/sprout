@@ -234,8 +234,16 @@ function canStreamHarness(config) {
   return isDevtoolsRuntime()
 }
 
+const HARNESS_PATHS = [
+  '/api/v1/chat',
+  '/api/v1/chat/stream',
+  '/api/v1/inventory/jd-page',
+  '/api/v1/speech/asr',
+  '/api/v1/speech/tts'
+]
+
 async function callHarness(path, { method = 'POST', data = {}, operation } = {}) {
-  if (!pgConfig || !['/api/v1/chat', '/api/v1/chat/stream', '/api/v1/inventory/jd-page'].includes(path)) throw Error('智能助手服务暂未连接，请稍后再试')
+  if (!pgConfig || !HARNESS_PATHS.includes(path)) throw Error('智能助手服务暂未连接，请稍后再试')
   // family.js also uses the journal gateway; resolve it after module initialization.
   const family = require('./family'), config = pgConfig
   const initial = family.info()
@@ -335,7 +343,15 @@ async function callHarness(path, { method = 'POST', data = {}, operation } = {})
     throw err
   }
   if (reply.statusCode === 403) throw Error('请确认已加入当前家庭')
-  if (reply.statusCode !== 200) throw Error('芽芽暂时没能回复，请稍后再试')
+  if (reply.statusCode !== 200) {
+    if (path.startsWith('/api/v1/speech/')) {
+      const msg = typeof reply.data?.error === 'string' && /[\u4e00-\u9fa5]/.test(reply.data.error)
+        ? reply.data.error
+        : '语音服务暂未就绪，请稍后再试'
+      throw Error(msg)
+    }
+    throw Error('芽芽暂时没能回复，请稍后再试')
+  }
   return reply.data
 }
 

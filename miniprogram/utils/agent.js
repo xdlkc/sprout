@@ -4,6 +4,8 @@ const cloud = require('./cloud')
 const { normalizeThinkingEffort } = require('./agent-workbench')
 const imageLimit = 5 * 1024 * 1024
 const encodedImageBudget = 18 * 1024 * 1024
+const audioLimit = 10 * 1024 * 1024
+const ttsCacheRing = []
 
 function withThinkingPayload(data = {}) {
   if (data.thinkingEffort === undefined && data.thinking === undefined) return data
@@ -64,4 +66,55 @@ async function imagePayload(paths) {
   if (total > encodedImageBudget) throw Error('照片总量过大，请更换较小的照片后发送')
   return images
 }
-module.exports = { chat, startChat, warm: cloud.warmHarness, choosePhotos, imagePayload, ...journal }
+async function readAudio(path) {
+  let data
+  try {
+    const fs = wx.getFileSystemManager()
+    data = fs.readFile
+      ? (await media.call((options) => fs.readFile(options), { filePath: path, encoding: 'base64' })).data
+      : fs.readFileSync(path, 'base64')
+  } catch (_) {
+    throw Error('录音读取失败，请重试')
+  }
+  if (typeof data !== 'string' || !data || data.length > Math.ceil(audioLimit / 3) * 4)
+    throw Error('录音为空或超过时长限制，请重试')
+  const ext = (String(path || '').match(/\.([a-z0-9]+)$/i) || [])[1]?.toLowerCase() || 'mp3'
+  return { audio: data, format: ['mp3', 'm4a', 'aac', 'wav', 'ogg', 'opus'].includes(ext) ? ext : 'mp3' }
+}
+async function transcribeAudio(path) {
+  const payload = await readAudio(path)
+  const reply = await cloud.callHarness('/api/v1/speech/asr', { data: payload })
+  return typeof reply?.text === 'string' ? reply.text.trim() : ''
+}
+async function synthesizeSpeech(text, key = '') {
+  const clean = String(text || '').trim()
+  if (!clean) throw Error('暂无可朗读内容')
+  const reply = await cloud.callHarness('/api/v1/speech/tts', { data: { text: clean } })
+  if (typeof reply?.audio !== 'string' || !reply.audio) throw Error('语音合成暂未就绪，请稍后再试')
+  const fs = wx.getFileSystemManager?.()
+  const safe = String(key || Date.now()).replace(/[^a-zA-Z0-9_-]/g, '').slice(-32) || 'clip'
+  if (fs && wx.env?.USER_DATA_PATH && (fs.writeFile || fs.writeFileSync)) {
+    const dest = wx.env.USER_DATA_PATH + '/yaya-tts-' + safe + '.mp3'
+    if (fs.writeFile) await media.call((opts) => fs.writeFile(opts), { filePath: dest, data: reply.audio, encoding: 'base64' })
+    else fs.writeFileSync(dest, reply.audio, 'base64')
+    const idx = ttsCacheRing.indexOf(dest)
+    if (idx >= 0) ttsCacheRing.splice(idx, 1)
+    ttsCacheRing.push(dest)
+    while (ttsCacheRing.length > 8) {
+      const old = ttsCacheRing.shift()
+      try { fs.unlinkSync?.(old) } catch (_) {}
+    }
+    return dest
+  }
+  return 'data:audio/mpeg;base64,' + reply.audio
+}
+module.exports = {
+  chat,
+  startChat,
+  warm: cloud.warmHarness,
+  choosePhotos,
+  imagePayload,
+  transcribeAudio,
+  synthesizeSpeech,
+  ...journal
+}

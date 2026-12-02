@@ -16,6 +16,8 @@ const paths = {
   box: 'm3 7 9-4 9 4-9 5-9-5Zm0 0v10l9 5 9-5V7M12 12v10M7 5l10 5v4',
   wave: 'M3 10v4m4-7v10m5-14v18m5-15v12m4-8v4',
   mic: 'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0V5Zm-4 6v1a7 7 0 0 0 14 0v-1m-7 8v3m-4 0h8',
+  keyboard: 'M3 6h18v12H3V6Zm3 4h1m3 0h1m3 0h1m3 0h1M7 14h10',
+  volume: 'M11 5 6 9H3v6h3l5 4V5Zm4.5 3.5a5 5 0 0 1 0 7m3-9.5a8.5 8.5 0 0 1 0 12',
   pencil: 'm4 16 11-11 4 4L8 20l-5 1 1-5Zm9-9 4 4m0-8 1-1 4 4-1 1',
   trash: 'M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15m-8 4v7m4-7v7',
   clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18Zm0 5v5l4 2',

@@ -5,7 +5,7 @@ use crate::{
     platform::{self, Platform},
     prompts, providers,
     security::{COOKIE, SESSION_TTL},
-    selfhost,
+    selfhost, speech,
     store::field,
     wire::Sink,
 };
@@ -121,6 +121,8 @@ pub fn router(app: App) -> Router {
             }),
         )
         .route("/api/v1/inventory/jd-page", post(jd_page))
+        .route("/api/v1/speech/asr", post(speech_asr))
+        .route("/api/v1/speech/tts", post(speech_tts))
         .route("/api/v1/chat", post(chat))
         .route("/api/v1/chat/stream", post(stream));
     let mut root = Router::new()
@@ -206,6 +208,18 @@ async fn jd_page(State(a): State<App>, h: HeaderMap, Json(v): Json<Value>) -> Ap
     let url = crate::jd::jd_url(field(&v, "url")?)?;
     family.rpc("readMemory", json!({})).await?;
     Ok(Json(crate::jd::fetch_page(&a.http, url).await?))
+}
+
+async fn speech_asr(State(a): State<App>, h: HeaderMap, Json(v): Json<Value>) -> Api {
+    let jwt = bearer(&h).ok_or_else(Error::wechat)?;
+    let family = a.caller(field(&v, "familyCode")?, jwt)?;
+    Ok(Json(speech::transcribe(&a, family, v).await?))
+}
+
+async fn speech_tts(State(a): State<App>, h: HeaderMap, Json(v): Json<Value>) -> Api {
+    let jwt = bearer(&h).ok_or_else(Error::wechat)?;
+    let family = a.caller(field(&v, "familyCode")?, jwt)?;
+    Ok(Json(speech::synthesize(&a, family, v).await?))
 }
 
 async fn prepare_consumer(app: &App, h: &HeaderMap, v: Value) -> Result<Prepared> {

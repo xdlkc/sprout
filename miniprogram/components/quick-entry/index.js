@@ -1,36 +1,26 @@
 const { tiles, ui } = require('../../utils/icons')
 const { dateKey, prettyDay, validDay } = require('../../utils/date')
 const media = require('../../utils/media')
+const recorder = require('../../utils/recorder')
 const { parse } = require('../../utils/voice-parser')
 const fallback = '可用键盘语音输入，或点选示例'
-let recorder
-let recordingOwner
-// RecorderManager is a singleton. Some base libraries offer onStop without offStop.
+
 function startRecording(owner) {
-  if (recordingOwner) throw Error('录音正在结束')
-  if (!recorder) {
-    recorder = wx.getRecorderManager()
-    recorder.onStop((e) => {
-      const previous = recordingOwner
-      recordingOwner = null
-      if (previous && previous._alive) previous.recorded(e.tempFilePath)
-    })
-    recorder.onError(() => {
-      const previous = recordingOwner
-      recordingOwner = null
-      if (previous && previous._alive) {
-        previous._nextType = ''
-        previous.setData({ recording: false, status: fallback })
+  owner._recordSession = recorder.start({
+    duration: 30000,
+    format: 'mp3',
+    onStop(tempFilePath) {
+      owner._recordSession = null
+      if (owner._alive) owner.recorded(tempFilePath)
+    },
+    onError() {
+      owner._recordSession = null
+      if (owner._alive) {
+        owner._nextType = ''
+        owner.setData({ recording: false, status: fallback })
       }
-    })
-  }
-  recordingOwner = owner
-  try {
-    recorder.start({ duration: 30000, format: 'mp3' })
-  } catch (error) {
-    recordingOwner = null
-    throw error
-  }
+    }
+  })
 }
 Component({
   options: { styleIsolation: 'apply-shared' },
@@ -66,7 +56,8 @@ Component({
     },
     detached() {
       this._alive = false
-      if (recordingOwner === this) recorder.stop()
+      this._recordSession?.cancel()
+      this._recordSession = null
     }
   },
   methods: {
@@ -106,7 +97,7 @@ Component({
       const type = e.currentTarget.dataset.type
       if (this.data.recording) {
         this._nextType = type
-        recorder.stop()
+        this._recordSession?.stop()
         return
       }
       const targetDay = this.data.targetDay || this.data.day || dateKey()
@@ -136,7 +127,7 @@ Component({
     },
     async listen() {
       if (this.data.recording) {
-        recorder.stop()
+        this._recordSession?.stop()
         return
       }
       if (this._starting) return

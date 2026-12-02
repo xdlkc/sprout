@@ -726,14 +726,18 @@
         cfg = await api("providers");
         const d = selector(false, cfg.defaultProvider, cfg.defaultModel),
           v = selector(true, cfg.visionProvider, cfg.visionModel), proxy = proxyField(cfg.proxyConfigured, false),
+          ttsModel = select(["speech-02-turbo", "speech-02-hd", "speech-2.6-turbo", "speech-2.6-hd"], cfg.ttsModel || "speech-02-turbo"),
+          ttsVoice = select(["female-chengshu", "female-tianmei", "presenter_female", "male-qn-jingying"], cfg.ttsVoice || "female-chengshu"),
           steps = input(cfg.maxSteps, "number"), every = input(cfg.reflectEvery, "number");
-        const active = panel("对话与图像",
+        const active = panel("对话、图像与语音",
           wrap("fields", field("默认对话厂商", d.choice), field("默认对话模型", d.models),
-            field("视觉厂商", v.choice), field("多模态视觉模型", v.models)),
+            field("视觉厂商", v.choice), field("多模态视觉模型", v.models),
+            field("MiniMax 语音合成模型", ttsModel), field("默认播报音色", ttsVoice)),
           button("保存选择", async () => {
             await put("providers/config", { defaultProvider: d.choice.value, defaultModel: d.models.value,
-              visionProvider: v.choice.value, visionModel: v.models.value });
-            await reload("对话与视觉模型已保存");
+              visionProvider: v.choice.value, visionModel: v.models.value,
+              ttsModel: ttsModel.value, ttsVoice: ttsVoice.value });
+            await reload("对话、视觉与语音设置已保存");
           }, true));
         active.classList.add("route");
         const cards = wrap("cards");
