@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.5.10] - 2026-12-03
+
+### Changed
+
+- **Brisk TTS Speed & Cache Refresh (`harness/src/speech.rs`, `miniprogram/utils/agent.js`)**: defaults speech synthesis pace by voice (`1.22x` for child voices `lovely_girl`/`cute_boy`/`clever_boy`, `1.15x` for `qiaopi_mengmei`/`female-tianmei`, `1.12x` otherwise), increases the builtin HTTPS TTS fallback speed (`spd = 6` at `1.22x`) with sanitized fallback logs, and rotates local MP3 cache filenames (`yaya-tts-v2-`) so upgraded clients play at the brisk pace right away.
+  **提升语音播报语速并刷新本机缓存（`harness/src/speech.rs`、`miniprogram/utils/agent.js`）**：按音色自动匹配更自然轻快的默认语速（`lovely_girl`／`cute_boy`／`clever_boy` 为 `1.22×`，`qiaopi_mengmei`／`female-tianmei` 为 `1.15×`，其余为 `1.12×`），同步将内置 HTTPS 中文兜底语速调整为更利落的 `spd=6` 并记录脱敏日志，同时更新本机 MP3 缓存前缀（`yaya-tts-v2-`）使已缓存语句即时启用新语速。
+- **Smooth CJK Streaming & Natural DeepSeek Phrasing (`harness/src/secrets.rs`, `harness/src/prompts.rs`, `miniprogram/pages/agent/index.js`)**: tightens `StreamText` CJK flushing from 14 characters down to 4 characters while preserving credential redaction boundaries, adds a 36 ms adaptive typewriter reveal queue (`scheduleReveal` / `flushPendingText`) on the Mini-Program assistant to eliminate bursty polling/SSE jumps without splitting Markdown markers mid-pair, and softens `prompts::MOBILE` and `prompts::DEFAULT` so DeepSeek replies read naturally like conversational family guidance rather than rigid template headings.
+  **优化 DeepSeek 流式顺滑度与自然口语表达（`harness/src/secrets.rs`、`harness/src/prompts.rs`、`miniprogram/pages/agent/index.js`）**：将 `StreamText` 中文流式冲刷阈值由 14 字收紧至 4 字并严格保留密钥脱敏边界，在小程序助手端引入 36 ms 自适应平滑吐字队列（`scheduleReveal`／`flushPendingText`，避免长轮询或 SSE 整段跳出且不截断加粗标记），并去掉 `prompts::MOBILE` 与 `prompts::DEFAULT` 的刻板栏目标题约束，让 DeepSeek 回复像家人面对面沟通一样流畅好读。
+
 ## [1.5.9] - 2026-12-03
 
 ### Added
