@@ -67,8 +67,12 @@
           <view class="speaker"><image src="/assets/sprout.svg" mode="aspectFit" /><text>芽芽</text>
             <text wx:if="{{msg.state === 'pending'}}" class="stage">{{msg.stage}}</text>
           </view>
-          <view wx:if="{{msg.reasoning}}" class="reasoning-card">
-            <button class="reasoning-header" data-message="{{mi}}" catchtap="toggleReasoning" aria-expanded="{{msg.reasoningOpen}}">{{msg.state === 'pending' && !msg.text ? '深度思考中…' : '已深度思考'}} {{msg.reasoningOpen ? '▴' : '▾'}}</button>
+          <view wx:if="{{msg.state === 'pending' && !msg.text && (msg.stage === '正在深度思考…' || msg.reasoning)}}" class="thinking-live">
+            <text class="thinking-live-label">思考中</text>
+            <text class="thinking-live-chars">{{msg.thinkingDots || '·'}}</text>
+          </view>
+          <view wx:elif="{{msg.reasoning && (msg.text || msg.state !== 'pending')}}" class="reasoning-card">
+            <button class="reasoning-header" data-message="{{mi}}" catchtap="toggleReasoning" aria-expanded="{{msg.reasoningOpen}}">已思考完成 {{msg.reasoningOpen ? '▴' : '▾'}}</button>
             <text wx:if="{{msg.reasoningOpen}}" class="reasoning-text" user-select>{{msg.reasoning}}</text>
           </view>
           <view class="rich-body" wx:if="{{msg.blocks.length}}">

@@ -14,6 +14,7 @@ const html = '<title>' + title + '【图片 价格 品牌 评论】-京东</titl
 
 const gatewayPage = testHarnessUrl + '/api/v1/inventory/jd-page'
 async function gateway(h, receive) {
+  if (h.util('store').isOnboarding()) personal(h)
   h.util('family').setForeground(false)
   connectPg(h, service().client('openid-a'))
   assert.equal(await h.util('family').sync(), true)

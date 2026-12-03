@@ -12,7 +12,12 @@ const familyFields = {
   familyViewModes: ['照护视角', '关爱视角'],
   familySizes: sizes,
   familyVolumes: ws.volumes.map((n) => n + ' ml'),
-  familyFilters: ws.filters
+  familyFilters: ws.filters,
+  inviteCode: '',
+  preview: null,
+  previewHint: '',
+  familyBusy: false,
+  memberDraft: ws.memberProfile()
 }
 
 module.exports = {
@@ -84,6 +89,35 @@ module.exports = {
       })
       if (ws.familyCode(inviteCode)) return this.previewCode()
     },
+    prefillInvite(code) {
+      if (this.data.onboarding && this.route === 'pages/home/index') {
+        const inviteCode = clean(typeof code === 'string' ? code : '')
+        this.setData({
+          inviteCode,
+          memberDraft: this.data.memberDraft?.role ? this.data.memberDraft : ws.memberProfile(),
+          preview: null,
+          previewHint: '',
+          familyBusy: false
+        })
+        if (ws.familyCode(inviteCode)) return this.previewCode()
+        return
+      }
+      return this.openJoin(code)
+    },
+    async pasteInviteCode() {
+      try {
+        const result = await media.permission((opts) => wx.getClipboardData(opts))
+        const raw = String(result?.data || '')
+        const match = raw.toUpperCase().match(/[A-Z0-9]{8}/g) || []
+        const found = match.find((c) => ws.familyCode(c)) || clean(raw)
+        if (!found) return media.toast('剪贴板里没有找到8位家庭码')
+        this.setData({ inviteCode: found, preview: null, previewHint: '' })
+        if (ws.familyCode(found)) return this.previewCode()
+        media.toast('请检查8位家庭码格式')
+      } catch (_) {
+        media.toast('请手动输入8位家庭码')
+      }
+    },
     codeInput(e) {
       const inviteCode = clean(e.detail.value)
       this.setData({ inviteCode, preview: null, previewHint: '' })
@@ -95,7 +129,9 @@ module.exports = {
         token = {}
       this._previewRequest = token
       const current = () =>
-        this._previewRequest === token && this.data.sheet === 'joinFamily' && this.data.inviteCode === code
+        this._previewRequest === token &&
+        (this.data.sheet === 'joinFamily' || (this.data.onboarding && !this.data.sheet)) &&
+        this.data.inviteCode === code
       try {
         const preview = await family.previewFamily(code)
         if (current()) this.setData({ preview, previewHint: '' })
@@ -106,14 +142,15 @@ module.exports = {
     memberField(e) {
       const { field, value } = e.detail
       const d = this.data.memberDraft
+      const isJoining = this.data.sheet === 'joinFamily' || (this.data.onboarding && !this.data.sheet)
       if (field === 'role') {
         const nickname = d.nickname === d.role || !d.nickname ? value : d.nickname
         const elder = ws.elder(value)
         this.setData({
           'memberDraft.role': value,
           'memberDraft.nickname': nickname,
-          'memberDraft.prefs.large': this.data.sheet === 'joinFamily' ? elder : elder || d.prefs.large,
-          'memberDraft.prefs.viewMode': this.data.sheet === 'joinFamily'
+          'memberDraft.prefs.large': isJoining ? elder : elder || d.prefs.large,
+          'memberDraft.prefs.viewMode': isJoining
             ? (elder ? 'viewer' : 'caregiver')
             : (elder && !ws.elder(d.role) ? 'viewer' : (d.prefs?.viewMode || (elder ? 'viewer' : 'caregiver')))
         })
@@ -126,6 +163,21 @@ module.exports = {
       else if (e.currentTarget.dataset.field === 'haptic')
         this.setData({ 'memberDraft.prefs.haptic': value })
       else this.setData({ 'memberDraft.nickname': value })
+    },
+    async submitOnboardingJoin() {
+      if (this.data.familyBusy) return
+      if (this.data.preview?.familyCode !== this.data.inviteCode) return this.previewCode()
+      this.setData({ familyBusy: true })
+      try {
+        await family.joinFamily(this.data.inviteCode, this.data.memberDraft)
+        this.refresh()
+        media.tactile()
+        media.toast('已加入家庭')
+      } catch (e) {
+        media.toast(e.message || '请检查网络后重试')
+      } finally {
+        this.setData({ familyBusy: false })
+      }
     },
     async familyAction(run, message) {
       if (this.data.familyBusy) return

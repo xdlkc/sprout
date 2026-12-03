@@ -239,7 +239,7 @@ function cleanSpeechSegment(text) {
 function buildSpeechText(b, day, { status, digest, growth, vaccine }) {
   const name = cleanSpeechSegment(b.name) || '宝宝'
   const ageDays = validDay(b.birth) ? Math.max(0, days(b.birth, day)) + 1 : 0
-  const intro = ageDays ? name + '出生第' + ageDays + '天' : name
+  const intro = ageDays ? '来看看' + name + '今天出生第' + ageDays + '天的近况吧' : name + '的近况来啦'
   const statusPart = cleanSpeechSegment(status.headline + (status.detail ? '，' + status.detail : ''))
   const digestPart = cleanSpeechSegment(digest)
   const highlights = []
@@ -249,10 +249,11 @@ function buildSpeechText(b, day, { status, digest, growth, vaccine }) {
   if (vaccine.nextLabel) {
     highlights.push(
       vaccine.allDone
-        ? '规划内疫苗已全部完成'
+        ? '规划内疫苗都已经打完啦'
         : '下次疫苗是' + cleanSpeechSegment(vaccine.nextLabel) + (vaccine.dueHint ? '，' + cleanSpeechSegment(vaccine.dueHint) : '')
     )
   }
+  highlights.push('今天大家都照顾得很好，记得也休息一下哦')
   const sentences = [intro, statusPart, digestPart, ...highlights].filter(Boolean)
   let text = sentences.join('。').replace(/。+/g, '。') + '。'
   if (text.length <= 240) return text

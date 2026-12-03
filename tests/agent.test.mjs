@@ -7,6 +7,7 @@ import { service, connectPg, testCloudConfig, testHarnessUrl as harnessBase } fr
 const gateway = testCloudConfig.baseUrl
 
 async function connectedCloud(h) {
+  personal(h)
   const family = h.util('family')
   family.setForeground(false)
   connectPg(h, service().client('openid-a'))
@@ -90,7 +91,7 @@ test('the family assistant opens with journal conversation controls and warms th
   ui.by((n) => n.props['aria-label'] === '返回').fire()
   const returned = await enter(h, 'trends', '芽芽解读')
   assert.equal(returned.data.scene, 'growth')
-  assert.match(returned.data.prompts[0], /曲线/)
+  assert.match(returned.data.prompts[0], /身高体重|曲线/)
 })
 
 test('a pending or failed health check leaves the page usable and is throttled across visits', async (t) => {
@@ -382,6 +383,7 @@ test('a turn composed before family registration cannot follow a switch to a dif
 
 test('a cold launch under another WeChat account cannot send the old caregiver’s pending turn', async (t) => {
   const h = runtime(t), backend = service(), family = h.util('family')
+  personal(h)
   connectPg(h, backend.client('openid-a'))
   assert.equal(await family.sync(), true)
   const code = family.info().familyCode

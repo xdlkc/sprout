@@ -359,6 +359,7 @@ test('upgrading a provisional family keeps dirty records, pending preferences an
 
 test('reauthentication as another caregiver never replays the first caregiver’s pending write under the new OPENID', async (t) => {
   const h = runtime(t), f = h.util('family'), cloud = h.util('cloud'), api = service()
+  personal(h)
   const other = 'another-wechat-openid'
   let switched = false
   const { requests } = mockPg({
@@ -590,8 +591,22 @@ test('the member preference editor saves personal settings for quick feeds and t
 })
 test('legacy chunked journal migrates once, preserving baby IDs, large text, files and later edits', (t) => {
   const old = runtime(t),
-    journal = old.util('seed').initial()
-  old.util('storage').write({ ...journal, large: true })
+    today = old.util('date').dateKey(),
+    rec = old.util('records'),
+    baby = old.util('seed').profile({ id: 'legacy-baby-1', name: '小芽', birth: today }),
+    journal = {
+      version: 1,
+      active: baby.id,
+      large: true,
+      babies: [{
+        ...baby,
+        records: [
+          { ...rec.prepare(baby, rec.draft(baby, 'bottle', today)), id: 'rec-legacy-1' },
+          { ...rec.prepare(baby, { ...rec.draft(baby, 'poop', today), photo: '/assets/sample-stool.webp' }), id: 'rec-legacy-2' }
+        ]
+      }]
+    }
+  old.util('storage').write(journal)
   const legacy = new Map([...old.disk].filter(([k]) => k.startsWith('anxinya.journal.v1')))
   const h = runtime(t, { disk: legacy, reboot: true }),
     s = h.util('store'),

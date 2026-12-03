@@ -6,6 +6,73 @@
     <button class="primary" bindtap="retryJournal">重新读取</button>
   </view>
   <block wx:else>
+    <view wx:if="{{onboarding}}" id="onboarding-screen" class="onboarding-screen">
+      <view class="onboarding-top" style="padding-top:{{onboardingInset.top}}px;padding-right:{{onboardingInset.rightPad}}px">
+        <view class="onboarding-brand">
+          <view class="onboarding-brand-mark"><image src="/assets/sprout.svg" mode="aspectFit" /></view>
+          <text class="onboarding-brand-name">安芽记</text>
+        </view>
+        <button
+          class="onboarding-mode-pill {{large ? 'active' : ''}}"
+          bindtap="toggleOnboardingLarge"
+          aria-label="{{large ? '切换为常规字号' : '切换为大字号'}}"
+        >{{large ? '大字✓' : '大字'}}</button>
+      </view>
+      <view class="page-body onboarding-body">
+        <view class="onboarding-hero">
+          <view class="h2">欢迎来到安芽记</view>
+          <view class="muted onboarding-subtitle">输入家人分享的 8 位家庭码，直接同步宝宝近况与成长相册</view>
+        </view>
+        <view id="onboarding-join-card" class="card onboarding-card">
+          <view class="between onboarding-card-head">
+            <text class="h3">加入已有家庭</text>
+            <button class="tool onboarding-paste-btn" bindtap="pasteInviteCode">粘贴家庭码</button>
+          </view>
+          <text class="field-label">8位家庭码</text>
+          <input
+            id="onboarding-code-input"
+            class="field code-input"
+            value="{{inviteCode}}"
+            maxlength="8"
+            bindinput="codeInput"
+            placeholder="例如 A8K3M9X2"
+            adjust-position="{{false}}"
+          />
+          <view wx:if="{{preview}}" class="badge ok onboarding-preview">已找到：{{preview.familyName}} · {{preview.memberCount}} 位成员</view>
+          <button wx:elif="{{previewHint}}" class="tool onboarding-preview-err" bindtap="previewCode">{{previewHint}} · 重试</button>
+          <choice-group label="我的家庭身份" id="onboarding-roles" field="role" choices="{{roles}}" value="{{memberDraft.role}}" bind:choose="memberField" />
+          <text class="field-label">显示称呼（选填）</text>
+          <input
+            id="onboarding-nickname-input"
+            class="field"
+            value="{{memberDraft.nickname}}"
+            maxlength="16"
+            placeholder="{{memberDraft.role}}"
+            bindinput="memberField"
+            adjust-position="{{false}}"
+          />
+          <view wx:if="{{memberDraft.prefs.viewMode === 'viewer'}}" class="onboarding-viewer-hint">
+            加入后将默认开启「关爱视角」（大字、宝宝近况与相册优先），随时可在「我的」切换
+          </view>
+          <button
+            id="onboarding-join-btn"
+            class="primary full onboarding-join-btn"
+            disabled="{{familyBusy || !preview || preview.familyCode !== inviteCode}}"
+            bindtap="submitOnboardingJoin"
+          >{{familyBusy ? '正在加入…' : '确认加入家庭'}}</button>
+        </view>
+        <view id="onboarding-create-card" class="card onboarding-create-card">
+          <view class="muted onboarding-create-hint">还没有家庭码？由爸爸或妈妈先建档生成家庭码</view>
+          <button
+            id="onboarding-create-btn"
+            class="secondary full onboarding-create-btn"
+            data-id="{{babyId}}"
+            bindtap="editProfile"
+          >我是新家庭，录入我的宝宝</button>
+        </view>
+      </view>
+    </view>
+    <block wx:else>
     <baby-header
       id="baby-header"
       name="{{babyName}}"
@@ -318,6 +385,7 @@
         </view>
       </block>
     </view>
+    </block>
     <bottom-sheet visible="{{!!sheet}}" title="{{sheetTitle}}" large="{{large}}" bind:dismiss="closeSheet">
       <include src="../../templates/journal.wxml" />
       <block wx:if="{{sheet === 'stat'}}">

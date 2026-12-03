@@ -701,7 +701,7 @@ async fn photo_progress_and_follow_ups_are_consumer_only_fields_and_errors_are_s
     assert_eq!(plain.as_object().unwrap().len(), 6);
     assert_eq!(
         plain["followUps"],
-        json!(["下一餐怎样搭配？", "今天吃过哪些食材？"])
+        json!(["下一顿吃什么更顺口？", "今天还有哪些食材没吃够？"])
     );
     let (_, body) = request(&app, "POST", "/api/v1/chat/stream", Some(input.clone())).await;
     assert!(
@@ -1870,7 +1870,7 @@ async fn speech_tts_recovers_via_stock_minimax_profile_and_builtin_https_fallbac
     .await;
     assert_eq!(recovered["provider"], "minimax");
     assert_eq!(recovered["model"], "speech-02-turbo");
-    assert_eq!(recovered["voice"], "female-chengshu");
+    assert_eq!(recovered["voice"], "female-tianmei");
     assert_eq!(
         STANDARD
             .decode(recovered["audio"].as_str().unwrap())
@@ -2094,7 +2094,7 @@ async fn deterministic_triage_precedes_llm_and_survives_upstream_failures() {
                         .unwrap()
                         .starts_with("> 就医提醒：")
                 );
-                assert_eq!(response["followUps"][0], "就医时带哪些记录？");
+                assert_eq!(response["followUps"][0], "去医院要带上哪些记录？");
                 if failed {
                     assert!(
                         response["message"]

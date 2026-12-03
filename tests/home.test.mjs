@@ -4,16 +4,18 @@ import fs from 'node:fs'
 import { runtime, tap, choice, change, personal } from './runtime.mjs'
 import { renderer } from './templates.mjs'
 
-test('the demo banner converts 小芽 into a newborn and clears sample data across sync and restart', (t) => {
+test('onboarding placeholder converts into a newborn with zero sample data across sync and restart', (t) => {
   const h = runtime(t, { now: new Date(2026, 10, 29, 8).getTime() })
   const s = h.util('store'), home = h.show('home'), view = renderer(h)
   const before = s.load(), id = s.baby().id, today = home.data.today
-  assert.equal(s.baby().name, '小芽')
-  assert.ok(s.baby().records.length && s.baby().items.length && Object.keys(s.baby().checked).length)
-  s.timer('sleep', 'start', { day: today })
-  view.find(home, (n) => n.props.class === 'primary demo-start').fire()
+  assert.equal(s.isOnboarding(), true)
+  assert.equal(home.data.onboarding, true)
+  assert.equal(s.baby().name, '宝宝')
+  assert.deepEqual([s.baby().records.length, s.baby().items.length, Object.keys(s.baby().checked).length], [0, 0, 0])
+  view.find(home, (n) => n.props.id === 'onboarding-create-btn').fire()
   assert.equal(home.data.profileDraft.id, id)
-  assert.equal(home.data.profileDraft.clearDemo, true)
+  assert.equal(home.data.profileDraft.name, '')
+  assert.equal(home.data.canDeleteProfile, false)
   const nickname = view.find(home, (n) => n.dataset.field === 'name')
   assert.equal(nickname.props.maxlength, '16')
   nickname.fire('input', { value: '晨晨' })
@@ -26,8 +28,10 @@ test('the demo banner converts 小芽 into a newborn and clears sample data acro
   assert.deepEqual([b.id, b.name, b.sex, b.birth, b.gest, b.delivery, b.stage],
     [id, '晨晨', 'boys', '2026-11-29', 40, '剖宫产', 0])
   assert.equal(Object.hasOwn(b, 'demo'), false)
+  assert.equal(Object.hasOwn(b, 'onboarding'), false)
+  assert.equal(s.isOnboarding(), false)
   assert.deepEqual([b.records, b.items, b.days, b.timers, b.checked], [[], [], {}, {}, {}])
-  assert.equal(home.data.demo, false)
+  assert.equal(home.data.onboarding, false)
   assert.equal(home.data.count, 0)
   const merged = h.util('workspace').merge(before, s.load())
   assert.deepEqual(merged.babies, [b])
@@ -35,20 +39,12 @@ test('the demo banner converts 小芽 into a newborn and clears sample data acro
   assert.deepEqual([meals.data.babyName, meals.data.delivery, meals.data.stage], ['晨晨', '剖宫产', 0])
 })
 
-test('real records constrain birth changes, stage follows age on creation and explicit retention preserves samples', (t) => {
+test('real records constrain birth changes and stage follows age on creation', (t) => {
   const h = runtime(t), s = h.util('store'), { dateKey, shift } = h.util('date'), today = dateKey()
   const draft = { name: '宝宝', birth: today, gest: 40 }
   assert.throws(() => s.saveProfile({ ...draft, name: ' ' }), /请填写宝宝昵称/)
   assert.throws(() => s.saveProfile({ ...draft, birth: '' }), /请选择出生日期/)
   assert.throws(() => s.saveProfile({ ...draft, birth: shift(today, 1) }), /出生日期不能晚于今天/)
-  const demo = s.baby(), sibling = s.load().babies[1]
-  const home = h.show('home')
-  home.editProfile(tap({ id: sibling.id }))
-  home.profileField(change(false, { field: 'clearDemo' }))
-  home.saveProfile()
-  assert.ok(s.baby().demo && s.baby().records.length)
-  s.saveProfile({ ...draft, id: demo.id })
-  assert.ok(s.load().babies.some((b) => b.id === sibling.id && b.records.length > 0))
   for (const [age, stage] of [[6, 0], [7, 1], [13, 1], [14, 2], [29, 2], [30, 3]]) {
     s.saveProfile({ ...draft, birth: shift(today, -age) })
     assert.equal(s.baby().stage, stage)
@@ -63,20 +59,24 @@ test('real records constrain birth changes, stage follows age on creation and ex
   assert.equal(s.baby().records.length, 2)
 })
 
-test('converting a demo keeps a sibling with caregiver edits and honors removeOtherDemos', (t) => {
-  const h = runtime(t), s = h.util('store'), [first, second] = s.load().babies
-  s.switchBaby(second.id)
-  s.itemAction(second.items[0].id, 'use')
-  s.saveProfile({ ...first, name: '真实宝宝' })
+test('adding a second baby converts an unused placeholder or keeps existing siblings intact', (t) => {
+  const h = runtime(t), s = h.util('store'), inv = h.util('inventory')
+  s.saveProfile({ ...s.baby(), name: '大宝', sex: 'girls' })
+  const first = s.baby()
+  s.saveItem({ ...inv.blank(), ...inv.presets[0] })
+  s.saveProfile({ name: '二宝', birth: h.util('date').dateKey(), sex: 'boys', gest: 39 })
+  const second = s.baby()
   assert.deepEqual(s.load().babies.map((b) => b.id), [first.id, second.id])
-  const next = runtime(t, { reboot: true }), other = next.util('store')
-  other.saveProfile({ ...other.baby(), removeOtherDemos: false })
-  assert.equal(other.load().babies.length, 2)
+  assert.equal(s.load().babies[0].items.length, 1)
+  assert.equal(s.baby().id, second.id)
 })
 
-test('profile deletion can be canceled, switches active babies, and resets the last demo to one blank profile', (t) => {
-  const h = runtime(t), s = h.util('store'), home = h.show('home'), view = renderer(h)
+test('profile deletion can be canceled, switches active babies, and protects the last baby', (t) => {
+  const h = runtime(t), s = personal(h, '小芽')
+  s.saveProfile({ name: '小满', birth: h.util('date').dateKey(), sex: 'boys', gest: 39 })
   const [first, second] = s.load().babies
+  s.switchBaby(first.id)
+  const home = h.show('home'), view = renderer(h)
   home.editProfile(tap({ id: first.id }))
   home.profileField(change('未保存', { field: 'name' }))
   view.find(home, (n) => n.dataset.id === first.id && n.props.class === 'danger').fire()
@@ -89,11 +89,8 @@ test('profile deletion can be canceled, switches active babies, and resets the l
   home.deleteProfile()
   assert.equal(s.baby().id, second.id)
   assert.equal(home.data.profiles.length, 1)
-  s.deleteProfile(second.id)
-  assert.equal(s.load().babies.length, 1)
-  assert.deepEqual([s.baby().name, s.baby().demo, s.baby().records], ['宝宝', false, []])
-  assert.throws(() => s.deleteProfile(s.baby().id), /至少保留/)
-  assert.equal(h.reboot().util('store').baby().id, s.baby().id)
+  assert.throws(() => s.deleteProfile(second.id), /至少保留/)
+  assert.equal(h.reboot().util('store').baby().id, second.id)
 })
 
 test('date arrows and return to today share the selected day across tabs and stop at birth and today', (t) => {
@@ -118,19 +115,25 @@ test('date arrows and return to today share the selected day across tabs and sto
   assert.equal(h.show('home').data.day, today)
 })
 
-test('App, five native tab pages, example profiles, global date, large text and the center button', (t) => {
+test('App, five native tab pages, baby profiles, global date, large text and the center button', (t) => {
   const h = runtime(t),
-    home = h.show('home')
+    s = personal(h, '小芽'),
+    rec = h.util('records'),
+    date = h.util('date'),
+    today = date.dateKey()
+  s.saveRecord(rec.draft(s.baby(), 'bottle', today))
+  s.saveProfile({ name: '小满', birth: date.shift(today, -30), sex: 'boys', gest: 39 })
+  s.switchBaby(s.load().babies[0].id)
+  const home = h.show('home')
   assert.equal(home.data.babyName, '小芽')
-  assert.equal(home.data.count, 11)
+  assert.equal(home.data.count, 1)
   assert.deepEqual(
-    home.data.stats.map((s) => s.value),
-    [330, 31, '1 / 2', 4.5]
+    home.data.stats.map((st) => st.value),
+    [120, 0, '0 / 0', 0]
   )
   assert.equal(home.data.tiles.length, 8)
   home.setMode({ detail: { large: true } })
-  const date = h.util('date')
-  const past = date.shift(date.dateKey(), -1)
+  const past = date.shift(today, -1)
   home.dateChange(change(past))
   for (const [index, name] of ['home', 'trends', 'meals', 'inventory', 'mine'].entries()) {
     const p = h.show(name),
@@ -494,6 +497,7 @@ test('compact baby-header renders single-line controls without brand text or fam
       wx.getMenuButtonBoundingClientRect = () => ({ top: 51, bottom: 83, left: 296, height: 32 })
     }
   })
+  personal(h, '小芽')
   const home = h.show('home'),
     view = renderer(h),
     date = h.util('date')
@@ -512,7 +516,7 @@ test('compact baby-header renders single-line controls without brand text or fam
 
   const babyLabel = first.inner.find((n) => n.props.class === 'baby-label')
   assert.match(babyLabel.text, /^小芽 · \S+/)
-  assert.equal(first.inner.find((n) => n.props.class === 'baby-demo')?.text, '示例')
+  assert.equal(first.inner.find((n) => n.props.class === 'baby-demo'), undefined)
 
   // Single-pill text-size toggle switches between standard and large modes across tabs
   const modePill = first.inner.find((n) => n.props.class?.trim() === 'mode-pill')
@@ -649,7 +653,7 @@ test('Home smart forecast card refreshes cleanly once per minute, opens the deta
   view.find(home, (n) => n.tag === 'button' && n.text === '芽芽解读' && n.dataset.scene === 'forecast').fire()
   assert.equal(h.current().route, 'pages/agent/index')
   assert.equal(h.current().data.scene, 'forecast')
-  assert.match(h.current().data.prompts[0], /喂养/)
+  assert.match(h.current().data.prompts[0], /下一顿|喂养/)
   wx.navigateBack()
   assert.equal(h.current(), home)
 

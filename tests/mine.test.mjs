@@ -147,15 +147,17 @@ test('Mine manages Family Space, baby profiles, version badges and privacy contr
   })
   const version = h.util('version'),
     f = h.util('family'),
-    s = h.util('store'),
+    s = personal(h, '小芽'),
     view = renderer(h)
+  s.saveProfile({ name: '小满', birth: h.util('date').dateKey(), sex: 'boys', gest: 39 })
+  s.switchBaby(s.load().babies[0].id)
 
-  assert.equal(version.APP_VERSION, '1.5.8')
+  assert.equal(version.APP_VERSION, '1.5.9')
   assert.deepEqual(version.getVersionInfo(), {
-    version: '1.5.8',
+    version: '1.5.9',
     envVersion: 'trial',
     envLabel: '体验版',
-    displayVersion: 'v1.5.8'
+    displayVersion: 'v1.5.9'
   })
   assert.deepEqual(version.getVersionInfo({ envVersion: 'develop', version: 'v1.6.0' }), {
     version: '1.6.0',
@@ -164,15 +166,15 @@ test('Mine manages Family Space, baby profiles, version badges and privacy contr
     displayVersion: 'v1.6.0'
   })
   assert.deepEqual(version.getVersionInfo({ envVersion: 'release', version: '' }), {
-    version: '1.5.8',
+    version: '1.5.9',
     envVersion: 'release',
     envLabel: '正式版',
-    displayVersion: 'v1.5.8'
+    displayVersion: 'v1.5.9'
   })
 
   const mine = h.show('mine')
   const initialCode = f.info().familyCode
-  assert.equal(mine.data.versionInfo.displayVersion, 'v1.5.8')
+  assert.equal(mine.data.versionInfo.displayVersion, 'v1.5.9')
   assert.equal(mine.data.versionInfo.envLabel, '体验版')
   assert.equal(mine.data.highlights.length, 4)
 
@@ -247,6 +249,7 @@ test('Mine manages Family Space, baby profiles, version badges and privacy contr
 test('Mine join-lock switch syncs to cloud and blocks outsider joinFamily until unlocked', async (t) => {
   const api = service()
   const momDevice = runtime(t)
+  personal(momDevice, '小芽')
   connectPg(momDevice, api.client('openid-mom-lock'))
   const momFamily = momDevice.util('family')
   await momFamily.sync()

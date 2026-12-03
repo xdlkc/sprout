@@ -21,6 +21,7 @@ function create(tab, page) {
       large: false,
       viewMode: 'caregiver',
       isViewer: false,
+      onboarding: false,
       sheet: '',
       sheetTitle: '',
       quickPreferToday: false,
@@ -35,7 +36,7 @@ function create(tab, page) {
       if (!this._unsubscribe) this._unsubscribe = family.subscribe(() => {
         try { this.refresh(true) }
         catch (e) { this.setData({ startupError: e.message, sheet: '' }); return }
-        if (this.data.sheet === 'joinFamily' && !this.data.preview && this.data.inviteCode.length === 8) this.previewCode()
+        if ((this.data.sheet === 'joinFamily' || (this.data.onboarding && !this.data.sheet)) && !this.data.preview && this.data.inviteCode.length === 8) this.previewCode()
       })
       const global = getApp().globalData
       let b
@@ -60,7 +61,7 @@ function create(tab, page) {
       if (global.invite) {
         const code = global.invite
         global.invite = ''
-        this.openJoin(code)
+        this.prefillInvite(code)
       }
       if (page.shown) page.shown.call(this)
     },
@@ -112,12 +113,14 @@ function create(tab, page) {
       const state = store.load()
       const viewMode = state.viewMode || 'caregiver'
       const isViewer = viewMode === 'viewer'
+      const onboarding = store.isOnboarding(state)
       this.setData({
         space,
         day,
         babyId: b.id,
         babyName: b.name,
         demo: Boolean(b.demo),
+        onboarding,
         birth: b.birth,
         large: state.large,
         viewMode,
@@ -207,12 +210,14 @@ function create(tab, page) {
         this.openProfiles()
         return media.toast('这份档案已不存在')
       }
+      const isOnboardingPlaceholder = Boolean(b && b.onboarding)
       const d = b
-        ? { id, name: b.name, birth: b.birth, gest: b.gest, sex: b.sex, delivery: b.delivery || '顺产',
+        ? { id, name: isOnboardingPlaceholder ? '' : b.name, birth: b.birth, gest: b.gest, sex: b.sex, delivery: b.delivery || '顺产',
             demo: Boolean(b.demo), clearDemo: Boolean(b.demo) }
         : { name: '', birth: dateKey(), gest: 40, sex: 'girls', delivery: '顺产' }
-      this.showSheet('profile', id ? '编辑宝宝档案' : '添加宝宝', {
-        profileDraft: d, canDeleteProfile: Boolean(b && (babies.length > 1 || b.demo))
+      const title = isOnboardingPlaceholder ? '录入我的宝宝' : id ? '编辑宝宝档案' : '添加宝宝'
+      this.showSheet('profile', title, {
+        profileDraft: d, canDeleteProfile: Boolean(b && !isOnboardingPlaceholder && (babies.length > 1 || b.demo))
       })
     },
     profileField(e) {

@@ -85,7 +85,9 @@ function button(view, page, className) {
 }
 
 test('both Home entry points preview locally, dismiss, confirm, and preserve programmatic dateChange', (t) => {
-  const h = runtime(t), home = h.show('home'), view = renderer(h)
+  const h = runtime(t)
+  personal(h, '小芽')
+  const home = h.show('home'), view = renderer(h)
   const today = home.data.today, previous = dates.shift(today, -1)
   button(view, home, 'open-calendar').fire()
   assert.equal(home.data.sheet, 'calendar')
@@ -107,8 +109,18 @@ test('both Home entry points preview locally, dismiss, confirm, and preserve pro
 })
 
 test('compact mode uses the edited profile, enforces bounds, and emits an immediately usable value', (t) => {
-  const h = runtime(t), store = h.util('store')
-  const sample = store.baby(), today = dates.dateKey(), previous = dates.shift(today, -1)
+  const h = runtime(t), store = h.util('store'), rec = h.util('records')
+  const today = dates.dateKey(), previous = dates.shift(today, -1)
+  personal(h, '示例宝宝', { birth: previous })
+  const sample = store.baby()
+  for (const type of ['bottle', 'sleep', 'poop', 'growth']) {
+    const draft = rec.draft(sample, type, today)
+    if (type === 'growth') {
+      draft.weight = 4.5
+      draft.growthKeys = ['weight']
+    }
+    store.saveRecord(draft)
+  }
   personal(h, '新宝宝', { birth: today })
   const events = []
   const picker = h.component('calendar-picker',

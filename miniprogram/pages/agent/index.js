@@ -33,6 +33,7 @@ function formatDuration(sec) {
   const s = Math.max(0, Math.floor(sec || 0))
   return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0')
 }
+const thinkingFrames = ['·', '··', '···', '✦', '···', '··']
 const availableScenarios = workbench.scenarios.map(({ id, title, hint, art }) => ({ id, title, hint, art }))
 function render(message) {
   if (message.role === 'user') return message
@@ -94,6 +95,7 @@ Page({
   onHide() {
     this.cancelVoice()
     this.stopSpeech()
+    this.stopThinkingPulse(this._turn)
     if (this._kbListener && wx.offKeyboardHeightChange) wx.offKeyboardHeightChange(this._kbListener)
     this._kbListener = null
     if (this.data.keyboardHeight || this.data.inputFocused || this.data.focusDraft) {
@@ -677,6 +679,7 @@ Page({
     const prefix = 'messages[' + index + ']'
     const turn = {
       target, index, text: '', reasoning: '', reasoningOpen: false,
+      thinkingTick: 0, thinkingTimer: null,
       stage: ask.photoCount ? stages.photo : stages.journal, timer: null
     }
     this._turn = turn
@@ -684,7 +687,7 @@ Page({
     this.setData({
       [prefix]: {
         id: replyId, role: 'assistant', state: 'pending', stage: turn.stage,
-        reasoning: '', reasoningOpen: false, text: '', blocks: [], actions: []
+        reasoning: '', reasoningOpen: false, thinkingDots: thinkingFrames[0], text: '', blocks: [], actions: []
       },
       sending: true, chatError: '', ...this.anchor()
     })
@@ -713,20 +716,24 @@ Page({
         status: (stage) => {
           if (this._turn !== turn || (stage === stages.thinking && !thinking)) return
           turn.stage = stage
+          if (stage === stages.thinking && !turn.text) this.startThinkingPulse(turn)
           this.schedulePaint(turn)
         },
         reasoning: (text) => {
           if (this._turn !== turn || !thinking || !text) return
           if (!turn.text) {
             turn.stage = stages.thinking
-            if (!turn.reasoning) turn.reasoningOpen = true
+            this.startThinkingPulse(turn)
           }
           turn.reasoning += text
           this.schedulePaint(turn)
         },
         delta: (text) => {
           if (this._turn !== turn || !text) return
-          if (!turn.text) turn.reasoningOpen = false
+          if (!turn.text) {
+            turn.reasoningOpen = false
+            this.stopThinkingPulse(turn)
+          }
           turn.stage = stages.writing
           turn.text += text
           this.schedulePaint(turn)
@@ -735,6 +742,7 @@ Page({
       turn.abort = request.abort
       const reply = await request.promise
       if (!current()) return
+      this.stopThinkingPulse(turn)
       if (typeof reply?.message !== 'string') throw Error('芽芽暂时没能回复，请重试')
       const { actions, notice } = agent.replyCards(reply.proposedActions, target, ask.sentAt || Date.now(), replyId)
       this._session.remoteId = reply.sessionId || this._session.remoteId
@@ -767,6 +775,7 @@ Page({
         })
       }
     } finally {
+      this.stopThinkingPulse(turn)
       if (this._turn === turn) {
         clearTimeout(turn.timer)
         this._turn = null
@@ -776,9 +785,26 @@ Page({
       }
     }
   },
+  startThinkingPulse(turn) {
+    if (!turn || this._turn !== turn || turn.text) return
+    turn.thinkingTick = ((turn.thinkingTick || 0) + 1) % thinkingFrames.length
+    if (turn.thinkingTimer) return
+    turn.thinkingTimer = setInterval(() => {
+      if (this._turn !== turn || turn.text) return this.stopThinkingPulse(turn)
+      turn.thinkingTick = ((turn.thinkingTick || 0) + 1) % thinkingFrames.length
+      this.schedulePaint(turn)
+    }, 420)
+  },
+  stopThinkingPulse(turn) {
+    if (!turn?.thinkingTimer) return
+    clearInterval(turn.thinkingTimer)
+    turn.thinkingTimer = null
+  },
   streamedFields(turn, reasoningOpen = turn.reasoningOpen) {
     const prefix = 'messages[' + turn.index + ']', shown = this.data.messages[turn.index]
     const fields = { [prefix + '.stage']: turn.stage, [prefix + '.reasoningOpen']: reasoningOpen }
+    const nextDots = thinkingFrames[(turn.thinkingTick || 0) % thinkingFrames.length]
+    if (!turn.text && shown.thinkingDots !== nextDots) fields[prefix + '.thinkingDots'] = nextDots
     if (turn.reasoning !== shown.reasoning) fields[prefix + '.reasoning'] = turn.reasoning
     if (turn.text !== shown.text) {
       fields[prefix + '.text'] = turn.text
@@ -800,6 +826,7 @@ Page({
     if (!turn) return
     this._turn = null
     clearTimeout(turn.timer)
+    this.stopThinkingPulse(turn)
     turn.abort?.()
     this.setData({ ...this.streamedFields(turn, false), sending: false, ['messages[' + turn.index + '].state']: 'stopped' })
     this.persist()

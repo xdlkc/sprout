@@ -80,7 +80,7 @@ Component({
         this.setData({
           selected,
           large: state.large,
-          covered: Boolean(current.data.sheet),
+          covered: Boolean(current.data.sheet || current.data.onboarding),
           viewMode,
           tabs
         })

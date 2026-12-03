@@ -55,21 +55,21 @@ function savePreferences(modelId, effortOrThinking, autoSpeak) {
 }
 
 const scenes = {
-  home: ['今天的喂养和睡眠怎么样？', '吸奶器与亲喂怎么安排？'],
-  meals: ['哺乳期今天还可以补哪类食物？', '帮我看看今天的六餐搭配'],
-  growth: ['解读宝宝最近的生长曲线', '整理下次儿保要带的测量记录'],
-  moments: ['回顾宝宝最近的小进步', '帮我把今天的第一次写成手记'],
-  forecast: ['结合近期规律帮我看看下一顿喂养安排', '宝宝最近的奶量与排便节律稳定吗？']
+  home: ['今天宝宝吃得好、睡得安稳吗？', '这一阵吃奶和小睡还顺吗？'],
+  meals: ['月子里和哺乳期今天吃点啥好？', '看看今天的几顿饭搭配得全不全'],
+  growth: ['帮我用大白话看看最近的身高体重', '下次去儿保检查要带些什么？'],
+  moments: ['回顾一下宝宝最近学会的小本领', '把今天的可爱瞬间帮我写成几句话'],
+  forecast: ['帮我算算下一顿大概什么时候吃？', '最近喝奶和拉臭臭有规律吗？']
 }
 const scenarios = [
-  { id: 'poop', title: '拍照识便', hint: '选图发送，看颜色质地', art: art('poop'),
-    prompt: '请结合宝宝月龄，描述照片中可见的便便颜色和质地、光线造成的不确定性，帮我拟一张待确认的大便手记卡。' },
-  { id: 'meal', title: '拍餐盘入账', hint: '选图发送，估餐盘营养', art: art('meal'),
-    prompt: '请辨认这份产后餐盘，按可见食材粗估营养，说明份量和过敏原的不确定性，给一条哺乳期搭配建议，再拟一张待确认的六餐手记卡。' },
-  { id: 'log', title: '一句话记手记', hint: '一次记下多件事', art: icon('diary'),
-    prompt: '刚喝了120ml奶粉，换了一片湿尿布，帮我一起记下' },
-  { id: 'routine', title: '今日喂养睡眠复盘', hint: '看看下一顿和小睡', art: art('sleep'),
-    prompt: '结合今天已记的奶量、亲喂和睡眠，帮我复盘作息。有足够记录时估计下一次喂养和小睡的时间范围。记录不足时说说还需要观察什么。' }
+  { id: 'poop', title: '拍照识便', hint: '拍张尿布照片，看看颜色和稀稠', art: art('poop'),
+    prompt: '请用大白话结合宝宝月龄，看看照片里便便的颜色和性状，说明光线可能影响的地方，并帮我写一张待确认的大便手记卡。' },
+  { id: 'meal', title: '拍餐盘入账', hint: '拍一下饭菜，看看缺什么营养', art: art('meal'),
+    prompt: '请用亲切的大白话认一认这顿月子或哺乳期饭菜，说说能看出的食材和看不准的份量，给一条温和的加餐小建议，并帮我拟一张待确认的餐食卡片。' },
+  { id: 'log', title: '一句话记手记', hint: '口述或打字，一次帮您记好几件事', art: icon('diary'),
+    prompt: '刚才喝了120毫升奶粉，又换了一片湿尿布，帮我一起记进手记里' },
+  { id: 'routine', title: '今日喂养睡眠复盘', hint: '查查喝奶总量，估算下一顿和下一觉', art: art('sleep'),
+    prompt: '结合今天已经记下的喝奶、亲喂和睡觉情况，用大白话帮我顺一顺宝宝今天的作息，方便的话说说下一顿和下一觉大概在什么时候。' }
 ]
 function age(birth, today) {
   const elapsed = Math.max(0, days(birth, today))
@@ -81,9 +81,9 @@ function age(birth, today) {
     stage: elapsed <= 28 ? 0 : months < 6 ? 1 : 2 }
 }
 const agePrompts = [
-  ['新生儿一天的湿尿布怎么数？', '怎样看出宝宝想吃奶了？'],
-  ['宝宝的小睡间隔有变化吗？', '怎么读懂宝宝的饥饿信号？'],
-  ['第一口辅食怎样记录？', '吃新食材后该观察什么？']
+  ['新生儿每天尿湿几片尿布才算正常？', '宝宝出现哪些小动作说明饿了？'],
+  ['这段时间宝宝的小睡时间变长了吗？', '怎么看宝宝是不是吃饱了、困了？'],
+  ['刚开始加辅食，第一口吃什么最合适？', '试完新食材后要重点看哪几种反应？']
 ]
 function context(baby, scene, today = dateKey()) {
   const a = age(baby.birth, today), s = stats(baby, today)
@@ -92,14 +92,14 @@ function context(baby, scene, today = dateKey()) {
 }
 function followUps(supplied, question, actions, scene) {
   const topic = question + ' ' + actions.map((a) => a.type).join(' ')
-  let suggestions = ['今天还需要观察什么？', '帮我整理照护要点']
-  if (/便便|大便|排便|便尿|尿布|poop|pee/.test(topic)) suggestions = ['下次换尿布要观察什么？', '今天的便尿次数是多少？']
-  else if (/餐|食材|meal|营养/.test(topic) || scene === 'meals') suggestions = ['下一餐怎样搭配？', '今天还缺哪类食物？']
-  else if (/曲线|体重|儿保|growth/.test(topic) || scene === 'growth') suggestions = ['下次测量要注意什么？', '帮我整理儿保问题']
-  else if (/奶|睡|作息|节律|预测|sleep|bottle|breast/.test(topic) || scene === 'forecast') suggestions = ['下一次小睡前看什么信号？', '今天一共喝了多少奶？']
+  let suggestions = ['今天接下来还要留意什么？', '用大白话帮我顺一遍照顾重点']
+  if (/便便|大便|排便|便尿|尿布|poop|pee/.test(topic)) suggestions = ['下次换尿布主要看什么？', '今天拉了几次、尿湿几次？']
+  else if (/餐|食材|meal|营养/.test(topic) || scene === 'meals') suggestions = ['下一顿吃什么更顺口？', '今天还有哪些食材没吃够？']
+  else if (/曲线|体重|儿保|growth/.test(topic) || scene === 'growth') suggestions = ['下次量身高体重要注意啥？', '去儿保体检要问医生什么？']
+  else if (/奶|睡|作息|节律|预测|sleep|bottle|breast/.test(topic) || scene === 'forecast') suggestions = ['下一觉前留意哪些犯困信号？', '今天一共喝了多少奶、睡了几觉？']
   else if (scene === 'moments') suggestions = scenes.moments
   const items = Array.isArray(supplied) ? supplied.filter((s) => typeof s === 'string' && s.trim() && s.length <= 40).map((s) => s.trim()) : []
-  return [...new Set([...items, ...suggestions, '下一次要补记什么？', '帮我列个观察清单'])].filter((s) => s !== question).slice(0, items.length >= 3 ? 3 : 2)
+  return [...new Set([...items, ...suggestions, '待会儿还需要补记什么？', '帮我列个简单好记的观察点'])].filter((s) => s !== question).slice(0, items.length >= 3 ? 3 : 2)
 }
 module.exports = {
   models,

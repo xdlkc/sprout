@@ -234,12 +234,14 @@ test('cleartext http:// real-device chat streams via /api/v1/chat/jobs, supports
   const sendPromise = page.send()
   await flush()
   hPhone.tick(72)
-  // Live reasoning expands while thinking before final reply arrives!
+  // Live thinking hides raw reasoning text and shows a compact cycling indicator until reply arrives
   const midMsg = page.data.messages.at(-1)
   assert.equal(midMsg.state, 'pending')
   assert.equal(midMsg.reasoning, '先核对今日瓶喂与尿布记录。')
-  assert.equal(midMsg.reasoningOpen, true)
-  assert.equal(view.find(page, (n) => n.props.class === 'reasoning-header').text, '深度思考中… ▴')
+  assert.equal(midMsg.reasoningOpen, false)
+  assert.equal(view.find(page, (n) => n.props.class === 'thinking-live-label').text, '思考中')
+  assert.equal(Boolean(midMsg.thinkingDots), true)
+  assert.equal(view.render(page).some((n) => n.props.class === 'reasoning-text'), false)
   pollResolve()
   await sendPromise
   const doneMsg = page.data.messages.at(-1)
@@ -251,7 +253,7 @@ test('cleartext http:// real-device chat streams via /api/v1/chat/jobs, supports
   assert.equal(doneMsg.actions[0].fields.ml, 120)
   assert.deepEqual(doneMsg.followUps, ['下一觉前看哪些信号？', '今天一共记了多少奶？'])
   assert.equal(doneMsg.badges[0], 'DeepSeek V4.1 Flash')
-  assert.equal(view.find(page, (n) => n.props.class === 'reasoning-header').text, '已深度思考 ▾')
+  assert.equal(view.find(page, (n) => n.props.class === 'reasoning-header').text, '已思考完成 ▾')
   assert.equal(phoneCalls.some((c) => c.enableChunked), false)
 
   // 2. Stopping mid-poll aborts the request and calls /api/v1/chat/jobs/{id}/cancel.
@@ -398,7 +400,7 @@ test('model choices and 4-level thinkingEffort persist, migrate legacy booleans 
   await second
 })
 
-test('reasoning expands live, respects taps across repaints and collapses for the answer, history, stop and error', async (t) => {
+test('thinking hides raw reasoning behind a lively cycling indicator and keeps reasoning collapsed unless tapped', async (t) => {
   const h = runtime(t), view = renderer(h)
   personal(h)
   const requests = await live(h), p = h.show('agent')
@@ -411,22 +413,27 @@ test('reasoning expands live, respects taps across repaints and collapses for th
   task.emit('reasoning', { text: '第一行\n' })
   h.tick(72)
   assert.equal(message().stage, '正在深度思考…')
-  assert.equal(card().text, '深度思考中… ▴')
-  card().fire()
-  task.emit('reasoning', { text: '第二行' })
-  h.tick(72)
   assert.equal(message().reasoningOpen, false)
-  card().fire()
-  assert.equal(view.find(p, (n) => n.props.class === 'reasoning-text').text, '第一行\n第二行')
+  assert.equal(view.render(p).some((n) => n.props.class === 'reasoning-text'), false)
+  assert.equal(view.find(p, (n) => n.props.class === 'thinking-live-label').text, '思考中')
+  const firstDots = view.find(p, (n) => n.props.class === 'thinking-live-chars').text
+  task.emit('reasoning', { text: '第二行' })
+  h.tick(420)
+  h.tick(72)
+  const secondDots = view.find(p, (n) => n.props.class === 'thinking-live-chars').text
+  assert.notEqual(secondDots, firstDots)
+  assert.equal(message().reasoningOpen, false)
+  assert.equal(view.render(p).some((n) => n.props.class === 'reasoning-text'), false)
   task.emit('delta', { text: '建议' })
   h.tick(72)
-  assert.equal(card().text, '已深度思考 ▾')
-  card().fire()
+  assert.equal(view.render(p).some((n) => n.props.class === 'thinking-live'), false)
+  assert.equal(card().text, '已思考完成 ▾')
   task.finish({ message: '建议。' })
   await send
   assert.equal(message().reasoningOpen, false)
   card().fire()
   assert.equal(message().reasoningOpen, true)
+  assert.equal(view.find(p, (n) => n.props.class === 'reasoning-text').text, '第一行\n第二行')
   const session = h.util('agent-sessions').read(h.util('agent').journalTarget()).threads[0]
   assert.equal(session.messages.at(-1).reasoning, '第一行\n第二行')
   assert.equal(session.messages.at(-1).reasoningOpen, false)

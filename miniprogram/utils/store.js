@@ -31,6 +31,20 @@ function untouchedDemo(b, revisions) {
     Object.entries(revisions).every(([key, r]) =>
       !key.startsWith(b.id + '/') || (!r.deleted && r.updatedAt === b.updatedAt))
 }
+function isOnboardingBaby(b) {
+  return Boolean(
+    b &&
+      b.onboarding &&
+      !b.records?.length &&
+      !b.items?.length &&
+      !Object.keys(b.days || {}).length &&
+      !Object.keys(b.checked || {}).length &&
+      !Object.keys(b.timers || {}).length
+  )
+}
+function isOnboarding(s = load()) {
+  return Boolean(s?.babies?.length === 1 && isOnboardingBaby(s.babies[0]))
+}
 function saveProfile(d) {
   return transact((b, s) => {
     const name = String(d.name || '').trim()
@@ -40,7 +54,11 @@ function saveProfile(d) {
     const gest = inventory.number(d.gest, 22, 42, '出生孕周')
     const fields = { name, birth: d.birth, sex: d.sex === 'boys' ? 'boys' : 'girls', gest }
     const target = d.id ? find(s.babies, d.id) : profile(fields)
-    if (target.demo && d.keepDemo !== true) {
+    if (target.onboarding) {
+      delete target.onboarding
+      delete target.demo
+      target.stage = postpartumStage(d.birth)
+    } else if (target.demo && d.keepDemo !== true) {
       delete target.demo
       delete target.keepDemo
       Object.assign(target, { records: [], items: [], days: {}, timers: {}, checked: {}, stage: postpartumStage(d.birth) })
@@ -54,7 +72,10 @@ function saveProfile(d) {
     }
     if (['顺产', '剖宫产'].includes(d.delivery)) fields.delivery = d.delivery
     Object.assign(target, fields)
-    if (!d.id) s.babies.push(target)
+    if (!d.id) {
+      s.babies = s.babies.filter((v) => !isOnboardingBaby(v))
+      s.babies.push(target)
+    }
     s.active = target.id
     return target.id
   })
@@ -322,6 +343,8 @@ function checkVaccine(id, date, forceDate = false) {
 module.exports = {
   load,
   baby,
+  isOnboardingBaby,
+  isOnboarding,
   transact,
   saveProfile,
   deleteProfile,

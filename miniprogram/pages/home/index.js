@@ -9,8 +9,23 @@ const { previewPhotos, toast } = require('../../utils/media')
 const timers = require('../../utils/timers')
 const { openNursing, runTimer } = require('../../utils/timer-page')
 const { dateKey, days, prettyDay } = require('../../utils/date')
+const { headerTop } = require('../../utils/layout')
 const { tiles, icon, art } = require('../../utils/icons')
 const { filters, labels, groups } = require('../../utils/catalog')
+function resolveOnboardingInset() {
+  try {
+    const win = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync?.()
+    const capsule = wx.getMenuButtonBoundingClientRect?.()
+    const top = capsule?.top || Math.max(0, headerTop() - 32)
+    const rightPad =
+      capsule?.left && win?.windowWidth
+        ? Math.min(132, Math.max(96, Math.ceil(win.windowWidth - capsule.left + 8)))
+        : 100
+    return { top, rightPad }
+  } catch (_) {
+    return { top: Math.max(0, headerTop() - 32), rightPad: 100 }
+  }
+}
 const metrics = [
   ['奶量', 'ml', 'bottle', '#c98764'],
   ['亲喂', '分钟', 'heart', '#709478'],
@@ -30,7 +45,8 @@ Page(
       forecast: { isToday: false },
       viewerSummary: null,
       briefLoading: false,
-      briefSpeaking: false
+      briefSpeaking: false,
+      onboardingInset: resolveOnboardingInset()
     },
     view(b, day) {
       this._forecastAt = Date.now()
@@ -73,8 +89,12 @@ Page(
         timers: Object.values(b.timers).map((t) => timers.display(t)),
         forecast: forecast.predict(b, day),
         viewerSummary: viewer.buildViewerSummary(b, day),
+        onboardingInset: resolveOnboardingInset(),
         rows: rec.filterDay(b, day, this.data.filter)
       }
+    },
+    toggleOnboardingLarge() {
+      this.run(() => store.large(!this.data.large), '', false)
     },
     shown() {
       clearInterval(this._interval)

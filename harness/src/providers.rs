@@ -136,7 +136,7 @@ fn default_tts_model() -> String {
     "speech-02-turbo".into()
 }
 fn default_tts_voice() -> String {
-    "female-chengshu".into()
+    "lovely_girl".into()
 }
 pub(crate) const DEFAULT_TTS_FALLBACK_URL: &str = "https://fanyi.baidu.com/gettts";
 fn default_tts_fallback_url() -> String {
@@ -862,5 +862,22 @@ mod tests {
                 .route(Some("deepseek"), Some("deepseek-v4.1-flash"))
                 .is_err()
         );
+    }
+
+    #[test]
+    fn default_tts_voice_is_child_friendly_and_valid_tokens() {
+        assert_eq!(Config::default().tts_voice, "lovely_girl");
+        for voice in [
+            "lovely_girl",
+            "cute_boy",
+            "clever_boy",
+            "qiaopi_mengmei",
+            "female-tianmei",
+            "female-chengshu",
+            "presenter_female",
+            "male-qn-jingying",
+        ] {
+            assert!(valid_model_token(voice), "voice token {voice} must be valid");
+        }
     }
 }

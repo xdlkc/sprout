@@ -727,7 +727,16 @@
         const d = selector(false, cfg.defaultProvider, cfg.defaultModel),
           v = selector(true, cfg.visionProvider, cfg.visionModel), proxy = proxyField(cfg.proxyConfigured, false),
           ttsModel = select(["speech-02-turbo", "speech-02-hd", "speech-2.6-turbo", "speech-2.6-hd"], cfg.ttsModel || "speech-02-turbo"),
-          ttsVoice = select(["female-chengshu", "female-tianmei", "presenter_female", "male-qn-jingying"], cfg.ttsVoice || "female-chengshu"),
+          ttsVoice = select([
+            ["lovely_girl", "萌萌女童（默认 · lovely_girl）"],
+            ["cute_boy", "可爱男童（cute_boy）"],
+            ["clever_boy", "聪明男童（clever_boy）"],
+            ["qiaopi_mengmei", "俏皮萌妹（qiaopi_mengmei）"],
+            ["female-tianmei", "甜美女声（female-tianmei）"],
+            ["female-chengshu", "成熟女声（female-chengshu）"],
+            ["presenter_female", "女主持人（presenter_female）"],
+            ["male-qn-jingying", "青年男声（male-qn-jingying）"]
+          ], cfg.ttsVoice || "lovely_girl"),
           steps = input(cfg.maxSteps, "number"), every = input(cfg.reflectEvery, "number");
         const active = panel("对话、图像与语音",
           wrap("fields", field("默认对话厂商", d.choice), field("默认对话模型", d.models),

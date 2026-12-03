@@ -35,7 +35,10 @@ test('sleep duration presets cross midnight, update the preview, and retain the 
 })
 
 test('navigation and draft choices stay quiet while saved care actions honor haptic preferences', (t) => {
-  const h = runtime(t), home = h.show('home')
+  const h = runtime(t), s = personal(h, '小芽')
+  s.saveProfile({ name: '小满', birth: h.util('date').dateKey(), sex: 'boys', gest: 39 })
+  s.switchBaby(s.load().babies[0].id)
+  const home = h.show('home')
   const before = h.calls.vibrate.length
   home.openQuick()
   home.closeSheet()
@@ -473,8 +476,9 @@ test('large journals span multiple storage keys; interrupted writes leave the la
 })
 
 test('unreadable journal offers recovery without replacing the existing data', (t) => {
-  const h = runtime(t),
-    head = [...h.disk.keys()].find((k) => k.endsWith('.' + h.util('family').info().familyCode)),
+  const h = runtime(t)
+  personal(h, '小芽')
+  const head = [...h.disk.keys()].find((k) => k.endsWith('.' + h.util('family').info().familyCode)),
     original = structuredClone(h.disk.get(head))
   h.disk.set(head, { keys: ['missing'] })
   const next = h.reboot(),
@@ -489,8 +493,10 @@ test('unreadable journal offers recovery without replacing the existing data', (
 
 test('one-tap buttons work on each tile and stock-neutral edits respect a manual inventory recount', (t) => {
   const h = runtime(t),
-    p = h.show('home'),
-    s = h.util('store'),
+    s = personal(h, '小芽'),
+    inv = h.util('inventory')
+  s.saveItem({ ...inv.blank(), ...inv.presets[0] })
+  const p = h.show('home'),
     before = p.data.count
   const view = renderer(h)
   for (const t of p.data.tiles)

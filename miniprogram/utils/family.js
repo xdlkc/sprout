@@ -29,6 +29,25 @@ const context = () => scope + '/' + dir.identity
 const notify = () => listeners.forEach((fn) => fn())
 const displayName = (snap) => snap.babies.map((b) => b.name).join('、') || '我的家庭'
 const blank = () => ({ babies: [profile({ name: '宝宝' })] })
+function isOnboardingSpace(s) {
+  return Boolean(
+    s &&
+      s.pristine &&
+      !s.linked &&
+      s.snapshot?.babies?.length === 1 &&
+      s.snapshot.babies[0].onboarding &&
+      !s.snapshot.babies[0].records?.length &&
+      !s.snapshot.babies[0].items?.length
+  )
+}
+function dropOnboardingSpace(replaceCode) {
+  if (!replaceCode) return
+  cache.delete(replaceCode)
+  mediaUrls.delete(replaceCode)
+  storage.remove(key(replaceCode))
+  try { wx.removeStorageSync(mediaCacheKey(replaceCode)) } catch (_) {}
+  try { wx.removeStorageSync(aiKey(replaceCode)) } catch (_) {}
+}
 function readAiFlag(code) {
   if (!code) return undefined
   try {
@@ -181,6 +200,7 @@ function classifySyncError(err) {
   return { category, message: text, code, at: Date.now() }
 }
 function pendingStatus(space) {
+  if (!space || isOnboardingSpace(space)) return { pendingDirty: false, pendingMediaCount: 0 }
   const files = new Set()
   visitMedia(space.snapshot, (row, field) => {
     const path = row[field]
@@ -412,7 +432,10 @@ async function joinFamily(input, inputMember) {
   const code = validate(input),
     s = read(code),
     id = dir.identity,
-    ctx = context()
+    ctx = context(),
+    prevCode = account().active,
+    prevSpace = prevCode && prevCode !== code ? read(prevCode) : null,
+    replaceCode = prevSpace && isOnboardingSpace(prevSpace) ? prevCode : ''
   if (s && !s.linked) {
     const memberId = id === settings.device && s.localMember ? s.localMember : id
     const member = {
@@ -427,7 +450,8 @@ async function joinFamily(input, inputMember) {
       members: [...s.members.filter((m) => m.id !== member.id), member],
       pristine: false
     })
-    remember(code, displayName(s.snapshot), true)
+    remember(code, displayName(s.snapshot), true, replaceCode)
+    dropOnboardingSpace(replaceCode)
   } else {
     if (running) await running
     if (scope !== ctx.split('/')[0]) throw Error('云环境已切换，请重试')
@@ -438,11 +462,13 @@ async function joinFamily(input, inputMember) {
       if (scope !== scopeAtJoin) throw Error('云环境已切换，请重试')
       identify(reply.openid)
       accept(reply, code, null, read(code)?.profiles[dir.identity])
-      remember(code, displayName(reply.snapshot), true)
+      remember(code, displayName(reply.snapshot), true, replaceCode)
+      dropOnboardingSpace(replaceCode)
       connected = true
     } catch (e) {
       if (scope !== scopeAtJoin || e.reason || !account().joined[code] || !read(code)?.profiles[dir.identity]) throw e
-      remember(code, account().joined[code], true)
+      remember(code, account().joined[code], true, replaceCode)
+      dropOnboardingSpace(replaceCode)
       updateMember(inputMember)
       markOffline()
     }
@@ -520,7 +546,10 @@ async function synchronize() {
       continue
     }
     const keepLocal = s && (s.linked ? s.profiles[dir.identity]?.localJoin : !s.pristine || !remote.size)
-    if (!keepLocal) delete a.joined[code]
+    if (!keepLocal) {
+      delete a.joined[code]
+      if (isOnboardingSpace(s)) dropOnboardingSpace(code)
+    }
   }
   for (const f of boot.families) a.joined[f.familyCode] = f.familyName
   if (!a.joined[a.active]) a.active = boot.activeFamilyCode || Object.keys(a.joined)[0] || ''
@@ -553,6 +582,7 @@ async function synchronize() {
     }
     if (ctx !== context()) return false
     s = read(code)
+    if (!s.linked && isOnboardingSpace(s)) continue
     // Reserve an offline workspace before uploading media. A collision receives a different code.
     if (!s.linked) {
       const pendingJoinLock = Boolean(s.joinLockedPending)

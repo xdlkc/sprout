@@ -366,21 +366,44 @@ async fn try_minimax_tts(
     )
     .await
     {
-        Ok(mp3) => return Ok((mp3, route.tts_model.clone(), primary_voice.to_string())),
+        Ok(mp3) => Ok((mp3, route.tts_model.clone(), primary_voice.to_string())),
         Err(first_err) => {
-            if route.tts_model != "speech-02-turbo" || primary_voice != "female-chengshu" {
+            if route.tts_model != "speech-02-turbo" {
                 if let Ok(mp3) = minimax_t2a_once(
                     app,
                     route,
                     &route.tts_url,
                     "speech-02-turbo",
-                    "female-chengshu",
+                    primary_voice,
                     text,
                     speed,
                 )
                 .await
                 {
-                    return Ok((mp3, "speech-02-turbo".into(), "female-chengshu".into()));
+                    return Ok((mp3, "speech-02-turbo".into(), primary_voice.to_string()));
+                }
+            }
+            for fallback_voice in [
+                "lovely_girl",
+                "cute_boy",
+                "qiaopi_mengmei",
+                "female-tianmei",
+            ] {
+                if fallback_voice == primary_voice {
+                    continue;
+                }
+                if let Ok(mp3) = minimax_t2a_once(
+                    app,
+                    route,
+                    &route.tts_url,
+                    "speech-02-turbo",
+                    fallback_voice,
+                    text,
+                    speed,
+                )
+                .await
+                {
+                    return Ok((mp3, "speech-02-turbo".into(), fallback_voice.into()));
                 }
             }
             if let Some(alt_url) = route.alternate_tts_url()
@@ -397,6 +420,10 @@ async fn try_minimax_tts(
             {
                 return Ok((mp3, route.tts_model.clone(), primary_voice.to_string()));
             }
+            eprintln!(
+                "[speech] minimax t2a_v2 failed (model={}, voice={}): {}",
+                route.tts_model, primary_voice, first_err.1
+            );
             Err(first_err)
         }
     }
@@ -493,7 +520,7 @@ pub async fn synthesize(app: &App, family: Family, v: Value) -> Result<Value> {
             "mimeType": "audio/mpeg",
             "provider": "builtin-tts",
             "model": "zh-standard",
-            "voice": requested_voice.unwrap_or("female-warm"),
+            "voice": requested_voice.unwrap_or(&config.tts_voice),
         }));
     }
 
