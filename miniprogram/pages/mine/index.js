@@ -8,10 +8,10 @@ const media = require('../../utils/media')
 const { getVersionInfo } = require('../../utils/version')
 
 const HIGHLIGHTS = [
-  '更轻快的语音播报语速：童声（lovely_girl / cute_boy / clever_boy）默认提升至 1.22×，内置兜底语音提升至 spd=6，并刷新本机缓存让新语速即时生效',
-  'DeepSeek 流式顺滑与自然口语：服务端中文流式冲刷门槛收紧至 4 字、客户端新增 36 ms 自适应顺滑逐字动画，同时去除刻板栏目标题让回答像家人聊天一样顺畅自然',
-  '首次进入家庭码引导：新设备启动不展示示例宝宝与假数据，支持粘贴或输入 8 位家庭码加入或从零录入我的宝宝',
-  '精简思考动画：隐藏冗长英文思考文本，思考阶段仅显示动态字符提示「思考中 ···」，完成后默认收起'
+  '语音合成升级 speech-2.8-turbo：默认切换 MiniMax「班味女社畜（Chinese_worker_female）」自然原速播报，并刷新本机音频缓存',
+  '/admin 音色库与试听控制台：支持一键拉取 MiniMax 官方系统音色、手动输入任意合法 voice_id 并在后台直接试听效果',
+  'DeepSeek 流式顺滑与自然口语：服务端 4 字流式冲刷 + 客户端 36 ms 自适应平滑吐字，回答如家人聊天般自然流畅',
+  '首次进入家庭码引导与实时同步：新设备零示例数据直接输入 8 位家庭码加入或建档，精简「思考中 ···」动态指示'
 ]
 
 const VOLUME_OPTIONS = ws.volumes.map((ml) => ({ ml, label: ml + ' ml' }))

@@ -4,6 +4,18 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.5.11] - 2026-12-04
+
+### Changed
+
+- **MiniMax `speech-2.8-turbo` & 「班味女社畜」 Default Voice (`harness/src/{providers,speech}.rs`, `miniprogram/utils/agent.js`)**: upgraded the default MiniMax TTS model from `speech-02-turbo` to `speech-2.8-turbo`, switched the default voice ID to MiniMax's live-verified `Chinese_worker_female` (「班味女社畜」) with natural `1.0x` cadence for `speech-2.8-*` models (preserving `1.18x` brisk boost for slower child voices), relaxed `valid_voice_id` validation to accept official voice IDs containing spaces/parentheses (e.g., `Chinese (Mandarin)_*`), and rotated the Mini-Program audio cache prefix (`yaya-tts-v3-`) so existing clients refresh cached clips immediately.
+  **升级 MiniMax `speech-2.8-turbo` 与「班味女社畜」默认音色（`harness/src/{providers,speech}.rs`、`miniprogram/utils/agent.js`）**：将默认语音合成模型由 `speech-02-turbo` 升级为更自然拟真的 `speech-2.8-turbo`，并将默认音色切换为已在 MiniMax 实时验证的「班味女社畜（`Chinese_worker_female`）」，针对 `speech-2.8-*` 采用自然 `1.0×` 语速（保留童声 `1.18×` 提速），放宽 `valid_voice_id` 对带空格／括号官方音色 ID 的校验，并更新小程序端本地 MP3 缓存前缀（`yaya-tts-v3-`）以即时生效新音色。
+
+### Added
+
+- **Live Voice Catalog, Admin Audition & CLI Diagnostics (`harness/src/{speech,server,main,admin.html}`)**: added admin-only `/api/v1/admin/speech/voices` and `/api/v1/admin/speech/preview` endpoints plus inline voice-list fetching, editable `voice_id` entry, and browser `<audio>` audition controls in `/admin`, along with `anxinya-harness providers voices` and `anxinya-harness providers tts-check` CLI subcommands with sanitized upstream error diagnostics.
+  **MiniMax 音色库拉取、后台试听与 CLI 诊断命令（`harness/src/{speech,server,main,admin.html}`）**：在后台 `/admin` 新增仅管理员鉴权可见的 `/api/v1/admin/speech/voices` 与 `/api/v1/admin/speech/preview` 接口，支持一键拉取官网系统音色、手动输入任意合法 `voice_id` 并通过内置播放器直接试听；同时新增 `anxinya-harness providers voices` 与 `tts-check` 运维子命令及脱敏状态码诊断信息。
+
 ## [1.5.10] - 2026-12-03
 
 ### Changed
