@@ -3,7 +3,7 @@ use anxinya_harness::{
     agent::{self, Chat, Playground},
     mcp, memory,
     platform::Platform,
-    providers, server,
+    providers, server, speech,
 };
 use clap::{Parser, Subcommand};
 use serde_json::{Value, json};
@@ -69,6 +69,15 @@ enum ProviderCmd {
         #[arg(long)]
         model: Option<String>,
     },
+    Voices,
+    TtsCheck {
+        #[arg(long)]
+        model: Option<String>,
+        #[arg(long)]
+        voice: Option<String>,
+        #[arg(long)]
+        speed: Option<f64>,
+    },
 }
 #[derive(Subcommand)]
 enum SkillCmd {
@@ -116,6 +125,12 @@ async fn run(cli: Cli) -> Result<()> {
             ProviderCmd::Ping { provider, model } => {
                 providers::ping(&app, provider.as_deref(), model.as_deref()).await?
             }
+            ProviderCmd::Voices => speech::list_voices(&app).await?,
+            ProviderCmd::TtsCheck {
+                model,
+                voice,
+                speed,
+            } => speech::tts_check(&app, model.as_deref(), voice.as_deref(), speed).await?,
         },
         Cmd::Skills { action } => {
             let platform = Platform::load(&app).await?;

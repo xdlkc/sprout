@@ -133,10 +133,10 @@ fn default_asr_model() -> String {
     "asr-1.0".into()
 }
 fn default_tts_model() -> String {
-    "speech-02-turbo".into()
+    "speech-2.8-turbo".into()
 }
 fn default_tts_voice() -> String {
-    "lovely_girl".into()
+    "Chinese_worker_female".into()
 }
 pub(crate) const DEFAULT_TTS_FALLBACK_URL: &str = "https://fanyi.baidu.com/gettts";
 fn default_tts_fallback_url() -> String {
@@ -149,6 +149,16 @@ pub(crate) fn valid_model_token(s: &str) -> bool {
         && !s.chars().any(char::is_whitespace)
         && !s.contains('/')
         && s.bytes().all(|b| b.is_ascii_graphic())
+}
+
+pub(crate) fn valid_voice_id(s: &str) -> bool {
+    let trimmed = s.trim();
+    !trimmed.is_empty()
+        && trimmed == s
+        && s.len() <= 128
+        && !s.contains('/')
+        && !s.contains('\\')
+        && s.bytes().all(|b| b == b' ' || b.is_ascii_graphic())
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -376,6 +386,7 @@ pub struct SpeechRoute {
     pub tts_voice: String,
     pub asr_url: String,
     pub tts_url: String,
+    pub voices_url: String,
     key: String,
     user_agent: String,
     proxy: String,
@@ -393,6 +404,17 @@ impl SpeechRoute {
         match self.tts_url.as_str() {
             "https://api.minimax.cn/v1/t2a_v2" => Some("https://api.minimaxi.com/v1/t2a_v2"),
             "https://api.minimaxi.com/v1/t2a_v2" => Some("https://api.minimax.cn/v1/t2a_v2"),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn alternate_voices_url(&self) -> Option<&'static str> {
+        if !self.proxy.is_empty() {
+            return None;
+        }
+        match self.voices_url.as_str() {
+            "https://api.minimax.cn/v1/get_voice" => Some("https://api.minimaxi.com/v1/get_voice"),
+            "https://api.minimaxi.com/v1/get_voice" => Some("https://api.minimax.cn/v1/get_voice"),
             _ => None,
         }
     }
@@ -554,6 +576,7 @@ impl Config {
             tts_voice: self.tts_voice.clone(),
             asr_url: format!("{v1}/speech_to_text"),
             tts_url: format!("{v1}/t2a_v2"),
+            voices_url: format!("{v1}/get_voice"),
             key: p.key.clone(),
             user_agent: p.user_agent.clone(),
             proxy: if p.proxy.is_empty() {
@@ -592,7 +615,7 @@ impl Config {
         }
         if !valid_model_token(&self.asr_model)
             || !valid_model_token(&self.tts_model)
-            || !valid_model_token(&self.tts_voice)
+            || !valid_voice_id(&self.tts_voice)
         {
             return Err(Error::bad("Invalid speech model or voice ID"));
         }
@@ -865,9 +888,13 @@ mod tests {
     }
 
     #[test]
-    fn default_tts_voice_is_child_friendly_and_valid_tokens() {
-        assert_eq!(Config::default().tts_voice, "lovely_girl");
+    fn default_tts_voice_and_speech_28_model_pass_validation() {
+        assert_eq!(Config::default().tts_model, "speech-2.8-turbo");
+        assert_eq!(Config::default().tts_voice, "Chinese_worker_female");
         for voice in [
+            "Chinese_worker_female",
+            "Chinese (Mandarin)_Warm_Bestie",
+            "moss_audio_123",
             "lovely_girl",
             "cute_boy",
             "clever_boy",
@@ -877,7 +904,10 @@ mod tests {
             "presenter_female",
             "male-qn-jingying",
         ] {
-            assert!(valid_model_token(voice), "voice token {voice} must be valid");
+            assert!(valid_voice_id(voice), "voice ID {voice} must be valid");
+        }
+        for bad in ["", "  ", " leading", "trailing ", "../bad", "foo/bar", "a\\b", "a\nb"] {
+            assert!(!valid_voice_id(bad), "voice ID {bad:?} must be rejected");
         }
     }
 }

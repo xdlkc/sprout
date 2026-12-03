@@ -114,6 +114,8 @@ pub fn router(app: App) -> Router {
         )
         .route("/evolution", get(platform_evolution))
         .route("/evolution/{id}/rollback", post(platform_rollback))
+        .route("/speech/voices", get(list_speech_voices))
+        .route("/speech/preview", post(preview_speech))
         .route("/playground", post(playground))
         .route("/playground/stream", post(playground_stream));
     let protected = Router::new()
@@ -390,6 +392,14 @@ async fn ping(State(a): State<App>, Json(v): Json<Value>) -> Api {
     Ok(Json(
         providers::ping(&a, v["provider"].as_str(), v["model"].as_str()).await?,
     ))
+}
+async fn list_speech_voices(State(a): State<App>) -> Api {
+    let p = Platform::load(&a).await?;
+    safe(speech::list_voices(&a).await?, &p.secrets(&a))
+}
+async fn preview_speech(State(a): State<App>, Json(v): Json<Value>) -> Api {
+    let p = Platform::load(&a).await?;
+    safe(speech::preview(&a, v).await?, &p.secrets(&a))
 }
 async fn get_prompts(State(a): State<App>) -> Api {
     let p = Platform::load(&a).await?;

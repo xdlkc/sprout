@@ -726,9 +726,10 @@
         cfg = await api("providers");
         const d = selector(false, cfg.defaultProvider, cfg.defaultModel),
           v = selector(true, cfg.visionProvider, cfg.visionModel), proxy = proxyField(cfg.proxyConfigured, false),
-          ttsModel = select(["speech-02-turbo", "speech-02-hd", "speech-2.6-turbo", "speech-2.6-hd"], cfg.ttsModel || "speech-02-turbo"),
-          ttsVoice = select([
-            ["lovely_girl", "萌萌女童（默认 · lovely_girl）"],
+          ttsModel = select(["speech-2.8-turbo", "speech-2.8-hd", "speech-2.6-turbo", "speech-2.6-hd", "speech-02-turbo", "speech-02-hd"], cfg.ttsModel || "speech-2.8-turbo"),
+          voicePresets = [
+            ["Chinese_worker_female", "班味女社畜（默认 · Chinese_worker_female）"],
+            ["lovely_girl", "萌萌女童（lovely_girl）"],
             ["cute_boy", "可爱男童（cute_boy）"],
             ["clever_boy", "聪明男童（clever_boy）"],
             ["qiaopi_mengmei", "俏皮萌妹（qiaopi_mengmei）"],
@@ -736,18 +737,59 @@
             ["female-chengshu", "成熟女声（female-chengshu）"],
             ["presenter_female", "女主持人（presenter_female）"],
             ["male-qn-jingying", "青年男声（male-qn-jingying）"]
-          ], cfg.ttsVoice || "lovely_girl"),
+          ],
+          ttsVoicePreset = select(voicePresets, cfg.ttsVoice || "Chinese_worker_female"),
+          ttsVoiceInput = input(cfg.ttsVoice || "Chinese_worker_female"),
+          voiceAudio = el("audio", { controls: true }),
+          voiceStatus = txt("small", ""),
           steps = input(cfg.maxSteps, "number"), every = input(cfg.reflectEvery, "number");
+        ttsVoiceInput.placeholder = "输入或选择音色 ID（支持拉取官网音色）";
+        ttsVoicePreset.onchange = () => { ttsVoiceInput.value = ttsVoicePreset.value; };
+        voiceAudio.style.display = "none";
         const active = panel("对话、图像与语音",
           wrap("fields", field("默认对话厂商", d.choice), field("默认对话模型", d.models),
             field("视觉厂商", v.choice), field("多模态视觉模型", v.models),
-            field("MiniMax 语音合成模型", ttsModel), field("默认播报音色", ttsVoice)),
-          button("保存选择", async () => {
-            await put("providers/config", { defaultProvider: d.choice.value, defaultModel: d.models.value,
-              visionProvider: v.choice.value, visionModel: v.models.value,
-              ttsModel: ttsModel.value, ttsVoice: ttsVoice.value });
-            await reload("对话、视觉与语音设置已保存");
-          }, true));
+            field("MiniMax 语音合成模型", ttsModel),
+            field("常用/已拉取音色", ttsVoicePreset),
+            field("当前播报音色 ID", ttsVoiceInput)),
+          wrap("actions",
+            button("保存选择", async () => {
+              await put("providers/config", { defaultProvider: d.choice.value, defaultModel: d.models.value,
+                visionProvider: v.choice.value, visionModel: v.models.value,
+                ttsModel: ttsModel.value, ttsVoice: ttsVoiceInput.value.trim() });
+              await reload("对话、视觉与语音设置已保存");
+            }, true),
+            button("拉取 MiniMax 音色列表", async () => {
+              voiceStatus.textContent = "拉取中…";
+              const r = await api("admin/speech/voices");
+              const currentVoice = ttsVoiceInput.value.trim();
+              ttsVoicePreset.replaceChildren();
+              const fetched = r.voices || [];
+              if (!fetched.some((item) => item.voiceId === "Chinese_worker_female")) {
+                ttsVoicePreset.append(el("option", { value: "Chinese_worker_female", text: "班味女社畜 (Chinese_worker_female) · 疲惫、生动、紧张" }));
+              }
+              for (const item of fetched) {
+                const desc = item.description ? " · " + item.description : "";
+                ttsVoicePreset.append(el("option", { value: item.voiceId, text: `${item.name} (${item.voiceId})${desc}` }));
+              }
+              if (currentVoice && [...ttsVoicePreset.options].some((o) => o.value === currentVoice)) {
+                ttsVoicePreset.value = currentVoice;
+              }
+              voiceStatus.textContent = `已加载 ${fetched.length} 个系统音色`;
+            }),
+            button("试听音色", async () => {
+              voiceStatus.textContent = "合成中…";
+              const r = await post("admin/speech/preview", {
+                model: ttsModel.value,
+                voice: ttsVoiceInput.value.trim()
+              });
+              voiceAudio.src = "data:" + (r.mimeType || "audio/mpeg") + ";base64," + r.audio;
+              voiceAudio.style.display = "block";
+              voiceStatus.textContent = `${r.model} · ${r.voice} · ${r.bytes} bytes`;
+              try { await voiceAudio.play(); } catch (_) {}
+            }),
+            voiceStatus),
+          voiceAudio);
         active.classList.add("route");
         const cards = wrap("cards");
         for (const p of cfg.providers) {

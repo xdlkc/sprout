@@ -1916,6 +1916,93 @@ async fn speech_tts_recovers_via_stock_minimax_profile_and_builtin_https_fallbac
 }
 
 #[tokio::test]
+async fn admin_speech_voices_and_preview_require_admin_auth_and_support_spaced_voice_ids() {
+    use base64::{Engine as _, engine::general_purpose::STANDARD};
+
+    let preview_mp3 = b"ID3\x04\x00\x00\x00\x00\x00\x04PRVW\xff\xfb\x90\x64\x00\x00\x00\x00";
+    let preview_hex: String = preview_mp3.iter().map(|b| format!("{b:02x}")).collect();
+
+    let (up, base) = Mock::start(vec![
+        MockReply::Json(json!({
+            "system_voice": [{
+                "voice_id": "Chinese (Mandarin)_Office_Woman",
+                "voice_name": "班味女社畜",
+                "description": ["疲惫", "生动", "紧张"]
+            }],
+            "base_resp": {"status_code": 0, "status_msg": "success"}
+        })),
+        MockReply::Json(json!({
+            "data": {"audio": preview_hex},
+            "base_resp": {"status_code": 0, "status_msg": "success"}
+        })),
+    ])
+    .await;
+    let (_pg, a) = app(&base).await;
+
+    // Consumer JWT cannot call admin voice catalog or preview routes
+    assert_eq!(
+        send(&a, "GET", "/api/v1/admin/speech/voices", None, "jwt-a")
+            .await
+            .0,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        send(
+            &a,
+            "POST",
+            "/api/v1/admin/speech/preview",
+            Some(json!({"voice": "Chinese (Mandarin)_Office_Woman"})),
+            "jwt-a"
+        )
+        .await
+        .0,
+        StatusCode::UNAUTHORIZED
+    );
+
+    let voices = api(&a, "GET", "/api/v1/admin/speech/voices", None).await;
+    assert_eq!(voices["provider"], "minimax");
+    assert_eq!(
+        voices["voices"][0]["voiceId"],
+        "Chinese (Mandarin)_Office_Woman"
+    );
+    assert_eq!(voices["voices"][0]["name"], "班味女社畜");
+    assert_eq!(voices["voices"][0]["description"], "疲惫 · 生动 · 紧张");
+
+    let preview = api(
+        &a,
+        "POST",
+        "/api/v1/admin/speech/preview",
+        Some(json!({
+            "model": "speech-2.8-turbo",
+            "voice": "Chinese (Mandarin)_Office_Woman",
+            "text": "宝宝下午喝了一百二十毫升。"
+        })),
+    )
+    .await;
+    assert_eq!(preview["provider"], "minimax");
+    assert_eq!(preview["model"], "speech-2.8-turbo");
+    assert_eq!(preview["voice"], "Chinese (Mandarin)_Office_Woman");
+    assert_eq!(preview["speed"], 1.0);
+    assert_eq!(preview["bytes"], preview_mp3.len());
+    assert_eq!(
+        STANDARD.decode(preview["audio"].as_str().unwrap()).unwrap(),
+        preview_mp3
+    );
+
+    let seen = up.seen();
+    assert_eq!(seen.len(), 2);
+    assert_eq!(seen[0].path, "/v1/get_voice");
+    assert_eq!(seen[0].body["voice_type"], "system");
+    assert_eq!(seen[1].path, "/v1/t2a_v2");
+    assert_eq!(seen[1].body["model"], "speech-2.8-turbo");
+    assert_eq!(
+        seen[1].body["voice_setting"]["voice_id"],
+        "Chinese (Mandarin)_Office_Woman"
+    );
+    assert_eq!(seen[1].body["voice_setting"]["speed"], 1.0);
+}
+
+#[tokio::test]
 async fn baby_context_analyze_forecasts_feeding_windows_milk_volume_and_poop_rhythm_end_to_end() {
     let (up, base) = Mock::start(vec![
         tool("baby_context_analyze", json!({})),

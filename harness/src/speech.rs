@@ -1,7 +1,7 @@
 use crate::{
     App, Error, Result,
     platform::Platform,
-    providers::{SpeechRoute, valid_model_token},
+    providers::{SpeechRoute, valid_model_token, valid_voice_id},
     security,
     store::{Family, clipped, field},
 };
@@ -172,13 +172,21 @@ fn check_minimax_status(
     err_msg: &'static str,
 ) -> Result<()> {
     if !status.is_success() {
-        return Err(Error::upstream(err_msg));
+        return Err(Error::upstream(format!(
+            "{err_msg} (http {})",
+            status.as_u16()
+        )));
     }
-    if v["base_resp"]["status_code"]
-        .as_i64()
-        .is_some_and(|code| code != 0)
+    if let Some(code) = v["base_resp"]["status_code"].as_i64()
+        && code != 0
     {
-        return Err(Error::upstream(err_msg));
+        let detail = v["base_resp"]["status_msg"].as_str().unwrap_or("").trim();
+        let msg = if detail.is_empty() {
+            format!("{err_msg} (minimax code={code})")
+        } else {
+            format!("{err_msg} (minimax code={code}: {})", clipped(detail, 80))
+        };
+        return Err(Error::upstream(msg));
     }
     Ok(())
 }
@@ -429,11 +437,205 @@ async fn try_minimax_tts(
     }
 }
 
-fn default_tts_speed(voice: &str) -> f64 {
+fn default_tts_speed(model: &str, voice: &str) -> f64 {
     match voice {
-        "lovely_girl" | "cute_boy" | "clever_boy" => 1.22,
-        "qiaopi_mengmei" | "female-tianmei" => 1.15,
-        _ => 1.12,
+        "lovely_girl" | "cute_boy" | "clever_boy" => 1.18,
+        _ if model.starts_with("speech-2.8") => 1.0,
+        "qiaopi_mengmei" | "female-tianmei" => 1.12,
+        _ => 1.05,
+    }
+}
+
+fn parse_voice_description(v: &Value) -> String {
+    if let Some(s) = v.as_str() {
+        return clipped(s.trim(), 160);
+    }
+    if let Some(arr) = v.as_array() {
+        let joined: Vec<&str> = arr
+            .iter()
+            .filter_map(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .collect();
+        return clipped(&joined.join(" · "), 160);
+    }
+    String::new()
+}
+
+pub async fn list_voices(app: &App) -> Result<Value> {
+    let route = Platform::load(app).await?.config.speech()?;
+    let payload = match fetch_voices_once(app, &route, &route.voices_url).await {
+        Ok(v) => v,
+        Err(first_err) => {
+            if let Some(alt_url) = route.alternate_voices_url()
+                && let Ok(v) = fetch_voices_once(app, &route, alt_url).await
+            {
+                v
+            } else {
+                return Err(first_err);
+            }
+        }
+    };
+    let raw_list = payload["system_voice"]
+        .as_array()
+        .or_else(|| payload["voices"].as_array())
+        .map(Vec::as_slice)
+        .unwrap_or(&[]);
+    let voices: Vec<Value> = raw_list
+        .iter()
+        .filter_map(|item| {
+            let voice_id = item["voice_id"].as_str()?.trim();
+            if voice_id.is_empty() {
+                return None;
+            }
+            let name = item["voice_name"]
+                .as_str()
+                .or_else(|| item["name"].as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .unwrap_or(voice_id);
+            let description = parse_voice_description(&item["description"]);
+            Some(json!({
+                "voiceId": voice_id,
+                "name": name,
+                "description": description,
+            }))
+        })
+        .collect();
+    Ok(json!({
+        "provider": route.id,
+        "voices": voices,
+    }))
+}
+
+async fn fetch_voices_once(app: &App, route: &SpeechRoute, url: &str) -> Result<Value> {
+    let resp = route
+        .post(app, url)?
+        .json(&json!({"voice_type": "system"}))
+        .send()
+        .await?;
+    let (status, payload) = read_upstream_json(resp).await?;
+    check_minimax_status(status, &payload, "获取 MiniMax 音色列表失败")?;
+    Ok(payload)
+}
+
+pub async fn preview(app: &App, v: Value) -> Result<Value> {
+    let raw_text = v["text"]
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("宝宝今天喝奶很规律，精神也不错哦。");
+    let clean = plain_speech_text(raw_text);
+    if clean.is_empty() {
+        return Err(Error::bad("Empty speech text"));
+    }
+    let requested_model = v["model"].as_str().map(str::trim).filter(|s| !s.is_empty());
+    if let Some(model) = requested_model
+        && !valid_model_token(model)
+    {
+        return Err(Error::bad("Invalid speech model ID"));
+    }
+    let requested_voice = v["voice"].as_str().map(str::trim).filter(|s| !s.is_empty());
+    if let Some(voice) = requested_voice
+        && !valid_voice_id(voice)
+    {
+        return Err(Error::bad("Invalid voice ID"));
+    }
+    let route = Platform::load(app).await?.config.speech()?;
+    let effective_model = requested_model.unwrap_or(&route.tts_model);
+    let effective_voice = requested_voice.unwrap_or(&route.tts_voice);
+    let speed = v["speed"]
+        .as_f64()
+        .unwrap_or_else(|| default_tts_speed(effective_model, effective_voice))
+        .clamp(0.75, 1.5);
+
+    let mp3 = match minimax_t2a_once(
+        app,
+        &route,
+        &route.tts_url,
+        effective_model,
+        effective_voice,
+        &clean,
+        speed,
+    )
+    .await
+    {
+        Ok(mp3) => mp3,
+        Err(first_err) => {
+            if let Some(alt_url) = route.alternate_tts_url()
+                && let Ok(mp3) = minimax_t2a_once(
+                    app,
+                    &route,
+                    alt_url,
+                    effective_model,
+                    effective_voice,
+                    &clean,
+                    speed,
+                )
+                .await
+            {
+                mp3
+            } else {
+                return Err(first_err);
+            }
+        }
+    };
+    Ok(json!({
+        "audio": STANDARD.encode(&mp3),
+        "format": "mp3",
+        "mimeType": "audio/mpeg",
+        "provider": route.id,
+        "model": effective_model,
+        "voice": effective_voice,
+        "speed": speed,
+        "bytes": mp3.len(),
+    }))
+}
+
+pub async fn tts_check(
+    app: &App,
+    model: Option<&str>,
+    voice: Option<&str>,
+    speed: Option<f64>,
+) -> Result<Value> {
+    let cfg = Platform::load(app).await?.config;
+    let effective_model = model
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(&cfg.tts_model);
+    let effective_voice = voice
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(&cfg.tts_voice);
+    let effective_speed = speed
+        .unwrap_or_else(|| default_tts_speed(effective_model, effective_voice))
+        .clamp(0.75, 1.5);
+    match preview(
+        app,
+        json!({
+            "model": effective_model,
+            "voice": effective_voice,
+            "speed": effective_speed,
+        }),
+    )
+    .await
+    {
+        Ok(res) => Ok(json!({
+            "ok": true,
+            "provider": res["provider"],
+            "model": res["model"],
+            "voice": res["voice"],
+            "speed": res["speed"],
+            "bytes": res["bytes"],
+        })),
+        Err(err) => Ok(json!({
+            "ok": false,
+            "provider": "minimax",
+            "model": effective_model,
+            "voice": effective_voice,
+            "speed": effective_speed,
+            "error": err.1,
+        })),
     }
 }
 
@@ -491,7 +693,7 @@ pub async fn synthesize(app: &App, family: Family, v: Value) -> Result<Value> {
     }
     let requested_voice = v["voice"].as_str().map(str::trim).filter(|s| !s.is_empty());
     if let Some(voice) = requested_voice
-        && !valid_model_token(voice)
+        && !valid_voice_id(voice)
     {
         return Err(Error::bad("Invalid voice ID"));
     }
@@ -502,7 +704,7 @@ pub async fn synthesize(app: &App, family: Family, v: Value) -> Result<Value> {
     let config = Platform::load(app).await?.config;
     let effective_voice = requested_voice.unwrap_or(&config.tts_voice);
     let speed = explicit_speed
-        .unwrap_or_else(|| default_tts_speed(effective_voice))
+        .unwrap_or_else(|| default_tts_speed(&config.tts_model, effective_voice))
         .clamp(0.75, 1.5);
     let mut primary_err: Option<Error> = None;
 
@@ -596,10 +798,19 @@ mod tests {
     }
 
     #[test]
-    fn resolves_brisk_default_tts_speed_per_voice() {
-        assert_eq!(default_tts_speed("lovely_girl"), 1.22);
-        assert_eq!(default_tts_speed("cute_boy"), 1.22);
-        assert_eq!(default_tts_speed("qiaopi_mengmei"), 1.15);
-        assert_eq!(default_tts_speed("female-chengshu"), 1.12);
+    fn resolves_natural_default_tts_speed_for_speech28_and_child_voices() {
+        assert_eq!(
+            default_tts_speed("speech-2.8-turbo", "Chinese_worker_female"),
+            1.0
+        );
+        assert_eq!(default_tts_speed("speech-2.8-turbo", "lovely_girl"), 1.18);
+        assert_eq!(default_tts_speed("speech-2.8-turbo", "cute_boy"), 1.18);
+        assert_eq!(
+            default_tts_speed("speech-2.8-turbo", "Chinese (Mandarin)_Office_Woman"),
+            1.0
+        );
+        assert_eq!(default_tts_speed("speech-2.8-hd", "female-chengshu"), 1.0);
+        assert_eq!(default_tts_speed("speech-02-turbo", "qiaopi_mengmei"), 1.12);
+        assert_eq!(default_tts_speed("speech-02-turbo", "female-chengshu"), 1.05);
     }
 }
