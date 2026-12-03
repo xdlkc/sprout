@@ -4,6 +4,19 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.5.8] - 2026-12-03
+
+### Added
+
+- **Caregiver & Viewer Perspectives (`照护视角` / `关爱视角`)**: added per-member `prefs.viewMode` (`'caregiver' | 'viewer'`, synced via `workspace.js` and `cloudbase/migrations/20261203160000_support_member_view_mode.sql`), independently adjustable from font size (`large`) on **Mine** (`#mine-view-mode-group`), with elder roles (`奶奶`/`外婆`/`爷爷`/`外公`) defaulting to **Viewer** (`关爱视角`) upon joining or switching roles.
+  **「照护视角 / 关爱视角」双视角切换**：在 `workspace.js` 与数据库迁移 `cloudbase/migrations/20261203160000_support_member_view_mode.sql` 中新增按成员隔离并云端同步的 `prefs.viewMode`（与「大字版」独立可调），祖辈身份加入或切换时自动默认进入「关爱视角」，并可在「我的」页随时切换。
+- **Dynamic Bottom Bar & Native Album Tab**: upgraded `pages/moments/index` into a native `tabBar` page (`app.json`, `custom-tab-bar/`) and unified Postpartum Meals + Supply Inventory in-place inside `pages/meals/index` (`utils/inventory-page.js`, `templates/inventory-*.wxml`) while keeping `pages/inventory/index` as a formula-registration subpage; Caregiver mode renders five slots (`日常 · 趋势 · [＋] · 后勤 · 我的`) and Viewer mode streamlines the bar to three slots (`近况 · 相册 · 我的`) without the logging FAB.
+  **动态底部导航与原生「相册」主页签**：将 `pages/moments/index` 升级为原生底栏页签，并将「月子餐」与「物品登记」整合至 `pages/meals/index` 页内零刷新秒切（保留 `pages/inventory/index` 作为配方奶登记回跳子页面）；照护视角展示五槽底栏（`日常 · 趋势 · [＋] · 后勤 · 我的`），关爱视角自动精简为三槽（`近况 · 相册 · 我的`）并移除「＋」快捷添加按钮。
+- **Grandparent-Friendly Viewer Home & Daily Voice Brief**: built `miniprogram/utils/viewer.js` and the Viewer layout on `pages/home/index` featuring a live status card (active timer or latest relative-time event), one-tap TTS **Daily Voice Brief** (`听今日播报` via `/api/v1/speech/tts` with local caching), a 6-photo album preview card, a growth & vaccine snapshot card, and a read-only daily timeline (`record-list` `readonly` hiding edit/delete controls and private stool photos).
+  **关爱视角「近况」首页与每日语音播报**：新增 `miniprogram/utils/viewer.js` 与首页关爱布局，集中呈现宝宝实时状态头卡、一键「听今日播报」语音总结（复用 `/api/v1/speech/tts` 与本机缓存）、6 图成长相册预览卡、身高体重与疫苗卡，以及隐藏删改按钮与私密便照的只读动态时间线。
+- **Photo Wall & CRDT-Safe Family Likes/Comments**: added a `日记流 / 照片墙` segmented toggle on `pages/moments/index` with month-grouped grids and full-album swipe preview, CRDT-safe `reactions` and `comments` (`store.toggleMomentLike`, `addMomentComment`, `deleteMomentComment`, plus one-tap quick replies) that never clobber `record.by`, and author-only edit/delete guards (`canManage`) in Viewer mode while allowing elders to upload new photos.
+  **「照片墙」视图与家人点赞留言互动**：成长相册新增按月聚合的「照片墙」网格与全相册连续滑动预览，新增独立 CRDT 同步的家人点赞（`♥`）与留言（支持一键暖心快捷短语，绝不覆盖原记录发布人 `by`），并在关爱视角下允许上传新照片的同时仅保护本人发布内容的编辑／删除权限。
+
 ## [1.5.7] - 2026-12-03
 
 ### Fixed
