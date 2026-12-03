@@ -148,12 +148,12 @@ test('Mine manages Family Space, baby profiles, version badges and privacy contr
     s = h.util('store'),
     view = renderer(h)
 
-  assert.equal(version.APP_VERSION, '1.5.6')
+  assert.equal(version.APP_VERSION, '1.5.7')
   assert.deepEqual(version.getVersionInfo(), {
-    version: '1.5.6',
+    version: '1.5.7',
     envVersion: 'trial',
     envLabel: '体验版',
-    displayVersion: 'v1.5.6'
+    displayVersion: 'v1.5.7'
   })
   assert.deepEqual(version.getVersionInfo({ envVersion: 'develop', version: 'v1.6.0' }), {
     version: '1.6.0',
@@ -162,15 +162,15 @@ test('Mine manages Family Space, baby profiles, version badges and privacy contr
     displayVersion: 'v1.6.0'
   })
   assert.deepEqual(version.getVersionInfo({ envVersion: 'release', version: '' }), {
-    version: '1.5.6',
+    version: '1.5.7',
     envVersion: 'release',
     envLabel: '正式版',
-    displayVersion: 'v1.5.6'
+    displayVersion: 'v1.5.7'
   })
 
   const mine = h.show('mine')
   const initialCode = f.info().familyCode
-  assert.equal(mine.data.versionInfo.displayVersion, 'v1.5.6')
+  assert.equal(mine.data.versionInfo.displayVersion, 'v1.5.7')
   assert.equal(mine.data.versionInfo.envLabel, '体验版')
   assert.equal(mine.data.highlights.length, 4)
 

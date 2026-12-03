@@ -8,10 +8,10 @@ const media = require('../../utils/media')
 const { getVersionInfo } = require('../../utils/version')
 
 const HIGHLIGHTS = [
+  '真机实时流式思考与输出：新增 HTTP 长轮询流式任务与 DeepSeek 思考兼容，告别直出等待',
   '真实快捷记录与语音复核：移除未确认默认值与硬编码奶量进度条，异常体温与奶量醒目提示核对',
   '透明云同步状态：实时展示待上传记录与照片数、错误分类原因与一键重试',
-  '前置儿科安全分诊：芽芽助手在调用模型前优先识别急症红旗，并对齐 14 天节律分析窗口',
-  '智能节律与多端协同：按需喂养参考预测、语音提问播报与 8 位家庭码全家共享'
+  '前置儿科安全分诊：芽芽助手在调用模型前优先识别急症红旗，并对齐 14 天节律分析窗口'
 ]
 
 const VOLUME_OPTIONS = ws.volumes.map((ml) => ({ ml, label: ml + ' ml' }))

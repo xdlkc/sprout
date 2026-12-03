@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.5.7] - 2026-12-03
+
 ### Fixed
 
 - DeepSeek OpenAI thinking parameters and live streaming on real-device `http://` gateways (`harness/src/{providers,wire,jobs,server,agent,store}.rs`, `miniprogram/utils/{cloud,agent-stream}.js`): enables `thinking: {"type": "enabled" | "disabled"}` for DeepSeek alongside `reasoning_effort`, adds a two-stage HTTP 400 parameter fallback and `reasoning` field compatibility, and introduces cursor-based HTTP long-poll streaming jobs (`/api/v1/chat/jobs`, `/api/v1/chat/jobs/{id}`, `/api/v1/chat/jobs/{id}/cancel`) so real iOS/Android WeChat devices on cleartext `http://` gateways or Cronet chunk-fallback paths still stream live thinking and incremental replies (with transparent `/api/v1/chat` fallback on older deployments).
