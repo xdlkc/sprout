@@ -24,6 +24,7 @@ Repository operating contract distilled from product, architecture, UX, and engi
 - **Direct Vendor LLM Connectivity & Admin-Managed Config**:
   - Vendor API keys, endpoints, default chat/vision routes, operator prompts, and skill overrides live in PostgreSQL (keys encrypted with AES-256-GCM) and are managed via the CloudRun `/admin` console—never hardcoded in Mini-Program code or environment files, and never routed through local relays.
   - `anxinya-harness` speaks standard **OpenAI Chat Completions** and **Anthropic Messages** protocols directly to official vendor HTTPS endpoints (`deepseek`, `glm`, `kimi`, `minimax`), while exposing a thin UI SSE stream (`status` / `reasoning` / `delta` / `done` / `error`) to the Mini-Program.
+  - Enable `thinking` controls for `deepseek`, `glm`, and `kimi` in `supports_openai_thinking()`, with two-stage HTTP 400 parameter stripping (`reasoning_effort` first, then `thinking`) and `reasoning_content` / `reasoning` field compatibility.
   - Verify upstream model IDs against live vendor APIs before exposing them (e.g., public `deepseek-v4.1-flash` maps to `deepseek-v4-flash` on `api.deepseek.com`). Consumer clients may only choose among enabled platform models and toggle `thinking`—never pass custom URLs or keys.
 
 ---
@@ -48,7 +49,7 @@ Repository operating contract distilled from product, architecture, UX, and engi
   - Use custom components styled in the warm botanical palette (`#fbfaf5`, `#fffef9`, `#306650`) instead of bare native dropdowns—such as `calendar-picker` and `date-field` (7-column Apple Calendar month grid, color-coded activity dots, monthly overview, and daily summary agenda).
   - Guarantee **zero horizontal overflow at `390px`** in both Standard and Elder (`large`) font modes.
 - **Real-Device Streaming & Thinking UX**:
-  - **Never** gate `/api/v1/chat/stream` behind `wx.canIUse('request.object.enableChunked')` or `wx.canIUse('RequestTask.onChunkReceived')`—both return `false` on real iOS WeChat even when `enableChunked: true` and `task.onChunkReceived` work natively. Default to `/api/v1/chat/stream` and fall back only on explicit runtime chunk-unsupported errors.
+  - **Never** gate `/api/v1/chat/stream` behind `wx.canIUse('request.object.enableChunked')` or `wx.canIUse('RequestTask.onChunkReceived')`—both return `false` on real iOS WeChat even when `enableChunked: true` and `task.onChunkReceived` work natively. Use `/api/v1/chat/stream` over HTTPS/DevTools, and automatically stream via cursor-based HTTP long-poll jobs (`/api/v1/chat/jobs`) over cleartext `http://` real-device gateways or Cronet chunk-unsupported errors (falling back to `/api/v1/chat` only on `404`/`405`/`501`).
   - Stream live `reasoning` (`深度思考`) chunks into a collapsible thought card (expanded while thinking, auto-collapsed once formal reply tokens arrive) and flush CJK `StreamText` chunks on Chinese punctuation (`，、：；。！？\n`) so Chinese text streams smoothly without waiting for ASCII spaces.
 
 ---
@@ -61,8 +62,17 @@ Repository operating contract distilled from product, architecture, UX, and engi
   - Never print or commit raw vendor API keys, admin passwords, or service tokens.
 - **Routine verification must run silently in a headless CLI.**
   - Use `npm test` for the Node suite or `node --test tests/<touched>.test.mjs` for a focused check. Run `npm run check:mp` for static and standalone WCC/WCSC compilation, and `python3 ~/.agents/skills/docs-sync/scripts/verify_docs.py . --strict-bilingual` for documentation.
-  - Invoke `scripts/devtools.mjs`, the WeChat DevTools CLI or the simulator GUI only when the user explicitly requests it, including at release time. Temporary worktrees require `ALLOW_TMP_DEVTOOLS=1` for an explicitly requested simulator run.
+  - Keep `scripts/devtools.mjs` / the simulator GUI opt-in (only when the user explicitly requests simulator automation; temporary worktrees require `ALLOW_TMP_DEVTOOLS=1`). Headless Mini-Program experience upload (`npm run upload:mp`) runs automatically as part of default task delivery below.
   - Run `cargo test --manifest-path harness/Cargo.toml` only when `harness/` is modified.
+- **Full-Delivery by Default (No Separate Prompt Required)**:
+  - Unless the task is read-only (questions, exploration, code review) or the user explicitly asks to keep changes local/unreleased, every delegated code-change task MUST conclude with full delivery:
+    1. Run the required headless checks (`cargo test` if `harness/` changed, `npm test`, `npm run check:mp`, and bilingual docs sync).
+    2. Increment the patch version (`vX.Y.(Z+1)` unless the user specifies a version), align manifests/UI/tests/`CHANGELOG.md`, and verify `check_release_ready.py`.
+    3. Commit, push `main` and annotated tag `vX.Y.Z` to `origin`, and publish the bilingual GitHub Release `vX.Y.Z`.
+    4. Upload the Mini-Program experience build via `npm run upload:mp -- -v <X.Y.Z> -d "<summary>"`.
+    5. Whenever `harness/` or `cloudbase/migrations/` changed, redeploy `anxinya-harness` on `sprout-prod` and verify `/health` and touched endpoints.
+  - Pure documentation, rule, or skill-only updates (where neither `miniprogram/`, `harness/`, nor `cloudbase/migrations/` changed) commit and push to `main` without bumping a release version or rebuilding servers.
+  - Follow [sprout-delivery](.agents/skills/sprout-delivery/SKILL.md) for the exact release, upload, and `sprout-prod` deployment commands.
 - **Versioning Rule (Patch-Only by Default)**:
   - Unless the user explicitly specifies a version number, **always increment only the 3rd (patch) digit** (`1.5.0` -> `1.5.1` -> `1.5.2`) when uploading Mini-Program experience builds (`npm run upload:mp -- -v <version>`) or cutting versions.
 - **Bilingual Docs & Changelog Sync**:
