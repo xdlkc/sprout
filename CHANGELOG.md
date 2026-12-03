@@ -4,6 +4,22 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.5.9] - 2026-12-03
+
+### Added
+
+- **First-Launch Family-Code Onboarding (`#onboarding-screen`)**: replaced pre-seeded demo babies (`小芽`/`小满`) and fake records with a full-screen welcome screen (`miniprogram/utils/{seed,store,family,page,family-page}.js`, `miniprogram/pages/home/`, `miniprogram/custom-tab-bar/`) guiding new users to paste or type an 8-character Family Code (including `?familyCode=` invite links and auto-Viewer defaults for grandparents) or tap **我是新家庭，录入我的宝宝** to create a clean profile; fresh launches check cloud `bootstrap` to auto-adopt an existing WeChat account's family on a new device without creating orphan cloud families before onboarding finishes.
+  **首次进入家庭码引导（零示例数据）**：移除首次启动预置的示例宝宝（「小芽」「小满」）与假手记数据，在 `pages/home` 呈现带字号开关的全屏欢迎页（`#onboarding-screen`），引导用户输入／一键粘贴 8 位家庭码或通过分享邀请（`?familyCode=`）直接加入（祖辈身份自动进入关爱视角与大字模式），或点击「我是新家庭，录入我的宝宝」创建真实宝宝档案；未完成引导前仅执行 `bootstrap` 以自动认领同一微信名下已有云端家庭，绝不向云端创建空占位家庭。
+
+### Changed
+
+- **Elder-Friendly Yaya Prompts, Starter Templates & Daily Voice Brief**: rewrote assistant prompt layers and topic follow-ups (`harness/src/prompts.rs`, keeping `prompts::SAFETY` pediatric guardrails untouched) plus `miniprogram/utils/agent-workbench.js` and `miniprogram/utils/viewer.js` (`buildSpeechText`) to speak in warm, plain everyday Chinese structured as conclusion first + up to three short bullets + gentle reminder so grandparents and new parents understand advice at a glance.
+  **芽芽温和口语化表达与模板优化**：升级 `harness/src/prompts.rs`（严格保留 `prompts::SAFETY` 儿科红旗安全防线不变）、`miniprogram/utils/agent-workbench.js` 场景问法与 `miniprogram/utils/viewer.js` 每日语音播报词，采用亲切通俗的大白话和「暖心结论 → 短条提醒 → 小叮嘱」结构，让长辈和新手爸妈一眼听懂看明白。
+- **Minimal Live Thinking Indicator (`思考中`)**: updated `miniprogram/pages/agent/index.{js,wxml,wxss}` so raw reasoning chunks never auto-expand during generation; displays a compact cycling character indicator (`思考中 ···` / `✦`) while thinking and keeps completed reasoning collapsed under **已思考完成 ▾** unless tapped manually.
+  **隐藏冗长思考过程与精简动态提示**：调整 `miniprogram/pages/agent/index.{js,wxml,wxss}`，生成过程中不再自动展开原始英文／长篇思考过程，仅在回复气泡上方显示带轻快字符刷新的「思考中」单行提示，回答完成后默认折叠在「已思考完成 ▾」中（需要时可手动点开）。
+- **Child-Like Default TTS Voice (`lovely_girl`)**: updated MiniMax default TTS timbre in `harness/src/{providers,speech}.rs` and `/admin` (`harness/src/admin.html`) from `female-chengshu` to `lovely_girl` (`萌萌女童`), added child/cute voice options (`cute_boy`, `clever_boy`, `qiaopi_mengmei`) in the console selector, and updated `try_minimax_tts` fallback voices to prefer child/warm voices first.
+  **童声默认语音播报与后台音色扩展**：将 `harness/src/{providers,speech}.rs` 与 `/admin` 控制台（`harness/src/admin.html`）的 MiniMax 默认播报音色由 `female-chengshu` 调整为更活泼亲切的「萌萌女童（`lovely_girl`）」，新增 `cute_boy`、`clever_boy`、`qiaopi_mengmei` 等童声与萌妹选项，并优化 `try_minimax_tts` 的兜底音色顺序。
+
 ## [1.5.8] - 2026-12-03
 
 ### Added
