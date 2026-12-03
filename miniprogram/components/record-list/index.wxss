@@ -139,3 +139,7 @@
   font-size: var(--tiny);
   background: #f5efe4;
 }
+.list.readonly .rec-main:active,
+.list.readonly .stamp:active {
+  opacity: 1;
+}

@@ -4,6 +4,7 @@ const digits = '23456789'
 const roles = ['妈妈', '爸爸', '奶奶', '外婆', '爷爷', '外公', '月嫂/育儿嫂', '其他']
 const filters = ['全部', '喝奶', '便尿', '睡眠']
 const volumes = [90, 120, 150, 180]
+const viewModes = ['caregiver', 'viewer']
 const elder = (role) => ['奶奶', '外婆', '爷爷', '外公'].includes(role)
 function familyCode(value) {
   const code = String(value || '')
@@ -25,6 +26,7 @@ function memberProfile(input = {}, previous = {}) {
   const role = roles.includes(input.role) ? input.role : previous.role || roles[0]
   const prefs = { ...previous.prefs, ...input.prefs }
   if (role !== previous.role && elder(role) && typeof input.prefs?.large !== 'boolean') prefs.large = true
+  if (role !== previous.role && elder(role) && !viewModes.includes(input.prefs?.viewMode)) prefs.viewMode = 'viewer'
   const fallbackName = previous.nickname && previous.nickname !== previous.role ? previous.nickname : role
   return {
     role,
@@ -34,6 +36,7 @@ function memberProfile(input = {}, previous = {}) {
         .slice(0, 16) || role,
     prefs: {
       large: typeof prefs.large === 'boolean' ? prefs.large : elder(role),
+      viewMode: viewModes.includes(prefs.viewMode) ? prefs.viewMode : elder(role) ? 'viewer' : 'caregiver',
       haptic: prefs.haptic !== false,
       defaultBottleMl: volumes.includes(Number(prefs.defaultBottleMl))
         ? Number(prefs.defaultBottleMl)
@@ -78,7 +81,17 @@ function entries(snapshot = {}) {
       if (!Number.isSafeInteger(version) || version < 0) throw Error('手记版本无效')
       out.set(key, { value, updatedAt: version })
     }
-    const { records = [], items = [], days = {}, checked = {}, timers = {}, updatedAt, ...profile } = b
+    const {
+      records = [],
+      items = [],
+      days = {},
+      checked = {},
+      timers = {},
+      reactions = {},
+      comments = {},
+      updatedAt,
+      ...profile
+    } = b
     add('baby', b.id, profile, updatedAt)
     const used = usedStock(records)
     for (const { updatedAt, ...record } of records) add('record', record.id, record, updatedAt)
@@ -93,6 +106,8 @@ function entries(snapshot = {}) {
     }
     for (const [id, value] of Object.entries(checked)) add('vaccine', id, value)
     for (const [id, value] of Object.entries(timers)) add('timer', id, value)
+    for (const [id, value] of Object.entries(reactions || {})) add('reaction', id, value)
+    for (const [id, value] of Object.entries(comments || {})) add('comment', id, value)
     for (const [day, data] of Object.entries(days)) {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw Error('手记日期无效')
       if (data.water) add('water', day, data.water)
@@ -138,6 +153,8 @@ function snapshotOf(rows) {
     revisions[key] = { updatedAt }
     if (kind === 'vaccine') b.checked[id] = value
     if (kind === 'timer') b.timers[id] = value
+    if (kind === 'reaction') (b.reactions || (b.reactions = {}))[id] = value
+    if (kind === 'comment') (b.comments || (b.comments = {}))[id] = value
     if (kind === 'water' || kind === 'meal') {
       const [day, slot] = id.split(':')
       const d = b.days[day] || (b.days[day] = emptyDay())
@@ -189,4 +206,4 @@ function mergeFamily(current, incoming) {
   if (!merged.babies.length && current?.babies?.length && incoming?.babies?.length) return current
   return merged
 }
-module.exports = { roles, filters, volumes, elder, familyCode, generateCode, memberProfile, stamp, merge, mergeFamily }
+module.exports = { roles, filters, volumes, viewModes, elder, familyCode, generateCode, memberProfile, stamp, merge, mergeFamily }

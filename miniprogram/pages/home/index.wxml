@@ -31,7 +31,7 @@
             aria-label="宝宝档案"
           />
           <include src="../../templates/date-stepper.wxml" />
-          <button class="hero-title" bindtap="openProfiles">{{babyName}}的日常</button>
+          <button class="hero-title" bindtap="openProfiles">{{babyName}}{{isViewer ? '的近况' : '的日常'}}</button>
           <view class="hero-tools">
             <button class="age" bindtap="openProfiles">
               <image class="icon sm" src="{{ui.sprout}}" />
@@ -52,145 +52,271 @@
           </button>
         </view>
       </view>
-      <view wx:for="{{timers}}" wx:key="type" class="timer-banner">
-        <button class="timer-name" data-type="{{item.type}}" bindtap="openTimer">
-          <image class="icon sm" src="{{ui.clock}}" />
-          {{item.type === 'breast' ? (item.way === '吸奶器' ? item.side + '吸奶' : item.side + '亲喂') : '睡眠'}} {{item.total}}
-        </button>
-        <view class="actions">
-          <button class="tool" data-type="{{item.type}}" data-action="pause" bindtap="timerTap">
-            {{item.running ? '暂停' : '继续'}}
+      <block wx:if="{{!isViewer}}">
+        <view wx:for="{{timers}}" wx:key="type" class="timer-banner">
+          <button class="timer-name" data-type="{{item.type}}" bindtap="openTimer">
+            <image class="icon sm" src="{{ui.clock}}" />
+            {{item.type === 'breast' ? (item.way === '吸奶器' ? item.side + '吸奶' : item.side + '亲喂') : '睡眠'}} {{item.total}}
           </button>
-          <button
-            wx:if="{{item.type === 'breast' && !(item.way === '吸奶器' && item.side === '双侧')}}"
-            class="tool"
-            data-type="breast"
-            data-action="switch"
-            bindtap="timerTap"
-          >
-            换侧
-          </button>
-          <button class="tool" data-type="{{item.type}}" data-action="finish" bindtap="timerTap">
-            结束保存
-          </button>
-        </view>
-      </view>
-      <view wx:if="{{forecast.isToday}}" id="home-forecast-card" class="forecast-card" bindtap="openForecast">
-        <view class="forecast-head">
-          <view class="forecast-title-row">
-            <image class="icon sm" src="{{ui.sprout}}" />
-            <text class="h3">今日智能预测</text>
-            <text class="badge {{forecast.confidence === 'high' ? 'ok' : ''}}">{{forecast.confidenceLabel}}</text>
-          </view>
-          <button class="forecast-more" catchtap="openForecast">详情 ›</button>
-        </view>
-        <view class="forecast-rows">
-          <view class="forecast-row">
-            <view class="forecast-row-top">
-              <text class="forecast-kicker">喂奶与奶量</text>
-              <text class="forecast-status">{{forecast.feeding.statusText}}</text>
-            </view>
-            <view class="forecast-primary">
-              <text class="forecast-main digit">下次 {{forecast.feeding.nextTime || '待推算'}}</text>
-              <text wx:if="{{forecast.feeding.nextWindow}}" class="forecast-window digit">{{forecast.feeding.nextWindow}}</text>
-            </view>
-            <view wx:if="{{forecast.feeding.volume.ready}}" class="forecast-sub">
-              <text>预计单次 {{forecast.feeding.volume.nextBottleMl}} ml · 近期全天参考约 {{forecast.feeding.volume.predictedTotalMl}} ml（非摄入目标，按需喂养）</text>
-            </view>
-          </view>
-          <view class="forecast-row forecast-row-poop">
-            <view class="forecast-row-top">
-              <text class="forecast-kicker">排便规律</text>
-              <text class="forecast-status">{{forecast.poop.statusText}}</text>
-            </view>
-            <view class="forecast-primary">
-              <text class="forecast-main">今日预计 {{forecast.poop.expectedCountText}}</text>
-              <text wx:if="{{forecast.poop.nextWindow}}" class="forecast-window digit">参考 {{forecast.poop.nextWindow}}</text>
-            </view>
-            <view wx:if="{{forecast.poop.postFeedHint}}" class="forecast-tags">
-              <text class="tag forecast-hint">{{forecast.poop.postFeedHint}}</text>
-            </view>
-          </view>
-        </view>
-      </view>
-      <view class="moments-card" bindtap="openMoments">
-        <view class="moments-heading">
-          <button class="moments-main" aria-label="打开成长记录" catchtap="openMoments">
-            <image class="moments-art" src="{{momentArt}}" mode="aspectFit" />
-            <view class="fill">
-              <view class="h3">成长记录</view>
-              <text class="moments-sub">{{momentCount ? momentCount + ' 条记录 · ' + photoCount + ' 张照片' : '记录文字与多图成长瞬间'}}</text>
-            </view>
-          </button>
-          <button class="moments-write" data-compose="1" catchtap="openMoments">＋ 写记录</button>
-        </view>
-        <block wx:if="{{latestMoment}}">
-          <view wx:if="{{latestMoment.text}}" class="moments-snippet">{{latestMoment.text}}</view>
-          <view class="moments-meta">{{latestMoment.day}}{{latestMoment.tag ? ' · ' + latestMoment.tag : ''}}</view>
-        </block>
-        <view wx:if="{{momentThumbs.length}}" class="moments-strip">
-          <view wx:for="{{momentThumbs}}" wx:key="key" class="home-moment-thumb"
-            data-id="{{item.id}}" data-index="{{item.index}}" catchtap="previewHomeMoment" aria-role="button" aria-label="预览这条成长记录的第 {{item.index + 1}} 张照片">
-            <view wx:if="{{item.unresolved}}" class="photo-missing photo-missing-sm"><text>待补选</text></view>
-            <image wx:else class="moment-photo" src="{{item.src}}" mode="aspectFill" />
-            <text wx:if="{{index === 3 && photoCount > 4}}" class="moments-more">+{{photoCount - 4}}</text>
-          </view>
-        </view>
-      </view>
-      <view class="section">
-        <view class="section-head">
-          <text class="h2">快速记录</text>
           <view class="actions">
-            <button class="tool agent-entry" bindtap="openAgent">芽芽AI</button>
-            <button class="tool voice-entry" bindtap="openVoice">
-              <image class="icon sm" src="{{ui.wave}}" />
-              语音速记
-            </button>
-          </view>
-        </view>
-        <view class="tiles">
-          <view wx:for="{{tiles}}" wx:key="type" class="tile" style="background:{{item.tone}}">
-            <button class="tile-main" data-type="{{item.type}}" bindtap="logTap">
-              <image class="tile-art" src="{{item.art}}" />
-              {{item.label}}
+            <button class="tool" data-type="{{item.type}}" data-action="pause" bindtap="timerTap">
+              {{item.running ? '暂停' : '继续'}}
             </button>
             <button
-              class="micro"
-              data-type="{{item.type}}"
-              catchtap="quickLog"
-              aria-label="快速记录 {{item.type === 'bottle' ? defaultBottleMl + ' ml 瓶喂' : item.label}}"
+              wx:if="{{item.type === 'breast' && !(item.way === '吸奶器' && item.side === '双侧')}}"
+              class="tool"
+              data-type="breast"
+              data-action="switch"
+              bindtap="timerTap"
             >
-              <view>＋</view>
+              换侧
+            </button>
+            <button class="tool" data-type="{{item.type}}" data-action="finish" bindtap="timerTap">
+              结束保存
             </button>
           </view>
         </view>
-      </view>
-      <view class="section">
-        <view class="section-head">
-          <text class="h2">{{day === today ? '今日' : '当日'}}时间线</text>
-          <button class="date muted timeline-calendar date-center" aria-label="打开手记日历，{{count}} 条记录" bindtap="openCalendar">
-            <image class="icon sm date-cal-icon" src="{{ui.cal}}" mode="aspectFit" />
-            <text class="date-label">{{count}} 条记录</text>
-            <image class="date-chevron" src="{{ui.down}}" mode="aspectFit" />
-          </button>
+        <view wx:if="{{forecast.isToday}}" id="home-forecast-card" class="forecast-card" bindtap="openForecast">
+          <view class="forecast-head">
+            <view class="forecast-title-row">
+              <image class="icon sm" src="{{ui.sprout}}" />
+              <text class="h3">今日智能预测</text>
+              <text class="badge {{forecast.confidence === 'high' ? 'ok' : ''}}">{{forecast.confidenceLabel}}</text>
+            </view>
+            <button class="forecast-more" catchtap="openForecast">详情 ›</button>
+          </view>
+          <view class="forecast-rows">
+            <view class="forecast-row">
+              <view class="forecast-row-top">
+                <text class="forecast-kicker">喂奶与奶量</text>
+                <text class="forecast-status">{{forecast.feeding.statusText}}</text>
+              </view>
+              <view class="forecast-primary">
+                <text class="forecast-main digit">下次 {{forecast.feeding.nextTime || '待推算'}}</text>
+                <text wx:if="{{forecast.feeding.nextWindow}}" class="forecast-window digit">{{forecast.feeding.nextWindow}}</text>
+              </view>
+              <view wx:if="{{forecast.feeding.volume.ready}}" class="forecast-sub">
+                <text>预计单次 {{forecast.feeding.volume.nextBottleMl}} ml · 近期全天参考约 {{forecast.feeding.volume.predictedTotalMl}} ml（非摄入目标，按需喂养）</text>
+              </view>
+            </view>
+            <view class="forecast-row forecast-row-poop">
+              <view class="forecast-row-top">
+                <text class="forecast-kicker">排便规律</text>
+                <text class="forecast-status">{{forecast.poop.statusText}}</text>
+              </view>
+              <view class="forecast-primary">
+                <text class="forecast-main">今日预计 {{forecast.poop.expectedCountText}}</text>
+                <text wx:if="{{forecast.poop.nextWindow}}" class="forecast-window digit">参考 {{forecast.poop.nextWindow}}</text>
+              </view>
+              <view wx:if="{{forecast.poop.postFeedHint}}" class="forecast-tags">
+                <text class="tag forecast-hint">{{forecast.poop.postFeedHint}}</text>
+              </view>
+            </view>
+          </view>
         </view>
-        <scroll-view class="scroll-row" scroll-x>
+        <view class="moments-card" bindtap="openMoments">
+          <view class="moments-heading">
+            <button class="moments-main" aria-label="打开成长记录" catchtap="openMoments">
+              <image class="moments-art" src="{{momentArt}}" mode="aspectFit" />
+              <view class="fill">
+                <view class="h3">成长记录</view>
+                <text class="moments-sub">{{momentCount ? momentCount + ' 条记录 · ' + photoCount + ' 张照片' : '记录文字与多图成长瞬间'}}</text>
+              </view>
+            </button>
+            <button class="moments-write" data-compose="1" catchtap="openMoments">＋ 写记录</button>
+          </view>
+          <block wx:if="{{latestMoment}}">
+            <view wx:if="{{latestMoment.text}}" class="moments-snippet">{{latestMoment.text}}</view>
+            <view class="moments-meta">{{latestMoment.day}}{{latestMoment.tag ? ' · ' + latestMoment.tag : ''}}</view>
+          </block>
+          <view wx:if="{{momentThumbs.length}}" class="moments-strip">
+            <view wx:for="{{momentThumbs}}" wx:key="key" class="home-moment-thumb"
+              data-id="{{item.id}}" data-index="{{item.index}}" catchtap="previewHomeMoment" aria-role="button" aria-label="预览这条成长记录的第 {{item.index + 1}} 张照片">
+              <view wx:if="{{item.unresolved}}" class="photo-missing photo-missing-sm"><text>待补选</text></view>
+              <image wx:else class="moment-photo" src="{{item.src}}" mode="aspectFill" />
+              <text wx:if="{{index === 3 && photoCount > 4}}" class="moments-more">+{{photoCount - 4}}</text>
+            </view>
+          </view>
+        </view>
+        <view class="section">
+          <view class="section-head">
+            <text class="h2">快速记录</text>
+            <view class="actions">
+              <button class="tool agent-entry" bindtap="openAgent">芽芽AI</button>
+              <button class="tool voice-entry" bindtap="openVoice">
+                <image class="icon sm" src="{{ui.wave}}" />
+                语音速记
+              </button>
+            </view>
+          </view>
+          <view class="tiles">
+            <view wx:for="{{tiles}}" wx:key="type" class="tile" style="background:{{item.tone}}">
+              <button class="tile-main" data-type="{{item.type}}" bindtap="logTap">
+                <image class="tile-art" src="{{item.art}}" />
+                {{item.label}}
+              </button>
+              <button
+                class="micro"
+                data-type="{{item.type}}"
+                catchtap="quickLog"
+                aria-label="快速记录 {{item.type === 'bottle' ? defaultBottleMl + ' ml 瓶喂' : item.label}}"
+              >
+                <view>＋</view>
+              </button>
+            </view>
+          </view>
+        </view>
+        <view class="section">
+          <view class="section-head">
+            <text class="h2">{{day === today ? '今日' : '当日'}}时间线</text>
+            <button class="date muted timeline-calendar date-center" aria-label="打开手记日历，{{count}} 条记录" bindtap="openCalendar">
+              <image class="icon sm date-cal-icon" src="{{ui.cal}}" mode="aspectFit" />
+              <text class="date-label">{{count}} 条记录</text>
+              <image class="date-chevron" src="{{ui.down}}" mode="aspectFit" />
+            </button>
+          </view>
+          <scroll-view class="scroll-row" scroll-x>
+            <button
+              wx:for="{{filters}}"
+              wx:key="*this"
+              class="pill {{filter === index ? 'on' : ''}}"
+              data-index="{{index}}"
+              bindtap="filterTap"
+            >
+              {{item}}
+            </button>
+          </scroll-view>
+          <record-list id="home-timeline" rows="{{rows}}" bind:action="recordAction" />
+          <view wx:if="{{!rows.length}}" class="empty">
+            暂无记录
+            <button class="tool" bindtap="openQuick">＋ 添加</button>
+          </view>
+        </view>
+      </block>
+      <block wx:else>
+        <view class="viewer-status-card card">
+          <view class="viewer-status-top">
+            <view class="viewer-status-icon tone-{{viewerSummary.status.tone}}">
+              <image class="icon" src="{{ui[viewerSummary.status.icon] || ui.sprout}}" mode="aspectFit" />
+            </view>
+            <view class="fill">
+              <view class="viewer-status-title-row">
+                <text class="viewer-status-headline">{{viewerSummary.status.headline}}</text>
+                <text wx:if="{{viewerSummary.status.live}}" class="viewer-live-badge">
+                  <text class="viewer-live-dot" />进行中
+                </text>
+              </view>
+              <view wx:if="{{viewerSummary.status.detail}}" class="viewer-status-detail">{{viewerSummary.status.detail}}</view>
+            </view>
+          </view>
+          <view class="viewer-digest">{{viewerSummary.digest}}</view>
           <button
-            wx:for="{{filters}}"
-            wx:key="*this"
-            class="pill {{filter === index ? 'on' : ''}}"
-            data-index="{{index}}"
-            bindtap="filterTap"
+            class="viewer-brief-btn {{briefSpeaking ? 'is-speaking' : ''}} {{briefLoading ? 'is-loading' : ''}}"
+            bindtap="toggleDailyBrief"
+            aria-label="{{briefLoading ? '播报生成中' : (briefSpeaking ? '停止播报' : '听今日播报')}}"
           >
-            {{item}}
+            <image class="icon sm" src="{{briefSpeaking ? ui.stop : ui.volume}}" mode="aspectFit" />
+            <text>{{briefLoading ? '播报生成中…' : (briefSpeaking ? '停止播报' : '听今日播报')}}</text>
           </button>
-        </scroll-view>
-        <record-list id="home-timeline" rows="{{rows}}" bind:action="recordAction" />
-        <view wx:if="{{!rows.length}}" class="empty">
-          暂无记录
-          <button class="tool" bindtap="openQuick">＋ 添加</button>
         </view>
-      </view>
+        <view class="viewer-album-card">
+          <view class="viewer-album-head">
+            <button class="viewer-album-main" aria-label="打开成长相册" bindtap="openMoments">
+              <image class="moments-art" src="{{momentArt}}" mode="aspectFit" />
+              <view class="fill">
+                <view class="h3">成长相册</view>
+                <text class="viewer-album-sub">共 {{viewerSummary.album.momentCount}} 条 · {{viewerSummary.album.photoCount}} 张照片</text>
+              </view>
+            </button>
+            <button class="viewer-album-write" data-compose="1" catchtap="openMoments">＋ 发照片</button>
+          </view>
+          <block wx:if="{{viewerSummary.album.latestMoment}}">
+            <view wx:if="{{viewerSummary.album.latestMoment.text}}" class="viewer-album-snippet">{{viewerSummary.album.latestMoment.text}}</view>
+            <view class="viewer-album-meta">{{viewerSummary.album.latestMoment.day}}{{viewerSummary.album.latestMoment.by ? ' · ' + viewerSummary.album.latestMoment.by : ''}}{{viewerSummary.album.latestMoment.tag ? ' · ' + viewerSummary.album.latestMoment.tag : ''}}</view>
+          </block>
+          <view wx:if="{{viewerSummary.album.thumbs.length}}" class="viewer-album-grid">
+            <view
+              wx:for="{{viewerSummary.album.thumbs}}"
+              wx:key="key"
+              class="viewer-album-thumb"
+              data-id="{{item.id}}"
+              data-index="{{item.index}}"
+              data-src="{{item.src}}"
+              data-album="1"
+              catchtap="previewHomeMoment"
+              aria-role="button"
+              aria-label="预览成长相册第 {{index + 1}} 张照片"
+            >
+              <view wx:if="{{item.unresolved}}" class="photo-missing photo-missing-sm"><text>待同步</text></view>
+              <image wx:else class="moment-photo" src="{{item.src}}" mode="aspectFill" />
+              <text wx:if="{{index === 5 && viewerSummary.album.photoCount > 6}}" class="moments-more">+{{viewerSummary.album.photoCount - 6}}</text>
+            </view>
+          </view>
+          <view wx:else class="viewer-album-empty muted">还没有照片动态，点击右上角「＋ 发照片」留住瞬间</view>
+          <button class="viewer-album-more" bindtap="openMoments">查看全部相册 ›</button>
+        </view>
+        <view class="viewer-growth-card card">
+          <view class="viewer-card-head">
+            <view class="viewer-title-row">
+              <image class="icon sm" src="{{ui.measure}}" mode="aspectFit" />
+              <text class="h3">身高体重与疫苗</text>
+            </view>
+            <text wx:if="{{viewerSummary.growth.measuredDay}}" class="muted viewer-sub-date digit">更新于 {{viewerSummary.growth.measuredDay}}</text>
+          </view>
+          <block wx:if="{{viewerSummary.growth.hasData}}">
+            <view class="viewer-kv-grid">
+              <view class="viewer-kv-item">
+                <text class="viewer-kv-label">体重</text>
+                <text class="viewer-kv-value digit">{{viewerSummary.growth.weightText || '—'}}</text>
+              </view>
+              <view class="viewer-kv-item">
+                <text class="viewer-kv-label">身长</text>
+                <text class="viewer-kv-value digit">{{viewerSummary.growth.lengthText || '—'}}</text>
+              </view>
+              <view class="viewer-kv-item">
+                <text class="viewer-kv-label">头围</text>
+                <text class="viewer-kv-value digit">{{viewerSummary.growth.headText || '—'}}</text>
+              </view>
+            </view>
+            <view wx:if="{{viewerSummary.growth.whoHint}}" class="viewer-who-hint">{{viewerSummary.growth.whoHint}}</view>
+          </block>
+          <view wx:else class="viewer-empty-inline muted">暂无身高体重记录</view>
+          <view class="viewer-vaccine-box">
+            <view class="between wrap">
+              <view class="viewer-title-row">
+                <image class="icon sm" src="{{ui.shield}}" mode="aspectFit" />
+                <text class="viewer-vaccine-title">疫苗接种</text>
+              </view>
+              <text class="badge {{viewerSummary.vaccine.allDone ? 'ok' : ''}} digit">{{viewerSummary.vaccine.doneCount}} / {{viewerSummary.vaccine.totalCount}} 剂</text>
+            </view>
+            <view class="viewer-vaccine-next">{{viewerSummary.vaccine.nextLabel}}</view>
+            <view wx:if="{{viewerSummary.vaccine.dueHint}}" class="viewer-vaccine-due muted">{{viewerSummary.vaccine.dueHint}}</view>
+          </view>
+        </view>
+        <view class="section">
+          <view class="section-head">
+            <text class="h2">{{day === today ? '今日' : '当日'}}动态</text>
+            <button class="date muted timeline-calendar date-center" aria-label="打开手记日历，{{count}} 条记录" bindtap="openCalendar">
+              <image class="icon sm date-cal-icon" src="{{ui.cal}}" mode="aspectFit" />
+              <text class="date-label">{{count}} 条记录</text>
+              <image class="date-chevron" src="{{ui.down}}" mode="aspectFit" />
+            </button>
+          </view>
+          <scroll-view class="scroll-row" scroll-x>
+            <button
+              wx:for="{{filters}}"
+              wx:key="*this"
+              class="pill {{filter === index ? 'on' : ''}}"
+              data-index="{{index}}"
+              bindtap="filterTap"
+            >
+              {{item}}
+            </button>
+          </scroll-view>
+          <record-list id="home-timeline" rows="{{rows}}" readonly="{{true}}" bind:action="recordAction" />
+          <view wx:if="{{!rows.length}}" class="empty">暂无动态记录</view>
+        </view>
+      </block>
     </view>
     <bottom-sheet visible="{{!!sheet}}" title="{{sheetTitle}}" large="{{large}}" bind:dismiss="closeSheet">
       <include src="../../templates/journal.wxml" />
@@ -200,9 +326,9 @@
           <text class="badge">{{detailRows.length}} 条记录</text>
         </view>
         <view wx:if="{{statIndex === 1 && pumpedMl > 0}}" class="panel">吸奶器累计 · {{pumpedMl}} ml</view>
-        <record-list rows="{{detailRows}}" bind:action="recordAction" />
+        <record-list rows="{{detailRows}}" readonly="{{isViewer}}" bind:action="recordAction" />
         <view wx:if="{{!detailRows.length}}" class="empty">暂无记录</view>
-        <view class="footer">
+        <view wx:if="{{!isViewer}}" class="footer">
           <button class="primary" data-type="{{detailType}}" bindtap="logTap">＋ 添加记录</button>
         </view>
       </block>

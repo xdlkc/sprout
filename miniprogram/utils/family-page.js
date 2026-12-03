@@ -9,6 +9,7 @@ const clean = (value) =>
 const sizes = ['标准模式', '长辈大字版']
 const familyFields = {
   roles: ws.roles,
+  familyViewModes: ['照护视角', '关爱视角'],
   familySizes: sizes,
   familyVolumes: ws.volumes.map((n) => n + ' ml'),
   familyFilters: ws.filters
@@ -111,9 +112,14 @@ module.exports = {
         this.setData({
           'memberDraft.role': value,
           'memberDraft.nickname': nickname,
-          'memberDraft.prefs.large': this.data.sheet === 'joinFamily' ? elder : elder || d.prefs.large
+          'memberDraft.prefs.large': this.data.sheet === 'joinFamily' ? elder : elder || d.prefs.large,
+          'memberDraft.prefs.viewMode': this.data.sheet === 'joinFamily'
+            ? (elder ? 'viewer' : 'caregiver')
+            : (elder && !ws.elder(d.role) ? 'viewer' : (d.prefs?.viewMode || (elder ? 'viewer' : 'caregiver')))
         })
       } else if (field === 'large') this.setData({ 'memberDraft.prefs.large': value === sizes[1] })
+      else if (field === 'viewMode')
+        this.setData({ 'memberDraft.prefs.viewMode': value === '关爱视角' ? 'viewer' : 'caregiver' })
       else if (field === 'defaultBottleMl')
         this.setData({ 'memberDraft.prefs.defaultBottleMl': parseInt(value, 10) })
       else if (field === 'defaultFilter') this.setData({ 'memberDraft.prefs.defaultFilter': value })

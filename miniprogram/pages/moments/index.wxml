@@ -1,10 +1,11 @@
 <page-meta page-style="{{sheet ? 'overflow:hidden' : ''}}" />
 <view class="screen {{large ? 'elder' : ''}}">
   <view class="page-body moments-body" style="padding-top:{{top}}px">
-    <view class="moments-header">
-      <button class="back" bindtap="back">‹ 返回</button>
-      <text class="h2">{{babyName}}的成长记录</text>
-      <button class="tool new-moment" bindtap="compose" disabled="{{!!error}}">＋ 记一条</button>
+    <view class="moments-header {{isViewer ? 'viewer-header' : ''}}">
+      <button wx:if="{{!isViewer}}" class="back" bindtap="back">‹ 返回</button>
+      <view wx:else class="header-spacer"></view>
+      <text class="h2">{{babyName}}的{{isViewer ? '成长相册' : '成长记录'}}</text>
+      <button class="tool new-moment" bindtap="compose" disabled="{{!!error}}">＋ {{isViewer ? '发照片' : '记一条'}}</button>
     </view>
     <view wx:if="{{error}}" class="panel">
       {{error}} <button class="tool" bindtap="refresh">重新读取</button>
@@ -14,6 +15,16 @@
         <image src="{{momentArt}}" mode="aspectFit" />
         <text><text class="total digit">{{momentCount}}</text> 条成长记录</text>
         <text><text class="total digit">{{photoCount}}</text> 张照片</text>
+      </view>
+      <view class="segment album-view-switch">
+        <button class="{{albumView === 'feed' ? 'on' : ''}}" data-view="feed" bindtap="switchAlbumView" aria-pressed="{{albumView === 'feed'}}">
+          <image class="switch-icon" src="{{albumView === 'feed' ? feedActiveIcon : feedIcon}}" mode="aspectFit" />
+          <text>日记流</text>
+        </button>
+        <button class="{{albumView === 'grid' ? 'on' : ''}}" data-view="grid" bindtap="switchAlbumView" aria-pressed="{{albumView === 'grid'}}">
+          <image class="switch-icon" src="{{albumView === 'grid' ? gridActiveIcon : gridIcon}}" mode="aspectFit" />
+          <text>照片墙</text>
+        </button>
       </view>
       <scroll-view class="scroll-row tag-filters" scroll-x>
         <button class="pill {{!filter ? 'on' : ''}}" bindtap="selectTag" aria-pressed="{{!filter}}">全部</button>
@@ -25,28 +36,67 @@
         <text class="muted">留下一句话，或选几张照片。</text>
         <button class="primary" bindtap="compose">写成长记录</button>
       </view>
-      <view wx:for="{{rows}}" wx:key="id" class="moment-card" data-id="{{item.id}}" bindtap="openDetail">
-        <view class="moment-date">
-          <text class="date digit">{{item.day}}</text>
-          <text class="muted digit">{{item.time}}</text>
-          <text class="age-badge">出生第 {{item.age}} 天</text>
-        </view>
-        <text wx:if="{{item.text}}" class="moment-text">{{item.text}}</text>
-        <view wx:if="{{item.photos.length}}" class="photo-grid cols-{{item.columns}}">
-          <view wx:for="{{item.photoIndexes}}" wx:for-item="i" wx:key="*this" class="photo-cell"
-            data-id="{{item.id}}" data-index="{{i}}" catchtap="preview" aria-role="button" aria-label="预览第 {{i + 1}} 张照片">
-            <view wx:if="{{item.unresolved[i]}}" class="photo-missing"><text>旧云端原图未迁入</text><text class="photo-missing-sub">点此编辑可从相册补选</text></view>
-            <image wx:else class="moment-photo" mode="aspectFill" src="{{item.photos[i]}}" />
+      <block wx:elif="{{albumView === 'feed'}}">
+        <view wx:for="{{rows}}" wx:key="id" class="moment-card" data-id="{{item.id}}" bindtap="openDetail">
+          <view class="moment-date">
+            <text class="date digit">{{item.day}}</text>
+            <text class="muted digit">{{item.time}}</text>
+            <text class="age-badge">出生第 {{item.age}} 天</text>
+          </view>
+          <text wx:if="{{item.text}}" class="moment-text">{{item.text}}</text>
+          <view wx:if="{{item.photos.length}}" class="photo-grid cols-{{item.columns}}">
+            <view wx:for="{{item.photoIndexes}}" wx:for-item="i" wx:key="*this" class="photo-cell"
+              data-id="{{item.id}}" data-index="{{i}}" catchtap="preview" aria-role="button" aria-label="预览第 {{i + 1}} 张照片">
+              <view wx:if="{{item.unresolved[i]}}" class="photo-missing"><text>旧云端原图未迁入</text><text class="photo-missing-sub">{{item.canManage ? '点此编辑可从相册补选' : '同步后即可查看'}}</text></view>
+              <image wx:else class="moment-photo" mode="aspectFill" src="{{item.photos[i]}}" />
+            </view>
+          </view>
+          <view wx:if="{{item.tags.length}}" class="tags">
+            <text wx:for="{{item.tags}}" wx:for-item="tag" wx:key="*this" class="milestone">{{tag}}</text>
+          </view>
+          <view wx:if="{{item.likeCount || item.commentCount}}" class="moment-social">
+            <view wx:if="{{item.likeCount}}" class="like-names-row">
+              <image class="social-heart" src="{{heartIcon}}" mode="aspectFit" />
+              <text class="like-names-text">{{item.likeNames}} 觉得很暖</text>
+            </view>
+            <view wx:if="{{item.commentCount}}" class="comment-preview">
+              <view wx:for="{{item.previewComments}}" wx:for-item="c" wx:key="id" class="comment-preview-row">
+                <text class="comment-author">{{c.by}}：</text>
+                <text class="comment-body">{{c.text}}</text>
+              </view>
+              <text wx:if="{{item.commentCount > 2}}" class="comment-more">查看全部 {{item.commentCount}} 条留言</text>
+            </view>
+          </view>
+          <view class="card-footer">
+            <text wx:if="{{item.by}}" class="caregiver">{{item.by}}</text>
+            <view class="card-actions">
+              <button class="like-btn {{item.liked ? 'liked' : ''}}" data-id="{{item.id}}" catchtap="toggleLike" aria-pressed="{{item.liked}}">♥ {{item.likeCount || '喜欢'}}</button>
+              <button class="comment-btn" data-id="{{item.id}}" catchtap="openComments">留言{{item.commentCount ? ' ' + item.commentCount : ''}}</button>
+              <block wx:if="{{item.canManage}}">
+                <button class="edit-moment" data-id="{{item.id}}" catchtap="edit">编辑</button>
+                <button class="delete-moment" data-id="{{item.id}}" catchtap="confirmDelete">删除</button>
+              </block>
+            </view>
           </view>
         </view>
-        <view wx:if="{{item.tags.length}}" class="tags">
-          <text wx:for="{{item.tags}}" wx:for-item="tag" wx:key="*this" class="milestone">{{tag}}</text>
+      </block>
+      <view wx:else class="photo-wall">
+        <view wx:if="{{!photoMonths.length}}" class="moment-empty">
+          <text class="h3">还没有可展示的照片</text>
+          <text class="muted">切换回日记流查看文字记录，或发一张新照片。</text>
+          <button class="primary" bindtap="compose">发照片</button>
         </view>
-        <view class="card-footer">
-          <text wx:if="{{item.by}}" class="caregiver">{{item.by}}</text>
-          <view class="card-actions">
-            <button class="edit-moment" data-id="{{item.id}}" catchtap="edit">编辑</button>
-            <button class="delete-moment" data-id="{{item.id}}" catchtap="confirmDelete">删除</button>
+        <view wx:for="{{photoMonths}}" wx:key="monthKey" class="photo-wall-month">
+          <view class="month-header">
+            <text class="h3 digit">{{item.monthLabel}}</text>
+            <text class="muted digit">{{item.count}} 张</text>
+          </view>
+          <view class="photo-wall-grid">
+            <view wx:for="{{item.photos}}" wx:for-item="photo" wx:key="key" class="photo-wall-cell"
+              data-src="{{photo.src}}" data-flat-index="{{photo.flatIndex}}" bindtap="previewGridPhoto"
+              aria-role="button" aria-label="预览 {{photo.day}} 照片">
+              <image class="moment-photo" mode="aspectFill" src="{{photo.src}}" />
+            </view>
           </view>
         </view>
       </view>
@@ -54,7 +104,7 @@
   </view>
   <bottom-sheet visible="{{!!sheet}}" title="{{sheet === 'delete' ? '删除这条成长记录？' : sheet === 'detail' ? '成长记录详情' : editId ? '编辑成长记录' : '写成长记录'}}" large="{{large}}" bind:dismiss="closeSheet">
     <block wx:if="{{sheet === 'detail' && detailMoment}}">
-      <view class="moment-detail">
+      <view class="moment-detail {{!detailMoment.canManage ? 'sheet-end' : ''}}">
         <view class="moment-date">
           <text class="date digit">{{detailMoment.day}}</text>
           <text class="muted digit">{{detailMoment.time}}</text>
@@ -65,15 +115,46 @@
         <view wx:if="{{detailMoment.photos.length}}" class="photo-grid cols-{{detailMoment.columns}} detail-photo-grid">
           <view wx:for="{{detailMoment.photoIndexes}}" wx:for-item="i" wx:key="*this" class="photo-cell"
             data-id="{{detailMoment.id}}" data-index="{{i}}" bindtap="previewDetail" aria-role="button" aria-label="预览第 {{i + 1}} 张照片">
-            <view wx:if="{{detailMoment.unresolved[i]}}" class="photo-missing"><text>旧云端原图未迁入</text><text class="photo-missing-sub">点此从相册重新补选</text></view>
+            <view wx:if="{{detailMoment.unresolved[i]}}" class="photo-missing"><text>旧云端原图未迁入</text><text class="photo-missing-sub">{{detailMoment.canManage ? '点此从相册重新补选' : '同步后即可查看'}}</text></view>
             <image wx:else class="moment-photo" mode="aspectFill" src="{{detailMoment.photos[i]}}" />
           </view>
         </view>
         <view wx:if="{{detailMoment.tags.length}}" class="tags detail-tags">
           <text wx:for="{{detailMoment.tags}}" wx:for-item="tag" wx:key="*this" class="milestone">{{tag}}</text>
         </view>
+        <view class="detail-like-bar">
+          <button class="like-btn detail-like-btn {{detailMoment.liked ? 'liked' : ''}}" data-id="{{detailMoment.id}}" bindtap="toggleLike" aria-pressed="{{detailMoment.liked}}">
+            <image class="social-heart" src="{{detailMoment.liked ? heartIcon : heartMutedIcon}}" mode="aspectFit" />
+            <text>{{detailMoment.liked ? '已喜欢' : '喜欢'}}{{detailMoment.likeCount ? ' ' + detailMoment.likeCount : ''}}</text>
+          </button>
+          <text wx:if="{{detailMoment.likeNames}}" class="like-names-text">{{detailMoment.likeNames}} 觉得很暖</text>
+        </view>
+        <view class="detail-comments">
+          <view class="section-head">
+            <text class="field-label">家人留言 ({{detailMoment.commentCount}})</text>
+          </view>
+          <view wx:if="{{detailMoment.comments.length}}" class="comment-list">
+            <view wx:for="{{detailMoment.comments}}" wx:for-item="c" wx:key="id" class="comment-item">
+              <view class="comment-item-head">
+                <text class="comment-author">{{c.by}}</text>
+                <text class="comment-time digit">{{c.timeLabel}}</text>
+                <button wx:if="{{c.canDelete}}" class="comment-del-btn" data-cid="{{c.id}}" bindtap="removeComment">删除</button>
+              </view>
+              <text class="comment-item-text" user-select>{{c.text}}</text>
+            </view>
+          </view>
+          <text wx:else class="muted comment-empty-tip">还没有家人留言，留一句暖心话吧</text>
+          <view class="quick-reply-row">
+            <button wx:for="{{quickComments}}" wx:key="*this" class="pill quick-reply-chip" data-text="{{item}}" bindtap="quickCommentTap">{{item}}</button>
+          </view>
+          <view class="comment-compose-bar">
+            <input class="field comment-input" maxlength="200" value="{{commentDraft}}" placeholder="写一句给宝宝或家人的话…"
+              confirm-type="send" bindinput="commentInput" bindconfirm="sendComment" />
+            <button class="primary comment-send-btn" bindtap="sendComment" disabled="{{!commentDraft}}">发送</button>
+          </view>
+        </view>
       </view>
-      <view class="footer">
+      <view wx:if="{{detailMoment.canManage}}" class="footer">
         <button class="danger" bindtap="deleteDetail">删除</button>
         <button class="primary" bindtap="editDetail">编辑记录</button>
       </view>

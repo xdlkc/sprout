@@ -1,4 +1,4 @@
-<view class="tab-shell {{large ? 'elder' : ''}} {{covered ? 'covered' : ''}}" aria-hidden="{{covered}}">
+<view class="tab-shell {{large ? 'elder' : ''}} {{covered ? 'covered' : ''}} {{viewMode === 'viewer' ? 'viewer' : ''}}" aria-hidden="{{covered}}">
   <button
     wx:for="{{tabs}}"
     wx:key="page"

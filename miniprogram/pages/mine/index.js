@@ -8,10 +8,10 @@ const media = require('../../utils/media')
 const { getVersionInfo } = require('../../utils/version')
 
 const HIGHLIGHTS = [
-  '真机实时流式思考与输出：新增 HTTP 长轮询流式任务与 DeepSeek 思考兼容，告别直出等待',
-  '真实快捷记录与语音复核：移除未确认默认值与硬编码奶量进度条，异常体温与奶量醒目提示核对',
-  '透明云同步状态：实时展示待上传记录与照片数、错误分类原因与一键重试',
-  '前置儿科安全分诊：芽芽助手在调用模型前优先识别急症红旗，并对齐 14 天节律分析窗口'
+  '照护 / 关爱双视角切换：祖辈身份默认进入 3 槽「近况 · 相册 · 我的」关爱视角，与字体大小独立可调',
+  '关爱视角近况首页：实时状态头卡、6 图成长相册卡、身高体重与疫苗卡、只读动态流（隐藏私密便照与删改按钮）及一键今日语音播报',
+  '原生底栏相册与照片墙：新增按月照片墙网格与全相册滑动预览，支持家人点赞与暖心留言，关爱视角仅允许管理本人发布的照片',
+  '统一后勤页签：月子餐与物品登记页内无刷新秒切，腾出原生底栏席位直达成长相册'
 ]
 
 const VOLUME_OPTIONS = ws.volumes.map((ml) => ({ ml, label: ml + ' ml' }))
@@ -57,6 +57,7 @@ const pageDef = create(4, {
     babyProfiles: [],
     prefs: {
       large: false,
+      viewMode: 'caregiver',
       haptic: true,
       defaultBottleMl: 120,
       defaultFilter: ws.filters[0]
@@ -90,6 +91,12 @@ const pageDef = create(4, {
       prefs: { ...space.member.prefs },
       autoSpeak: Boolean(wb.autoSpeak),
       versionInfo: getVersionInfo()
+    }
+  },
+  prefViewModeTap(e) {
+    const nextMode = e?.currentTarget?.dataset?.mode === 'viewer' ? 'viewer' : 'caregiver'
+    if (nextMode !== this.data.viewMode) {
+      this.run(() => store.viewMode(nextMode), nextMode === 'viewer' ? '已切换为关爱视角' : '已切换为照护视角')
     }
   },
   prefSizeTap(e) {
@@ -142,13 +149,7 @@ const baseOpenAgent = pageDef.openAgent
 
 pageDef.syncBar = function () {
   const bar = this.getTabBar && this.getTabBar()
-  if (bar) {
-    bar.setData({
-      selected: 4,
-      large: store.load().large,
-      covered: Boolean(this.data.sheet)
-    })
-  }
+  if (bar?.sync) bar.sync()
 }
 
 pageDef.openFamily = function () {

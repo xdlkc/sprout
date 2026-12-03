@@ -95,11 +95,16 @@ test('structural checks reject broken native project fixtures', async (t) => {
       app.pages = app.pages.filter((p) => p !== 'pages/nursing/index')
       return JSON.stringify(app)
     }, /亲喂子页面/],
-    ['require the moments subpage', 'miniprogram/app.json', (x) => {
+    ['require the inventory subpage', 'miniprogram/app.json', (x) => {
+      const app = JSON.parse(x)
+      app.pages = app.pages.filter((p) => p !== 'pages/inventory/index')
+      return JSON.stringify(app)
+    }, /物品登记子页面/],
+    ['require the moments tab page', 'miniprogram/app.json', (x) => {
       const app = JSON.parse(x)
       app.pages = app.pages.filter((p) => p !== 'pages/moments/index')
       return JSON.stringify(app)
-    }, /成长记录子页面/],
+    }, /缺少主页签|tabBar/],
     ['require the assistant subpage', 'miniprogram/app.json', (x) => {
       const app = JSON.parse(x)
       app.pages = app.pages.filter((p) => p !== 'pages/agent/index')

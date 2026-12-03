@@ -3,7 +3,9 @@ const store = require('../../utils/store')
 const family = require('../../utils/family')
 const rec = require('../../utils/records')
 const forecast = require('../../utils/forecast')
-const { previewPhotos } = require('../../utils/media')
+const viewer = require('../../utils/viewer')
+const agent = require('../../utils/agent')
+const { previewPhotos, toast } = require('../../utils/media')
 const timers = require('../../utils/timers')
 const { openNursing, runTimer } = require('../../utils/timer-page')
 const { dateKey, days, prettyDay } = require('../../utils/date')
@@ -25,10 +27,16 @@ Page(
       statIndex: 0,
       timers: [],
       rows: [],
-      forecast: { isToday: false }
+      forecast: { isToday: false },
+      viewerSummary: null,
+      briefLoading: false,
+      briefSpeaking: false
     },
     view(b, day) {
       this._forecastAt = Date.now()
+      const briefScope = b.id + ':' + day
+      if (this._briefScope && this._briefScope !== briefScope) this.stopBrief()
+      this._briefScope = briefScope
       const s = rec.stats(b, day)
       const values = [s.ml, s.breast, s.poop + ' / ' + s.pee, s.sleep]
       const moments = rec.recentMoments(b.records), latest = moments[0]
@@ -64,11 +72,17 @@ Page(
         })),
         timers: Object.values(b.timers).map((t) => timers.display(t)),
         forecast: forecast.predict(b, day),
+        viewerSummary: viewer.buildViewerSummary(b, day),
         rows: rec.filterDay(b, day, this.data.filter)
       }
     },
     shown() {
-      this.hidden()
+      clearInterval(this._interval)
+      const briefScope = (this.data.babyId || '') + ':' + (this.data.day || '')
+      if (this._briefScope && this._briefScope !== briefScope) {
+        this.stopBrief()
+        this._briefScope = briefScope
+      }
       if (family.needsMediaSync()) family.sync()
       this._forecastAt = Date.now()
       this._interval = setInterval(() => {
@@ -99,6 +113,119 @@ Page(
     },
     hidden() {
       clearInterval(this._interval)
+      this.stopBrief()
+    },
+    stopBrief() {
+      this._briefToken = (this._briefToken || 0) + 1
+      const audio = this._briefAudio
+      this._briefAudio = null
+      if (audio) {
+        try { audio.offCanplay?.() } catch (_) {}
+        try { audio.offPlay?.() } catch (_) {}
+        try { audio.offEnded?.() } catch (_) {}
+        try { audio.offStop?.() } catch (_) {}
+        try { audio.offError?.() } catch (_) {}
+        try { audio.stop?.() } catch (_) {}
+        try { audio.destroy?.() } catch (_) {}
+      }
+      if (this.data.briefLoading || this.data.briefSpeaking) {
+        this.setData({ briefLoading: false, briefSpeaking: false })
+      }
+    },
+    async toggleDailyBrief() {
+      if (this.data.briefSpeaking || this.data.briefLoading) {
+        this.stopBrief()
+        return
+      }
+      const text = this.data.viewerSummary?.speechText
+      if (!text) {
+        toast('暂无可播报内容')
+        return
+      }
+      if (!wx.createInnerAudioContext) {
+        toast('当前环境暂不支持语音播报')
+        return
+      }
+      this.stopBrief()
+      const token = this._briefToken
+      const babyId = this.data.babyId || ''
+      const day = this.data.day || ''
+      const cacheKey = `${babyId}:${day}:${text}`
+      if (!this._briefClips) this._briefClips = new Map()
+      let src = this._briefClips.get(cacheKey) || ''
+      if (src && agent.hasCachedSpeech && !agent.hasCachedSpeech(src)) {
+        this._briefClips.delete(cacheKey)
+        src = ''
+      }
+      if (!src) {
+        this.setData({ briefLoading: true })
+        try {
+          src = await agent.synthesizeSpeech(text, 'brief-' + babyId + '-' + day)
+          if (token !== this._briefToken) return
+          this._briefClips.set(cacheKey, src)
+        } catch (err) {
+          if (token !== this._briefToken) return
+          this.setData({ briefLoading: false, briefSpeaking: false })
+          const msg = err?.message && /[\u4e00-\u9fff]/.test(err.message)
+            ? err.message
+            : '语音播报暂不可用，请检查网络或配置'
+          toast(msg)
+          return
+        }
+      }
+      if (token !== this._briefToken) return
+      try {
+        wx.setInnerAudioOption?.({ obeyMuteSwitch: false, speakerOn: true, fail() {} })
+      } catch (_) {}
+      const audio = wx.createInnerAudioContext()
+      audio.obeyMuteSwitch = false
+      audio.speakerOn = true
+      this._briefAudio = audio
+      let started = false
+      const finish = (failed = false, err = null) => {
+        if (this._briefAudio !== audio) return
+        this._briefAudio = null
+        try { audio.offCanplay?.() } catch (_) {}
+        try { audio.offPlay?.() } catch (_) {}
+        try { audio.offEnded?.() } catch (_) {}
+        try { audio.offStop?.() } catch (_) {}
+        try { audio.offError?.() } catch (_) {}
+        try { audio.destroy?.() } catch (_) {}
+        if (token === this._briefToken && (this.data.briefLoading || this.data.briefSpeaking)) {
+          this.setData({ briefLoading: false, briefSpeaking: false })
+        }
+        if (failed) {
+          this._briefClips?.delete(cacheKey)
+          agent.dropCachedSpeech?.(src)
+          const detail = err?.errMsg || err?.message || ''
+          toast(/10003|10004|file|format|decode/i.test(detail)
+            ? '语音文件异常，请再点一次重试'
+            : '语音播报暂不可用，请检查网络或配置')
+        }
+      }
+      audio.onPlay?.(() => {
+        if (token !== this._briefToken || this._briefAudio !== audio) return
+        started = true
+        if (this.data.briefLoading || !this.data.briefSpeaking) {
+          this.setData({ briefLoading: false, briefSpeaking: true })
+        }
+      })
+      audio.onCanplay?.(() => {
+        if (!started && token === this._briefToken && this._briefAudio === audio) {
+          started = true
+          try { audio.play?.() } catch (_) {}
+        }
+      })
+      audio.onEnded?.(() => finish(false))
+      audio.onStop?.(() => finish(false))
+      audio.onError?.((err) => finish(true, err))
+      this.setData({ briefLoading: false, briefSpeaking: true })
+      audio.src = src
+      try {
+        audio.play()
+      } catch (err) {
+        finish(true, err)
+      }
     },
     openForecast() {
       this._forecastAt = Date.now()
@@ -107,16 +234,35 @@ Page(
       })
     },
     openMoments(e) {
-      wx.navigateTo({ url: '/pages/moments/index' + (e.currentTarget.dataset.compose ? '?compose=1' : '') })
+      const app = getApp()
+      app.globalData.momentsReturnTab = 'home'
+      if (e?.currentTarget?.dataset?.compose) app.globalData.momentsIntent = { compose: true }
+      wx.switchTab({ url: '/pages/moments/index' })
     },
     previewHomeMoment(e) {
-      const target = e.currentTarget.dataset
+      const target = e.currentTarget.dataset || {}
       const row = store.baby().records.find((r) => r.id === target.id && r.type === 'moment')
       if (!row) return
       const described = rec.describe(row)
-      if (described.unresolved?.[Number(target.index)]) {
-        wx.navigateTo({ url: '/pages/moments/index?edit=' + encodeURIComponent(row.id) })
+      const index = Number(target.index)
+      if (described.unresolved?.[index]) {
+        if (this.data.isViewer) {
+          toast('该照片暂未同步完成')
+          return
+        }
+        const app = getApp()
+        app.globalData.momentsIntent = { edit: row.id }
+        app.globalData.momentsReturnTab = 'home'
+        wx.switchTab({ url: '/pages/moments/index' })
         return
+      }
+      if (String(target.album) === '1') {
+        const urls = this.data.viewerSummary?.album?.allPhotoUrls || []
+        const src = described.photos?.[index] || target.src
+        if (src && urls.length) {
+          wx.previewImage({ current: src, urls })
+          return
+        }
       }
       previewPhotos([described], target)
     },

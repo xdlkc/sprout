@@ -134,6 +134,17 @@ function init() {
   }
   openDirectory(!settings.env)
 }
+function normalizeViewMode(member) {
+  return ws.viewModes.includes(member?.prefs?.viewMode)
+    ? member.prefs.viewMode
+    : ws.elder(member?.role) ? 'viewer' : 'caregiver'
+}
+function withNormalizedMember(member) {
+  if (!member) return member
+  const viewMode = normalizeViewMode(member)
+  if (member.prefs?.viewMode === viewMode) return member
+  return { ...member, prefs: { ...member.prefs, viewMode } }
+}
 function active() {
   init()
   const code = account().active,
@@ -141,11 +152,11 @@ function active() {
   if (!space || !space.profiles[dir.identity]) throw Error('本机家庭手记不完整')
   const local = dir.identity === settings.device && !space.linked
   const memberId = local && space.localMember ? space.localMember : dir.identity
-  return { code, space, memberId, local, me: space.profiles[memberId] }
+  return { code, space, memberId, local, me: withNormalizedMember(space.profiles[memberId]) }
 }
 function load() {
   const { space, me } = active()
-  return { ...space.snapshot, active: space.activeBaby, large: me.prefs.large }
+  return { ...space.snapshot, active: space.activeBaby, large: me.prefs.large, viewMode: normalizeViewMode(me) }
 }
 // Only fixed messages and codes leave this boundary; transport errors can contain credentials.
 function classifySyncError(err) {

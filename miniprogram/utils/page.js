@@ -19,6 +19,8 @@ function create(tab, page) {
       birth: '',
       babyName: '',
       large: false,
+      viewMode: 'caregiver',
+      isViewer: false,
       sheet: '',
       sheetTitle: '',
       quickPreferToday: false,
@@ -79,12 +81,7 @@ function create(tab, page) {
     },
     syncBar() {
       const bar = this.getTabBar && this.getTabBar()
-      if (bar)
-        bar.setData({
-          selected: [0, 1, 3, 4][tab],
-          large: store.load().large,
-          covered: Boolean(this.data.sheet)
-        })
+      if (bar?.sync) bar.sync()
     },
     refresh(fromSync) {
       const b = store.baby(), space = family.info()
@@ -112,6 +109,9 @@ function create(tab, page) {
       const day = selected < b.birth ? b.birth : selected > today ? today : selected
       getApp().globalData.day = day
       this._profileId = b.id
+      const state = store.load()
+      const viewMode = state.viewMode || 'caregiver'
+      const isViewer = viewMode === 'viewer'
       this.setData({
         space,
         day,
@@ -119,7 +119,9 @@ function create(tab, page) {
         babyName: b.name,
         demo: Boolean(b.demo),
         birth: b.birth,
-        large: store.load().large,
+        large: state.large,
+        viewMode,
+        isViewer,
         today,
         dateLabel: prettyDay(day),
         ...page.view.call(this, b, day)
@@ -271,10 +273,11 @@ function create(tab, page) {
           getApp().globalData.day = logDay
           this.setData({ day: logDay })
         }
-        wx.navigateTo({
-          url: route('moments') + (id ? '?edit=' + encodeURIComponent(id) : '?compose=1'),
-          success: () => { if (this.data.sheet) this.closeSheet() }
-        })
+        const global = getApp().globalData
+        global.momentsIntent = id ? { edit: id } : { compose: true }
+        global.momentsReturnTab = (this.route && this.route.split('/')[1]) || 'home'
+        if (this.data.sheet) this.closeSheet()
+        wx.switchTab({ url: route('moments') })
         return
       }
       if (type === 'breast') {
@@ -303,8 +306,8 @@ function create(tab, page) {
         day: this.data.day
       }
       this.closeSheet()
-      if (tab === 3) this.onShow()
-      else wx.switchTab({ url: route('inventory') })
+      if (this.route === 'pages/inventory/index') this.onShow()
+      else wx.navigateTo({ url: route('inventory') })
     },
     saved(e) {
       const detail = e?.detail || {}
@@ -326,6 +329,7 @@ function create(tab, page) {
       media.toast(hint)
     },
     recordAction(e) {
+      if (this.data.isViewer) return
       const { action, id } = e.detail
       const r = store.baby().records.find((record) => record.id === id)
       if (!r) return

@@ -21,7 +21,7 @@ const fresh = () =>
       ]
     }
   )
-const prefs = { large: true, haptic: false, defaultBottleMl: 150, defaultFilter: '喝奶' }
+const prefs = { large: true, viewMode: 'viewer', haptic: false, defaultBottleMl: 150, defaultFilter: '喝奶' }
 test('moment galleries sign only distinct family files and reject malformed or oversized galleries atomically', async () => {
   const api = service(), familyCode = 'ABCD2345'
   const file = (n) => 'cloud://' + testCloudConfig.envId + '/anxinya/' + familyCode + '/anxinya-' + n + '.jpg'

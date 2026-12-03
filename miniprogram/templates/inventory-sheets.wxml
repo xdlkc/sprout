@@ -1,0 +1,335 @@
+<block wx:if="{{sheet === 'item'}}">
+  <view class="group">
+    <text class="field-label">京东 / 淘宝分享链接或口令（支持多条批量粘贴）</text>
+    <view>
+      <textarea
+        class="field fill import-box"
+        auto-height
+        show-confirm-bar="{{false}}"
+        adjust-position="{{false}}"
+        value="{{importText}}"
+        placeholder="粘贴【京东】分享文案、item.jd.com 链接或口令，多条可换行或空格分隔"
+        maxlength="8000"
+        bindinput="importInput"
+        bindconfirm="paste"
+        confirm-type="done"
+      />
+      <view class="actions member-edit">
+        <button class="tool smart-paste" bindtap="paste" disabled="{{resolvingJd}}">{{resolvingJd ? '识别中…' : '智能识别'}}</button>
+        <button class="tool clipboard-paste" bindtap="clipboardPaste">读取剪贴板</button>
+        <button class="tool" bindtap="jdExample">京东示例</button>
+      </view>
+    </view>
+  </view>
+  <block wx:if="{{batchItems.length}}">
+    <view class="group batch-preview">
+      <view class="between batch-head">
+        <text class="field-label batch-count">已识别 {{batchItems.length}} 件物品</text>
+        <button class="tool batch-clear" bindtap="clearBatchItems">返回单件编辑</button>
+      </view>
+      <view wx:for="{{batchItems}}" wx:key="uid" class="row batch-row">
+        <view class="fill batch-main">
+          <view class="batch-title">{{item.brand ? item.brand + ' · ' : ''}}{{item.name}}</view>
+          <view class="muted batch-meta">{{item.cat}} · {{item.spec}} · {{item.consumable ? '消耗品' : '耐用品'}}</view>
+        </view>
+        <button
+          class="icon-btn batch-remove"
+          aria-label="移除此项"
+          data-uid="{{item.uid}}"
+          bindtap="removeBatchItem"
+        >
+          <image class="icon sm" src="{{ui.close}}" />
+        </button>
+      </view>
+    </view>
+    <view class="footer">
+      <button class="primary batch-save" disabled="{{resolvingJd}}" bindtap="saveBatchItems">
+        {{resolvingJd ? '识别中…' : '批量保存 ' + batchItems.length + ' 件物品'}}
+      </button>
+    </view>
+  </block>
+  <block wx:else>
+    <choice-group
+      label="品类"
+      field="cat"
+      choices="{{itemCats}}"
+      value="{{itemDraft.cat}}"
+      bind:choose="itemField"
+    />
+    <view class="group preset-box">
+      <text class="field-label">常用{{itemDraft.cat}}一键填入</text>
+      <view class="actions preset-chips">
+        <button
+          wx:for="{{catPresets}}"
+          wx:key="label"
+          class="tool preset-chip {{itemDraft.name === item.name ? 'on' : ''}}"
+          data-index="{{index}}"
+          bindtap="catPresetTap"
+        >
+          {{item.label}}
+        </button>
+      </view>
+    </view>
+    <view class="two group">
+      <view>
+        <text class="field-label">品牌</text>
+        <input
+          class="field"
+          type="text"
+          value="{{itemDraft.brand}}"
+          data-field="brand"
+          placeholder="{{itemDraft.cat === '奶粉' ? '必填，如爱他美' : '选填，如好孩子 / 贝亲'}}"
+          adjust-position="{{false}}"
+          bindinput="itemField"
+          maxlength="32"
+        />
+      </view>
+      <view>
+        <text class="field-label">名称</text>
+        <input
+          class="field"
+          type="text"
+          value="{{itemDraft.name}}"
+          data-field="name"
+          placeholder="如婴儿推车、连体衣"
+          adjust-position="{{false}}"
+          bindinput="itemField"
+          maxlength="48"
+        />
+      </view>
+    </view>
+    <view wx:if="{{itemDraft.cat === '衣物床品'}}" class="group">
+      <text class="field-label">衣物尺码（选填，再次点击可取消）</text>
+      <view class="chip-group">
+        <button
+          wx:for="{{clothingSizes}}"
+          wx:key="*this"
+          class="pill soft {{itemDraft.clothSize === item ? 'on' : ''}}"
+          data-size="{{item}}"
+          bindtap="clothSizeTap"
+        >
+          {{item}}
+        </button>
+      </view>
+    </view>
+    <view class="two group">
+      <view>
+        <text class="field-label">单件规格</text>
+        <input
+          class="field"
+          type="digit"
+          value="{{itemDraft.size}}"
+          data-field="size"
+          adjust-position="{{false}}"
+          bindinput="itemField"
+        />
+      </view>
+      <view>
+        <text class="field-label">单位</text>
+        <view wx:if="{{itemDraft.cat === '奶粉'}}" class="field">g</view>
+        <picker wx:else range="{{units}}" value="{{unitIndex}}" bindchange="unitPick">
+          <view class="field picker-field">
+            <text>{{itemDraft.unit}}</text>
+            <image class="icon-chevron" src="{{ui.down}}" mode="aspectFit" />
+          </view>
+        </picker>
+      </view>
+    </view>
+    <block wx:if="{{itemDraft.cat === '奶粉'}}">
+      <view class="two">
+        <view>
+          <text class="field-label">每勺水量（ml）</text>
+          <input
+            class="field"
+            type="digit"
+            value="{{itemDraft.ratio}}"
+            data-field="ratio"
+            adjust-position="{{false}}"
+            bindinput="itemField"
+          />
+        </view>
+        <view>
+          <text class="field-label">每勺克数（g）</text>
+          <input
+            class="field"
+            type="digit"
+            value="{{itemDraft.scoop}}"
+            data-field="scoop"
+            adjust-position="{{false}}"
+            bindinput="itemField"
+          />
+        </view>
+      </view>
+    </block>
+    <block wx:if="{{itemDraft.cat === '纸尿裤'}}">
+      <choice-group
+        label="尺码"
+        field="diaperSize"
+        choices="{{diapers}}"
+        value="{{itemDraft.diaperSize}}"
+        bind:choose="itemField"
+      />
+      <view>
+        <text class="field-label">包装体重上限（kg）</text>
+        <input
+          class="field"
+          type="digit"
+          value="{{itemDraft.maxWeight}}"
+          data-field="maxWeight"
+          adjust-position="{{false}}"
+          bindinput="itemField"
+        />
+      </view>
+    </block>
+    <view class="group">
+      <text class="field-label">数量（{{itemDraftConsumable || itemDraft.size > 1 ? '件' : itemDraft.unit}}）</text>
+      <view class="row">
+        <button class="square" data-by="-1" bindtap="qtyStep">−</button>
+        <input
+          class="field fill"
+          type="number"
+          value="{{itemDraft.qty}}"
+          data-field="qty"
+          bindinput="itemField"
+          adjust-position="{{false}}"
+        />
+        <button class="square" data-by="1" bindtap="qtyStep">＋</button>
+      </view>
+    </view>
+    <view wx:if="{{itemDraftConsumable}}">
+      <text class="field-label">当前余量（{{itemDraft.unit}}）</text>
+      <input
+        class="field stock-remaining"
+        type="digit"
+        value="{{itemDraft.remaining}}"
+        data-field="remaining"
+        adjust-position="{{false}}"
+        bindinput="itemField"
+      />
+    </view>
+    <view class="between group stock-opened">
+      <text>{{itemDraftConsumable ? '已开封' : '在用（已启用）'}}</text>
+      <switch
+        checked="{{itemDraft.opened}}"
+        color="#306650"
+        data-field="opened"
+        bindchange="itemField"
+      />
+    </view>
+    <date-field
+      wx:if="{{itemDraft.opened}}"
+      label="{{itemDraftConsumable ? '开封日期' : '启用日期'}}"
+      journal
+      end="{{today}}"
+      value="{{itemDraft.openDate}}"
+      data-field="openDate"
+      bind:change="itemField"
+    />
+    <button id="item-options" class="tool more-fields" bindtap="toggleMoreFields" aria-expanded="{{moreFields}}">
+      <text>更多选填项</text>
+      <image class="icon-chevron" src="{{moreFields ? ui.up : ui.down}}" mode="aspectFit" />
+    </button>
+    <block wx:if="{{moreFields}}">
+      <view wx:if="{{itemDraft.cat === '奶粉'}}" class="group">
+        <text class="field-label">包装标注温度（℃，选填）</text>
+        <input
+          class="field"
+          type="digit"
+          value="{{itemDraft.temp}}"
+          data-field="temp"
+          adjust-position="{{false}}"
+          bindinput="itemField"
+        />
+      </view>
+      <view class="group">
+        <view>
+          <text class="field-label">购买链接或口令</text>
+          <input
+            class="field"
+            type="text"
+            value="{{itemDraft.url}}"
+            data-field="url"
+            adjust-position="{{false}}"
+            bindinput="itemField"
+            maxlength="1500"
+            placeholder="https://… 或口令"
+          />
+        </view>
+      </view>
+      <view class="two group">
+        <view>
+          <text class="field-label">购买价（元）</text>
+          <input
+            class="field"
+            type="digit"
+            value="{{itemDraft.price}}"
+            data-field="price"
+            adjust-position="{{false}}"
+            bindinput="itemField"
+            placeholder="选填"
+          />
+        </view>
+        <view>
+          <text class="field-label">补货提醒阈值（{{itemDraft.unit}}）</text>
+          <input
+            class="field"
+            type="digit"
+            value="{{itemDraft.minStock}}"
+            data-field="minStock"
+            adjust-position="{{false}}"
+            bindinput="itemField"
+            placeholder="选填"
+          />
+        </view>
+      </view>
+      <view class="group">
+        <text class="field-label">备注</text>
+        <input
+          class="field"
+          type="text"
+          value="{{itemDraft.note}}"
+          data-field="note"
+          adjust-position="{{false}}"
+          bindinput="itemField"
+          maxlength="100"
+          placeholder="如存放位置、适用季节等"
+        />
+      </view>
+    </block>
+    <view class="footer"><button class="primary" bindtap="saveItem">保存物品</button></view>
+  </block>
+</block>
+<block wx:if="{{sheet === 'buy'}}">
+  <view class="panel">
+    <text class="h3">{{selectedItem.brand ? selectedItem.brand + ' · ' : ''}}{{selectedItem.name}}</text>
+    <view class="link-text"><text user-select>{{selectedItem.url || '待添加购买链接'}}</text></view>
+  </view>
+  <view wx:if="{{selectedItem.platform === '京东'}}" class="footer">
+    <button class="primary open-jd" bindtap="openJd">打开京东小程序</button>
+    <button class="secondary" bindtap="copyLink">复制京东链接</button>
+  </view>
+  <view wx:else class="footer">
+    <button class="secondary" data-id="{{selectedItem.id}}" bindtap="itemEdit">编辑链接</button>
+    <button wx:if="{{selectedItem.url}}" class="primary" bindtap="copyLink">复制链接 / 口令</button>
+  </view>
+</block>
+<block wx:if="{{sheet === 'restock'}}">
+  <text class="h3">{{selectedItem.brand ? selectedItem.brand + ' · ' : ''}}{{selectedItem.name}}</text>
+  <number-control
+    label="补货数量"
+    unit="件"
+    min="{{1}}"
+    max="{{30}}"
+    value="{{restockQty}}"
+    bind:change="restockChange"
+  />
+  <text class="muted">每件 {{selectedItem.size}} {{selectedItem.unit}}</text>
+  <view class="footer"><button class="primary" bindtap="restockSave">确认补货</button></view>
+</block>
+<block wx:if="{{sheet === 'deleteItem'}}">
+  <view class="panel">{{selectedItem.brand ? selectedItem.brand + ' · ' : ''}}{{selectedItem.name}}</view>
+  <view class="footer">
+    <button class="secondary" bindtap="closeSheet">保留</button>
+    <button class="danger" bindtap="deleteItem">确认删除</button>
+  </view>
+</block>

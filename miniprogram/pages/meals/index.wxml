@@ -18,7 +18,8 @@
     />
     <view class="page-body">
       <include src="../../templates/logistics-switch.wxml" />
-      <view class="page-toolbar">
+      <block wx:if="{{logisticsTab === 'meals'}}">
+        <view class="page-toolbar">
         <include src="../../templates/date-stepper.wxml" />
         <button class="tool agent-entry" data-scene="meals" bindtap="openAgent">AI识餐</button>
       </view>
@@ -142,6 +143,10 @@
         <image class="icon sm" src="{{ui.alert}}" />
         母乳敏源关联提示 ›
       </button>
+      </block>
+      <block wx:else>
+        <include src="../../templates/inventory-body.wxml" />
+      </block>
     </view>
     <bottom-sheet visible="{{!!sheet}}" title="{{sheetTitle}}" large="{{large}}" bind:dismiss="closeSheet">
       <include src="../../templates/journal.wxml" />
@@ -280,6 +285,7 @@
           <view class="muted">{{item.date}} {{item.slot}} → {{item.when}}</view>
         </view>
       </view>
+      <include src="../../templates/inventory-sheets.wxml" />
     </bottom-sheet>
   </block>
 </view>

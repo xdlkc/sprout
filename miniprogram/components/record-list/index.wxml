@@ -1,4 +1,4 @@
-<view class="list">
+<view class="list {{readonly ? 'readonly' : ''}}">
   <view wx:for="{{rows}}" wx:key="id" class="record">
     <button class="stamp digit" data-id="{{item.id}}" data-action="edit" bindtap="action">
       <view class="bullet" style="background:{{visuals[item.type].tone}}"></view>
@@ -18,7 +18,7 @@
         </view>
       </button>
       <button
-        wx:if="{{item.photo}}"
+        wx:if="{{item.photo && !(readonly && item.private)}}"
         class="thumb"
         data-id="{{item.id}}"
         data-action="privacy"
@@ -37,10 +37,11 @@
       >
         <image class="icon sm" src="{{ui.wave}}" />
       </button>
-      <button class="icon-btn" aria-label="编辑" data-id="{{item.id}}" data-action="edit" bindtap="action">
+      <button wx:if="{{!readonly}}" class="icon-btn" aria-label="编辑" data-id="{{item.id}}" data-action="edit" bindtap="action">
         <image class="icon sm" src="{{ui.pencil}}" />
       </button>
       <button
+        wx:if="{{!readonly}}"
         class="icon-btn"
         aria-label="删除"
         data-id="{{item.id}}"
@@ -53,7 +54,7 @@
       <view wx:if="{{item.photos && item.photos.length}}" class="moment-thumbs">
         <view wx:for="{{item.photoIndexes}}" wx:for-item="i" wx:key="*this" class="moment-thumb"
           data-id="{{item.id}}" data-index="{{i}}" catchtap="preview" aria-role="button" aria-label="预览第 {{i + 1}} 张照片">
-          <view wx:if="{{item.unresolved[i]}}" class="photo-missing photo-missing-sm"><text>点此补选照片</text></view>
+          <view wx:if="{{item.unresolved[i]}}" class="photo-missing photo-missing-sm"><text>{{readonly ? '照片同步中' : '点此补选照片'}}</text></view>
           <image wx:else class="moment-photo" src="{{item.photos[i]}}" mode="aspectFill" />
         </view>
       </view>

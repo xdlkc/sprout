@@ -56,12 +56,14 @@
   <choice-group label="我的家庭身份" id="member-roles" field="role" choices="{{roles}}" value="{{memberDraft.role}}" bind:choose="memberField" />
   <text class="field-label">显示称呼（选填）</text>
   <input class="field" value="{{memberDraft.nickname}}" maxlength="16" placeholder="{{memberDraft.role}}" bindinput="memberField" adjust-position="{{false}}" />
+  <view wx:if="{{memberDraft.prefs.viewMode === 'viewer'}}" class="muted">加入后将默认开启「关爱视角」（大字、宝宝近况与相册优先），随时可在「我的」切换</view>
   <view class="footer"><button class="primary save-member" disabled="{{familyBusy || !preview || preview.familyCode !== inviteCode}}" bindtap="saveMember">确认加入家庭</button></view>
 </block>
 <block wx:elif="{{sheet === 'memberPrefs'}}">
   <choice-group label="我的家庭身份" id="member-roles" field="role" choices="{{roles}}" value="{{memberDraft.role}}" bind:choose="memberField" />
   <text class="field-label">显示称呼</text>
   <input class="field" value="{{memberDraft.nickname}}" maxlength="16" placeholder="{{memberDraft.role}}" bindinput="memberField" adjust-position="{{false}}" />
+  <choice-group label="使用视角" id="member-view-modes" field="viewMode" choices="{{familyViewModes}}" value="{{memberDraft.prefs.viewMode === 'viewer' ? familyViewModes[1] : familyViewModes[0]}}" segmented bind:choose="memberField" />
   <choice-group label="界面字号" field="large" choices="{{familySizes}}" value="{{memberDraft.prefs.large ? familySizes[1] : familySizes[0]}}" segmented bind:choose="memberField" />
   <view class="between"><text class="field-label">触感震动</text><switch color="#306650" checked="{{memberDraft.prefs.haptic}}" data-field="haptic" bindchange="memberField" /></view>
   <choice-group label="瓶喂快捷奶量" id="member-volumes" field="defaultBottleMl" choices="{{familyVolumes}}" value="{{memberDraft.prefs.defaultBottleMl + ' ml'}}" bind:choose="memberField" />

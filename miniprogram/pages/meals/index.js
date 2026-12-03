@@ -4,6 +4,7 @@ const family = require('../../utils/family')
 const food = require('../../utils/nutrition')
 const catalog = require('../../utils/food-catalog')
 const media = require('../../utils/media')
+const inventoryPage = require('../../utils/inventory-page')
 const { svgURI } = require('../../utils/icons')
 const { dateKey, timeKey, clamp, shift } = require('../../utils/date')
 
@@ -67,15 +68,28 @@ Page(
       // Cards, tabs, search results and selections share one image table across the view bridge.
       foodIcons: catalog.foods.map((preset) => preset.icon).concat(catalog.iconFor('')),
       foodQuery: '',
-      mealCombos: []
+      mealCombos: [],
+      ...inventoryPage.data
     },
     shown() {
       const app = typeof getApp === 'function' && getApp()
-      if (app?.globalData) app.globalData.lastLogisticsTab = 'meals'
+      const last = app?.globalData?.lastLogisticsTab
+      if (last === 'meals' || last === 'inventory') {
+        if (last !== this.data.logisticsTab) {
+          this.setData({ logisticsTab: last })
+          this.refresh()
+        }
+      } else if (app?.globalData) {
+        app.globalData.lastLogisticsTab = this.data.logisticsTab
+      }
     },
     switchLogistics(e) {
       const tab = e.currentTarget.dataset.tab
-      if (tab && tab !== this.data.logisticsTab) wx.switchTab({ url: '/pages/' + tab + '/index' })
+      if (!tab || tab === this.data.logisticsTab) return
+      const app = typeof getApp === 'function' && getApp()
+      if (app?.globalData) app.globalData.lastLogisticsTab = tab
+      this.setData({ logisticsTab: tab })
+      this.refresh()
     },
     view(b, day) {
       const d = store.dayData(b, day)
@@ -92,6 +106,7 @@ Page(
         }
       })
       return {
+        ...inventoryPage.viewInventory.call(this, b),
         delivery: b.delivery,
         stage: b.stage,
         advice: food.advice(b.delivery, b.stage),
@@ -106,6 +121,7 @@ Page(
           .map((r) => ({ ...r, key: r.date + r.slot + r.id, when: dateKey(r.at) + ' ' + timeKey(r.at) }))
       }
     },
+    ...inventoryPage.methods,
     preference(e) {
       const { field, value } = e.currentTarget.dataset
       this.run(() => store.transact((b) => { b[field] = value }), '', false)

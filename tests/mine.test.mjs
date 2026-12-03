@@ -5,7 +5,7 @@ import { runtime, personal, tap, change } from './runtime.mjs'
 import { service, connectPg } from './cloud-runtime.mjs'
 import { renderer } from './templates.mjs'
 
-test('five-slot custom-tab-bar remembers lastLogisticsTab and switches instantly between Meals and Inventory', (t) => {
+test('five-slot custom-tab-bar remembers lastLogisticsTab and switches in-place between Meals and Inventory', (t) => {
   const h = runtime(t)
   personal(h, '小芽')
   const view = renderer(h)
@@ -32,38 +32,40 @@ test('five-slot custom-tab-bar remembers lastLogisticsTab and switches instantly
   assert.equal(meals.getTabBar().data.selected, 3)
   assert.equal(h.app.globalData.lastLogisticsTab, 'meals')
 
-  // Segmented logistics-switch jumps from Meals to Inventory with zero page-stack growth
+  // Segmented logistics-switch toggles from Meals to Inventory in-place with zero page-stack growth
   view.find(meals, (n) => n.dataset.tab === 'inventory' && n.events.tap).fire()
-  const inv = h.current()
-  assert.equal(inv.route, 'pages/inventory/index')
-  assert.equal(inv.data.logisticsTab, 'inventory')
-  assert.equal(inv.getTabBar().data.selected, 3)
+  assert.equal(h.current(), meals)
+  assert.equal(meals.data.logisticsTab, 'inventory')
+  assert.equal(meals.getTabBar().data.selected, 3)
   assert.equal(h.app.globalData.lastLogisticsTab, 'inventory')
   assert.equal(getCurrentPages().length, 1)
 
-  // Tapping logistics while already on Inventory is a no-op
-  inv.getTabBar().tap(tap({ page: 'logistics' }))
-  assert.equal(h.current(), inv)
+  // Tapping logistics while already on Logistics is a no-op
+  meals.getTabBar().tap(tap({ page: 'logistics' }))
+  assert.equal(h.current(), meals)
 
   // Switching to Mine highlights slot 4, and tapping logistics remembers Inventory
-  inv.getTabBar().tap(tap({ page: 'mine' }))
+  meals.getTabBar().tap(tap({ page: 'mine' }))
   const mine = h.current()
   assert.equal(mine.route, 'pages/mine/index')
   assert.equal(mine.getTabBar().data.selected, 4)
 
   mine.getTabBar().tap(tap({ page: 'logistics' }))
-  assert.equal(h.current(), inv)
-  assert.equal(inv.getTabBar().data.selected, 3)
+  assert.equal(h.current(), meals)
+  assert.equal(meals.data.logisticsTab, 'inventory')
+  assert.equal(meals.getTabBar().data.selected, 3)
 
   // Switching back to Meals via segmented control updates remembered logistics tab
-  view.find(inv, (n) => n.dataset.tab === 'meals' && n.events.tap).fire()
+  view.find(meals, (n) => n.dataset.tab === 'meals' && n.events.tap).fire()
   assert.equal(h.current(), meals)
+  assert.equal(meals.data.logisticsTab, 'meals')
   assert.equal(h.app.globalData.lastLogisticsTab, 'meals')
   meals.getTabBar().tap(tap({ page: 'trends' }))
   assert.equal(h.current().route, 'pages/trends/index')
   assert.equal(h.current().getTabBar().data.selected, 1)
   h.current().getTabBar().tap(tap({ page: 'logistics' }))
   assert.equal(h.current(), meals)
+  assert.equal(meals.data.logisticsTab, 'meals')
 
   // Center + quick-entry works directly from Mine and saves to today's journal
   meals.getTabBar().tap(tap({ page: 'mine' }))
@@ -148,12 +150,12 @@ test('Mine manages Family Space, baby profiles, version badges and privacy contr
     s = h.util('store'),
     view = renderer(h)
 
-  assert.equal(version.APP_VERSION, '1.5.7')
+  assert.equal(version.APP_VERSION, '1.5.8')
   assert.deepEqual(version.getVersionInfo(), {
-    version: '1.5.7',
+    version: '1.5.8',
     envVersion: 'trial',
     envLabel: '体验版',
-    displayVersion: 'v1.5.7'
+    displayVersion: 'v1.5.8'
   })
   assert.deepEqual(version.getVersionInfo({ envVersion: 'develop', version: 'v1.6.0' }), {
     version: '1.6.0',
@@ -162,15 +164,15 @@ test('Mine manages Family Space, baby profiles, version badges and privacy contr
     displayVersion: 'v1.6.0'
   })
   assert.deepEqual(version.getVersionInfo({ envVersion: 'release', version: '' }), {
-    version: '1.5.7',
+    version: '1.5.8',
     envVersion: 'release',
     envLabel: '正式版',
-    displayVersion: 'v1.5.7'
+    displayVersion: 'v1.5.8'
   })
 
   const mine = h.show('mine')
   const initialCode = f.info().familyCode
-  assert.equal(mine.data.versionInfo.displayVersion, 'v1.5.7')
+  assert.equal(mine.data.versionInfo.displayVersion, 'v1.5.8')
   assert.equal(mine.data.versionInfo.envLabel, '体验版')
   assert.equal(mine.data.highlights.length, 4)
 

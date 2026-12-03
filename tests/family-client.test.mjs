@@ -6,7 +6,7 @@ import { renderer } from './templates.mjs'
 const grandma = {
   role: '奶奶',
   nickname: '阿婆',
-  prefs: { large: true, haptic: false, defaultBottleMl: 180, defaultFilter: '喝奶' }
+  prefs: { large: true, viewMode: 'viewer', haptic: false, defaultBottleMl: 180, defaultFilter: '喝奶' }
 }
 const wechatOpenid = 'openid-sprout-test-caregiver'
 const providerPath = '/auth/v1/provider/token'
@@ -531,8 +531,10 @@ test('all five tabs share an invite without a header family pill and joining app
   assert.deepEqual(memberChoiceFields(view, p), ['role'])
   chooseRole('奶奶')
   assert.equal(p.data.memberDraft.prefs.large, true)
+  assert.equal(p.data.memberDraft.prefs.viewMode, 'viewer')
   chooseRole('爸爸')
   assert.equal(p.data.memberDraft.prefs.large, false)
+  assert.equal(p.data.memberDraft.prefs.viewMode, 'caregiver')
   chooseRole('奶奶')
   assert.equal(p.data.memberDraft.nickname, '奶奶')
   view.find(p, (n) => n.tag === 'input' && n.props.placeholder === '奶奶').fire('input', { value: '' })
@@ -543,7 +545,7 @@ test('all five tabs share an invite without a header family pill and joining app
   const member = f.info().member
   assert.equal(member.role, '奶奶')
   assert.equal(member.nickname, '奶奶')
-  assert.deepEqual(member.prefs, { large: true, haptic: true, defaultBottleMl: 120, defaultFilter: '全部' })
+  assert.deepEqual(member.prefs, { large: true, viewMode: 'viewer', haptic: true, defaultBottleMl: 120, defaultFilter: '全部' })
   assert.equal(p.data.large, true)
   assert.equal(p.data.filter, 0)
   h.app.onShow({ query: { familyCode: code } })
@@ -762,7 +764,7 @@ test('two completely offline caregivers sharing a device can switch identities w
   p.openFamily()
   view.find(p, (n) => n.tag === 'button' && n.text === '添加本机照护人').fire()
   assert.equal(p.data.sheet, 'memberPrefs')
-  assert.deepEqual(memberChoiceFields(view, p), ['role', 'large', 'haptic', 'defaultBottleMl', 'defaultFilter'])
+  assert.deepEqual(memberChoiceFields(view, p), ['role', 'viewMode', 'large', 'haptic', 'defaultBottleMl', 'defaultFilter'])
   p.memberField(choice('role', '奶奶'))
   p.memberField(change('阿婆', { field: 'nickname' }))
   p.memberField(choice('defaultBottleMl', '180 ml'))

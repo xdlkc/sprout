@@ -1,7 +1,7 @@
 const store = require('../utils/store')
 const { icon } = require('../utils/icons')
 
-const tabs = [
+const caregiverTabs = [
   ['home', '日常', 'diary'],
   ['trends', '趋势', 'chart'],
   ['quick', '快速添加', 'plus'],
@@ -9,7 +9,30 @@ const tabs = [
   ['mine', '我的', 'mine']
 ]
 
-function slotForRoute(route) {
+const viewerTabs = [
+  ['home', '近况', 'diary'],
+  ['moments', '相册', 'photo'],
+  ['mine', '我的', 'mine']
+]
+
+function buildTabs(viewMode) {
+  const source = viewMode === 'viewer' ? viewerTabs : caregiverTabs
+  return source.map(([page, label, name]) => ({
+    page,
+    label,
+    image: icon(name),
+    active: icon(name, '#306650'),
+    white: icon(name, '#fffef9')
+  }))
+}
+
+function slotForRoute(route, viewMode) {
+  if (viewMode === 'viewer') {
+    if (route === 'pages/home/index') return 0
+    if (route === 'pages/moments/index') return 1
+    if (route === 'pages/mine/index') return 2
+    return -1
+  }
   if (route === 'pages/home/index') return 0
   if (route === 'pages/trends/index') return 1
   if (route === 'pages/meals/index' || route === 'pages/inventory/index') return 3
@@ -23,19 +46,14 @@ Component({
     selected: 0,
     large: false,
     covered: false,
-    tabs: tabs.map(([page, label, name]) => ({
-      page,
-      label,
-      image: icon(name),
-      active: icon(name, '#306650'),
-      white: icon(name, '#fffef9')
-    }))
+    viewMode: 'caregiver',
+    tabs: buildTabs('caregiver')
   },
   observers: {
-    'selected, large, covered'() {
+    'selected, large, covered, viewMode'() {
       const pages = typeof getCurrentPages === 'function' ? getCurrentPages() : []
       const current = pages[pages.length - 1]
-      const slot = current ? slotForRoute(current.route) : -1
+      const slot = current ? slotForRoute(current.route, this.data.viewMode) : -1
       if (slot >= 0 && this.data.selected !== slot) this.setData({ selected: slot })
     }
   },
@@ -51,16 +69,23 @@ Component({
   },
   methods: {
     sync() {
-      const pages = getCurrentPages(),
+      const pages = typeof getCurrentPages === 'function' ? getCurrentPages() : [],
         current = pages[pages.length - 1]
       if (!current) return
-      const index = slotForRoute(current.route)
-      if (index >= 0) {
-        try {
-          this.setData({ selected: index, large: store.load().large, covered: Boolean(current.data.sheet) })
-        } catch (_) {
-          this.setData({ covered: true })
-        }
+      try {
+        const state = store.load()
+        const viewMode = state.viewMode || 'caregiver'
+        const tabs = buildTabs(viewMode)
+        const selected = slotForRoute(current.route, viewMode)
+        this.setData({
+          selected,
+          large: state.large,
+          covered: Boolean(current.data.sheet),
+          viewMode,
+          tabs
+        })
+      } catch (_) {
+        this.setData({ covered: true })
       }
     },
     tap(e) {
@@ -72,10 +97,8 @@ Component({
         return
       }
       if (page === 'logistics') {
-        if (current && (current.route === 'pages/meals/index' || current.route === 'pages/inventory/index')) return
-        const last = typeof getApp === 'function' ? getApp()?.globalData?.lastLogisticsTab : ''
-        const target = last === 'inventory' ? 'inventory' : 'meals'
-        wx.switchTab({ url: '/pages/' + target + '/index' })
+        if (current && current.route === 'pages/meals/index') return
+        wx.switchTab({ url: '/pages/meals/index' })
         return
       }
       if (!current || current.route !== 'pages/' + page + '/index')

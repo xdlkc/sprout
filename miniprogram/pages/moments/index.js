@@ -2,27 +2,109 @@ const store = require('../../utils/store')
 const family = require('../../utils/family')
 const records = require('../../utils/records')
 const media = require('../../utils/media')
-const { dateKey, days } = require('../../utils/date')
+const { dateKey, timeKey, days } = require('../../utils/date')
 const { options } = require('../../utils/catalog')
 const { art, icon } = require('../../utils/icons')
 const { headerTop } = require('../../utils/layout')
 
-function card(r, birth) {
+function canManageMoment(r, me, isViewer) {
+  if (!isViewer) return true
+  if (!r || !me) return false
+  return Boolean((r.byId && r.byId === me.id) || (!r.byId && r.by && (r.by === me.nickname || r.by === me.role)))
+}
+
+function card(r, birth, b, me, isViewer) {
   const day = dateKey(r.at), { time, momentText, photos, photoIndexes } = records.describe(r)
   const columns = photos.length === 1 ? 1 : [2, 4].includes(photos.length) ? 2 : 3
   const unresolved = photos.map((src) => Boolean(src && src.startsWith('cloud://')))
+  const likes = Object.values(b?.reactions || {})
+    .filter((v) => v && v.recordId === r.id)
+    .sort((a, c) => (a.at || 0) - (c.at || 0))
+  const comments = Object.values(b?.comments || {})
+    .filter((v) => v && v.recordId === r.id)
+    .sort((a, c) => (a.at || 0) - (c.at || 0))
+    .map((c) => ({
+      id: c.id,
+      by: c.by || '家人',
+      text: c.text || '',
+      timeLabel: dateKey(c.at).slice(5) + ' ' + timeKey(c.at),
+      canDelete: !isViewer || Boolean(me?.id && c.memberId === me.id)
+    }))
   return {
-    id: r.id, day, time, age: days(birth, day) + 1, by: r.by || '',
-    text: momentText, tags: r.tags || [], photos, photoIndexes, unresolved, columns
+    id: r.id,
+    day,
+    time,
+    age: days(birth, day) + 1,
+    by: r.by || '',
+    text: momentText,
+    tags: r.tags || [],
+    photos,
+    photoIndexes,
+    unresolved,
+    columns,
+    canManage: canManageMoment(r, me, isViewer),
+    likeCount: likes.length,
+    liked: Boolean(me?.id && likes.some((l) => l.memberId === me.id)),
+    likeNames: likes.map((l) => l.by).filter(Boolean).join('、'),
+    comments,
+    previewComments: comments.slice(-2),
+    commentCount: comments.length
   }
+}
+
+function buildPhotoWall(cards) {
+  const monthMap = new Map()
+  const allAlbumPhotos = []
+  for (const item of cards) {
+    const photos = item.photos || []
+    for (let index = 0; index < photos.length; index++) {
+      const src = photos[index]
+      if (!src || item.unresolved?.[index]) continue
+      const flatIndex = allAlbumPhotos.length
+      allAlbumPhotos.push(src)
+      const monthKey = item.day.slice(0, 7)
+      let group = monthMap.get(monthKey)
+      if (!group) {
+        group = {
+          monthKey,
+          monthLabel: item.day.slice(0, 4) + '年' + item.day.slice(5, 7) + '月',
+          count: 0,
+          photos: []
+        }
+        monthMap.set(monthKey, group)
+      }
+      group.count++
+      group.photos.push({
+        key: item.id + '/' + index,
+        id: item.id,
+        index,
+        flatIndex,
+        src,
+        day: item.day,
+        text: item.text || ''
+      })
+    }
+  }
+  const photoMonths = [...monthMap.values()].sort((a, b) => b.monthKey.localeCompare(a.monthKey))
+  return { photoMonths, allAlbumPhotos }
 }
 
 Page({
   data: {
-    top: 0, babyName: '', birth: '', today: '', large: false, momentArt: art('moment'),
+    top: 0, babyName: '', birth: '', today: '', large: false, isViewer: false,
+    momentArt: art('moment'),
     downIcon: icon('down', '#617168'),
-    momentCount: 0, photoCount: 0, tags: [], filter: '', rows: [], error: '',
+    heartIcon: icon('heart', '#c96b59'),
+    heartMutedIcon: icon('heart', '#617168'),
+    feedIcon: icon('list', '#506c5b'),
+    feedActiveIcon: icon('list', '#306650'),
+    gridIcon: icon('photo', '#506c5b'),
+    gridActiveIcon: icon('photo', '#306650'),
+    albumView: 'feed',
+    momentCount: 0, photoCount: 0, tags: [], filter: '', rows: [],
+    photoMonths: [], allAlbumPhotos: [], error: '',
     sheet: '', editId: '', detailId: '', detailMoment: null,
+    commentDraft: '', quickComments: ['真可爱', '长胖啦', '乖宝贝', '想宝宝了'],
     draft: null, picked: [], picking: false, tagChoices: [], textLength: 0
   },
   onLoad(query = {}) {
@@ -42,14 +124,25 @@ Page({
     this.onHide()
     this._form = null
   },
+  syncBar() {
+    const bar = this.getTabBar && this.getTabBar()
+    if (bar?.sync) bar.sync()
+  },
   back() {
     if (getCurrentPages().length > 1) wx.navigateBack()
-    else wx.switchTab({ url: '/pages/home/index' })
+    else {
+      const global = typeof getApp === 'function' ? getApp().globalData : null
+      const target = global?.momentsReturnTab && global.momentsReturnTab !== 'moments' ? global.momentsReturnTab : 'home'
+      if (global?.momentsReturnTab) global.momentsReturnTab = ''
+      wx.switchTab({ url: '/pages/' + target + '/index' })
+    }
   },
   refresh() {
     try {
-      const state = store.load(), b = store.baby(state)
-      const scope = family.info().familyCode + '/' + b.id
+      const state = store.load(), b = store.baby(state), space = family.info(), me = space.member
+      const viewMode = state.viewMode || 'caregiver'
+      const isViewer = viewMode === 'viewer'
+      const scope = space.familyCode + '/' + b.id
       if (this._scope && this._scope !== scope) {
         this.closeSheet()
         this.setData({ filter: '' })
@@ -58,10 +151,12 @@ Page({
       const all = records.recentMoments(b.records)
       const tags = [...new Set(all.flatMap((r) => r.tags || []))]
       const filter = tags.includes(this.data.filter) ? this.data.filter : ''
+      const filteredRows = all.filter((r) => !filter || r.tags?.includes(filter))
+      const rows = filteredRows.map((r) => card(r, b.birth, b, me, isViewer))
+      const { photoMonths, allAlbumPhotos } = buildPhotoWall(rows)
       const patch = {
-        babyName: b.name, birth: b.birth, today: dateKey(), large: state.large, error: '',
-        ...records.momentCounts(all), tags, filter,
-        rows: all.filter((r) => !filter || r.tags?.includes(filter)).map((r) => card(r, b.birth))
+        babyName: b.name, birth: b.birth, today: dateKey(), large: state.large, isViewer, error: '',
+        ...records.momentCounts(all), tags, filter, rows, photoMonths, allAlbumPhotos
       }
       if (this.data.sheet === 'compose' && this.data.draft?.photos) {
         patch.picked = this.data.draft.photos.map((raw, index) => {
@@ -71,70 +166,107 @@ Page({
       }
       if (this.data.sheet === 'detail' && this.data.detailId) {
         const detailRow = all.find((r) => r.id === this.data.detailId)
-        if (detailRow) patch.detailMoment = card(detailRow, b.birth)
-        else {
-          this.closeSheet()
-        }
+        if (detailRow) patch.detailMoment = card(detailRow, b.birth, b, me, isViewer)
+        else this.closeSheet()
       }
       this.setData(patch)
-      const query = this._query
+      this.syncBar()
+      const global = typeof getApp === 'function' ? getApp().globalData : null
+      const query = this._query && (this._query.edit || this._query.detail || this._query.focus || this._query.compose) ? this._query : null
+      const globalIntent = global?.momentsIntent || null
       this._query = null
-      if (query?.edit) this.openForm(query.edit)
-      else if (query?.detail || query?.focus) this.openDetail(query.detail || query.focus)
-      else if (query?.compose === '1') this.openForm()
+      if (global && global.momentsIntent) global.momentsIntent = null
+      const intent = query || globalIntent
+      if (intent?.edit) this.openForm(intent.edit)
+      else if (intent?.detail || intent?.focus) this.openDetail(intent.detail || intent.focus)
+      else if (intent?.compose === true || intent?.compose === '1') this.openForm()
     } catch (e) {
       this.closeSheet()
-      this.setData({ error: e.message, rows: [] })
+      this.setData({ error: e.message, rows: [], photoMonths: [], allAlbumPhotos: [] })
     }
+  },
+  switchAlbumView(e) {
+    const view = e.currentTarget.dataset.view === 'grid' ? 'grid' : 'feed'
+    if (view !== this.data.albumView) this.setData({ albumView: view })
   },
   selectTag(e) {
     this.setData({ filter: e.currentTarget.dataset.tag || '' })
     this.refresh()
   },
+  assertCanManage(id) {
+    if (!id) return true
+    const state = store.load(), b = store.baby(state), space = family.info()
+    const isViewer = (state.viewMode || 'caregiver') === 'viewer'
+    const row = b.records.find((r) => r.id === id && r.type === 'moment')
+    if (row && !canManageMoment(row, space.member, isViewer)) {
+      media.toast('仅可编辑自己发布的照片记录')
+      return false
+    }
+    return true
+  },
   compose() { this.openForm() },
-  edit(e) { this.openForm(e.currentTarget.dataset.id) },
+  edit(e) {
+    const id = e.currentTarget.dataset.id
+    if (!this.assertCanManage(id)) return
+    this.openForm(id)
+  },
   openDetail(idOrEvent) {
     const id = typeof idOrEvent === 'string' ? idOrEvent : idOrEvent?.currentTarget?.dataset?.id
     if (!id) return
-    const b = store.baby(), row = b.records.find((r) => r.id === id && r.type === 'moment')
+    const state = store.load(), b = store.baby(state), me = family.info().member
+    const isViewer = (state.viewMode || 'caregiver') === 'viewer'
+    const row = b.records.find((r) => r.id === id && r.type === 'moment')
     if (!row) return media.toast('这条成长记录已不存在')
     this._form = null
     this.setData({
       sheet: 'detail',
       detailId: id,
-      detailMoment: card(row, b.birth),
+      detailMoment: card(row, b.birth, b, me, isViewer),
+      commentDraft: '',
       editId: '',
       draft: null,
       picked: [],
       picking: false
     })
+    this.syncBar()
+  },
+  openComments(e) {
+    this.openDetail(e)
   },
   editDetail() {
-    if (this.data.detailId) this.openForm(this.data.detailId)
+    if (!this.data.detailId || !this.assertCanManage(this.data.detailId)) return
+    this.openForm(this.data.detailId)
   },
   deleteDetail() {
-    if (this.data.detailId) this.setData({ sheet: 'delete', editId: this.data.detailId })
+    if (!this.data.detailId || !this.assertCanManage(this.data.detailId)) return
+    this.setData({ sheet: 'delete', editId: this.data.detailId })
+    this.syncBar()
   },
   openForm(id = '') {
-    const b = store.baby(), row = b.records.find((r) => r.id === id && r.type === 'moment')
+    const state = store.load(), b = store.baby(state), me = family.info().member
+    const isViewer = (state.viewMode || 'caregiver') === 'viewer'
+    const row = b.records.find((r) => r.id === id && r.type === 'moment')
     if (id && !row) return media.toast('这条成长记录已不存在')
+    if (id && !canManageMoment(row, me, isViewer)) return media.toast('仅可编辑自己发布的照片记录')
     const day = getApp().globalData.day, today = dateKey()
     const d = row ? records.editable(b, row) :
       records.draft(b, 'moment', day >= b.birth && day <= today ? day : today)
     this._form = {}
     this.setData({
-      sheet: 'compose', editId: id, detailId: '', detailMoment: null, draft: d, picking: false,
+      sheet: 'compose', editId: id, detailId: '', detailMoment: null, commentDraft: '', draft: d, picking: false,
       textLength: Array.from(d.text).length,
       tagChoices: [...new Set([...options.momentTags, ...d.tags])]
     })
     this.setPhotos(d.photos)
+    this.syncBar()
   },
   closeSheet() {
     this._form = null
     this.setData({
-      sheet: '', editId: '', detailId: '', detailMoment: null,
+      sheet: '', editId: '', detailId: '', detailMoment: null, commentDraft: '',
       draft: null, picked: [], picking: false
     })
+    this.syncBar()
   },
   field(e) {
     const field = e.currentTarget.dataset.field, value = e.detail.value
@@ -178,19 +310,73 @@ Page({
   preview(e) {
     const ds = e.currentTarget.dataset
     const row = (this.data.rows || []).find((r) => r.id === ds.id)
-    if (row?.unresolved?.[Number(ds.index)]) return this.openForm(ds.id)
+    if (row?.unresolved?.[Number(ds.index)]) {
+      if (!row.canManage) return media.toast('该照片暂未同步完成')
+      return this.openForm(ds.id)
+    }
     media.previewPhotos(this.data.rows, ds)
   },
   previewDetail(e) {
     if (!this.data.detailMoment) return
     const ds = e.currentTarget.dataset
-    if (this.data.detailMoment.unresolved?.[Number(ds.index)]) return this.editDetail()
+    if (this.data.detailMoment.unresolved?.[Number(ds.index)]) {
+      if (!this.data.detailMoment.canManage) return media.toast('该照片暂未同步完成')
+      return this.editDetail()
+    }
     media.previewPhotos([this.data.detailMoment], ds)
+  },
+  previewGridPhoto(e) {
+    const ds = e.currentTarget.dataset
+    const urls = this.data.allAlbumPhotos || []
+    const current = ds.src || urls[Number(ds.flatIndex)]
+    if (current && urls.length) wx.previewImage({ current, urls })
   },
   previewPicked(e) {
     const index = Number(e.currentTarget.dataset.index)
     const urls = (this.data.picked || []).map((p) => p.src).filter(Boolean)
     if (urls[index]) wx.previewImage({ current: urls[index], urls })
+  },
+  toggleLike(e) {
+    const id = e.currentTarget.dataset.id
+    if (!id) return
+    try {
+      store.toggleMomentLike(id)
+      media.tactile()
+      this.refresh()
+    } catch (err) { media.toast(err.message) }
+  },
+  commentInput(e) {
+    this.setData({ commentDraft: e.detail.value })
+  },
+  quickCommentTap(e) {
+    const text = e.currentTarget.dataset.text
+    if (!this.data.detailId || !text) return
+    try {
+      store.addMomentComment(this.data.detailId, text)
+      media.tactile()
+      media.toast('留言已发送')
+      this.refresh()
+    } catch (err) { media.toast(err.message) }
+  },
+  sendComment() {
+    if (!this.data.detailId) return
+    try {
+      store.addMomentComment(this.data.detailId, this.data.commentDraft)
+      this.setData({ commentDraft: '' })
+      media.tactile()
+      media.toast('留言已发送')
+      this.refresh()
+    } catch (err) { media.toast(err.message) }
+  },
+  removeComment(e) {
+    const cid = e.currentTarget.dataset.cid
+    if (!cid) return
+    try {
+      store.deleteMomentComment(cid)
+      media.tactile()
+      media.toast('留言已删除')
+      this.refresh()
+    } catch (err) { media.toast(err.message) }
   },
   checkTarget() {
     if (this._scope === family.info().familyCode + '/' + store.baby().id) return true
@@ -214,10 +400,14 @@ Page({
     } catch (e) { media.toast(e.message) }
   },
   confirmDelete(e) {
-    this.setData({ sheet: 'delete', editId: e.currentTarget.dataset.id })
+    const id = e.currentTarget.dataset.id
+    if (!this.assertCanManage(id)) return
+    this.setData({ sheet: 'delete', editId: id })
+    this.syncBar()
   },
   deleteRecord() {
     if (this.data.sheet !== 'delete' || !this.checkTarget()) return
+    if (!this.assertCanManage(this.data.editId)) return
     try {
       store.deleteRecord(this.data.editId)
       this.closeSheet()

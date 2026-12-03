@@ -13,6 +13,9 @@
   background: #fffef9;
   box-shadow: 0 -4rpx 18rpx rgba(34, 58, 40, 0.035);
 }
+.tab-shell.viewer {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
 .tab-shell.covered {
   opacity: 0;
   pointer-events: none;

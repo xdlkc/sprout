@@ -1,3 +1,5 @@
+@import "../inventory/index.wxss";
+
 .stage-panel {
   margin-top: 0;
 }
@@ -121,7 +123,7 @@
   margin-left: auto;
   font-weight: 600;
 }
-.clear-foods, .search-clear {
+.clear-foods, .food-search .search-clear {
   color: var(--green);
   padding: 8rpx;
   min-height: 62rpx;
@@ -225,10 +227,15 @@
 .food-placeholder {
   color: var(--muted);
 }
-.search-clear {
+.food-search .search-clear {
   width: 56rpx;
   flex: none;
   font-size: var(--text);
+}
+.search .search-clear {
+  min-width: 44rpx;
+  min-height: 44rpx;
+  opacity: 0.65;
 }
 .tag-filter-row {
   padding: 10rpx 0 2rpx;

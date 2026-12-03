@@ -1,0 +1,138 @@
+<view class="page-toolbar">
+  <view class="search">
+    <image class="icon sm" src="{{ui.find}}" />
+    <input class="fill" placeholder="搜索物品名称、品牌、尺码" value="{{query}}" bindinput="searchInventory" />
+    <button wx:if="{{query}}" class="icon-btn search-clear" aria-label="清空搜索" bindtap="clearInventorySearch">
+      <image class="icon sm" src="{{ui.close}}" />
+    </button>
+  </view>
+  <button class="primary add-item" aria-label="登记物品" bindtap="itemEdit">＋ 登记</button>
+</view>
+<scroll-view class="scroll-row categories" scroll-x>
+  <button
+    wx:for="{{categoryTabs}}"
+    wx:key="name"
+    class="pill {{item.name === category ? 'on' : ''}}"
+    data-value="{{item.name}}"
+    bindtap="categoryTap"
+  >
+    <text>{{item.name}}</text>
+    <text wx:if="{{item.count}}" class="cat-count">{{item.count}}</text>
+  </button>
+</scroll-view>
+<view wx:for="{{items}}" wx:key="id" class="panel">
+  <view class="row item-top">
+    <button class="product-art cat-{{item.visual}}" data-id="{{item.id}}" bindtap="itemEdit">
+      <image src="{{item.art}}" />
+    </button>
+    <button class="fill item-name" data-id="{{item.id}}" bindtap="itemEdit">
+      <view class="row wrap item-meta">
+        <text class="muted">{{item.brand ? item.brand + ' · ' : ''}}{{item.cat}}</text>
+        <text wx:if="{{item.cat === '衣物床品' && item.clothSize}}" class="badge size-badge">{{item.clothSize}}</text>
+        <text wx:if="{{item.cat === '纸尿裤' && item.diaperSize}}" class="badge size-badge">{{item.diaperSize}}码</text>
+        <text wx:if="{{item.platform === '京东'}}" class="badge jd-badge">京东</text>
+      </view>
+      <view class="h3">{{item.name}}</view>
+    </button>
+    <button
+      class="badge {{item.warn ? 'warn' : (item.consumable || item.opened || item.openDate) ? 'ok' : ''}}"
+      data-id="{{item.id}}"
+      data-action="open"
+      bindtap="action"
+    >
+      {{item.label}}
+    </button>
+  </view>
+  <view wx:if="{{item.upgrade}}" class="badge warn upgrade">
+    留意换码 · {{latestWeight}} kg 已达 {{item.diaperSize}} 码上限
+  </view>
+  <view wx:if="{{item.lowStock}}" class="badge warn low-stock">
+    {{0 >= item.remaining ? '库存已用完 · 建议补货' : '余量偏少 · 建议补货'}}
+  </view>
+  <block wx:if="{{item.consumable}}">
+    <view class="between quantity">
+      <view>
+        余
+        <text class="digit">{{item.remaining}}</text>
+        / {{item.capacity}} {{item.unit}}
+      </view>
+      <text class="muted">{{item.size}}{{item.unit}} × {{item.qty}}</text>
+    </view>
+    <view class="progress">
+      <view
+        class="progress-fill"
+        style="width:{{item.percent}}%;background:{{item.lowStock ? '#c87a53' : item.cat === '奶粉' ? '#cf916c' : '#709478'}}"
+      ></view>
+    </view>
+    <view class="actions item-actions">
+      <button
+        class="tool"
+        data-id="{{item.id}}"
+        data-action="use"
+        disabled="{{item.remaining <= 0}}"
+        bindtap="action"
+      >
+        {{item.useLabel}}
+      </button>
+      <button class="tool" data-id="{{item.id}}" data-action="restock" bindtap="action">＋补货</button>
+      <button class="tool" data-id="{{item.id}}" data-action="buy" bindtap="action">
+        <image class="icon sm" src="{{ui.link}}" />
+        购买链接
+      </button>
+      <button class="icon-btn edit" aria-label="编辑物品" data-id="{{item.id}}" bindtap="itemEdit">
+        <image class="icon sm" src="{{ui.pencil}}" />
+      </button>
+      <button
+        class="icon-btn"
+        aria-label="删除物品"
+        data-id="{{item.id}}"
+        data-action="delete"
+        bindtap="action"
+      >
+        <image class="icon sm" src="{{ui.trash}}" />
+      </button>
+    </view>
+  </block>
+  <block wx:else>
+    <view class="between quantity durable-meta">
+      <view>
+        共 <text class="digit">{{item.qty}}</text> {{item.size > 1 ? '件（' + item.capacity + item.unit + '）' : item.unit}}
+      </view>
+      <text class="muted">{{item.openDate ? item.openDate + ' 启用' : (item.note || '耐用好物')}}</text>
+    </view>
+    <view class="actions item-actions">
+      <button
+        class="tool"
+        data-id="{{item.id}}"
+        data-action="decQty"
+        disabled="{{item.qty <= 1}}"
+        bindtap="action"
+      >
+        −1
+      </button>
+      <button class="tool" data-id="{{item.id}}" data-action="incQty" bindtap="action">
+        ＋1
+      </button>
+      <button class="tool" data-id="{{item.id}}" data-action="buy" bindtap="action">
+        <image class="icon sm" src="{{ui.link}}" />
+        购买链接
+      </button>
+      <button class="icon-btn edit" aria-label="编辑物品" data-id="{{item.id}}" bindtap="itemEdit">
+        <image class="icon sm" src="{{ui.pencil}}" />
+      </button>
+      <button
+        class="icon-btn"
+        aria-label="删除物品"
+        data-id="{{item.id}}"
+        data-action="delete"
+        bindtap="action"
+      >
+        <image class="icon sm" src="{{ui.trash}}" />
+      </button>
+    </view>
+  </block>
+</view>
+<view wx:if="{{!items.length}}" class="empty">
+  没有匹配物品
+  <button class="tool" bindtap="itemEdit">＋ 登记</button>
+</view>

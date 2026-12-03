@@ -76,6 +76,9 @@ function switchBaby(id) {
 function large(value) {
   family.updateMember({ prefs: { large: Boolean(value) } })
 }
+function viewMode(value) {
+  family.updateMember({ prefs: { viewMode: value === 'viewer' ? 'viewer' : 'caregiver' } })
+}
 function formulaStock(b, r, old, allowUnlinkedFormula = false) {
   const deltas = new Map()
   if (old && old.used) deltas.set(old.itemId, old.used)
@@ -114,19 +117,83 @@ function saveRecord(d, id, { proposalId, allowUnlinkedFormula = false } = {}) {
     formulaStock(b, row, old, allowUnlinkedFormula || (old?.milk === '配方奶' && !old.itemId))
     if (row.dose) delete b.checked[row.dose]
     row.id = old ? old.id : proposalId || uid()
+    if (!old && row.type === 'moment') row.byId = family.info().member.id
+    else if (old && old.byId) row.byId = old.byId
     if (old) b.records[b.records.findIndex((r) => r.id === id)] = row
     else b.records.push(row)
     return row.id
   }))
+}
+function pruneRecordChildren(b, key, recordId) {
+  const map = b[key]
+  if (!map) return
+  for (const [k, v] of Object.entries(map)) {
+    if (v?.recordId === recordId) delete map[k]
+  }
+  if (!Object.keys(map).length) delete b[key]
 }
 function deleteRecord(id) {
   const removed = transact((b) => {
     const row = find(b.records, id)
     formulaStock(b, {}, row)
     b.records.splice(b.records.indexOf(row), 1)
+    if (row.type === 'moment') {
+      pruneRecordChildren(b, 'reactions', id)
+      pruneRecordChildren(b, 'comments', id)
+    }
     return media.localAttachments(row)
   })
   media.discardRemoved(removed)
+}
+function assertMoment(b, recordId) {
+  if (!b.records.some((r) => r.id === recordId && r.type === 'moment')) {
+    throw Error('这条成长记录已不存在')
+  }
+}
+function toggleMomentLike(recordId) {
+  return transact((b) => {
+    assertMoment(b, recordId)
+    const me = family.info().member
+    const key = recordId + ':' + me.id
+    const reactions = b.reactions || (b.reactions = {})
+    if (reactions[key]) {
+      delete reactions[key]
+      if (!Object.keys(reactions).length) delete b.reactions
+      return false
+    }
+    reactions[key] = { recordId, memberId: me.id, by: me.nickname || me.role, at: Date.now() }
+    return true
+  })
+}
+function addMomentComment(recordId, text) {
+  return transact((b) => {
+    assertMoment(b, recordId)
+    const clean = Array.from(String(text || '').trim()).slice(0, 200).join('')
+    if (!clean) throw Error('请填写留言内容')
+    const me = family.info().member
+    const id = uid()
+    ;(b.comments || (b.comments = {}))[id] = {
+      id,
+      recordId,
+      memberId: me.id,
+      by: me.nickname || me.role,
+      text: clean,
+      at: Date.now()
+    }
+    return id
+  })
+}
+function deleteMomentComment(commentId) {
+  transact((b) => {
+    const comment = b.comments?.[commentId]
+    if (!comment) throw Error('这条留言已不存在')
+    const me = family.info().member
+    if (me.prefs?.viewMode === 'viewer' && comment.memberId !== me.id) {
+      throw Error('仅可删除自己发送的留言')
+    }
+    delete b.comments[commentId]
+    if (!Object.keys(b.comments).length) delete b.comments
+  })
 }
 function privacy(id) {
   transact((b) => {
@@ -260,9 +327,13 @@ module.exports = {
   deleteProfile,
   switchBaby,
   large,
+  viewMode,
   saveRecord,
   deleteRecord,
   removeRecord: deleteRecord,
+  toggleMomentLike,
+  addMomentComment,
+  deleteMomentComment,
   privacy,
   toggleD3,
   timer,

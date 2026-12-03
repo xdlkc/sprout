@@ -159,10 +159,10 @@ export function audit(project = root) {
     Array.isArray(app.pages) && app.pages.length && new Set(app.pages).size === app.pages.length,
     'pages 配置无效'
   )
-  const mainTabs = ['home', 'trends', 'meals', 'inventory', 'mine'].map((n) => 'pages/' + n + '/index')
+  const mainTabs = ['home', 'trends', 'moments', 'meals', 'mine'].map((n) => 'pages/' + n + '/index')
   expect(mainTabs.every((p) => app.pages.includes(p)), '缺少主页签')
   expect(app.pages.includes('pages/nursing/index'), '缺少亲喂子页面')
-  expect(app.pages.includes('pages/moments/index'), '缺少成长记录子页面')
+  expect(app.pages.includes('pages/inventory/index'), '缺少物品登记子页面')
   expect(app.pages.includes('pages/agent/index'), '缺少芽芽智能助手子页面')
   expect(
     app.tabBar?.custom === true && Array.isArray(app.tabBar.list) && app.tabBar.list.length === 5,

@@ -34,12 +34,12 @@
         "text": "趋势"
       },
       {
-        "pagePath": "pages/meals/index",
-        "text": "月子餐"
+        "pagePath": "pages/moments/index",
+        "text": "相册"
       },
       {
-        "pagePath": "pages/inventory/index",
-        "text": "物品登记"
+        "pagePath": "pages/meals/index",
+        "text": "后勤"
       },
       {
         "pagePath": "pages/mine/index",
