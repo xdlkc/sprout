@@ -429,6 +429,14 @@ async fn try_minimax_tts(
     }
 }
 
+fn default_tts_speed(voice: &str) -> f64 {
+    match voice {
+        "lovely_girl" | "cute_boy" | "clever_boy" => 1.22,
+        "qiaopi_mengmei" | "female-tianmei" => 1.15,
+        _ => 1.12,
+    }
+}
+
 async fn synthesize_https_fallback(
     http: &reqwest::Client,
     base_url: &reqwest::Url,
@@ -439,7 +447,8 @@ async fn synthesize_https_fallback(
     if chunks.is_empty() {
         return Err(Error::bad("Empty speech text"));
     }
-    let spd = (speed * 5.0).round().clamp(3.0, 7.0) as u8;
+    let spd = (speed * 5.2).round().clamp(4.0, 7.0) as u8;
+    eprintln!("[speech] using builtin-tts fallback (spd={spd})");
     let spd_str = spd.to_string();
     let mut combined = Vec::new();
     for (idx, chunk) in chunks.iter().enumerate() {
@@ -486,11 +495,15 @@ pub async fn synthesize(app: &App, family: Family, v: Value) -> Result<Value> {
     {
         return Err(Error::bad("Invalid voice ID"));
     }
-    let speed = v["speed"].as_f64().unwrap_or(1.0).clamp(0.75, 1.35);
+    let explicit_speed = v["speed"].as_f64();
 
     family.rpc("readMemory", json!({})).await?;
 
     let config = Platform::load(app).await?.config;
+    let effective_voice = requested_voice.unwrap_or(&config.tts_voice);
+    let speed = explicit_speed
+        .unwrap_or_else(|| default_tts_speed(effective_voice))
+        .clamp(0.75, 1.5);
     let mut primary_err: Option<Error> = None;
 
     if let Ok(route) = config.speech()
@@ -580,5 +593,13 @@ mod tests {
         assert!(chunks.len() >= 2);
         assert!(chunks.iter().all(|c| c.chars().count() <= 28));
         assert_eq!(chunks.concat(), text);
+    }
+
+    #[test]
+    fn resolves_brisk_default_tts_speed_per_voice() {
+        assert_eq!(default_tts_speed("lovely_girl"), 1.22);
+        assert_eq!(default_tts_speed("cute_boy"), 1.22);
+        assert_eq!(default_tts_speed("qiaopi_mengmei"), 1.15);
+        assert_eq!(default_tts_speed("female-chengshu"), 1.12);
     }
 }

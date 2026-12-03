@@ -256,6 +256,50 @@ test('cleartext http:// real-device chat streams via /api/v1/chat/jobs, supports
   assert.equal(view.find(page, (n) => n.props.class === 'reasoning-header').text, '已思考完成 ▾')
   assert.equal(phoneCalls.some((c) => c.enableChunked), false)
 
+  // 1b. Large delta burst over HTTP polls reveals smoothly across 36ms frames and flushes cleanly on stop.
+  let burstPoll = null
+  const burstText = '宝宝今天上午喝奶很规律，精神也不错，下午记得多留意一下排便和午睡时间哦。'
+  wx.request = (o) => {
+    if (o.url === httpEndpoint + '/api/v1/chat/jobs' && o.method === 'POST') {
+      return o.success({ statusCode: 200, data: { jobId: 'job-burst-1' } })
+    }
+    if (o.url === httpEndpoint + '/api/v1/chat/jobs/job-burst-1/cancel' && o.method === 'POST') {
+      return o.success({ statusCode: 200, data: { canceled: true } })
+    }
+    if (o.url.startsWith(httpEndpoint + '/api/v1/chat/jobs/job-burst-1?')) {
+      const after = Number(new URL(o.url).searchParams.get('after') || 0)
+      if (after === 0) {
+        return o.success({
+          statusCode: 200,
+          data: {
+            jobId: 'job-burst-1',
+            cursor: 1,
+            finished: false,
+            events: [{ seq: 1, event: 'delta', data: { text: burstText } }]
+          }
+        })
+      }
+      burstPoll = { abort() { o.fail({ errMsg: 'request:fail abort' }) } }
+      return burstPoll
+    }
+    o.success({ statusCode: 200, data: { ok: true } })
+  }
+  page.editDraft(change('今天喝奶怎么样'))
+  const burstSend = page.send()
+  await flush()
+  hPhone.tick(36)
+  const frame1 = page.data.messages.at(-1).text
+  assert.ok(frame1.length > 0 && frame1.length < burstText.length, 'should reveal partial frame smoothly: ' + frame1)
+  hPhone.tick(36)
+  const frame2 = page.data.messages.at(-1).text
+  assert.ok(frame2.length > frame1.length && frame2.length < burstText.length, 'should continue advancing on next frame')
+  assert.equal(burstText.startsWith(frame2), true)
+  page.stop()
+  await burstSend
+  await flush()
+  assert.equal(page.data.messages.at(-1).text, burstText)
+  assert.equal(page.data.messages.at(-1).state, 'stopped')
+
   // 2. Stopping mid-poll aborts the request and calls /api/v1/chat/jobs/{id}/cancel.
   const cancelCalls = []
   let pollAborted = false

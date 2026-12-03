@@ -137,7 +137,7 @@ async function synthesizeSpeech(text, key = '') {
   const fs = wx.getFileSystemManager?.()
   const safe = String(key || Date.now()).replace(/[^a-zA-Z0-9_-]/g, '').slice(-32) || 'clip'
   if (fs && wx.env?.USER_DATA_PATH && (fs.writeFile || fs.writeFileSync)) {
-    const dest = wx.env.USER_DATA_PATH + '/yaya-tts-' + safe + '.mp3'
+    const dest = wx.env.USER_DATA_PATH + '/yaya-tts-v2-' + safe + '.mp3'
     const idx = ttsCacheRing.indexOf(dest)
     if (idx >= 0) ttsCacheRing.splice(idx, 1)
     purgeTtsCache(fs, ttsCacheLimit - 1)

@@ -96,6 +96,7 @@ Page({
     this.cancelVoice()
     this.stopSpeech()
     this.stopThinkingPulse(this._turn)
+    this.stopReveal(this._turn)
     if (this._kbListener && wx.offKeyboardHeightChange) wx.offKeyboardHeightChange(this._kbListener)
     this._kbListener = null
     if (this.data.keyboardHeight || this.data.inputFocused || this.data.focusDraft) {
@@ -678,8 +679,9 @@ Page({
     const thinking = effort !== 'off'
     const prefix = 'messages[' + index + ']'
     const turn = {
-      target, index, text: '', reasoning: '', reasoningOpen: false,
+      target, index, text: '', pendingText: '', reasoning: '', reasoningOpen: false,
       thinkingTick: 0, thinkingTimer: null,
+      revealTimer: null, scrollTick: 0,
       stage: ask.photoCount ? stages.photo : stages.journal, timer: null
     }
     this._turn = turn
@@ -716,12 +718,12 @@ Page({
         status: (stage) => {
           if (this._turn !== turn || (stage === stages.thinking && !thinking)) return
           turn.stage = stage
-          if (stage === stages.thinking && !turn.text) this.startThinkingPulse(turn)
+          if (stage === stages.thinking && !turn.text && !turn.pendingText) this.startThinkingPulse(turn)
           this.schedulePaint(turn)
         },
         reasoning: (text) => {
           if (this._turn !== turn || !thinking || !text) return
-          if (!turn.text) {
+          if (!turn.text && !turn.pendingText) {
             turn.stage = stages.thinking
             this.startThinkingPulse(turn)
           }
@@ -730,19 +732,20 @@ Page({
         },
         delta: (text) => {
           if (this._turn !== turn || !text) return
-          if (!turn.text) {
+          if (!turn.text && !turn.pendingText) {
             turn.reasoningOpen = false
             this.stopThinkingPulse(turn)
           }
           turn.stage = stages.writing
-          turn.text += text
-          this.schedulePaint(turn)
+          turn.pendingText += text
+          this.scheduleReveal(turn)
         }
       })
       turn.abort = request.abort
       const reply = await request.promise
       if (!current()) return
       this.stopThinkingPulse(turn)
+      this.flushPendingText(turn)
       if (typeof reply?.message !== 'string') throw Error('芽芽暂时没能回复，请重试')
       const { actions, notice } = agent.replyCards(reply.proposedActions, target, ask.sentAt || Date.now(), replyId)
       this._session.remoteId = reply.sessionId || this._session.remoteId
@@ -764,6 +767,7 @@ Page({
       }
     } catch (e) {
       if (this._turn === turn) {
+        this.flushPendingText(turn)
         const isAiGate = e?.code === 'AI_NOT_ENABLED'
         if (isAiGate) family.setAiEnabled(false, target.family)
         this.setData({
@@ -776,6 +780,7 @@ Page({
       }
     } finally {
       this.stopThinkingPulse(turn)
+      this.stopReveal(turn)
       if (this._turn === turn) {
         clearTimeout(turn.timer)
         this._turn = null
@@ -786,11 +791,11 @@ Page({
     }
   },
   startThinkingPulse(turn) {
-    if (!turn || this._turn !== turn || turn.text) return
+    if (!turn || this._turn !== turn || turn.text || turn.pendingText) return
     turn.thinkingTick = ((turn.thinkingTick || 0) + 1) % thinkingFrames.length
     if (turn.thinkingTimer) return
     turn.thinkingTimer = setInterval(() => {
-      if (this._turn !== turn || turn.text) return this.stopThinkingPulse(turn)
+      if (this._turn !== turn || turn.text || turn.pendingText) return this.stopThinkingPulse(turn)
       turn.thinkingTick = ((turn.thinkingTick || 0) + 1) % thinkingFrames.length
       this.schedulePaint(turn)
     }, 420)
@@ -800,11 +805,44 @@ Page({
     clearInterval(turn.thinkingTimer)
     turn.thinkingTimer = null
   },
+  stopReveal(turn) {
+    if (!turn?.revealTimer) return
+    clearTimeout(turn.revealTimer)
+    turn.revealTimer = null
+  },
+  flushPendingText(turn) {
+    if (!turn) return
+    this.stopReveal(turn)
+    if (turn.pendingText) {
+      turn.text += turn.pendingText
+      turn.pendingText = ''
+    }
+  },
+  scheduleReveal(turn) {
+    if (!turn || turn.revealTimer) return
+    turn.revealTimer = setTimeout(() => {
+      turn.revealTimer = null
+      if (this._turn !== turn) return
+      if (!agent.sameBaby(turn.target, agent.journalTarget())) return this.refreshTarget()
+      if (!turn.pendingText) return
+      const len = turn.pendingText.length
+      let step = len <= 12 ? len : Math.max(6, Math.ceil(len / 5))
+      // Avoid splitting closing/opening ** or __ Markdown delimiters mid-pair.
+      while (step < len && /[*_#`~\[]/.test(turn.pendingText[step - 1] || '')) step += 1
+      const piece = turn.pendingText.slice(0, step)
+      turn.pendingText = turn.pendingText.slice(step)
+      turn.text += piece
+      turn.scrollTick = (turn.scrollTick || 0) + 1
+      const shouldAnchor = turn.scrollTick === 1 || piece.includes('\n') || turn.scrollTick % 3 === 0 || !turn.pendingText
+      this.setData({ ...this.streamedFields(turn), ...(shouldAnchor ? this.anchor() : {}) })
+      if (turn.pendingText) this.scheduleReveal(turn)
+    }, 36)
+  },
   streamedFields(turn, reasoningOpen = turn.reasoningOpen) {
     const prefix = 'messages[' + turn.index + ']', shown = this.data.messages[turn.index]
     const fields = { [prefix + '.stage']: turn.stage, [prefix + '.reasoningOpen']: reasoningOpen }
     const nextDots = thinkingFrames[(turn.thinkingTick || 0) % thinkingFrames.length]
-    if (!turn.text && shown.thinkingDots !== nextDots) fields[prefix + '.thinkingDots'] = nextDots
+    if (!turn.text && !turn.pendingText && shown.thinkingDots !== nextDots) fields[prefix + '.thinkingDots'] = nextDots
     if (turn.reasoning !== shown.reasoning) fields[prefix + '.reasoning'] = turn.reasoning
     if (turn.text !== shown.text) {
       fields[prefix + '.text'] = turn.text
@@ -827,6 +865,7 @@ Page({
     this._turn = null
     clearTimeout(turn.timer)
     this.stopThinkingPulse(turn)
+    this.flushPendingText(turn)
     turn.abort?.()
     this.setData({ ...this.streamedFields(turn, false), sending: false, ['messages[' + turn.index + '].state']: 'stopped' })
     this.persist()

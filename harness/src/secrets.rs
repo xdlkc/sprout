@@ -75,7 +75,7 @@ impl StreamText {
                 )
         };
         if self.safe_end > 0
-            && (fragment.contains(delimiter) || self.pending.chars().nth(13).is_some())
+            && (fragment.contains(delimiter) || self.pending.chars().nth(3).is_some())
         {
             return self.flush_boundary(keys);
         }
@@ -112,10 +112,20 @@ mod tests {
         let mut s = StreamText::default();
         assert_eq!(s.push("先观察，", &keys).as_deref(), Some("先观察，"));
         let run = "一起看看宝宝今天记下的喂养量";
-        for c in run.chars().take(13) {
-            assert!(s.push(&c.to_string(), &keys).is_none());
+        let mut flushed = String::new();
+        for c in run.chars() {
+            if let Some(piece) = s.push(&c.to_string(), &keys) {
+                flushed.push_str(&piece);
+            }
         }
-        assert_eq!(s.push("量api_", &keys).as_deref(), Some(run));
+        assert!(
+            flushed.chars().count() >= 12,
+            "expected incremental 4-char CJK flushes, got: {flushed}"
+        );
+        if let Some(piece) = s.push("api_", &keys) {
+            flushed.push_str(&piece);
+        }
+        assert_eq!(flushed, run);
         assert!(s.push("key=hidden ", &keys).is_none());
         assert_eq!(s.finish(&keys), "[REDACTED] ");
 
