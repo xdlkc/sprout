@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- DeepSeek OpenAI thinking parameters and live streaming on real-device `http://` gateways (`harness/src/{providers,wire,jobs,server,agent,store}.rs`, `miniprogram/utils/{cloud,agent-stream}.js`): enables `thinking: {"type": "enabled" | "disabled"}` for DeepSeek alongside `reasoning_effort`, adds a two-stage HTTP 400 parameter fallback and `reasoning` field compatibility, and introduces cursor-based HTTP long-poll streaming jobs (`/api/v1/chat/jobs`, `/api/v1/chat/jobs/{id}`, `/api/v1/chat/jobs/{id}/cancel`) so real iOS/Android WeChat devices on cleartext `http://` gateways or Cronet chunk-fallback paths still stream live thinking and incremental replies (with transparent `/api/v1/chat` fallback on older deployments).
+  修复 DeepSeek 思考参数与真机 `http://` 网关下无法流式展示思考及输出过程的问题（`harness/src/{providers,wire,jobs,server,agent,store}.rs`、`miniprogram/utils/{cloud,agent-stream}.js`）：为 DeepSeek 开启与 `reasoning_effort` 并行的 `thinking: {"type": "enabled" | "disabled"}` 控制、增加两段式 HTTP 400 参数回退及 `reasoning` 字段兼容，并新增基于游标的 HTTP 长轮询流式任务接口（`/api/v1/chat/jobs`、`/api/v1/chat/jobs/{id}`、`/api/v1/chat/jobs/{id}/cancel`），使真机在明文 `http://` 自托管网关或 Cronet 分块回退时仍可实时流式呈现思考与正文回复（遇到旧版服务端返回 404/405/501 时自动回退至 `/api/v1/chat`）。
+
 ## [1.5.6] - 2026-12-03
 
 ### Added

@@ -140,10 +140,10 @@ test('legacy and buffered runtimes finish once, and partial transport failures s
   assert.equal((await chat()).message, '旧设备')
   assert.equal((await chat()).message, '旧设备')
   assert.deepEqual(calls.slice(5).map((o) => o.url.slice(endpoint.length)),
-    ['/api/v1/chat/stream', '/api/v1/chat', '/api/v1/chat'])
+    ['/api/v1/chat/stream', '/api/v1/chat/jobs', '/api/v1/chat/jobs'])
 })
 
-test('cleartext http:// real-device chat bypasses Cronet enableChunked, DevTools keeps SSE, and Cronet pre-chunk errors fall back to /api/v1/chat', async (t) => {
+test('cleartext http:// real-device chat streams via /api/v1/chat/jobs, supports stop-cancel and 404 fallback, while DevTools keeps SSE', async (t) => {
   const httpConfig = {
     envId: 'sprout-http-test',
     baseUrl: 'http://127.0.0.1:19080',
@@ -154,7 +154,7 @@ test('cleartext http:// real-device chat bypasses Cronet enableChunked, DevTools
   }
   const httpEndpoint = httpConfig.baseUrl + '/v1/cloudrun/' + httpConfig.cloudRunService
 
-  // 1. Real iOS/Android device over cleartext http:// skips enableChunked and calls /api/v1/chat directly.
+  // 1. Real iOS/Android device over cleartext http:// streams status, reasoning, delta, and done via HTTP long-poll jobs.
   const hPhone = runtime(t, { cloudConfig: httpConfig })
   personal(hPhone)
   const familyPhone = hPhone.util('family'), cloudPhone = hPhone.util('cloud')
@@ -175,52 +175,128 @@ test('cleartext http:// real-device chat bypasses Cronet enableChunked, DevTools
   cloudPhone.init()
   assert.equal(await familyPhone.sync(), true)
   wx.getDeviceInfo = () => ({ platform: 'ios' })
-  const phoneCalls = []
-  wx.request = (o) => {
-    phoneCalls.push(o)
-    o.success({ statusCode: 200, data: { message: 'iOS HTTP 直连回复' } })
-  }
-  assert.equal((await cloudPhone.streamHarness({ message: '你好' }).promise).message, 'iOS HTTP 直连回复')
-  assert.equal(phoneCalls.length, 1)
-  assert.equal(phoneCalls[0].url, httpEndpoint + '/api/v1/chat')
-  assert.equal(phoneCalls[0].enableChunked, undefined)
 
-  // 2. End-to-end pages/agent/index on iOS + http:// renders reasoning, message, actions, followUps, and model badge.
   const page = hPhone.show('agent'), view = renderer(hPhone)
   const babyId = hPhone.util('store').baby().id
+  const phoneCalls = []
+  let pollResolve = null
   wx.request = (o) => {
     phoneCalls.push(o)
     if (o.url === httpEndpoint + '/health') return o.success({ statusCode: 200, data: { ok: true } })
-    o.success({
-      statusCode: 200,
-      data: {
-        sessionId: 'http-ios-session',
-        reasoning: '先核对今日瓶喂与尿布记录。',
-        message: '已帮你拟好瓶喂记录卡。',
-        provider: 'deepseek',
-        model: 'deepseek-v4.1-flash',
-        proposedActions: [{ type: 'bottle', title: '配方奶 120 ml', fields: { ml: 120, milk: '配方奶' }, babyId }],
-        followUps: ['下一觉前看哪些信号？', '今天一共记了多少奶？']
+    if (o.url === httpEndpoint + '/api/v1/chat/jobs' && o.method === 'POST') {
+      return o.success({ statusCode: 200, data: { jobId: 'job-http-1' } })
+    }
+    if (o.url.startsWith(httpEndpoint + '/api/v1/chat/jobs/job-http-1?')) {
+      const after = Number(new URL(o.url).searchParams.get('after') || 0)
+      if (after === 0) {
+        return o.success({
+          statusCode: 200,
+          data: {
+            jobId: 'job-http-1',
+            cursor: 2,
+            finished: false,
+            events: [
+              { seq: 1, event: 'status', data: { stage: 'thinking' } },
+              { seq: 2, event: 'reasoning', data: { text: '先核对今日瓶喂与尿布记录。' } }
+            ]
+          }
+        })
       }
-    })
+      pollResolve = () => o.success({
+        statusCode: 200,
+        data: {
+          jobId: 'job-http-1',
+          cursor: 4,
+          finished: true,
+          events: [
+            { seq: 3, event: 'delta', data: { text: '已帮你拟好' } },
+            {
+              seq: 4,
+              event: 'done',
+              data: {
+                sessionId: 'http-ios-session',
+                reasoning: '先核对今日瓶喂与尿布记录。',
+                message: '已帮你拟好瓶喂记录卡。',
+                provider: 'deepseek',
+                model: 'deepseek-v4.1-flash',
+                proposedActions: [{ type: 'bottle', title: '配方奶 120 ml', fields: { ml: 120, milk: '配方奶' }, babyId }],
+                followUps: ['下一觉前看哪些信号？', '今天一共记了多少奶？']
+              }
+            }
+          ]
+        }
+      })
+      return { abort() {} }
+    }
+    o.fail({ errMsg: 'unexpected request: ' + o.url })
   }
   page.editDraft(change('刚喝了120ml奶粉'))
-  await page.send()
+  const sendPromise = page.send()
+  await flush()
+  hPhone.tick(72)
+  // Live reasoning expands while thinking before final reply arrives!
+  const midMsg = page.data.messages.at(-1)
+  assert.equal(midMsg.state, 'pending')
+  assert.equal(midMsg.reasoning, '先核对今日瓶喂与尿布记录。')
+  assert.equal(midMsg.reasoningOpen, true)
+  assert.equal(view.find(page, (n) => n.props.class === 'reasoning-header').text, '深度思考中… ▴')
+  pollResolve()
+  await sendPromise
   const doneMsg = page.data.messages.at(-1)
   assert.equal(doneMsg.state, 'done')
   assert.equal(doneMsg.reasoning, '先核对今日瓶喂与尿布记录。')
+  assert.equal(doneMsg.reasoningOpen, false)
   assert.equal(doneMsg.text, '已帮你拟好瓶喂记录卡。')
   assert.equal(doneMsg.actions.length, 1)
   assert.equal(doneMsg.actions[0].fields.ml, 120)
   assert.deepEqual(doneMsg.followUps, ['下一觉前看哪些信号？', '今天一共记了多少奶？'])
   assert.equal(doneMsg.badges[0], 'DeepSeek V4.1 Flash')
   assert.equal(view.find(page, (n) => n.props.class === 'reasoning-header').text, '已深度思考 ▾')
+  assert.equal(phoneCalls.some((c) => c.enableChunked), false)
 
-  // If WeChat Trial debug mode is off on cleartext http://, surface a clear debug-mode hint.
+  // 2. Stopping mid-poll aborts the request and calls /api/v1/chat/jobs/{id}/cancel.
+  const cancelCalls = []
+  let pollAborted = false
+  wx.request = (o) => {
+    cancelCalls.push(o)
+    if (o.url === httpEndpoint + '/api/v1/chat/jobs' && o.method === 'POST') {
+      return o.success({ statusCode: 200, data: { jobId: 'job-stop-2' } })
+    }
+    if (o.url === httpEndpoint + '/api/v1/chat/jobs/job-stop-2/cancel' && o.method === 'POST') {
+      return o.success({ statusCode: 200, data: { canceled: true } })
+    }
+    if (o.url.startsWith(httpEndpoint + '/api/v1/chat/jobs/job-stop-2?')) {
+      return { abort() { pollAborted = true; o.fail({ errMsg: 'request:fail abort' }) } }
+    }
+    o.success({ statusCode: 200, data: { ok: true } })
+  }
+  page.editDraft(change('中途停止'))
+  const stopSend = page.send()
+  await flush()
+  page.stop()
+  await stopSend
+  await flush()
+  assert.equal(pollAborted, true)
+  assert.equal(page.data.messages.at(-1).state, 'stopped')
+  assert.ok(cancelCalls.some((c) => c.url === httpEndpoint + '/api/v1/chat/jobs/job-stop-2/cancel'))
+
+  // 3. Older server returning 404 for /api/v1/chat/jobs falls back transparently to /api/v1/chat.
+  const fallbackCalls = []
+  wx.request = (o) => {
+    fallbackCalls.push(o)
+    if (o.url === httpEndpoint + '/api/v1/chat/jobs') return o.success({ statusCode: 404, data: {} })
+    o.success({ statusCode: 200, data: { message: '旧服务直连回复', reasoning: '旧服务思考' } })
+  }
+  const fallbackReply = await cloudPhone.streamHarness({ message: '你好' }).promise
+  assert.equal(fallbackReply.message, '旧服务直连回复')
+  assert.equal(fallbackReply.reasoning, '旧服务思考')
+  assert.deepEqual(fallbackCalls.map((c) => c.url.slice(httpEndpoint.length)), ['/api/v1/chat/jobs', '/api/v1/chat'])
+
+  // 4. If WeChat Trial debug mode is off on cleartext http://, surface a clear debug-mode hint.
   wx.request = (o) => o.fail({ errMsg: 'request:fail url not in domain list' })
   await assert.rejects(cloudPhone.streamHarness({ message: '你好' }).promise, /打开调试/)
 
-  // 3. WeChat DevTools over http:// still streams SSE chunks.
+  // 5. WeChat DevTools over http:// still streams SSE chunks.
   wx.getDeviceInfo = () => ({ platform: 'devtools' })
   const devCalls = []
   wx.request = (o) => {
@@ -233,7 +309,7 @@ test('cleartext http:// real-device chat bypasses Cronet enableChunked, DevTools
   assert.equal(devCalls[0].enableChunked, true)
 })
 
-test('Cronet pre-chunk protocol failures over HTTPS fall back transparently to /api/v1/chat', async (t) => {
+test('Cronet pre-chunk protocol failures over HTTPS fall back to /api/v1/chat/jobs and then /api/v1/chat on 404', async (t) => {
   const hHttps = runtime(t)
   personal(hHttps)
   await live(hHttps)
@@ -241,11 +317,13 @@ test('Cronet pre-chunk protocol failures over HTTPS fall back transparently to /
   wx.request = (o) => {
     httpsCalls.push(o)
     if (o.enableChunked) return o.fail({ errno: 600001, errMsg: 'request:fail errcode:-101 cronet_error_code:-101 error_msg:net::ERR_CONNECTION_RESET' })
+    if (o.url.endsWith('/api/v1/chat/jobs')) return o.success({ statusCode: 404, data: {} })
     o.success({ statusCode: 200, data: { message: 'Cronet 降级成功' } })
   }
   assert.equal((await cloudHttps.streamHarness({ message: '你好' }).promise).message, 'Cronet 降级成功')
   assert.deepEqual(httpsCalls.map((o) => [o.url.slice(endpoint.length), Boolean(o.enableChunked)]), [
     ['/api/v1/chat/stream', true],
+    ['/api/v1/chat/jobs', false],
     ['/api/v1/chat', false]
   ])
 })

@@ -472,7 +472,7 @@ async fn consumer_model_selection_uses_enabled_profiles_and_their_wire_ids() {
         );
         assert_eq!(
             call.body.get("thinking").is_some(),
-            matches!(provider, "kimi" | "glm")
+            matches!(provider, "kimi" | "glm" | "deepseek")
         );
     }
     providers::configure(&app, json!({"providers":[{"id":"deepseek","baseURL":"https://vendor.test/v1","apiKey":"custom-fixture"}]})).await.unwrap();
@@ -660,7 +660,7 @@ async fn rejected_thinking_parameter_retries_once_and_hidden_reasoning_still_rep
     let (up, base) = Mock::start(vec![MockReply::BadRequest, fragment, text("完成"),
         sse(&[json!({"choices":[{"delta":{"reasoning_content":"先看看，fixture-"} }]}),
               json!({"choices":[{"delta":{"reasoning_content":"kimi","content":"回答。"},"finish_reason":"stop"}]})]),
-        MockReply::BadRequest, MockReply::BadRequest]).await;
+        MockReply::BadRequest, MockReply::BadRequest, MockReply::BadRequest]).await;
     let (_pg, app) = app(&base).await;
     let q = json!({"message":"test","provider":"kimi","model":"kimi-k3","thinking":false});
     let (_, hidden) = request(&app, "POST", "/api/v1/chat/stream", Some(q)).await;
@@ -685,7 +685,7 @@ async fn rejected_thinking_parameter_retries_once_and_hidden_reasoning_still_rep
     assert_eq!(up.seen()[3].body["thinking"]["type"], "enabled");
     let (_, failed) = request(&app, "POST", "/api/v1/chat/stream", Some(q)).await;
     assert!(failed.contains("event: error"));
-    assert_eq!(up.seen().len(), 6);
+    assert_eq!(up.seen().len(), 7);
 }
 #[tokio::test]
 async fn photo_progress_and_follow_ups_are_consumer_only_fields_and_errors_are_safe() {
@@ -1312,7 +1312,9 @@ async fn thinking_effort_levels_wire_contracts_and_http_400_fallback_across_open
     };
 
     let (up, base) = Mock::start(vec![
-        // 1. OpenAI (deepseek) thinkingEffort="low" -> reasoning_effort="low", 400 fallback strips it!
+        // 1. OpenAI (deepseek) thinkingEffort="low" -> reasoning_effort="low" + thinking.type="enabled",
+        //    1st 400 strips reasoning_effort, 2nd 400 strips thinking!
+        MockReply::BadRequest,
         MockReply::BadRequest,
         text("deepseek low ok"),
         // 2. OpenAI (glm) thinkingEffort="high" -> reasoning_effort="high" + thinking.type="enabled"
@@ -1441,46 +1443,49 @@ async fn thinking_effort_levels_wire_contracts_and_http_400_fallback_across_open
     }
 
     let seen = up.seen();
-    assert_eq!(seen.len(), 9);
-    // DeepSeek 400 retry stripped reasoning_effort
+    assert_eq!(seen.len(), 10);
+    // DeepSeek two-stage 400 retry: first stripped reasoning_effort (kept thinking), then stripped thinking
     assert_eq!(seen[0].body["reasoning_effort"], "low");
-    assert!(seen[0].body.get("thinking").is_none());
+    assert_eq!(seen[0].body["thinking"], json!({"type": "enabled"}));
     assert!(seen[1].body.get("reasoning_effort").is_none());
+    assert_eq!(seen[1].body["thinking"], json!({"type": "enabled"}));
+    assert!(seen[2].body.get("reasoning_effort").is_none());
+    assert!(seen[2].body.get("thinking").is_none());
 
     // GLM high sent both reasoning_effort="high" and thinking={"type":"enabled"}
-    assert_eq!(seen[2].body["reasoning_effort"], "high");
-    assert_eq!(seen[2].body["thinking"], json!({"type": "enabled"}));
+    assert_eq!(seen[3].body["reasoning_effort"], "high");
+    assert_eq!(seen[3].body["thinking"], json!({"type": "enabled"}));
 
     // Kimi off sent thinking={"type":"disabled"} and omitted reasoning_effort
-    assert_eq!(seen[3].body["thinking"], json!({"type": "disabled"}));
-    assert!(seen[3].body.get("reasoning_effort").is_none());
+    assert_eq!(seen[4].body["thinking"], json!({"type": "disabled"}));
+    assert!(seen[4].body.get("reasoning_effort").is_none());
 
     // Anthropic low -> budget 1024, max_tokens 4096
     assert_eq!(
-        seen[4].body["thinking"],
+        seen[5].body["thinking"],
         json!({"type": "enabled", "budget_tokens": 1024})
     );
-    assert_eq!(seen[4].body["max_tokens"], 4096);
+    assert_eq!(seen[5].body["max_tokens"], 4096);
 
     // Anthropic medium -> budget 4096, max_tokens 6144
     assert_eq!(
-        seen[5].body["thinking"],
+        seen[6].body["thinking"],
         json!({"type": "enabled", "budget_tokens": 4096})
     );
-    assert_eq!(seen[5].body["max_tokens"], 6144);
+    assert_eq!(seen[6].body["max_tokens"], 6144);
 
     // Anthropic high -> budget 12000, max_tokens 14048 -> 400 retry stripped thinking & restored max_tokens=4096
     assert_eq!(
-        seen[6].body["thinking"],
+        seen[7].body["thinking"],
         json!({"type": "enabled", "budget_tokens": 12000})
     );
-    assert_eq!(seen[6].body["max_tokens"], 14048);
-    assert!(seen[7].body.get("thinking").is_none());
-    assert_eq!(seen[7].body["max_tokens"], 4096);
-
-    // Anthropic off -> no thinking, max_tokens 4096
+    assert_eq!(seen[7].body["max_tokens"], 14048);
     assert!(seen[8].body.get("thinking").is_none());
     assert_eq!(seen[8].body["max_tokens"], 4096);
+
+    // Anthropic off -> no thinking, max_tokens 4096
+    assert!(seen[9].body.get("thinking").is_none());
+    assert_eq!(seen[9].body["max_tokens"], 4096);
 }
 
 #[tokio::test]
@@ -2254,4 +2259,228 @@ async fn young_infant_record_fever_is_triaged_before_chat_and_saved_on_failure()
             .iter()
             .any(|m| { m["role"] == "assistant" && m["content"] == message })
     );
+}
+
+#[tokio::test]
+async fn deepseek_off_disables_thinking_and_openai_reasoning_fallback_works_in_stream_and_json() {
+    let stream_reasoning_fallback = sse(&[
+        json!({"choices":[{"delta":{"reasoning":"网关思考，"}}]}),
+        json!({"choices":[{"delta":{"reasoning":"继续判断。","content":"流式正文。"},"finish_reason":"stop"}]}),
+    ]);
+    let json_reasoning_fallback = oa(json!({
+        "role": "assistant",
+        "reasoning": "非流式网关思考。",
+        "content": "非流式正文。"
+    }));
+    let off_reply = sse(&[
+        json!({"choices":[{"delta":{"reasoning":"应当忽略"}}]}),
+        json!({"choices":[{"delta":{"content":"直接回答。"},"finish_reason":"stop"}]}),
+    ]);
+    let (up, base) = Mock::start(vec![
+        stream_reasoning_fallback,
+        json_reasoning_fallback,
+        off_reply,
+    ])
+    .await;
+    let (_pg, a) = app(&base).await;
+
+    let (st, sse_body) = request(
+        &a,
+        "POST",
+        "/api/v1/chat/stream",
+        Some(json!({"provider":"deepseek","model":"deepseek-v4.1-flash","thinkingEffort":"medium","message":"测试流式思考"})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(sse_body.contains("event: reasoning"));
+    assert!(sse_body.contains("网关思考，"));
+    assert!(sse_body.contains("流式正文。"));
+
+    let non_stream = api(
+        &a,
+        "POST",
+        "/api/v1/chat",
+        Some(json!({"provider":"deepseek","model":"deepseek-v4.1-flash","thinkingEffort":"high","message":"测试非流式思考"})),
+    )
+    .await;
+    assert_eq!(non_stream["reasoning"], "非流式网关思考。");
+    assert_eq!(non_stream["message"], "非流式正文。");
+
+    let (st, off_body) = request(
+        &a,
+        "POST",
+        "/api/v1/chat/stream",
+        Some(json!({"provider":"deepseek","model":"deepseek-v4.1-flash","thinkingEffort":"off","message":"关闭思考"})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(!off_body.contains("event: reasoning"));
+    assert!(off_body.contains("直接回答。"));
+
+    let seen = up.seen();
+    assert_eq!(seen[0].body["thinking"], json!({"type": "enabled"}));
+    assert_eq!(seen[0].body["reasoning_effort"], "medium");
+    assert_eq!(seen[1].body["thinking"], json!({"type": "enabled"}));
+    assert_eq!(seen[1].body["reasoning_effort"], "high");
+    assert_eq!(seen[2].body["thinking"], json!({"type": "disabled"}));
+    assert!(seen[2].body.get("reasoning_effort").is_none());
+}
+
+#[tokio::test]
+async fn chat_jobs_stream_events_enforce_owner_isolation_and_cancel_releases_lock() {
+    let release = Arc::new(tokio::sync::Notify::new());
+    let stream_reply = sse(&[
+        json!({"choices":[{"delta":{"reasoning_content":"先看看今天奶量，"}}]}),
+        json!({"choices":[{"delta":{"reasoning_content":"状态很好。","content":"今天一共喝了120ml。"},"finish_reason":"stop"}]}),
+    ]);
+    let (up, base) = Mock::start(vec![
+        stream_reply,
+        MockReply::Wait(release.clone()),
+        text("取消后的新回复。"),
+    ])
+    .await;
+    let (pg, a) = app(&base).await;
+
+    // 1. Family AI access gate blocks POST /api/v1/chat/jobs with 403 AI_NOT_ENABLED.
+    pg.set_ai_enabled(A, false);
+    let (gate_status, gate_body) = request(
+        &a,
+        "POST",
+        "/api/v1/chat/jobs",
+        Some(json!({"provider":"deepseek","model":"deepseek-v4.1-flash","message":"今天怎么样？"})),
+    )
+    .await;
+    assert_eq!(gate_status, StatusCode::FORBIDDEN);
+    assert!(gate_body.contains("AI_NOT_ENABLED"));
+    pg.set_ai_enabled(A, true);
+
+    // 2. Create a job and poll incremental status, reasoning, delta, and done events.
+    let created = api(
+        &a,
+        "POST",
+        "/api/v1/chat/jobs",
+        Some(json!({"provider":"deepseek","model":"deepseek-v4.1-flash","thinkingEffort":"medium","message":"今天怎么样？"})),
+    )
+    .await;
+    let job_id = created["jobId"].as_str().unwrap().to_owned();
+    let mut cursor = 0u64;
+    let mut all_events = Vec::new();
+    let mut finished = false;
+    for _ in 0..20 {
+        let (st, text) = send(
+            &a,
+            "GET",
+            &format!("/api/v1/chat/jobs/{job_id}?after={cursor}&waitMs=500&familyCode={A}"),
+            None,
+            "jwt-a",
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK, "{text}");
+        let page: Value = serde_json::from_str(&text).unwrap();
+        for ev in page["events"].as_array().unwrap() {
+            all_events.push(ev.clone());
+        }
+        cursor = page["cursor"].as_u64().unwrap();
+        if page["finished"] == true {
+            finished = true;
+            break;
+        }
+    }
+    assert!(finished);
+    let kinds: Vec<_> = all_events
+        .iter()
+        .filter_map(|e| e["event"].as_str())
+        .collect();
+    assert!(kinds.contains(&"status"));
+    assert!(kinds.contains(&"reasoning"));
+    assert!(kinds.contains(&"delta"));
+    assert_eq!(kinds.last(), Some(&"done"));
+    let done = all_events.last().unwrap()["data"].clone();
+    assert_eq!(done["message"], "今天一共喝了120ml。");
+    assert_eq!(done["reasoning"], "先看看今天奶量，状态很好。");
+
+    // 3. Cross-family / wrong-token / missing-auth isolation checks.
+    let (st_unauth, _) = send(
+        &a,
+        "GET",
+        &format!("/api/v1/chat/jobs/{job_id}?familyCode={A}"),
+        None,
+        "",
+    )
+    .await;
+    assert_eq!(st_unauth, StatusCode::UNAUTHORIZED);
+    let (st_wrong_family, _) = send(
+        &a,
+        "GET",
+        &format!("/api/v1/chat/jobs/{job_id}?familyCode={B}"),
+        None,
+        "jwt-b",
+    )
+    .await;
+    assert_eq!(st_wrong_family, StatusCode::FORBIDDEN);
+    let (st_wrong_jwt, _) = send(
+        &a,
+        "GET",
+        &format!("/api/v1/chat/jobs/{job_id}?familyCode={A}"),
+        None,
+        "jwt-b",
+    )
+    .await;
+    assert_eq!(st_wrong_jwt, StatusCode::FORBIDDEN);
+    let (st_cancel_wrong, _) = send(
+        &a,
+        "POST",
+        &format!("/api/v1/chat/jobs/{job_id}/cancel"),
+        Some(json!({"familyCode": B})),
+        "jwt-b",
+    )
+    .await;
+    assert_eq!(st_cancel_wrong, StatusCode::FORBIDDEN);
+
+    // 4. Canceling an in-flight job aborts the worker and immediately releases the family lock.
+    let (st_slow, slow_body) = send(
+        &a,
+        "POST",
+        "/v1/cloudrun/anxinya-harness/api/v1/chat/jobs",
+        Some(json!({"familyCode": A, "provider":"deepseek", "message":"慢请求"})),
+        "jwt-a",
+    )
+    .await;
+    assert_eq!(st_slow, StatusCode::OK, "{slow_body}");
+    let slow: Value = serde_json::from_str(&slow_body).unwrap();
+    let slow_id = slow["jobId"].as_str().unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(2), async {
+        while up.seen().len() < 2 {
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("slow job must reach upstream Wait reply before cancel");
+    let (st_cancel, cancel_body) = send(
+        &a,
+        "POST",
+        &format!("/v1/cloudrun/anxinya-harness/api/v1/chat/jobs/{slow_id}/cancel"),
+        Some(json!({"familyCode": A})),
+        "jwt-a",
+    )
+    .await;
+    assert_eq!(st_cancel, StatusCode::OK, "{cancel_body}");
+    assert_eq!(
+        serde_json::from_str::<Value>(&cancel_body).unwrap()["canceled"],
+        true
+    );
+
+    let next_reply = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        api(
+            &a,
+            "POST",
+            "/api/v1/chat",
+            Some(json!({"provider":"deepseek","message":"新提问"})),
+        ),
+    )
+    .await
+    .expect("canceling job must release family lock immediately");
+    assert_eq!(next_reply["message"], "取消后的新回复。");
+    release.notify_one();
 }

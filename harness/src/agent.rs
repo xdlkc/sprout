@@ -193,6 +193,14 @@ pub struct Prepared {
     pub(crate) keys: Vec<String>,
     _lock: Lock,
 }
+impl Prepared {
+    pub(crate) fn family_code(&self) -> &str {
+        &self.family.code
+    }
+    pub(crate) fn owner_openid(&self) -> Option<&str> {
+        self.state["openid"].as_str().filter(|s| !s.is_empty())
+    }
+}
 pub async fn prepare(family: Family, mut request: Playground) -> Result<Prepared> {
     let req = &mut request.chat;
     if req.images.len() > 3

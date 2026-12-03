@@ -261,6 +261,7 @@ pub struct Inner {
     pub http: reqwest::Client,
     pub(crate) tls: rustls::ClientConfig,
     locks: [Arc<tokio::sync::Mutex<()>>; 64],
+    pub(crate) jobs: crate::jobs::ChatJobs,
 }
 impl std::ops::Deref for App {
     type Target = Inner;
@@ -318,6 +319,7 @@ impl App {
             http,
             tls,
             locks: std::array::from_fn(|_| Arc::default()),
+            jobs: crate::jobs::ChatJobs::default(),
         })))
     }
     pub fn selfhost(&self) -> Option<&crate::selfhost::SelfHost> {

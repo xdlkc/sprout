@@ -134,7 +134,10 @@ pub fn router(app: App) -> Router {
         .route("/api/v1/speech/asr", post(speech_asr))
         .route("/api/v1/speech/tts", post(speech_tts))
         .route("/api/v1/chat", post(chat))
-        .route("/api/v1/chat/stream", post(stream));
+        .route("/api/v1/chat/stream", post(stream))
+        .route("/api/v1/chat/jobs", post(create_chat_job))
+        .route("/api/v1/chat/jobs/{id}", get(poll_chat_job))
+        .route("/api/v1/chat/jobs/{id}/cancel", post(cancel_chat_job));
     let admin_entry = Router::new()
         .route("/admin", get(console))
         .route("/api/v1/admin/login", post(login))
@@ -273,6 +276,65 @@ async fn chat(State(a): State<App>, h: HeaderMap, Json(q): Json<Value>) -> Api {
 }
 async fn stream(State(a): State<App>, h: HeaderMap, Json(q): Json<Value>) -> Result<Response> {
     Ok(stream_response(prepare_consumer(&a, &h, q).await?, false))
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct JobPollQuery {
+    after: Option<u64>,
+    wait_ms: Option<u64>,
+    family_code: Option<String>,
+}
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct JobCancelQuery {
+    family_code: Option<String>,
+}
+fn family_code_from(headers: &HeaderMap, query: Option<&str>, body: Option<&Value>) -> String {
+    body.and_then(|v| v["familyCode"].as_str())
+        .or(query)
+        .or_else(|| headers.get("x-family-code").and_then(|v| v.to_str().ok()))
+        .unwrap_or("")
+        .into()
+}
+async fn create_chat_job(State(a): State<App>, h: HeaderMap, Json(q): Json<Value>) -> Api {
+    let jwt = bearer(&h).ok_or_else(Error::wechat)?;
+    let turn = prepare_consumer(&a, &h, q).await?;
+    let job_id = a.jobs.spawn(turn, jwt, consumer)?;
+    Ok(Json(json!({"jobId": job_id})))
+}
+async fn poll_chat_job(
+    State(a): State<App>,
+    h: HeaderMap,
+    Path(id): Path<String>,
+    Query(q): Query<JobPollQuery>,
+) -> Api {
+    let jwt = bearer(&h).ok_or_else(Error::wechat)?;
+    let job = a.jobs.get(&id)?;
+    let code = family_code_from(&h, q.family_code.as_deref(), None);
+    a.jobs.verify_owner(&a, &job, &code, jwt).await?;
+    Ok(Json(
+        a.jobs
+            .poll(&job, q.after.unwrap_or(0), q.wait_ms.unwrap_or(1500))
+            .await,
+    ))
+}
+async fn cancel_chat_job(
+    State(a): State<App>,
+    h: HeaderMap,
+    Path(id): Path<String>,
+    Query(q): Query<JobCancelQuery>,
+    body: Option<Json<Value>>,
+) -> Api {
+    let jwt = bearer(&h).ok_or_else(Error::wechat)?;
+    let job = a.jobs.get(&id)?;
+    let code = family_code_from(
+        &h,
+        q.family_code.as_deref(),
+        body.as_ref().map(|Json(v)| v),
+    );
+    a.jobs.verify_owner(&a, &job, &code, jwt).await?;
+    a.jobs.cancel(&job);
+    Ok(Json(json!({"canceled": true})))
 }
 fn stream_response(turn: Prepared, admin: bool) -> Response {
     let keys = turn.keys.clone();

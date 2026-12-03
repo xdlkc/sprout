@@ -72,13 +72,13 @@ Node 测试使用模拟网关。静态校验会在已安装独立 WCC/WCSC 编�
 
 ### 使用芽芽智能助手
 
-小程序通过 `wx.request` 访问已列入微信合法域名的云托管 OpenAPI，服务地址为 `https://<your-env-id>.api.tcloudbasegateway.com/v1/cloudrun/anxinya-harness`。对话、流式对话、语音识别与语音合成分别向该地址下的 `/api/v1/chat`、`/api/v1/chat/stream`、`/api/v1/speech/asr` 与 `/api/v1/speech/tts` 发送 POST 请求。对话请求携带 `Authorization: Bearer <wechat_jwt>`、`familyCode`、`sessionId`、`activeBabyId`、`day`、`message`、`images` 和可选的单宝宝本机草稿；语音请求复用同一微信身份与家庭权限门禁，由服务端通过 `/admin` 统一托管的 MiniMax 供应商（`asr-1.0` 与 64 kbps `t2a_v2`，语音合成具备默认音色重试与 HTTPS 中文 MP3 自动兜底）完成识别与合成，并在小程序端通过 `wx.setInnerAudioOption` 保障 iOS 静音开关开启时扬声器正常播报，客户端零密钥零额外配置。[云托管 HTTP API 访问文档](https://docs.cloudbase.net/run/develop/access/sdk-api)
+小程序通过 `wx.request` 访问已列入微信合法域名的云托管 OpenAPI，服务地址为 `https://<your-env-id>.api.tcloudbasegateway.com/v1/cloudrun/anxinya-harness`。对话、流式对话、长轮询流式任务、语音识别与语音合成分别向该地址下的 `/api/v1/chat`、`/api/v1/chat/stream`、`/api/v1/chat/jobs`（含 `GET /api/v1/chat/jobs/{id}` 与 `POST /api/v1/chat/jobs/{id}/cancel`）、`/api/v1/speech/asr` 与 `/api/v1/speech/tts` 发送请求。对话请求携带 `Authorization: Bearer <wechat_jwt>`、`familyCode`、`sessionId`、`activeBabyId`、`day`、`message`、`images` 和可选的单宝宝本机草稿；语音请求复用同一微信身份与家庭权限门禁，由服务端通过 `/admin` 统一托管的 MiniMax 供应商（`asr-1.0` 与 64 kbps `t2a_v2`，语音合成具备默认音色重试与 HTTPS 中文 MP3 自动兜底）完成识别与合成，并在小程序端通过 `wx.setInnerAudioOption` 保障 iOS 静音开关开启时扬声器正常播报，客户端零密钥零额外配置。[云托管 HTTP API 访问文档](https://docs.cloudbase.net/run/develop/access/sdk-api)
 
 打开助手时，小程序会在后台向同一服务发送 `GET /health` 唤醒实例，45 秒内最多一次。首次启动后立即发送消息时，助手会等待家庭同步，以便先登记成员身份。网关返回 HTTP 503 或 `SERVICE_NOT_READY` 时，助手会等待 1.2 秒再试一次。遇到 401 时会刷新一次令牌。超时或连接中断时，原问题、附图和部分回复会保留在同一轮对话中，方便手动重试。
 
-两个对话接口与 `/api/v1/admin/playground*` 均接受可选字段 `provider`、`model`、`thinkingEffort`（`off`｜`low`｜`medium`｜`high`，默认 `medium`）及兼容旧版的布尔字段 `thinking`。服务端按平台已启用的供应商和模型路由：Anthropic 协议将 `low`／`medium`／`high` 映射为 `budget_tokens`（`1024`／`4096`／`12000`），OpenAI 兼容协议发送 `reasoning_effort`（GLM 与 Kimi 同时携带 `thinking`）。若上游模型对可选思考参数返回 HTTP 400，服务端会自动剥离该参数并重试一次。设为 `off` 时不请求上游思考预算，并在流式输出中屏蔽思考片段。
+对话接口与 `/api/v1/admin/playground*` 均接受可选字段 `provider`、`model`、`thinkingEffort`（`off`｜`low`｜`medium`｜`high`，默认 `medium`）及兼容旧版的布尔字段 `thinking`。服务端按平台已启用的供应商和模型路由：Anthropic 协议将 `low`／`medium`／`high` 映射为 `budget_tokens`（`1024`／`4096`／`12000`），OpenAI 兼容协议发送 `reasoning_effort`（DeepSeek、GLM 与 Kimi 同时携带 `thinking`，并同时兼容上游返回的 `reasoning_content` 与 `reasoning` 字段）。若上游模型对可选思考参数返回 HTTP 400，服务端会先剥离 `reasoning_effort` 再剥离其余思考参数并自动重试。设为 `off` 时不请求上游思考预算，并在流式输出中屏蔽思考片段。
 
-小程序首次对话即请求分块 SSE，iOS 真机也走同一路径。遇到缓冲时，直接解析本次请求返回的 SSE 或 JSON。运行环境明确报错不支持分块时，后续对话会使用 JSON 接口。流式接口不可用时，当轮也可回退。`status.stage` 可取 `journal`、`photo`、`thinking` 或 `writing`。`reasoning.text` 传递已脱敏的思考内容，`delta.text` 传递正文增量。`done` 返回 `message`、`sessionId`、`provider`、`model`、`proposedActions` 和可选的 `followUps`。连接旧服务时仍可接收答复，由本机按主题补上追问。
+在 HTTPS 网关与开发者工具中，小程序首次对话即请求分块 SSE，iOS 真机也走同一路径；遇到缓冲时直接解析本次请求返回的 SSE 或 JSON。在真机访问明文 `http://` 自托管网关，或遇到 `enableChunked` 首包前被 Cronet／运行环境拒接时，小程序会自动切换为基于游标的 HTTP 长轮询任务（`/api/v1/chat/jobs`，点「停止」会调用 `/cancel`，遇到未升级旧服务端返回 404/405/501 时自动回退至 `POST /api/v1/chat`），依然实时呈现思考与正文输出。`status.stage` 可取 `journal`、`photo`、`thinking` 或 `writing`。`reasoning.text` 传递已脱敏的思考内容，`delta.text` 传递正文增量。`done` 返回 `message`、`sessionId`、`provider`、`model`、`proposedActions` 和可选的 `followUps`。连接旧服务时仍可接收答复，由本机按主题补上追问。
 
 本机按家庭和宝宝分别保存最多 20 段对话，每段最多 32 条消息，每个宝宝预留 256 KiB 历史空间。照片只保存简短的本机引用，临时文件过期后重试时可重新选择。删除本机历史后，已入账手记和云端家庭记忆仍可使用。
 

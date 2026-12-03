@@ -340,10 +340,11 @@ impl Route {
     pub fn supports_openai_thinking(&self) -> bool {
         let id = self.id.to_ascii_lowercase();
         let model = self.wire_model.to_ascii_lowercase();
-        matches!(id.as_str(), "glm" | "zhipu" | "kimi" | "moonshot")
+        matches!(id.as_str(), "glm" | "zhipu" | "kimi" | "moonshot" | "deepseek")
             || model.starts_with("glm")
             || model.starts_with("kimi")
             || model.starts_with("moonshot")
+            || model.starts_with("deepseek")
     }
 
     pub(crate) fn request(&self, app: &App) -> Result<reqwest::RequestBuilder> {

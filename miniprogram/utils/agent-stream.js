@@ -21,6 +21,20 @@ function decode(bytes) {
   return decodeURIComponent(escaped)
 }
 
+function dispatchEvent(name, data, handlers = {}) {
+  if (!data || !['status', 'reasoning', 'delta', 'done', 'error'].includes(name)) return
+  if (name === 'error') {
+    const err = Error(data.code === 'AI_NOT_ENABLED'
+      ? (data.error || '当前家庭尚未开启芽芽 AI 助手，请联系管理员在后台开启')
+      : '回复中断，请重试')
+    if (data.code) err.code = data.code
+    throw err
+  }
+  if (name === 'delta' && typeof data.text === 'string') handlers.delta?.(data.text)
+  if (name === 'reasoning' && typeof data.text === 'string') handlers.reasoning?.(data.text)
+  if (name === 'status' && Object.prototype.hasOwnProperty.call(stages, data.stage)) handlers.status?.(stages[data.stage])
+}
+
 // LF cannot occur inside a UTF-8 code point. Hold raw bytes until a whole line arrives.
 function reader(handlers = {}) {
   let parts = [], length = 0, tail = '', seen = false, kind = '', lines = [], result
@@ -31,11 +45,8 @@ function reader(handlers = {}) {
     lines = []
     if (!value || !['status', 'reasoning', 'delta', 'done', 'error'].includes(name)) return
     const data = parse(value)
-    if (name === 'error') throw Error('回复中断，请重试')
     if (name === 'done') result = data
-    if (name === 'delta' && typeof data.text === 'string') handlers.delta?.(data.text)
-    if (name === 'reasoning' && typeof data.text === 'string') handlers.reasoning?.(data.text)
-    if (name === 'status' && Object.prototype.hasOwnProperty.call(stages, data.stage)) handlers.status?.(stages[data.stage])
+    dispatchEvent(name, data, handlers)
   }
   function line(raw) {
     const value = raw.replace(/\r$/, '')
@@ -91,4 +102,4 @@ function reader(handlers = {}) {
   }
   return { push, finish }
 }
-module.exports = { stages, reader }
+module.exports = { stages, dispatchEvent, reader }

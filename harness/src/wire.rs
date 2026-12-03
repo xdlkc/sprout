@@ -122,7 +122,12 @@ fn reply(protocol: Protocol, assistant: Value) -> Result<Reply> {
     match protocol {
         Protocol::Openai => {
             text = assistant["content"].as_str().unwrap_or("").into();
-            reasoning = assistant["reasoning_content"].as_str().unwrap_or("").into();
+            reasoning = assistant["reasoning_content"]
+                .as_str()
+                .filter(|s| !s.is_empty())
+                .or_else(|| assistant["reasoning"].as_str())
+                .unwrap_or("")
+                .into();
             if let Some(list) = assistant["tool_calls"].as_array() {
                 for v in list {
                     calls.push(Call {
@@ -238,6 +243,15 @@ pub(crate) async fn send(
     }
     let mut response = r.request(app)?.json(&body).send().await?;
     if response.status() == reqwest::StatusCode::BAD_REQUEST
+        && r.protocol == Protocol::Openai
+        && body.get("thinking").is_some()
+        && body.get("reasoning_effort").is_some()
+        && let Some(obj) = body.as_object_mut()
+    {
+        obj.remove("reasoning_effort");
+        response = r.request(app)?.json(&body).send().await?;
+    }
+    if response.status() == reqwest::StatusCode::BAD_REQUEST
         && let Some(obj) = body.as_object_mut()
     {
         let mut stripped = false;
@@ -343,9 +357,15 @@ async fn assemble(
                 let d = &choice["delta"];
                 finished |= !choice["finish_reason"].is_null();
                 fragment = d["content"].as_str();
-                reasoning = d["reasoning_content"].as_str();
+                reasoning = d["reasoning_content"]
+                    .as_str()
+                    .filter(|s| !s.is_empty())
+                    .or_else(|| d["reasoning"].as_str());
                 add(&mut a, "content", &d["content"]);
                 add(&mut a, "reasoning_content", &d["reasoning_content"]);
+                if d["reasoning"].is_string() {
+                    add(&mut a, "reasoning", &d["reasoning"]);
+                }
                 if let Some(calls) = d["tool_calls"].as_array() {
                     for c in calls {
                         let part = parts

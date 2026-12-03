@@ -237,13 +237,13 @@ function canStreamHarness(config) {
 const HARNESS_PATHS = [
   '/api/v1/chat',
   '/api/v1/chat/stream',
+  '/api/v1/chat/jobs',
   '/api/v1/inventory/jd-page',
   '/api/v1/speech/asr',
   '/api/v1/speech/tts'
 ]
 
-async function callHarness(path, { method = 'POST', data = {}, operation } = {}) {
-  if (!pgConfig || !HARNESS_PATHS.includes(path)) throw Error('智能助手服务暂未连接，请稍后再试')
+async function prepareHarnessCall(operation) {
   // family.js also uses the journal gateway; resolve it after module initialization.
   const family = require('./family'), config = pgConfig
   const initial = family.info()
@@ -260,6 +260,56 @@ async function callHarness(path, { method = 'POST', data = {}, operation } = {})
     checkPgEnvironment(config)
     if (family.wechatSubject() !== subject || family.info().familyCode !== selected.familyCode) throw Error('家庭已切换，请重新发送')
   }
+  return { family, config, selected, subject, checkFamily }
+}
+
+function normalizeChatPayload(path, data, familyCode) {
+  let payloadData = { ...data, familyCode }
+  if ((path === '/api/v1/chat' || path === '/api/v1/chat/stream' || path === '/api/v1/chat/jobs') &&
+      (data.thinkingEffort !== undefined || data.thinking !== undefined)) {
+    const effort = ['off', 'none', 'disabled'].includes(data.thinkingEffort) ||
+      (data.thinkingEffort === undefined && data.thinking === false)
+      ? 'off'
+      : ['low', 'medium', 'high'].includes(data.thinkingEffort) ? data.thinkingEffort : 'medium'
+    payloadData = { ...payloadData, thinking: effort !== 'off', thinkingEffort: effort }
+  }
+  return payloadData
+}
+
+function mapHarnessNetworkError(e, config) {
+  const reason = e?.errMsg || e?.message || ''
+  if (config.harnessUrl?.startsWith('http://') && /url not in domain list|合法域名/i.test(reason)) {
+    throw Error('当前为 HTTP 测试服，请先在右上角「…」开启「打开调试」后再试')
+  }
+  throw Error('智能助手服务暂未连接，请稍后再试')
+}
+
+function mapHarnessStatusError(reply, path, family, familyCode) {
+  if (reply.statusCode === 401) throw Error('请先完成微信登录验证')
+  const aiDenied = reply.data?.code === 'AI_NOT_ENABLED' ||
+    (reply.statusCode === 403 && typeof reply.data?.error === 'string' &&
+      /AI_NOT_ENABLED|尚未开通.*AI|尚未开启.*AI/.test(reply.data.error))
+  if (aiDenied) {
+    family.setAiEnabled?.(false, familyCode)
+    const err = Error(reply.data?.error || '当前家庭尚未开启芽芽 AI 助手，请联系管理员在后台开启')
+    err.code = 'AI_NOT_ENABLED'
+    throw err
+  }
+  if (reply.statusCode === 403) throw Error('请确认已加入当前家庭')
+  if (reply.statusCode !== 200) {
+    if (path.startsWith('/api/v1/speech/')) {
+      const msg = typeof reply.data?.error === 'string' && /[\u4e00-\u9fa5]/.test(reply.data.error)
+        ? reply.data.error
+        : '语音服务暂未就绪，请稍后再试'
+      throw Error(msg)
+    }
+    throw Error('芽芽暂时没能回复，请稍后再试')
+  }
+}
+
+async function callHarness(path, { method = 'POST', data = {}, operation } = {}) {
+  if (!pgConfig || !HARNESS_PATHS.includes(path)) throw Error('智能助手服务暂未连接，请稍后再试')
+  const { family, config, selected, subject, checkFamily } = await prepareHarnessCall(operation)
   let retriedColdStart = false
   let chunked = Boolean(operation && path.endsWith('/stream') && canStreamHarness(config))
   async function send(options, timeout) {
@@ -291,13 +341,15 @@ async function callHarness(path, { method = 'POST', data = {}, operation } = {})
           /cronet|cleartext|err_http2|err_quic|err_spdy|protocol_error/i.test(reason)
         if (chunked && !chunkSeen && unsupportedChunk) {
           observedChunking = false
+          if (path.endsWith('/stream')) {
+            const err = Error('CHUNK_UNSUPPORTED')
+            err.reason = 'CHUNK_UNSUPPORTED'
+            throw err
+          }
           chunked = false
           continue
         }
-        if (config.harnessUrl?.startsWith('http://') && /url not in domain list|合法域名/i.test(reason)) {
-          throw Error('当前为 HTTP 测试服，请先在右上角「…」开启「打开调试」后再试')
-        }
-        throw Error('智能助手服务暂未连接，请稍后再试')
+        mapHarnessNetworkError(e, config)
       } finally {
         if (operation) operation.cancel = null
       }
@@ -319,15 +371,7 @@ async function callHarness(path, { method = 'POST', data = {}, operation } = {})
       await new Promise((resolve) => setTimeout(resolve, 1200))
     }
   }
-  let payloadData = { ...data, familyCode: selected.familyCode }
-  if ((path === '/api/v1/chat' || path === '/api/v1/chat/stream') &&
-      (data.thinkingEffort !== undefined || data.thinking !== undefined)) {
-    const effort = ['off', 'none', 'disabled'].includes(data.thinkingEffort) ||
-      (data.thinkingEffort === undefined && data.thinking === false)
-      ? 'off'
-      : ['low', 'medium', 'high'].includes(data.thinkingEffort) ? data.thinkingEffort : 'medium'
-    payloadData = { ...payloadData, thinking: effort !== 'off', thinkingEffort: effort }
-  }
+  const payloadData = normalizeChatPayload(path, data, selected.familyCode)
   const reply = await pgRequest({
     url: config.harnessUrl + path, method, data: payloadData
   }, subject || undefined, 120000, send, true)
@@ -335,38 +379,192 @@ async function callHarness(path, { method = 'POST', data = {}, operation } = {})
   if (path.startsWith('/api/v1/speech/') && typeof reply.data === 'string') {
     try { reply.data = JSON.parse(reply.data) } catch (_) {}
   }
-  if (reply.statusCode === 401) throw Error('请先完成微信登录验证')
-  const aiDenied = reply.data?.code === 'AI_NOT_ENABLED' ||
-    (reply.statusCode === 403 && typeof reply.data?.error === 'string' &&
-      /AI_NOT_ENABLED|尚未开通.*AI|尚未开启.*AI/.test(reply.data.error))
-  if (aiDenied) {
-    family.setAiEnabled?.(false, selected.familyCode)
-    const err = Error(reply.data?.error || '当前家庭尚未开启芽芽 AI 助手，请联系管理员在后台开启')
-    err.code = 'AI_NOT_ENABLED'
-    throw err
-  }
-  if (reply.statusCode === 403) throw Error('请确认已加入当前家庭')
-  if (reply.statusCode !== 200) {
-    if (path.startsWith('/api/v1/speech/')) {
-      const msg = typeof reply.data?.error === 'string' && /[\u4e00-\u9fa5]/.test(reply.data.error)
-        ? reply.data.error
-        : '语音服务暂未就绪，请稍后再试'
-      throw Error(msg)
+  mapHarnessStatusError(reply, path, family, selected.familyCode)
+  return reply.data
+}
+
+async function streamHarnessViaJobs(data, operation) {
+  if (!pgConfig) throw Error('智能助手服务暂未连接，请稍后再试')
+  const { family, config, selected, subject, checkFamily } = await prepareHarnessCall(operation)
+  const payloadData = normalizeChatPayload('/api/v1/chat/jobs', data, selected.familyCode)
+  const sendPlain = async (options, timeout) => {
+    checkFamily()
+    try {
+      return await httpRequest(options, timeout, (_task, cancel) => {
+        operation.cancel = cancel
+        if (operation.stopped) cancel()
+      })
+    } catch (e) {
+      checkFamily()
+      mapHarnessNetworkError(e, config)
+    } finally {
+      operation.cancel = null
     }
+  }
+  let retriedColdStart = false
+  let createdReply
+  for (;;) {
+    createdReply = await pgRequest({
+      url: config.harnessUrl + '/api/v1/chat/jobs',
+      method: 'POST',
+      data: payloadData
+    }, subject || undefined, 30000, sendPlain, true)
+    checkFamily()
+    if ([404, 405, 501].includes(createdReply.statusCode)) {
+      return callHarness('/api/v1/chat', { data, operation })
+    }
+    if (createdReply.statusCode !== 503 && createdReply.data?.code !== 'SERVICE_NOT_READY') break
+    if (retriedColdStart) throw Error('芽芽暂时没能回复，请稍后再试')
+    retriedColdStart = true
+    await new Promise((resolve) => setTimeout(resolve, 1200))
+  }
+  mapHarnessStatusError(createdReply, '/api/v1/chat/jobs', family, selected.familyCode)
+  if (typeof createdReply.data?.message === 'string' && !createdReply.data?.jobId) {
+    return createdReply.data
+  }
+  const jobId = createdReply.data?.jobId
+  if (typeof jobId !== 'string' || !jobId) {
     throw Error('芽芽暂时没能回复，请稍后再试')
   }
-  return reply.data
+
+  let activeCancel = null
+  let cancelSent = false
+  const sendCancel = () => {
+    if (cancelSent) return
+    cancelSent = true
+    pgRequest({
+      url: `${config.harnessUrl}/api/v1/chat/jobs/${encodeURIComponent(jobId)}/cancel`,
+      method: 'POST',
+      data: { familyCode: selected.familyCode }
+    }, subject || undefined, 5000, httpRequest, true).catch(() => {})
+  }
+  operation.cancel = () => {
+    activeCancel?.()
+    sendCancel()
+  }
+  if (operation.stopped) {
+    sendCancel()
+    throw Error('已停止回复')
+  }
+
+  const sendPoll = async (options, timeout) => {
+    checkFamily()
+    try {
+      return await httpRequest(options, timeout, (_task, cancel) => {
+        activeCancel = cancel
+        if (operation.stopped) cancel()
+      })
+    } finally {
+      activeCancel = null
+    }
+  }
+
+  let cursor = 0
+  let finalReply = null
+  let transientRetries = 0
+  const deadline = Date.now() + 120000
+  try {
+    while (Date.now() < deadline) {
+      checkFamily()
+      const pollUrl = `${config.harnessUrl}/api/v1/chat/jobs/${encodeURIComponent(jobId)}?after=${cursor}&waitMs=1500&familyCode=${encodeURIComponent(selected.familyCode)}`
+      let pollReply
+      try {
+        pollReply = await pgRequest({
+          url: pollUrl,
+          method: 'GET',
+          header: { 'x-family-code': selected.familyCode }
+        }, subject || undefined, 20000, sendPoll, true)
+        transientRetries = 0
+      } catch (e) {
+        if (operation.stopped) {
+          sendCancel()
+          throw Error('已停止回复')
+        }
+        try {
+          checkFamily()
+        } catch (familyErr) {
+          sendCancel()
+          throw familyErr
+        }
+        if (e?.reason === 'IDENTITY_CHANGED' || /微信身份已切换|家庭已切换|云环境已切换|微信登录/.test(e?.message || '')) {
+          sendCancel()
+          throw e
+        }
+        if (transientRetries < 1) {
+          transientRetries += 1
+          await new Promise((resolve) => setTimeout(resolve, 250))
+          continue
+        }
+        sendCancel()
+        throw Error('回复中断，请重试')
+      }
+      try {
+        checkFamily()
+      } catch (familyErr) {
+        sendCancel()
+        throw familyErr
+      }
+      if (pollReply.statusCode === 401) throw Error('请先完成微信登录验证')
+      if (pollReply.statusCode === 403) {
+        mapHarnessStatusError(pollReply, '/api/v1/chat/jobs', family, selected.familyCode)
+      }
+      if (pollReply.statusCode !== 200 || !pollReply.data || typeof pollReply.data !== 'object') {
+        throw Error('回复中断，请重试')
+      }
+      const list = Array.isArray(pollReply.data.events) ? pollReply.data.events : []
+      for (const item of list) {
+        const seq = Number(item?.seq) || 0
+        if (seq > cursor) cursor = seq
+        const name = item?.event
+        if (name === 'done') {
+          finalReply = item.data
+          continue
+        }
+        try {
+          stream.dispatchEvent(name, item?.data, operation?.handlers)
+        } catch (err) {
+          if (err?.code === 'AI_NOT_ENABLED') family.setAiEnabled?.(false, selected.familyCode)
+          throw err
+        }
+      }
+      const nextCursor = Number(pollReply.data.cursor) || 0
+      if (nextCursor > cursor) cursor = nextCursor
+      if (finalReply) {
+        if (typeof finalReply?.message !== 'string') throw Error('芽芽暂时没能回复，请重试')
+        return finalReply
+      }
+      if (pollReply.data.finished) {
+        throw Error('回复中断，请重试')
+      }
+    }
+    sendCancel()
+    throw Error('回复中断，请重试')
+  } finally {
+    operation.cancel = null
+  }
 }
 
 function streamHarness(data, handlers = {}) {
   const operation = { stopped: false, cancel: null, handlers }
-  // Real iOS devices can deliver chunks over HTTPS even when both canIUse probes return false,
-  // while cleartext http:// on real devices must bypass Cronet enableChunked and use /api/v1/chat.
-  const path = canStreamHarness(pgConfig) ? '/api/v1/chat/stream' : '/api/v1/chat'
   let cancelWait
+  // Real iOS devices can deliver chunks over HTTPS even when both canIUse probes return false,
+  // while cleartext http:// on real devices uses non-chunked HTTP long-poll jobs for live streaming.
+  const run = async () => {
+    if (canStreamHarness(pgConfig)) {
+      try {
+        return await callHarness('/api/v1/chat/stream', { data, operation })
+      } catch (e) {
+        if (e?.reason === 'CHUNK_UNSUPPORTED' && !operation.stopped) {
+          return streamHarnessViaJobs(data, operation)
+        }
+        throw e
+      }
+    }
+    return streamHarnessViaJobs(data, operation)
+  }
   const promise = new Promise((resolve, reject) => {
     cancelWait = reject
-    callHarness(path, { data, operation }).then(resolve, reject)
+    run().then(resolve, reject)
   })
   return { promise, abort() {
     if (operation.stopped) return

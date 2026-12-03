@@ -5,6 +5,7 @@ pub mod agent;
 pub mod domain;
 pub mod evolution;
 pub mod jd;
+pub(crate) mod jobs;
 mod journal;
 mod local;
 pub mod mcp;
