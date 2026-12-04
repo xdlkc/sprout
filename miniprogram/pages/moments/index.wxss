@@ -334,6 +334,75 @@
   padding: 0 22rpx;
   font-size: var(--small);
 }
+.comment-mode-btn {
+  flex: none;
+  width: 74rpx;
+  height: 74rpx;
+  min-height: 74rpx;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #eff3e9;
+  border: 1px solid #d8e2d0;
+}
+.comment-mode-btn image { width: 40rpx; height: 40rpx; }
+.voice-hold-btn {
+  flex: 1;
+  min-width: 0;
+  min-height: 74rpx;
+  padding: 0 16rpx;
+  border-radius: 16rpx;
+  background: #fffef9;
+  border: 1px solid #c9d6c0;
+  color: #306650;
+  font-size: var(--small);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.voice-hold-btn.recording {
+  background: #306650;
+  border-color: #306650;
+  color: #fffef9;
+}
+.comment-voice-cancel {
+  flex: none;
+  min-height: 74rpx;
+  padding: 0 20rpx;
+  font-size: var(--small);
+}
+.comment-voice-tip {
+  display: block;
+  margin-top: 8rpx;
+  font-size: var(--tiny);
+}
+.voice-bubble {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 64rpx;
+  margin-top: 4rpx;
+  padding: 8rpx 18rpx;
+  border-radius: 32rpx;
+  background: #e6efe0;
+  border: 1px solid #cddcc4;
+  color: #306650;
+  font-size: var(--small);
+  box-sizing: border-box;
+}
+.voice-bubble.playing { background: #fbe9e3; border-color: #efc9bd; color: #b64e3e; }
+.voice-bubble.pending { opacity: 0.7; }
+.voice-bubble-icon { flex: none; width: 30rpx; height: 30rpx; }
+.voice-bubble-label { flex: 1; min-width: 0; text-align: left; white-space: nowrap; overflow: hidden; }
+.voice-bubble-sec { flex: none; font-variant-numeric: tabular-nums; }
+.elder .voice-bubble { min-height: 76rpx; }
+.elder .comment-mode-btn { width: 84rpx; height: 84rpx; min-height: 84rpx; }
+.elder .voice-hold-btn, .elder .comment-voice-cancel { min-height: 84rpx; }
 .counter { color: var(--muted); font-size: var(--tiny); }
 .moment-input { height: 190rpx; line-height: 1.5; }
 .photo-label { margin-top: 20rpx; }

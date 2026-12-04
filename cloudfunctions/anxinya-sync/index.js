@@ -122,6 +122,11 @@ function familyFiles(code, snapshot) {
       }
     }
     for (const day of Object.values(b.days)) for (const m of day.meals) add(m.photo)
+    for (const c of Object.values(b.comments || {})) {
+      if (c?.audio == null) continue
+      if (typeof c.audio !== 'string') deny('INVALID_MEDIA', '语音留言路径无效')
+      add(c.audio)
+    }
   }
   return Array.from(ids)
 }

@@ -62,7 +62,8 @@
             <view wx:if="{{item.commentCount}}" class="comment-preview">
               <view wx:for="{{item.previewComments}}" wx:for-item="c" wx:key="id" class="comment-preview-row">
                 <text class="comment-author">{{c.by}}：</text>
-                <text class="comment-body">{{c.text}}</text>
+                <text wx:if="{{c.voice}}" class="comment-body comment-voice-tag">[语音] {{c.duration}}″</text>
+                <text wx:else class="comment-body">{{c.text}}</text>
               </view>
               <text wx:if="{{item.commentCount > 2}}" class="comment-more">查看全部 {{item.commentCount}} 条留言</text>
             </view>
@@ -140,7 +141,14 @@
                 <text class="comment-time digit">{{c.timeLabel}}</text>
                 <button wx:if="{{c.canDelete}}" class="comment-del-btn" data-cid="{{c.id}}" bindtap="removeComment">删除</button>
               </view>
-              <text class="comment-item-text" user-select>{{c.text}}</text>
+              <button wx:if="{{c.voice}}" class="voice-bubble {{playingComment === c.id ? 'playing' : ''}} {{c.voicePending ? 'pending' : ''}}"
+                style="width:{{c.voiceWidth}}%" data-cid="{{c.id}}" bindtap="playComment"
+                aria-label="{{playingComment === c.id ? '停止播放' : '播放'}}{{c.by}}的语音留言，{{c.duration}}秒">
+                <image class="voice-bubble-icon" src="{{playingComment === c.id ? stopIcon : playIcon}}" mode="aspectFit" />
+                <text class="voice-bubble-label">{{c.voicePending ? '同步中' : playingComment === c.id ? '播放中' : '语音'}}</text>
+                <text class="voice-bubble-sec digit">{{c.duration}}″</text>
+              </button>
+              <text wx:else class="comment-item-text" user-select>{{c.text}}</text>
             </view>
           </view>
           <text wx:else class="muted comment-empty-tip">还没有家人留言，留一句暖心话吧</text>
@@ -148,10 +156,25 @@
             <button wx:for="{{quickComments}}" wx:key="*this" class="pill quick-reply-chip" data-text="{{item}}" bindtap="quickCommentTap">{{item}}</button>
           </view>
           <view class="comment-compose-bar">
-            <input class="field comment-input" maxlength="200" value="{{commentDraft}}" placeholder="写一句给宝宝或家人的话…"
-              confirm-type="send" bindinput="commentInput" bindconfirm="sendComment" />
-            <button class="primary comment-send-btn" bindtap="sendComment" disabled="{{!commentDraft}}">发送</button>
+            <button class="comment-mode-btn" bindtap="toggleCommentVoice" disabled="{{voiceRecording}}"
+              aria-label="{{commentVoice ? '切换为文字留言' : '切换为语音留言'}}">
+              <image src="{{commentVoice ? keyboardIcon : micIcon}}" mode="aspectFit" />
+            </button>
+            <block wx:if="{{commentVoice}}">
+              <button class="voice-hold-btn {{voiceRecording ? 'recording' : ''}}"
+                bindtouchstart="holdVoiceStart" bindtouchend="holdVoiceEnd" bindtap="tapVoiceComment"
+                aria-label="{{voiceRecording ? '结束录音并发送' : '按住说话，或轻点开始录音'}}">
+                {{voiceRecording ? (voiceHold ? '松开发送 ' : '轻点发送 ') + voiceLabel : '按住说话'}}
+              </button>
+              <button wx:if="{{voiceRecording}}" class="secondary comment-voice-cancel" catchtap="cancelVoiceComment">取消</button>
+            </block>
+            <block wx:else>
+              <input class="field comment-input" maxlength="200" value="{{commentDraft}}" placeholder="写一句给宝宝或家人的话…"
+                confirm-type="send" bindinput="commentInput" bindconfirm="sendComment" />
+              <button class="primary comment-send-btn" bindtap="sendComment" disabled="{{!commentDraft}}">发送</button>
+            </block>
           </view>
+          <text wx:if="{{commentVoice}}" class="muted comment-voice-tip">{{voiceRecording ? '最长 60 秒，到时自动发送' : '按住说话松手发送；也可轻点开始、再点发送'}}</text>
         </view>
       </view>
       <view wx:if="{{detailMoment.canManage}}" class="footer">

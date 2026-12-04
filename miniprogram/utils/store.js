@@ -146,23 +146,28 @@ function saveRecord(d, id, { proposalId, allowUnlinkedFormula = false } = {}) {
   }))
 }
 function pruneRecordChildren(b, key, recordId) {
-  const map = b[key]
-  if (!map) return
+  const map = b[key], removed = []
+  if (!map) return removed
   for (const [k, v] of Object.entries(map)) {
-    if (v?.recordId === recordId) delete map[k]
+    if (v?.recordId === recordId) {
+      removed.push(v)
+      delete map[k]
+    }
   }
   if (!Object.keys(map).length) delete b[key]
+  return removed
 }
 function deleteRecord(id) {
   const removed = transact((b) => {
     const row = find(b.records, id)
     formulaStock(b, {}, row)
     b.records.splice(b.records.indexOf(row), 1)
+    const files = media.localAttachments(row)
     if (row.type === 'moment') {
       pruneRecordChildren(b, 'reactions', id)
-      pruneRecordChildren(b, 'comments', id)
+      for (const c of pruneRecordChildren(b, 'comments', id)) files.push(...media.localAttachments(c))
     }
-    return media.localAttachments(row)
+    return files
   })
   media.discardRemoved(removed)
 }
@@ -204,8 +209,32 @@ function addMomentComment(recordId, text) {
     return id
   })
 }
+const VOICE_COMMENT_MAX_SECONDS = 60
+// Voice comments carry an audio attachment that syncs like a journal recording.
+function addMomentVoiceComment(recordId, path, durationMs) {
+  if (!path || typeof path !== 'string') throw Error('未录到声音，请再试一次')
+  const ms = Number(durationMs)
+  if (!(ms >= 1000)) throw Error('说话时间太短，请按住多说一会儿')
+  const duration = Math.min(VOICE_COMMENT_MAX_SECONDS, Math.max(1, Math.round(ms / 1000)))
+  assertMoment(baby(), recordId)
+  return media.commitMedia({ audio: path }, null, (row) => transact((b) => {
+    assertMoment(b, recordId)
+    const me = family.info().member
+    const id = uid()
+    ;(b.comments || (b.comments = {}))[id] = {
+      id,
+      recordId,
+      memberId: me.id,
+      by: me.nickname || me.role,
+      audio: row.audio,
+      duration,
+      at: Date.now()
+    }
+    return id
+  }))
+}
 function deleteMomentComment(commentId) {
-  transact((b) => {
+  const removed = transact((b) => {
     const comment = b.comments?.[commentId]
     if (!comment) throw Error('这条留言已不存在')
     const me = family.info().member
@@ -214,7 +243,9 @@ function deleteMomentComment(commentId) {
     }
     delete b.comments[commentId]
     if (!Object.keys(b.comments).length) delete b.comments
+    return media.localAttachments(comment)
   })
+  media.discardRemoved(removed)
 }
 function privacy(id) {
   transact((b) => {
@@ -356,6 +387,7 @@ module.exports = {
   removeRecord: deleteRecord,
   toggleMomentLike,
   addMomentComment,
+  addMomentVoiceComment,
   deleteMomentComment,
   privacy,
   toggleD3,

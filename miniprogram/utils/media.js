@@ -101,11 +101,13 @@ function commitMedia(draft, old, commit) {
   discardRemoved(previous, next)
   return result
 }
-function play(owner, src) {
+function play(owner, src, onEnd) {
   stop(owner)
   if (!wx.createInnerAudioContext) return toast('此环境无法播放录音')
   const audio = wx.createInnerAudioContext()
   owner._audio = audio
+  owner._audioEnd = typeof onEnd === 'function' ? onEnd : null
+  audio.obeyMuteSwitch = false
   audio.src = family.mediaSource(src)
   audio.onEnded(() => stop(owner))
   audio.onError(() => {
@@ -113,12 +115,16 @@ function play(owner, src) {
     toast('录音无法播放')
   })
   audio.play()
+  return audio
 }
 function stop(owner) {
+  const done = owner._audioEnd
+  owner._audioEnd = null
   if (owner._audio) {
     owner._audio.destroy()
     owner._audio = null
   }
+  if (done) done()
 }
 function copy(data, message) {
   const text = String(data ?? '')

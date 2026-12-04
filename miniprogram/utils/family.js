@@ -409,6 +409,7 @@ function visitMedia(snapshot, visit) {
     }
     for (const day of Object.values(b.days))
       for (const m of day.meals) if (m.photo) visit(m, 'photo')
+    for (const c of Object.values(b.comments || {})) if (c?.audio) visit(c, 'audio')
   }
 }
 function referencedFiles(snapshot, files) {

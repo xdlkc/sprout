@@ -6,6 +6,15 @@ const { dateKey, timeKey, days } = require('../../utils/date')
 const { options } = require('../../utils/catalog')
 const { art, icon } = require('../../utils/icons')
 const { headerTop } = require('../../utils/layout')
+const recorder = require('../../utils/recorder')
+
+const VOICE_COMMENT_MAX_MS = 60000
+const clock = (sec) => Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0')
+
+function voiceSeconds(value) {
+  const n = Math.round(Number(value))
+  return Number.isFinite(n) ? Math.min(60, Math.max(1, n)) : 1
+}
 
 function canManageMoment(r, me, isViewer) {
   if (!isViewer) return true
@@ -23,13 +32,23 @@ function card(r, birth, b, me, isViewer) {
   const comments = Object.values(b?.comments || {})
     .filter((v) => v && v.recordId === r.id)
     .sort((a, c) => (a.at || 0) - (c.at || 0))
-    .map((c) => ({
-      id: c.id,
-      by: c.by || '家人',
-      text: c.text || '',
-      timeLabel: dateKey(c.at).slice(5) + ' ' + timeKey(c.at),
-      canDelete: !isViewer || Boolean(me?.id && c.memberId === me.id)
-    }))
+    .map((c) => {
+      const voice = Boolean(c.audio && typeof c.audio === 'string')
+      const duration = voice ? voiceSeconds(c.duration) : 0
+      const src = voice ? family.mediaSource(c.audio) : ''
+      return {
+        id: c.id,
+        by: c.by || '家人',
+        text: voice ? '' : c.text || '',
+        voice,
+        duration,
+        // Bubble width grows with length like WeChat voice messages, capped to stay inside 390px.
+        voiceWidth: voice ? Math.min(100, 46 + duration * 2) : 0,
+        voicePending: voice && src.startsWith('cloud://'),
+        timeLabel: dateKey(c.at).slice(5) + ' ' + timeKey(c.at),
+        canDelete: !isViewer || Boolean(me?.id && c.memberId === me.id)
+      }
+    })
   return {
     id: r.id,
     day,
@@ -105,6 +124,9 @@ Page({
     photoMonths: [], allAlbumPhotos: [], error: '',
     sheet: '', editId: '', detailId: '', detailMoment: null,
     commentDraft: '', quickComments: ['真可爱', '长胖啦', '乖宝贝', '想宝宝了'],
+    commentVoice: false, voiceRecording: false, voiceHold: false, voiceLabel: '0:00', playingComment: '',
+    micIcon: icon('mic', '#306650'), keyboardIcon: icon('keyboard', '#306650'),
+    playIcon: icon('play', '#306650'), stopIcon: icon('stop', '#b64e3e'),
     draft: null, picked: [], picking: false, tagChoices: [], textLength: 0
   },
   onLoad(query = {}) {
@@ -119,6 +141,8 @@ Page({
   onHide() {
     this._unsubscribe?.()
     this._unsubscribe = null
+    this.cancelVoiceComment()
+    this.stopCommentAudio()
   },
   onUnload() {
     this.onHide()
@@ -218,6 +242,10 @@ Page({
     const row = b.records.find((r) => r.id === id && r.type === 'moment')
     if (!row) return media.toast('这条成长记录已不存在')
     this._form = null
+    if (id !== this.data.detailId) {
+      this.cancelVoiceComment()
+      this.stopCommentAudio()
+    }
     this.setData({
       sheet: 'detail',
       detailId: id,
@@ -251,6 +279,8 @@ Page({
     const day = getApp().globalData.day, today = dateKey()
     const d = row ? records.editable(b, row) :
       records.draft(b, 'moment', day >= b.birth && day <= today ? day : today)
+    this.cancelVoiceComment()
+    this.stopCommentAudio()
     this._form = {}
     this.setData({
       sheet: 'compose', editId: id, detailId: '', detailMoment: null, commentDraft: '', draft: d, picking: false,
@@ -262,6 +292,8 @@ Page({
   },
   closeSheet() {
     this._form = null
+    this.cancelVoiceComment()
+    this.stopCommentAudio()
     this.setData({
       sheet: '', editId: '', detailId: '', detailMoment: null, commentDraft: '',
       draft: null, picked: [], picking: false
@@ -368,10 +400,128 @@ Page({
       this.refresh()
     } catch (err) { media.toast(err.message) }
   },
+  toggleCommentVoice() {
+    if (this.data.voiceRecording) return
+    this.setData({ commentVoice: !this.data.commentVoice })
+  },
+  clearVoiceTimer() {
+    if (this._voiceTimer) {
+      clearInterval(this._voiceTimer)
+      this._voiceTimer = null
+    }
+  },
+  async startVoiceComment() {
+    if (this.data.voiceRecording || this._startingVoice || !this.data.detailId) return false
+    if (!wx.getRecorderManager) {
+      media.toast('当前环境不支持录音，请改用文字留言')
+      return false
+    }
+    this._startingVoice = true
+    const target = this.data.detailId
+    this.stopCommentAudio()
+    try {
+      await media.permission()
+      if (wx.authorize) await media.call((opts) => wx.authorize(opts), { scope: 'scope.record' })
+      if (this.data.sheet !== 'detail' || this.data.detailId !== target || !this.data.commentVoice) return false
+      this._voiceTarget = target
+      this._voiceStartedAt = Date.now()
+      this._voiceSession = recorder.start({
+        duration: VOICE_COMMENT_MAX_MS,
+        format: 'mp3',
+        sampleRate: 16000,
+        numberOfChannels: 1,
+        encodeBitRate: 48000,
+        onStop: (path, res) => this.finishVoiceComment(path, res),
+        onError: () => {
+          this.resetVoiceState()
+          media.toast('录音中断，请检查麦克风权限后重试')
+        }
+      })
+      this.clearVoiceTimer()
+      this._voiceTimer = setInterval(() => {
+        const sec = Math.min(60, Math.floor((Date.now() - this._voiceStartedAt) / 1000))
+        this.setData({ voiceLabel: clock(sec) })
+      }, 500)
+      this.setData({ voiceRecording: true, voiceLabel: '0:00' })
+      media.tactile()
+      return true
+    } catch (err) {
+      this.resetVoiceState()
+      if (!/cancel/i.test(err?.errMsg || '')) media.toast('未能开启麦克风，请允许录音权限后重试')
+      return false
+    } finally {
+      this._startingVoice = false
+    }
+  },
+  resetVoiceState() {
+    this.clearVoiceTimer()
+    this._voiceSession = null
+    this._voiceTarget = ''
+    this._voiceHoldAt = 0
+    if (this.data.voiceRecording || this.data.voiceHold) this.setData({ voiceRecording: false, voiceHold: false, voiceLabel: '0:00' })
+  },
+  // Hold to talk like WeChat; a short tap toggles recording for caregivers who cannot hold.
+  holdVoiceStart() {
+    if (this.data.voiceRecording) return
+    this._voiceHoldAt = Date.now()
+    this._suppressVoiceTap = true
+    this.setData({ voiceHold: true })
+    void this.startVoiceComment()
+  },
+  holdVoiceEnd() {
+    if (!this._voiceHoldAt) return
+    const held = Date.now() - this._voiceHoldAt
+    this._voiceHoldAt = 0
+    if (held >= 450 && this.data.voiceRecording) this._voiceSession?.stop()
+    this.setData({ voiceHold: false })
+    setTimeout(() => { this._suppressVoiceTap = false }, 60)
+  },
+  tapVoiceComment() {
+    if (this._suppressVoiceTap) return
+    if (this.data.voiceRecording) return this._voiceSession?.stop()
+    return this.startVoiceComment()
+  },
+  cancelVoiceComment() {
+    this._suppressVoiceTap = false
+    this._voiceSession?.cancel()
+    this.resetVoiceState()
+  },
+  finishVoiceComment(path, res) {
+    const target = this._voiceTarget
+    const elapsed = Date.now() - (this._voiceStartedAt || Date.now())
+    this.resetVoiceState()
+    if (!target || target !== this.data.detailId || this.data.sheet !== 'detail') return
+    const duration = Number(res?.duration) > 0 ? Number(res.duration) : elapsed
+    try {
+      store.addMomentVoiceComment(target, path, duration)
+      media.tactile()
+      media.toast('语音留言已发送')
+      this.refresh()
+    } catch (err) { media.toast(err.message) }
+  },
+  stopCommentAudio() {
+    media.stop(this)
+  },
+  playComment(e) {
+    const cid = e.currentTarget.dataset.cid
+    if (!cid) return
+    if (this.data.playingComment === cid) return this.stopCommentAudio()
+    const comment = store.baby()?.comments?.[cid]
+    if (!comment?.audio) return media.toast('这条留言已不存在')
+    if (family.mediaSource(comment.audio).startsWith('cloud://')) {
+      if (family.needsMediaSync()) family.sync()
+      return media.toast('语音同步中，请稍后再听')
+    }
+    media.play(this, comment.audio, () => {
+      if (this.data.playingComment === cid) this.setData({ playingComment: '' })
+    })
+    if (this._audio) this.setData({ playingComment: cid })
+  },
   removeComment(e) {
     const cid = e.currentTarget.dataset.cid
     if (!cid) return
     try {
+      if (cid === this.data.playingComment) this.stopCommentAudio()
       store.deleteMomentComment(cid)
       media.tactile()
       media.toast('留言已删除')

@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- **Album Voice Comments (`miniprogram/pages/moments/*`, `miniprogram/utils/{store,family,cloud,media}.js`, `cloudbase/migrations/20261204213000_support_voice_comment_media.sql`)**: growth moment detail sheets now offer a mic/keyboard toggle for WeChat-style voice comments (hold to talk and release to send, or tap to start and tap again for elders who cannot hold; up to 60 seconds, clips under 1 second are rejected). Voice comments render as duration-scaled play bubbles with one-at-a-time playback that ignores the iOS mute switch, show as `[语音] N″` in feed previews, follow the same own-comment delete rules for Viewer members, and release local audio when a comment or moment is deleted. The audio is uploaded under `anxinya/<familyCode>/` with sync (a comment is published only once its recording uploads), validated by `anxinya_validate_media`, and signed for every family member by `anxinya_extract_media`.
+  **相册语音留言（`miniprogram/pages/moments/*`、`miniprogram/utils/{store,family,cloud,media}.js`、`cloudbase/migrations/20261204213000_support_voice_comment_media.sql`）**：成长记录详情新增语音／键盘切换，支持微信式语音留言——按住说话松手发送，或轻点开始、再点发送（方便长辈无需长按），单条最长 60 秒、不足 1 秒会提示重录。语音留言以随时长伸缩的播放气泡展示，同一时间只播放一条且不受 iOS 静音键影响，日记流预览显示为 `[语音] N″`；关爱视角仍只能删除本人留言，删除留言或成长记录时同步清理本机录音。录音随同步上传至 `anxinya/<familyCode>/`（录音上传成功后才发布该条留言），由 `anxinya_validate_media` 校验并经 `anxinya_extract_media` 为每位家人签发播放地址。
+
 ## [1.5.11] - 2026-12-04
 
 ### Changed

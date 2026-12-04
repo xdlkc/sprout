@@ -819,6 +819,15 @@ async function uploadMedia(code, snapshot, openid, localFiles) {
     }
     b.records = ready
     for (const d of Object.values(b.days)) for (const m of d.meals) if (m.photo) m.photo = await upload(m.photo)
+    if (b.comments) {
+      for (const [id, c] of Object.entries(b.comments)) {
+        if (!c?.audio) continue
+        c.audio = await upload(c.audio)
+        // A voice comment is only its recording. Publish it once the audio is available.
+        if (!c.audio) delete b.comments[id]
+      }
+      if (!Object.keys(b.comments).length) delete b.comments
+    }
   }
   return { snapshot: copy, files, incomplete }
 }
