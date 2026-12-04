@@ -8,10 +8,10 @@ const media = require('../../utils/media')
 const { getVersionInfo } = require('../../utils/version')
 
 const HIGHLIGHTS = [
-  '语音合成升级 speech-2.8-turbo：默认切换 MiniMax「班味女社畜（Chinese_worker_female）」自然原速播报，并刷新本机音频缓存',
-  '/admin 音色库与试听控制台：支持一键拉取 MiniMax 官方系统音色、手动输入任意合法 voice_id 并在后台直接试听效果',
-  'DeepSeek 流式顺滑与自然口语：服务端 4 字流式冲刷 + 客户端 36 ms 自适应平滑吐字，回答如家人聊天般自然流畅',
-  '首次进入家庭码引导与实时同步：新设备零示例数据直接输入 8 位家庭码加入或建档，精简「思考中 ···」动态指示'
+  '相册语音留言：成长记录详情可切换语音，按住说话松手发送，或轻点开始、再点发送，最长 60 秒',
+  '语音气泡点按即播：时长越长气泡越宽，同一时间只播一条且不受静音键影响，日记流预览显示「[语音] N″」',
+  '语音随家庭同步：录音上传至本家庭媒体目录并为每位家人签发播放地址，上传成功后才发布该条留言',
+  '语音合成升级 speech-2.8-turbo：默认「班味女社畜」自然原速播报，/admin 支持拉取音色库并直接试听'
 ]
 
 const VOLUME_OPTIONS = ws.volumes.map((ml) => ({ ml, label: ml + ' ml' }))

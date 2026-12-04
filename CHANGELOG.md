@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.5.12] - 2026-12-04
+
 ### Added
 
 - **Album Voice Comments (`miniprogram/pages/moments/*`, `miniprogram/utils/{store,family,cloud,media}.js`, `cloudbase/migrations/20261204213000_support_voice_comment_media.sql`)**: growth moment detail sheets now offer a mic/keyboard toggle for WeChat-style voice comments (hold to talk and release to send, or tap to start and tap again for elders who cannot hold; up to 60 seconds, clips under 1 second are rejected). Voice comments render as duration-scaled play bubbles with one-at-a-time playback that ignores the iOS mute switch, show as `[语音] N″` in feed previews, follow the same own-comment delete rules for Viewer members, and release local audio when a comment or moment is deleted. The audio is uploaded under `anxinya/<familyCode>/` with sync (a comment is published only once its recording uploads), validated by `anxinya_validate_media`, and signed for every family member by `anxinya_extract_media`.
