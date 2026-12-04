@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.5.13] - 2026-12-04
+
 ### Changed
 
 - **Prominent 问芽芽 Entry (`miniprogram/pages/home/*`, `miniprogram/utils/{ask-hint,page}.js`, `miniprogram/components/quick-entry/*`, `miniprogram/pages/agent/index.js`)**: replaced the small 「芽芽AI」 button in the Quick Record header with an input-style **问芽芽** bar directly below the baby card on both Daily Care and the Viewer 近况 home. Its suggested question rotates by time of day (night waking, milk volume, daytime naps, bedtime), prioritizes a temperature of 37.3 °C or higher logged in the last 24 hours, and pre-fills the assistant draft only when no draft is saved; the mic button opens the assistant in voice mode. Families without AI access see a locked 「芽芽 AI 待开通」 bar that leads to the activation card. The center quick-add drawer gains **拿不准？问芽芽** beside the growth note shortcut.
