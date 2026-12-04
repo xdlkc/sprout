@@ -29,6 +29,12 @@ const tools = {
   switch: icon('down'),
   lock: icon('shield', '#6e5236')
 }
+function entryText(value) {
+  if (typeof value !== 'string' || !value) return ''
+  let text = value
+  try { text = decodeURIComponent(value) } catch (_) {}
+  return Array.from(text.trim()).slice(0, 60).join('')
+}
 function formatDuration(sec) {
   const s = Math.max(0, Math.floor(sec || 0))
   return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0')
@@ -61,6 +67,7 @@ Page({
     this._speechSeq = 0
     this._ttsFiles = new Map()
     this._scene = Object.prototype.hasOwnProperty.call(workbench.scenes, options.scene) ? options.scene : ''
+    this._entry = { voice: options.voice === '1', ask: entryText(options.ask) }
     const capsule = wx.getMenuButtonBoundingClientRect?.(), win = wx.getWindowInfo?.()
     this.setData({
       top: capsule?.top || Math.max(0, headerTop() - 32),
@@ -84,6 +91,15 @@ Page({
       wx.onKeyboardHeightChange(this._kbListener)
     }
     if (!this._unsubscribe) this._unsubscribe = family.subscribe(() => this.refreshTarget())
+    this.applyEntry()
+  },
+  // The Home "问芽芽" bar opens straight into voice mode or with its suggested question as a draft.
+  applyEntry() {
+    const entry = this._entry
+    this._entry = null
+    if (!entry || !this.data.familyCode || !this.data.aiEnabled || this.data.contextError) return
+    if (entry.voice) this.setData({ voiceMode: true, chatError: '' })
+    else if (entry.ask && !this.data.draft) this.setData({ voiceMode: false, draft: entry.ask, focusDraft: true, inputFocused: true })
   },
   onReady() { this.measureScroll() },
   onResize() { this.measureScroll() },

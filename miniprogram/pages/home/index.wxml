@@ -119,6 +119,19 @@
           </button>
         </view>
       </view>
+      <view class="ask-yaya {{askReady ? '' : 'locked'}}">
+        <button class="ask-yaya-main" data-ask="{{askReady ? askHint : ''}}" bindtap="openAgent"
+          aria-label="{{askReady ? '问芽芽：' + askHint : '芽芽 AI 待开通，查看开通方式'}}">
+          <image class="ask-yaya-mark" src="/assets/sprout.svg" mode="aspectFit" />
+          <view class="ask-yaya-copy">
+            <text class="ask-yaya-title">{{askReady ? '问芽芽' : '芽芽 AI 待开通'}}</text>
+            <text class="ask-yaya-hint">{{askReady ? askHint : '开通后可随时问育儿问题'}}</text>
+          </view>
+        </button>
+        <button wx:if="{{askReady}}" class="ask-yaya-mic" data-voice="1" bindtap="openAgent" aria-label="用语音问芽芽">
+          <image src="{{askMicIcon}}" mode="aspectFit" />
+        </button>
+      </view>
       <block wx:if="{{!isViewer}}">
         <view wx:for="{{timers}}" wx:key="type" class="timer-banner">
           <button class="timer-name" data-type="{{item.type}}" bindtap="openTimer">
@@ -209,7 +222,6 @@
           <view class="section-head">
             <text class="h2">快速记录</text>
             <view class="actions">
-              <button class="tool agent-entry" bindtap="openAgent">芽芽AI</button>
               <button class="tool voice-entry" bindtap="openVoice">
                 <image class="icon sm" src="{{ui.wave}}" />
                 语音速记

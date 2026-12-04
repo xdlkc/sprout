@@ -12,6 +12,7 @@ const { dateKey, days, prettyDay } = require('../../utils/date')
 const { headerTop } = require('../../utils/layout')
 const { tiles, icon, art } = require('../../utils/icons')
 const { filters, labels, groups } = require('../../utils/catalog')
+const { askHint } = require('../../utils/ask-hint')
 function resolveOnboardingInset() {
   try {
     const win = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync?.()
@@ -38,6 +39,7 @@ Page(
       tiles,
       filters,
       momentArt: art('moment'),
+      askMicIcon: icon('mic', '#fffef9'),
       filter: 0,
       statIndex: 0,
       timers: [],
@@ -73,6 +75,8 @@ Page(
       }
       return {
         ...rec.momentCounts(moments),
+        askHint: askHint(b, { viewer: store.load().viewMode === 'viewer' }),
+        askReady: family.isAiEnabled(family.code()),
         latestMoment: latest ? { text: latest.text || '', day: dateKey(latest.at), tag: latest.tags?.[0] || '' } : null,
         momentThumbs,
         age: Math.max(0, days(b.birth, day)),

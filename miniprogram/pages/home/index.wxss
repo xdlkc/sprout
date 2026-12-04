@@ -810,3 +810,66 @@
   height: 64rpx;
   font-size: 25rpx;
 }
+.ask-yaya {
+  display: flex;
+  align-items: stretch;
+  gap: 12rpx;
+  margin-top: 20rpx;
+  padding: 10rpx;
+  border-radius: 28rpx;
+  background: #fffef9;
+  border: 1px solid #d8e2d0;
+  box-shadow: 0 6rpx 18rpx rgba(48, 102, 80, 0.07);
+}
+.ask-yaya-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  padding: 10rpx 12rpx;
+  border-radius: 20rpx;
+  text-align: left;
+}
+.ask-yaya-main:active { background: #f3f5eb; }
+.ask-yaya-mark {
+  flex: none;
+  width: 64rpx;
+  height: 64rpx;
+  padding: 10rpx;
+  border-radius: 50%;
+  background: #e6efe0;
+  box-sizing: border-box;
+}
+.ask-yaya-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2rpx;
+}
+.ask-yaya-title {
+  font-size: var(--text);
+  font-weight: 700;
+  color: var(--green);
+}
+.ask-yaya-hint {
+  font-size: var(--small);
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ask-yaya-mic {
+  flex: none;
+  width: 88rpx;
+  display: grid;
+  place-items: center;
+  border-radius: 20rpx;
+  background: var(--green);
+}
+.ask-yaya-mic image { width: 42rpx; height: 42rpx; }
+.ask-yaya.locked { background: #f7f4eb; box-shadow: none; }
+.ask-yaya.locked .ask-yaya-title { color: #617168; }
+.elder .ask-yaya-mark { width: 76rpx; height: 76rpx; }
+.elder .ask-yaya-mic { width: 100rpx; }

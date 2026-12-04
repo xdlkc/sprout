@@ -93,6 +93,10 @@ Component({
       this.setData({ targetDay: day })
       this.updateReview()
     },
+    askAgent() {
+      if (this.data.recording) return
+      this.triggerEvent('agent')
+    },
     writeMoment() {
       const targetDay = this.data.targetDay || this.data.day || dateKey()
       this.triggerEvent('select', { type: 'moment', day: targetDay })

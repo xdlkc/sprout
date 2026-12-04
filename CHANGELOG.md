@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Changed
+
+- **Prominent 问芽芽 Entry (`miniprogram/pages/home/*`, `miniprogram/utils/{ask-hint,page}.js`, `miniprogram/components/quick-entry/*`, `miniprogram/pages/agent/index.js`)**: replaced the small 「芽芽AI」 button in the Quick Record header with an input-style **问芽芽** bar directly below the baby card on both Daily Care and the Viewer 近况 home. Its suggested question rotates by time of day (night waking, milk volume, daytime naps, bedtime), prioritizes a temperature of 37.3 °C or higher logged in the last 24 hours, and pre-fills the assistant draft only when no draft is saved; the mic button opens the assistant in voice mode. Families without AI access see a locked 「芽芽 AI 待开通」 bar that leads to the activation card. The center quick-add drawer gains **拿不准？问芽芽** beside the growth note shortcut.
+  **芽芽助手入口前置（`miniprogram/pages/home/*`、`miniprogram/utils/{ask-hint,page}.js`、`miniprogram/components/quick-entry/*`、`miniprogram/pages/agent/index.js`）**：移除「快速记录」标题旁不显眼的「芽芽AI」小按钮，改为在日常首页与关爱视角「近况」页的宝宝卡片下方放置输入框样式的「问芽芽」条。推荐问题按时段轮换（夜醒、奶量、白天小睡、睡前安抚），最近 24 小时记过 ≥37.3℃ 体温时优先提示，且仅在没有已存草稿时预填；点右侧麦克风直接进入语音提问。未开通 AI 的家庭显示「芽芽 AI 待开通」并引导至开通说明。中间「＋」快速添加抽屉新增「拿不准？问芽芽」入口。
+
 ## [1.5.12] - 2026-12-04
 
 ### Added

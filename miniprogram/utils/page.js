@@ -257,8 +257,16 @@ function create(tab, page) {
       this.showSheet('quick', '语音速记', { quickPreferToday: false })
     },
     openAgent(e) {
-      const scene = e.currentTarget.dataset.scene
-      wx.navigateTo({ url: route('agent') + (scene ? '?scene=' + scene : '') })
+      const ds = e?.currentTarget?.dataset || {}
+      const query = []
+      if (ds.scene) query.push('scene=' + ds.scene)
+      if (ds.voice) query.push('voice=1')
+      else if (ds.ask) query.push('ask=' + encodeURIComponent(ds.ask))
+      wx.navigateTo({ url: route('agent') + (query.length ? '?' + query.join('&') : '') })
+    },
+    quickAgent() {
+      this.closeSheet()
+      this.openAgent()
     },
     fromQuick(e) {
       const { day: pickedDay, ...d } = e.detail

@@ -56,7 +56,8 @@ function controls(h, p) {
 async function enter(h, tab, text) {
   const source = h.show(tab)
   if (tab === 'trends') source.setData({ viewIndex: 2 })
-  controls(h, source).button(text).fire()
+  if (text === '问芽芽') controls(h, source).by((n) => n.props.class === 'ask-yaya-main').fire()
+  else controls(h, source).button(text).fire()
   const p = h.current()
   assert.equal(p.route, 'pages/agent/index')
   return p
@@ -64,7 +65,7 @@ async function enter(h, tab, text) {
 
 test('the family assistant opens with journal conversation controls and warms the gateway', async (t) => {
   const h = runtime(t), store = personal(h), mock = harness(h)
-  const p = await enter(h, 'home', '芽芽AI'), ui = controls(h, p)
+  const p = await enter(h, 'home', '问芽芽'), ui = controls(h, p)
   assert.deepEqual(mock.calls.map((o) => [o.method, o.url.href]), [['GET', harnessBase + '/health']])
   assert.equal(p.data.babyName, store.baby().name)
   assert.ok(ui.all().some((n) => n.text === '芽芽智能助手'))
@@ -100,7 +101,7 @@ test('a pending or failed health check leaves the page usable and is throttled a
   h.util('family').setForeground(false)
   wx.request = (o) => calls.push(o)
   h.util('cloud').init()
-  const page = await enter(h, 'home', '芽芽AI')
+  const page = await enter(h, 'home', '问芽芽')
   page.editDraft(change('今天的记录'))
   assert.equal(page.data.sending, false)
   assert.equal(calls.length, 1)
@@ -237,7 +238,7 @@ test('failed sends keep their input on the turn, and a late reply or card cannot
   const h = runtime(t), s = personal(h), a = h.util('agent')
   let finish
   const mock = harness(h, () => new Promise((resolve) => { finish = resolve }))
-  const p = await enter(h, 'home', '芽芽AI')
+  const p = await enter(h, 'home', '问芽芽')
   const target = a.journalTarget(), action = a.journalCard({ type: 'growth', fields: { weight: 5.1 } }, target)
   p.editDraft(change('请记体重'))
   const send = p.send()
@@ -354,7 +355,7 @@ test('the first chat waits for family registration on a cold launch', async (t) 
   const h = runtime(t), family = h.util('family')
   personal(h)
   const mock = harness(h), finishRegistration = holdFamilyRegistration()
-  const page = await enter(h, 'home', '芽芽AI')
+  const page = await enter(h, 'home', '问芽芽')
   page.editDraft(change('你好'))
   const turn = page.send()
   await new Promise(setImmediate)
@@ -474,7 +475,7 @@ test('family AI gate card shows copyable familyCode when aiEnabled is false, han
   assert.equal(family.isAiEnabled(), false)
   assert.equal(wx.getStorageSync('anxinya.family.ai.' + code), false)
 
-  const page = await enter(h, 'home', '芽芽AI'), ui = controls(h, page)
+  const page = await enter(h, 'home', '问芽芽'), ui = controls(h, page)
   assert.equal(page.data.aiEnabled, false)
   assert.equal(page.data.familyCode, code)
   assert.ok(ui.all().some((n) => n.text === '芽芽 AI 待开通'))
