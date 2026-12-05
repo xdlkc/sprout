@@ -56,7 +56,7 @@ function controls(h, p) {
 async function enter(h, tab, text) {
   const source = h.show(tab)
   if (tab === 'trends') source.setData({ viewIndex: 2 })
-  if (text === '问芽芽') controls(h, source).by((n) => n.props.class === 'ask-yaya-main').fire()
+  if (text === '问芽芽') controls(h, source).by((n) => n.props.class?.split(' ').includes('ask-yaya-pill')).fire()
   else controls(h, source).button(text).fire()
   const p = h.current()
   assert.equal(p.route, 'pages/agent/index')

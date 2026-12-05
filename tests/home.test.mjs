@@ -164,14 +164,32 @@ test('App, five native tab pages, baby profiles, global date, large text and the
   assert.equal(next.current().data.large, true)
 })
 
-test('all eight logger tiles open, controls edit, saved records reach the timeline, deletion can be canceled', (t) => {
+test('Home shows four primary tiles plus 更多…, 换尿布 asks 大便 or 小便, and all eight loggers still save to the timeline', (t) => {
   const h = runtime(t),
     store = personal(h),
     home = h.show('home'),
     r = renderer(h)
+  const primary = r.render(home).filter((n) => n.props.class === 'tile-main' && n.owner === home)
+  assert.deepEqual(primary.map((n) => n.text), ['亲喂', '瓶喂', '换尿布', '睡眠', '更多…'])
+  assert.equal(home.data.tiles.length, 8, 'the full catalogue stays available for the quick-add drawer')
+  r.find(home, (n) => n.props.class === 'tile-main' && n.text === '更多…').fire()
+  assert.equal(home.data.sheet, 'quick')
+  home.closeSheet()
+  const openLogger = (type) => {
+    if (['breast', 'bottle', 'sleep'].includes(type)) {
+      r.find(home, (n) => n.events.tap && n.props.class === 'tile-main' && n.dataset.type === type).fire()
+    } else if (['poop', 'pee'].includes(type)) {
+      r.find(home, (n) => n.props.class === 'tile-main' && n.dataset.type === 'diaper').fire()
+      assert.equal(home.data.sheet, 'diaper')
+      const choices = r.render(home).filter((n) => n.props.class === 'diaper-choice')
+      assert.deepEqual(choices.map((n) => n.dataset.type), ['poop', 'pee'])
+      choices.find((n) => n.dataset.type === type).fire()
+      assert.equal(home.data.request.type, type)
+    } else home.logTap(tap({ type }))
+  }
   const types = home.data.tiles.map((v) => v.type)
   for (const type of types) {
-    r.find(home, (n) => n.events.tap && n.props.class === 'tile-main' && n.dataset.type === type).fire()
+    openLogger(type)
     if (type === 'breast') {
       const page = h.current()
       r.find(page, (n) => n.dataset.mode === 'manual').fire()
@@ -294,15 +312,16 @@ test('private stool photos use real media APIs, persist beyond temp storage and 
   assert.equal(next.files.has(row.photo), false)
 })
 
-test('Home shows the age without a D3 toggle, and Health records supplements and age-specific fever warnings', (t) => {
+test('Home leaves the age to the header without a D3 toggle, and Health records supplements and age-specific fever warnings', (t) => {
   const h = runtime(t),
     date = h.util('date'),
     bday = '2026-03-15',
     s = personal(h, '小宝', { birth: bday })
   const p = h.show('home')
-  const hero = renderer(h).render(p)
-  assert.ok(hero.some((n) => n.props.class === 'age'))
-  assert.equal(hero.some((n) => n.props.class === 'd3'), false)
+  const nodes = renderer(h).render(p)
+  assert.ok(nodes.some((n) => n.tag === 'baby-header'))
+  for (const gone of ['age', 'hero-title', 'cradle', 'd3', 'voice-entry'])
+    assert.equal(nodes.some((n) => n.props.class?.split(' ').includes(gone)), false, gone)
   p.quickLog(tap({ type: 'health' }))
   const supplementForm = h.logger(p)
   supplementForm.choose(choice('sub', '喂补剂/药'))
@@ -554,7 +573,7 @@ test('compact baby-header renders single-line controls without brand text or fam
   assert.equal(personalHeader.inner.some((n) => n.props.class === 'baby-demo'), false)
 })
 
-test('Home smart forecast card refreshes cleanly once per minute, opens the detail sheet, hides on past dates and supports Elder mode', (t) => {
+test('Home folds the smart forecast into one 下次喂奶 row that refreshes once per minute, opens the detail sheet, hides on past dates and supports Elder mode', (t) => {
   const h = runtime(t, { now: new Date(2026, 5, 15, 10, 30).getTime() })
   const date = h.util('date'),
     rec = h.util('records'),
@@ -583,14 +602,20 @@ test('Home smart forecast card refreshes cleanly once per minute, opens the deta
   assert.equal(home.data.forecast.feeding.nightIntervalMin, 360)
   assert.equal(home.data.forecast.poop.postFeedHint, '常在喂奶后 15–45 分钟内排便')
 
-  // Card placement: below active timer-banner and above moments-card
+  // Placement: the row lives inside the today card, timers sit right below it, growth notes trail the timeline
   s.timer('sleep', 'start', { day: today })
   home.refresh()
   const ordered = view.render(home)
-  const timerIdx = ordered.findIndex((n) => n.props.class === 'timer-banner')
-  const cardIdx = ordered.findIndex((n) => n.props.id === 'home-forecast-card')
-  const momentsIdx = ordered.findIndex((n) => n.props.class === 'moments-card')
-  assert.ok(timerIdx >= 0 && cardIdx > timerIdx && momentsIdx > cardIdx)
+  const at = (pred) => ordered.findIndex(pred)
+  const todayIdx = at((n) => n.props.id === 'home-today-card')
+  const rowIdx = at((n) => n.props.id === 'home-forecast-row')
+  const timerIdx = at((n) => n.props.class === 'timer-banner')
+  const tilesIdx = at((n) => n.props.class?.includes('primary-tiles'))
+  const timelineIdx = at((n) => n.props.id === 'home-timeline')
+  const momentsIdx = at((n) => n.props.class === 'moments-line')
+  assert.ok(todayIdx >= 0 && rowIdx > todayIdx && timerIdx > rowIdx && tilesIdx > timerIdx)
+  assert.ok(timelineIdx > tilesIdx && momentsIdx > timelineIdx)
+  assert.equal(ordered.some((n) => n.props.id === 'home-forecast-card'), false, 'the big forecast card is retired')
   s.timer('sleep', 'cancel')
   home.refresh()
 
@@ -600,13 +625,14 @@ test('Home smart forecast card refreshes cleanly once per minute, opens the deta
     const nodes = view.render(home)
     const texts = nodes.map((n) => n.text).filter(Boolean).join(' | ')
     assert.equal(nodes.find((n) => n.props.class?.startsWith('screen')).props.class.includes('elder'), large)
-    assert.ok(nodes.some((n) => n.props.id === 'home-forecast-card'))
-    assert.match(texts, /今日智能预测/)
-    assert.match(texts, /规律稳定/)
-    assert.match(texts, /下次 12:00/)
-    assert.match(texts, /预计单次 120 ml · 近期全天参考约 \d+ ml（非摄入目标，按需喂养）/)
-    assert.match(texts, /今日预计 2–\d+ 次/)
-    assert.match(texts, /常在喂奶后 15–45 分钟内排便/)
+    const row = nodes.find((n) => n.props.id === 'home-forecast-row')
+    assert.ok(row)
+    const rowTexts = nodes.filter((n) => n.props.class?.startsWith('forecast-line-')).map((n) => n.text).filter(Boolean).join(' ')
+    assert.match(rowTexts, /下次喂奶/)
+    assert.match(rowTexts, /~12:00/)
+    if (home.data.forecast.feeding.nextWindow) assert.ok(rowTexts.includes('（' + home.data.forecast.feeding.nextWindow + '）'))
+    // Low-frequency detail (volume reference, stool rhythm) stays in the sheet, not on Home
+    assert.doesNotMatch(texts, /今日智能预测|预计单次|今日预计 2–/)
   }
   home.setMode({ detail: { large: false } })
 
@@ -630,7 +656,7 @@ test('Home smart forecast card refreshes cleanly once per minute, opens the deta
   }
 
   // Open Forecast Detail Bottom-Sheet via 详情 ›
-  view.find(home, (n) => n.tag === 'button' && n.text === '详情 ›').fire()
+  view.find(home, (n) => n.props.id === 'home-forecast-row').fire()
   assert.equal(home.data.sheet, 'forecast')
   assert.equal(home.data.sheetTitle, '今日智能预测')
 
@@ -667,10 +693,10 @@ test('Home smart forecast card refreshes cleanly once per minute, opens the deta
   // Switching to a past date hides the forecast card; returning to today restores it
   home.dateChange(change(date.shift(today, -1)))
   assert.equal(home.data.forecast.isToday, false)
-  assert.equal(view.render(home).some((n) => n.props.id === 'home-forecast-card'), false)
+  assert.equal(view.render(home).some((n) => n.props.id === 'home-forecast-row'), false)
   home.goToday()
   assert.equal(home.data.forecast.isToday, true)
-  assert.equal(view.render(home).some((n) => n.props.id === 'home-forecast-card'), true)
+  assert.equal(view.render(home).some((n) => n.props.id === 'home-forecast-row'), true)
 
   // Active nursing updates statusText; blank newborn renders empty-state fallbacks cleanly
   s.timer('breast', 'start', { day: today })
@@ -682,7 +708,7 @@ test('Home smart forecast card refreshes cleanly once per minute, opens the deta
   home.refresh()
   assert.equal(home.data.forecast.confidenceLabel, '样本积累中')
   const blankTexts = view.render(home).map((n) => n.text).filter(Boolean).join(' | ')
-  assert.match(blankTexts, /下次 待推算/)
+  assert.match(blankTexts, /下次喂奶 \| 待推算/)
   assert.doesNotMatch(blankTexts, /预计单次/)
   home.openForecast()
   const blankSheetTexts = view.render(home).map((n) => n.text).filter(Boolean).join(' | ')
@@ -732,4 +758,21 @@ test('quickLog avoids fabricated clinical defaults, removes milk targets, and fi
   wx.navigateTo({ url: '/pages/agent/index' })
   h.current().goFamilySetup()
   assert.deepEqual(switched, ['/pages/mine/index'])
+})
+
+test('Home timeline keeps four wrap-safe filters and shows a clearable pill when another tab jumps to a deeper filter', (t) => {
+  const h = runtime(t), view = renderer(h)
+  personal(h)
+  const home = h.show('home')
+  const pills = () => view.render(home).filter((n) => n.owner === home && n.props.class?.split(' ').includes('pill') && n.events.tap && n.dataset.index !== undefined)
+  assert.deepEqual(pills().map((n) => n.text), ['全部', '喝奶', '便尿', '睡眠'])
+  assert.deepEqual(home.data.homeFilters, h.util('workspace').filters, 'member default filters map onto the same indexes')
+  assert.equal(view.render(home).some((n) => n.props.class === 'scroll-row'), false)
+  home.filterTap(tap({ index: home.data.filters.indexOf('成长记录') }))
+  const extra = pills().at(-1)
+  assert.equal(extra.text, '成长记录 ×')
+  assert.ok(extra.props.class.includes('on'))
+  extra.fire()
+  assert.equal(home.data.filter, 0)
+  assert.equal(pills().length, 4)
 })

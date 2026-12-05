@@ -84,7 +84,7 @@ function button(view, page, className) {
   return view.find(page, (n) => n.tag === 'button' && n.props.class?.split(' ').includes(className))
 }
 
-test('both Home entry points preview locally, dismiss, confirm, and preserve programmatic dateChange', (t) => {
+test('the Home date entry previews locally, dismiss, confirm, and preserve programmatic dateChange', (t) => {
   const h = runtime(t)
   personal(h, '小芽')
   const home = h.show('home'), view = renderer(h)
@@ -95,7 +95,9 @@ test('both Home entry points preview locally, dismiss, confirm, and preserve pro
   assert.equal(view.find(home, (n) => n.tag === 'calendar-picker').component.data.calendar.daySummary.day, previous)
   assert.equal(home.data.day, today)
   home.closeSheet()
-  button(view, home, 'timeline-calendar').fire()
+  assert.equal(view.render(home).some((n) => n.props.class?.split(' ').includes('timeline-calendar')), false, 'the timeline count is plain text, not a second calendar entry')
+  assert.equal(view.find(home, (n) => n.props.class?.includes('timeline-count')).text, '0 条')
+  button(view, home, 'open-calendar').fire()
   assert.equal(view.find(home, (n) => n.tag === 'calendar-picker').component.data.calendar.selectedDay, today)
   view.find(home, (n) => n.dataset.day === previous).fire()
   view.find(home, (n) => n.text === '查看这一天').fire()
