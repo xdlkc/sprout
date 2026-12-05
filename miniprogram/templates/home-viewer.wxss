@@ -88,7 +88,7 @@
   font-weight: 700;
   white-space: nowrap;
 }
-.ask-yaya-pill-mark {
+.viewer-status-card .ask-yaya-pill-mark {
   width: 34rpx;
   height: 34rpx;
   flex: none;
