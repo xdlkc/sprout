@@ -11,19 +11,11 @@
   border-radius: 32rpx;
   padding: 7rpx 18rpx;
 }
-.moments-art { width: 78rpx; height: 78rpx; flex: none; }
-.moments-more { position: absolute; right: 5rpx; bottom: 5rpx; padding: 2rpx 10rpx; border-radius: 14rpx; color: white; background: rgba(45, 50, 40, .78); font-size: var(--tiny); }
-.date,
 .stat-label,
 .timer-name {
   display: flex;
   align-items: center;
   gap: 7rpx;
-}
-.date {
-  width: fit-content;
-  font-size: var(--small);
-  font-weight: 650;
 }
 .stats {
   display: grid;
