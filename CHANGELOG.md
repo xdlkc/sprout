@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.5.15] - 2026-12-05
+
+### Changed
+
+- **Caregiver Timeline Folding & Growth Notes Placement (`miniprogram/pages/home/index.{js,wxml,wxss}`)**: moved the one-line 「成长记录 · N 条 ›」 + 「＋」 entry directly below Quick Record (above the timeline) so it is never buried under a busy day's entries, and folded the caregiver timeline to the latest 5 rows by default with an 「展开全部 · 共 N 条」 / 「收起」 toggle (preserving expansion when logging within the same day/filter and resetting on filter or day change).
+  **照护首页时间线折叠与成长记录入口前置（`miniprogram/pages/home/index.{js,wxml,wxss}`）**：将一行「成长记录 · N 条 ›」加「＋」入口挪到快速记录下方、时间线上方，避免记录多时被压在页面最底；照护时间线默认显示最近 5 条，超过时展示「展开全部 · 共 N 条」／「收起」按钮（同日同筛选内新记一条保持展开状态，切换筛选或日期时自动收起）。
+
 ## [1.5.14] - 2026-12-05
 
 ### Changed
