@@ -46,6 +46,7 @@ Page(
       rows: [],
       forecast: { isToday: false },
       viewerSummary: null,
+      viewerOpen: {},
       briefLoading: false,
       briefSpeaking: false,
       onboardingInset: resolveOnboardingInset()
@@ -289,6 +290,11 @@ Page(
         }
       }
       previewPhotos([described], target)
+    },
+    toggleViewerPanel(e) {
+      const panel = e.currentTarget.dataset.panel
+      if (!panel) return
+      this.setData({ ['viewerOpen.' + panel]: !this.data.viewerOpen?.[panel] })
     },
     filterTap(e) {
       this.setData({ filter: Number(e.currentTarget.dataset.index) })

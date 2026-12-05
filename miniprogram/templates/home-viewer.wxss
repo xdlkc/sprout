@@ -1,0 +1,305 @@
+.viewer-status-card {
+  margin-top: 18rpx;
+  padding: 22rpx;
+  border-radius: 28rpx;
+  border: 1px solid #d5e0cd;
+  background: linear-gradient(155deg, #f3f7ed, #fffef9);
+  overflow: hidden;
+}
+.viewer-status-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 16rpx;
+  min-width: 0;
+}
+.viewer-status-icon {
+  width: 72rpx;
+  height: 72rpx;
+  border-radius: 22rpx;
+  display: grid;
+  place-items: center;
+  flex: none;
+  background: #e8efe1;
+}
+.viewer-status-icon.tone-sleep {
+  background: #ece8f3;
+}
+.viewer-status-icon.tone-breast,
+.viewer-status-icon.tone-bottle {
+  background: #f6ebe1;
+}
+.viewer-status-icon.tone-poop,
+.viewer-status-icon.tone-pee {
+  background: #e7f0f4;
+}
+.viewer-status-icon.tone-moment {
+  background: #fbefdf;
+}
+.viewer-status-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10rpx;
+  min-width: 0;
+}
+.viewer-status-headline {
+  font-size: calc(var(--text) + 6rpx);
+  font-weight: 760;
+  color: #263e34;
+  overflow-wrap: anywhere;
+}
+.viewer-live-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  padding: 4rpx 12rpx;
+  border-radius: 999rpx;
+  background: #e3f0e5;
+  color: #2f664b;
+  font-size: var(--tiny);
+  font-weight: 700;
+  flex: none;
+}
+.viewer-live-dot {
+  width: 12rpx;
+  height: 12rpx;
+  border-radius: 50%;
+  background: #3f8f63;
+}
+.viewer-status-detail {
+  margin-top: 6rpx;
+  color: #4d6155;
+  font-size: var(--small);
+  overflow-wrap: anywhere;
+}
+.viewer-digest {
+  margin-top: 16rpx;
+  padding: 16rpx 18rpx;
+  border-radius: 20rpx;
+  border: 1px solid #e2e8db;
+  background: rgba(255, 254, 249, 0.92);
+  color: #31493d;
+  font-size: var(--text);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.viewer-brief-btn {
+  margin-top: 16rpx;
+  width: 100%;
+  min-height: 82rpx;
+  padding: 14rpx 22rpx;
+  border-radius: 22rpx;
+  border: 1px solid #c7d9c2;
+  background: #edf3e8;
+  color: #2c5c46;
+  font-size: var(--text);
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10rpx;
+}
+.viewer-brief-btn.is-loading {
+  background: #e4ede0;
+}
+.viewer-brief-btn.is-speaking {
+  border-color: #e4bcae;
+  background: #fae8e0;
+  color: #964532;
+}
+.viewer-album-card {
+  margin-top: 18rpx;
+  padding: 20rpx;
+  border: 1px solid #ebd8c5;
+  border-radius: 28rpx;
+  background: #fbefdf;
+  overflow: hidden;
+}
+.viewer-album-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  min-width: 0;
+}
+.viewer-album-main {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  gap: 14rpx;
+  text-align: left;
+}
+.viewer-album-sub {
+  display: block;
+  color: #715c4c;
+  font-size: var(--tiny);
+  font-weight: 450;
+  overflow-wrap: anywhere;
+}
+.viewer-album-write {
+  flex: none;
+  min-height: 60rpx;
+  padding: 10rpx 18rpx;
+  border: 1px solid #d9bda6;
+  border-radius: 32rpx;
+  background: #fffaf2;
+  color: #76503a;
+  font-size: var(--small);
+  white-space: nowrap;
+}
+.viewer-album-snippet {
+  margin-top: 14rpx;
+  color: #3f3126;
+  font-size: var(--text);
+  line-height: 1.5;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.viewer-album-meta {
+  margin-top: 6rpx;
+  color: #715c4c;
+  font-size: var(--tiny);
+  overflow-wrap: anywhere;
+}
+.viewer-album-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10rpx;
+  margin-top: 16rpx;
+}
+.viewer-album-thumb {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 196rpx;
+  overflow: hidden;
+  border-radius: 16rpx;
+  background: #efe3d3;
+}
+.viewer-album-thumb image {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.viewer-album-empty {
+  margin-top: 16rpx;
+  padding: 20rpx 16rpx;
+  border-radius: 18rpx;
+  background: rgba(255, 250, 242, 0.75);
+  text-align: center;
+  font-size: var(--small);
+  overflow-wrap: anywhere;
+}
+.viewer-album-more {
+  margin-top: 16rpx;
+  width: 100%;
+  min-height: 76rpx;
+  padding: 12rpx 20rpx;
+  border-radius: 20rpx;
+  border: 1px solid #dfc5ae;
+  background: #fffaf2;
+  color: #6e4933;
+  font-size: var(--small);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.viewer-growth-card {
+  margin-top: 18rpx;
+  padding: 22rpx;
+  border-radius: 28rpx;
+  overflow: hidden;
+}
+.viewer-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10rpx;
+  min-width: 0;
+}
+.viewer-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  min-width: 0;
+}
+.viewer-sub-date {
+  font-size: var(--tiny);
+}
+.viewer-kv-grid {
+  margin-top: 16rpx;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12rpx;
+}
+.viewer-kv-item {
+  min-width: 0;
+  padding: 14rpx 12rpx;
+  border-radius: 18rpx;
+  border: 1px solid #e3e9dc;
+  background: #f5f7f0;
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+.viewer-kv-label {
+  font-size: var(--tiny);
+  color: #617168;
+}
+.viewer-kv-value {
+  font-size: calc(var(--text) + 2rpx);
+  font-weight: 720;
+  color: #263e34;
+  overflow-wrap: anywhere;
+}
+.viewer-who-hint {
+  margin-top: 12rpx;
+  padding: 10rpx 14rpx;
+  border-radius: 14rpx;
+  background: #eef4e9;
+  color: #376148;
+  font-size: var(--small);
+  overflow-wrap: anywhere;
+}
+.viewer-empty-inline {
+  margin-top: 14rpx;
+  font-size: var(--small);
+}
+.viewer-vaccine-box {
+  margin-top: 18rpx;
+  padding-top: 16rpx;
+  border-top: 1px solid #e5eadf;
+}
+.viewer-vaccine-title {
+  font-size: var(--small);
+  font-weight: 700;
+  color: #365243;
+}
+.viewer-vaccine-next {
+  margin-top: 10rpx;
+  font-size: var(--text);
+  font-weight: 650;
+  color: #263e34;
+  overflow-wrap: anywhere;
+}
+.viewer-vaccine-due {
+  margin-top: 4rpx;
+  font-size: var(--small);
+  overflow-wrap: anywhere;
+}
+.elder .viewer-brief-btn,
+.elder .viewer-album-more {
+  min-height: 88rpx;
+}
+.elder .viewer-album-write {
+  min-height: 70rpx;
+  padding: 12rpx 20rpx;
+}
+.elder .viewer-kv-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
