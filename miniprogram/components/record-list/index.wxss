@@ -139,7 +139,9 @@
   font-size: var(--tiny);
   background: #f5efe4;
 }
-.list.readonly .rec-main:active,
-.list.readonly .stamp:active {
-  opacity: 1;
+/* Read-only rows render as plain views; mirror the button typography so the look is unchanged. */
+.list.readonly .stamp,
+.list.readonly .rec-main {
+  font-weight: 600;
+  line-height: 1.36;
 }

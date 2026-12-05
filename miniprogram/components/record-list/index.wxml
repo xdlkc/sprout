@@ -1,11 +1,27 @@
 <view class="list {{readonly ? 'readonly' : ''}}">
   <view wx:for="{{rows}}" wx:key="id" class="record">
-    <button class="stamp digit" data-id="{{item.id}}" data-action="edit" bindtap="action">
+    <view wx:if="{{readonly}}" class="stamp digit">
+      <view class="bullet" style="background:{{visuals[item.type].tone}}"></view>
+      {{item.time}}
+    </view>
+    <button wx:else class="stamp digit" data-id="{{item.id}}" data-action="edit" bindtap="action">
       <view class="bullet" style="background:{{visuals[item.type].tone}}"></view>
       {{item.time}}
     </button>
     <view class="rec-card {{item.type === 'moment' ? 'moment-row' : ''}}">
-      <button class="rec-main" data-id="{{item.id}}" data-action="edit" bindtap="action">
+      <view wx:if="{{readonly}}" class="rec-main">
+        <view class="rec-art" style="background:{{visuals[item.type].tone}}">
+          <image src="{{visuals[item.type].art}}" />
+        </view>
+        <view class="copy">
+          <view class="title">
+            {{item.title}}
+            <text>{{item.value}}</text>
+          </view>
+          <text class="muted">{{item.tags}}</text>
+        </view>
+      </view>
+      <button wx:else class="rec-main" data-id="{{item.id}}" data-action="edit" bindtap="action">
         <view class="rec-art" style="background:{{visuals[item.type].tone}}">
           <image src="{{visuals[item.type].art}}" />
         </view>
@@ -17,8 +33,11 @@
           <text class="muted">{{item.tags}}</text>
         </view>
       </button>
+      <view wx:if="{{readonly && item.photo && !item.private}}" class="thumb">
+        <image mode="aspectFill" src="{{item.photo}}" />
+      </view>
       <button
-        wx:if="{{item.photo && !(readonly && item.private)}}"
+        wx:elif="{{item.photo && !readonly}}"
         class="thumb"
         data-id="{{item.id}}"
         data-action="privacy"
