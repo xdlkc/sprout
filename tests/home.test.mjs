@@ -602,7 +602,7 @@ test('Home folds the smart forecast into one 下次喂奶 row that refreshes onc
   assert.equal(home.data.forecast.feeding.nightIntervalMin, 360)
   assert.equal(home.data.forecast.poop.postFeedHint, '常在喂奶后 15–45 分钟内排便')
 
-  // Placement: the row lives inside the today card, timers sit right below it, growth notes trail the timeline
+  // Placement: the row lives inside the today card, timers sit right below it, growth notes sit between Quick Record and timeline
   s.timer('sleep', 'start', { day: today })
   home.refresh()
   const ordered = view.render(home)
@@ -614,7 +614,7 @@ test('Home folds the smart forecast into one 下次喂奶 row that refreshes onc
   const timelineIdx = at((n) => n.props.id === 'home-timeline')
   const momentsIdx = at((n) => n.props.class === 'moments-line')
   assert.ok(todayIdx >= 0 && rowIdx > todayIdx && timerIdx > rowIdx && tilesIdx > timerIdx)
-  assert.ok(timelineIdx > tilesIdx && momentsIdx > timelineIdx)
+  assert.ok(momentsIdx > tilesIdx && timelineIdx > momentsIdx)
   assert.equal(ordered.some((n) => n.props.id === 'home-forecast-card'), false, 'the big forecast card is retired')
   s.timer('sleep', 'cancel')
   home.refresh()
@@ -775,4 +775,58 @@ test('Home timeline keeps four wrap-safe filters and shows a clearable pill when
   extra.fire()
   assert.equal(home.data.filter, 0)
   assert.equal(pills().length, 4)
+})
+
+test('caregiver timeline folds to 5 rows by default, keeps expansion on same-scope logs, and resets on filter or day change', (t) => {
+  const h = runtime(t), s = personal(h), rec = h.util('records'), view = renderer(h)
+  const today = h.util('date').dateKey()
+  for (let i = 0; i < 5; i++) {
+    s.saveRecord({ ...rec.draft(s.baby(), 'bottle', today), day: today, time: `0${i + 1}:00`, milk: '配方奶', ml: 100 })
+  }
+  const home = h.show('home')
+  const timeline = () => view.find(home, (n) => n.props.id === 'home-timeline').component
+  const expandBtn = () => view.render(home).find((n) => n.props.class === 'timeline-expand-btn')
+
+  assert.equal(home.data.rows.length, 5)
+  assert.equal(timeline().data.rows.length, 5)
+  assert.equal(expandBtn(), undefined)
+
+  // Add a 6th bottle and a poop (7 records total on today)
+  s.saveRecord({ ...rec.draft(s.baby(), 'bottle', today), day: today, time: '06:00', milk: '配方奶', ml: 120 })
+  s.saveRecord({ ...rec.draft(s.baby(), 'poop', today), day: today, time: '07:00' })
+  home.refresh()
+  assert.equal(home.data.rows.length, 7)
+  assert.equal(timeline().data.rows.length, 5)
+  assert.equal(expandBtn().text, '展开全部 · 共 7 条')
+
+  // Expand all rows
+  expandBtn().fire()
+  assert.equal(home.data.timelineExpanded, true)
+  assert.equal(timeline().data.rows.length, 7)
+  assert.equal(expandBtn().text, '收起')
+
+  // Logging another record in the same day/filter keeps the expanded state
+  home.quickLog(tap({ type: 'bottle' }))
+  assert.equal(home.data.rows.length, 8)
+  assert.equal(home.data.timelineExpanded, true)
+  assert.equal(timeline().data.rows.length, 8)
+
+  // Switching filter resets timelineExpanded
+  home.filterTap(tap({ index: home.data.homeFilters.indexOf('喝奶') }))
+  assert.equal(home.data.rows.length, 7)
+  assert.equal(home.data.timelineExpanded, false)
+  assert.equal(timeline().data.rows.length, 5)
+  assert.equal(expandBtn().text, '展开全部 · 共 7 条')
+
+  home.filterTap(tap({ index: home.data.homeFilters.indexOf('便尿') }))
+  assert.equal(home.data.rows.length, 1)
+  assert.equal(timeline().data.rows.length, 1)
+  assert.equal(expandBtn(), undefined)
+
+  // Expanding on 全部 then stepping to another day resets timelineExpanded
+  home.filterTap(tap({ index: 0 }))
+  expandBtn().fire()
+  assert.equal(home.data.timelineExpanded, true)
+  view.find(home, (n) => n.props.class === 'tool day-step' && Number(n.dataset.by) === -1).fire()
+  assert.equal(home.data.timelineExpanded, false)
 })

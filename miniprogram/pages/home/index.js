@@ -27,6 +27,7 @@ function resolveOnboardingInset() {
     return { top: Math.max(0, headerTop() - 32), rightPad: 100 }
   }
 }
+const TIMELINE_PREVIEW_LIMIT = 5
 const primaryTiles = [
   ['breast', '亲喂', true],
   ['bottle', '瓶喂', true],
@@ -62,6 +63,9 @@ Page(
       statIndex: 0,
       timers: [],
       rows: [],
+      previewRows: [],
+      timelineExpanded: false,
+      timelineHasMore: false,
       forecast: { isToday: false },
       viewerSummary: null,
       viewerOpen: {},
@@ -76,6 +80,12 @@ Page(
       this._briefScope = briefScope
       const s = rec.stats(b, day)
       const values = [s.ml, s.breast, s.poop + ' / ' + s.pee, s.sleep]
+      const rows = rec.filterDay(b, day, this.data.filter)
+      const timelineScope = b.id + ':' + day + ':' + this.data.filter
+      const timelineHasMore = rows.length > TIMELINE_PREVIEW_LIMIT
+      const timelineExpanded =
+        this._timelineScope === timelineScope && Boolean(this.data.timelineExpanded) && timelineHasMore
+      this._timelineScope = timelineScope
       return {
         ...rec.momentCounts(rec.recentMoments(b.records)),
         askHint: askHint(b, { viewer: store.load().viewMode === 'viewer' }),
@@ -94,7 +104,10 @@ Page(
         forecast: forecast.predict(b, day),
         viewerSummary: viewer.buildViewerSummary(b, day),
         onboardingInset: resolveOnboardingInset(),
-        rows: rec.filterDay(b, day, this.data.filter)
+        rows,
+        previewRows: rows.slice(0, TIMELINE_PREVIEW_LIMIT),
+        timelineHasMore,
+        timelineExpanded
       }
     },
     toggleOnboardingLarge() {
@@ -294,6 +307,9 @@ Page(
       const panel = e.currentTarget.dataset.panel
       if (!panel) return
       this.setData({ ['viewerOpen.' + panel]: !this.data.viewerOpen?.[panel] })
+    },
+    toggleTimeline() {
+      this.setData({ timelineExpanded: !this.data.timelineExpanded })
     },
     filterTap(e) {
       this.setData({ filter: Number(e.currentTarget.dataset.index) })

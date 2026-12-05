@@ -419,11 +419,26 @@
   gap: 10rpx;
   margin-bottom: 4rpx;
 }
+.timeline-expand-btn {
+  margin-top: 12rpx;
+  width: 100%;
+  min-height: 76rpx;
+  padding: 12rpx 20rpx;
+  border-radius: 20rpx;
+  border: 1px solid #d5e0cd;
+  background: #fffef9;
+  color: #306650;
+  font-size: var(--small);
+  font-weight: 650;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
 .moments-line {
   display: flex;
   align-items: center;
   gap: 12rpx;
-  margin-top: 30rpx;
+  margin-top: 24rpx;
   padding: 12rpx 14rpx 12rpx 18rpx;
   border: 1px solid #ebd8c5;
   border-radius: 26rpx;
@@ -484,3 +499,4 @@
 .elder .today-head .date-cal-icon { display: none; }
 .elder .tile-more-art { width: 84rpx; height: 84rpx; }
 .elder .moments-write { width: 76rpx; height: 76rpx; }
+.elder .timeline-expand-btn { min-height: 92rpx; }

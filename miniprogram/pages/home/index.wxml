@@ -184,6 +184,15 @@
             </view>
           </view>
         </view>
+        <view class="moments-line">
+          <button class="moments-main" aria-label="打开成长记录" bindtap="openMoments">
+            <image class="moments-line-art" src="{{momentArt}}" mode="aspectFit" />
+            <text class="moments-line-title">成长记录</text>
+            <text class="moments-line-count">{{momentCount ? '· ' + momentCount + ' 条' : '· 写下第一条'}}</text>
+            <text class="moments-line-more">›</text>
+          </button>
+          <button class="moments-write" data-compose="1" bindtap="openMoments" aria-label="写成长记录">＋</button>
+        </view>
         <view class="section">
           <view class="section-head">
             <text class="h2">{{day === today ? '今日' : '当日'}}时间线</text>
@@ -203,20 +212,17 @@
               {{filters[filter]}} ×
             </button>
           </view>
-          <record-list id="home-timeline" rows="{{rows}}" bind:action="recordAction" />
+          <record-list id="home-timeline" rows="{{timelineExpanded ? rows : previewRows}}" bind:action="recordAction" />
+          <button
+            wx:if="{{timelineHasMore}}"
+            class="timeline-expand-btn"
+            bindtap="toggleTimeline"
+            aria-expanded="{{timelineExpanded}}"
+          >{{timelineExpanded ? '收起' : '展开全部 · 共 ' + rows.length + ' 条'}}</button>
           <view wx:if="{{!rows.length}}" class="empty">
             暂无记录
             <button class="tool" bindtap="openQuick">＋ 添加</button>
           </view>
-        </view>
-        <view class="moments-line">
-          <button class="moments-main" aria-label="打开成长记录" bindtap="openMoments">
-            <image class="moments-line-art" src="{{momentArt}}" mode="aspectFit" />
-            <text class="moments-line-title">成长记录</text>
-            <text class="moments-line-count">{{momentCount ? '· ' + momentCount + ' 条' : '· 写下第一条'}}</text>
-            <text class="moments-line-more">›</text>
-          </button>
-          <button class="moments-write" data-compose="1" bindtap="openMoments" aria-label="写成长记录">＋</button>
         </view>
       </block>
     </view>
