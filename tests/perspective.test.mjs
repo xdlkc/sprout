@@ -105,7 +105,7 @@ test('custom-tab-bar dynamically switches between 5 caregiver slots and 3 viewer
   assert.equal(renderedMine.some((n) => n.props.id === 'mine-size-group'), true)
 })
 
-test('viewer Home renders live status, 6-photo album card, growth/vaccine card, read-only timeline, and hides stool privacy photos', (t) => {
+test('viewer Home leads with status card, latest-photo strip, 3-row read-only timeline, and one-line growth summary', (t) => {
   const h = runtime(t)
   const s = personal(h, '乐乐')
   const f = h.util('family')
@@ -148,25 +148,51 @@ test('viewer Home renders live status, 6-photo album card, growth/vaccine card, 
   assert.equal(home.data.isViewer, true)
 
   const rendered = view.render(home)
-  assert.match(view.find(home, (n) => n.props.class === 'hero-title').text, /乐乐的近况/)
-  assert.ok(rendered.some((n) => n.props.class?.includes('viewer-status-card')))
-  assert.ok(rendered.some((n) => n.props.class?.includes('viewer-album-card')))
-  assert.ok(rendered.some((n) => n.props.class?.includes('viewer-growth-card')))
-  // Caregiver-only sections are absent
-  assert.equal(rendered.some((n) => n.props.class === 'tiles'), false)
-  assert.equal(rendered.some((n) => n.props.id === 'home-forecast-card'), false)
+  const has = (pred) => rendered.some(pred)
+  // Status card is the first block; no hero / 4-stat grid / old ask bar / album card for viewers
+  assert.ok(has((n) => n.props.class?.includes('viewer-status-card')))
+  assert.ok(has((n) => n.props.class?.includes('viewer-photo-strip')))
+  assert.ok(has((n) => n.props.class?.includes('viewer-growth-card')))
+  for (const gone of ['hero-title', 'stat', 'tiles', 'ask-yaya', 'ask-yaya-mic', 'viewer-album-card', 'viewer-album-write', 'scroll-row']) {
+    assert.equal(has((n) => String(n.props.class || '').split(/\s+/).includes(gone)), false, gone)
+  }
+  assert.equal(has((n) => n.props.id === 'home-forecast-card'), false)
+  assert.equal(has((n) => n.tag === 'button' && /发照片/.test(n.text || '')), false)
 
-  // 6 thumbnails in album card + full-album preview
-  assert.equal(home.data.viewerSummary.album.thumbs.length, 6)
-  assert.equal(home.data.viewerSummary.album.photoCount, 7)
+  // Plain count digest (no ml / minutes) and a ≥96rpx full-width brief button
+  assert.equal(home.data.viewerSummary.digest, '今天吃了 1 次、换了 1 次尿布')
+  assert.doesNotMatch(view.find(home, (n) => n.props.class === 'viewer-digest').text, /ml|分钟/)
+  assert.equal(view.find(home, (n) => n.props.class?.startsWith('viewer-brief-btn')).props['aria-label'], '听今日播报')
+
+  // 问芽芽 pill sits in the status card and pre-fills the ask hint
+  const pill = view.find(home, (n) => n.props.class === 'ask-yaya-pill')
+  assert.equal(pill.dataset.ask, home.data.askHint)
+  f.setAiEnabled(false, f.code())
+  home.refresh()
+  assert.equal(view.render(home).some((n) => n.props.class === 'ask-yaya-pill'), false)
+
+  // 新照片: only the latest moment, up to 3 photos, 「新」 badge, preview still spans the full album
+  assert.equal(home.data.viewerSummary.album.thumbs.length, 3)
+  assert.ok(home.data.viewerSummary.album.thumbs.every((p) => p.id === home.data.viewerSummary.album.latestMoment.id))
+  assert.equal(home.data.viewerSummary.album.latestMoment.isNew, true)
+  assert.equal(view.find(home, (n) => n.props.class === 'viewer-new-badge').text, '新')
+  assert.ok(view.render(home).some((n) => n.props.class === 'viewer-photo-grid count-3'))
   let previewed
   wx.previewImage = (o) => { previewed = o }
-  view.find(home, (n) => n.props.class === 'viewer-album-thumb' && n.dataset.index === 0).fire()
+  view.find(home, (n) => n.props.class === 'viewer-photo-thumb' && n.dataset.index === 0).fire()
   assert.equal(previewed.urls.length, 7)
+  assert.equal(previewed.current, '/assets/pic-4.jpg')
 
-  // Read-only timeline hides edit/delete icons AND hides private stool photo
-  const timeline = view.find(home, (n) => n.props.id === 'home-timeline').component
+  // 今日动态: 3 rows by default, 「展开全部」 reveals all 5; read-only without edit/delete/private photo
+  let timeline = view.find(home, (n) => n.props.id === 'home-timeline').component
   assert.equal(timeline.data.readonly, true)
+  assert.equal(timeline.data.rows.length, 3)
+  const expand = view.find(home, (n) => n.props.class === 'viewer-expand-btn')
+  assert.match(expand.text, /展开全部 · 共 5 条/)
+  expand.fire()
+  timeline = view.find(home, (n) => n.props.id === 'home-timeline').component
+  assert.equal(timeline.data.rows.length, 5)
+  assert.equal(view.find(home, (n) => n.props.class === 'viewer-expand-btn').text, '收起')
   const timelineNodes = view.render(timeline)
   assert.equal(timelineNodes.some((n) => n.dataset.action === 'edit' && n.props.class === 'icon-btn'), false)
   assert.equal(timelineNodes.some((n) => n.dataset.action === 'delete'), false)
@@ -176,18 +202,50 @@ test('viewer Home renders live status, 6-photo album card, growth/vaccine card, 
   home.recordAction({ detail: { action: 'delete', id: s.baby().records[0].id } })
   assert.equal(home.data.sheet, '')
 
-  // Stat sheet is also read-only without add button
-  home.statTap(tap({ index: 0 }))
-  assert.equal(home.data.sheet, 'stat')
-  assert.equal(view.render(home).some((n) => n.tag === 'button' && n.text === '＋ 添加记录'), false)
-  home.closeSheet()
+  // Growth + vaccine collapse into one line; details (incl. WHO note) only after tapping it
+  assert.match(home.data.viewerSummary.growthLine, /^体重 5\.4 kg · 下一针 \S+/)
+  assert.equal(view.render(home).some((n) => n.props.class === 'viewer-who-hint'), false)
+  view.find(home, (n) => n.props.class === 'viewer-growth-line').fire()
+  assert.match(view.find(home, (n) => n.props.class === 'viewer-who-hint').text, /WHO/)
+  assert.ok(view.render(home).some((n) => n.props.class === 'viewer-vaccine-box'))
 
   // Live timer updates live status headline
   s.timer('sleep', 'start', { day: today })
   home.refresh()
   assert.equal(home.data.viewerSummary.status.live, true)
   assert.equal(home.data.viewerSummary.status.headline, '宝宝正在睡觉')
+  assert.ok(view.render(home).some((n) => n.props.class === 'viewer-live-badge'))
   assert.equal(f.info().member.prefs.viewMode, 'viewer')
+})
+
+test('viewer summary speaks the same age wording as the header and digests in plain counts', (t) => {
+  const h = runtime(t)
+  const viewer = h.util('viewer')
+  const { age } = h.util('agent-workbench')
+  const date = h.util('date')
+  const now = Date.now()
+  const today = date.dateKey(now)
+  const birth = date.shift(today, -40)
+  const dayStart = new Date(today + 'T00:00:00').getTime()
+  const at = (hh) => dayStart + hh * 3600000 // same calendar day regardless of when the test runs
+  const summary = viewer.buildViewerSummary({
+    name: '豆豆',
+    birth,
+    records: [
+      { id: 'b1', type: 'bottle', at: at(0.2), milk: '配方奶', ml: 90, flags: [] },
+      { id: 'n1', type: 'breast', at: at(0.1), side: '左侧', duration: 600000, flags: [] },
+      { id: 'p1', type: 'breast', way: '吸奶器', at: at(0.05), duration: 600000, pumpedMl: 60, flags: [] },
+      { id: 'd1', type: 'pee', at: at(0.15), flags: [] }
+    ]
+  }, today, now)
+  assert.ok(summary.speechText.includes('豆豆' + age(birth, today).label))
+  assert.doesNotMatch(summary.speechText, /出生第/)
+  assert.equal(summary.digest, '今天吃了 2 次、换了 1 次尿布')
+  const past = viewer.buildViewerSummary({ name: '豆豆', birth, records: [] }, date.shift(today, -1), now)
+  assert.equal(past.digest, '这天还没有记录')
+  assert.equal(past.growthLine.startsWith('暂无体重记录 · 下一针 '), true)
+  const newborn = viewer.buildViewerSummary({ name: '豆豆', birth: today, records: [] }, today, now)
+  assert.ok(newborn.speechText.startsWith('来看看豆豆出生当天的近况吧'))
 })
 
 test('viewer Home daily voice brief synthesizes TTS, reuses cache, handles stop/day-change, and fails gracefully offline', async (t) => {

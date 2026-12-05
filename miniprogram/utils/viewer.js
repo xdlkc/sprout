@@ -255,7 +255,7 @@ function buildAlbum(b, now) {
           when: formatRelative(latest.at, now),
           tag: latest.tags?.[0] || '',
           by: latest.by || '',
-          isNew: now - latest.at >= 0 && now - latest.at < NEW_PHOTO_MS
+          isNew: now - latest.at < NEW_PHOTO_MS
         }
       : null
   }
