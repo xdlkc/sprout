@@ -73,26 +73,6 @@
   font-size: var(--small);
   overflow-wrap: anywhere;
 }
-.viewer-status-card .ask-yaya-pill {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 6rpx;
-  min-height: 60rpx;
-  padding: 8rpx 18rpx 8rpx 12rpx;
-  border-radius: 999rpx;
-  border: 1px solid #c7d9c2;
-  background: #fffef9;
-  color: #306650;
-  font-size: var(--tiny);
-  font-weight: 700;
-  white-space: nowrap;
-}
-.viewer-status-card .ask-yaya-pill-mark {
-  width: 34rpx;
-  height: 34rpx;
-  flex: none;
-}
 .viewer-day-note {
   margin-top: 14rpx;
   display: flex;
@@ -388,7 +368,6 @@
 .elder .viewer-brief-btn {
   min-height: 104rpx;
 }
-.elder .viewer-status-card .ask-yaya-pill,
 .elder .viewer-photo-more,
 .elder .viewer-past-btn,
 .elder .viewer-day-today {
