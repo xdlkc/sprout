@@ -16,19 +16,26 @@
     补记 {{otherLabel}}
   </button>
 </view>
-<view class="row">
-  <input
-    class="field fill"
-    adjust-position="{{false}}"
-    placeholder="说或输入：奶粉 120 毫升"
-    value="{{phrase}}"
-    bindinput="input"
-    bindconfirm="parse"
-  />
-  <button class="square" aria-label="{{recording ? '结束录音' : '录音备注'}}" bindtap="listen">
-    <image class="icon" src="{{recording ? ui.stop : ui.mic}}" />
-  </button>
-</view>
+<button
+  class="voice-hero {{recording ? 'on' : ''}}"
+  aria-label="{{recording ? '结束录音' : '语音速记'}}"
+  aria-pressed="{{recording}}"
+  bindtap="listen"
+>
+  <view class="voice-hero-icon"><image class="icon" src="{{recording ? ui.stop : ui.mic}}" /></view>
+  <view class="voice-hero-copy">
+    <text class="voice-hero-title">{{recording ? '录音中 · 点此结束' : '语音速记'}}</text>
+    <text class="voice-hero-sub">{{recording ? '说完再点下方项目即可保存' : '按一下开始说，说完点项目保存'}}</text>
+  </view>
+</button>
+<input
+  class="field quick-phrase"
+  adjust-position="{{false}}"
+  placeholder="或输入：奶粉 120 毫升"
+  value="{{phrase}}"
+  bindinput="input"
+  bindconfirm="parse"
+/>
 <view class="actions group">
   <button wx:for="{{examples}}" wx:key="*this" class="tool" data-v="{{item}}" bindtap="example">
     {{item}}

@@ -7,6 +7,53 @@
 .quick-day-switch button {
   min-height: 68rpx;
 }
+.voice-hero {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+  width: 100%;
+  margin-bottom: 16rpx;
+  padding: 22rpx 24rpx;
+  border-radius: 24rpx;
+  background: #e6efe0;
+  border: 1px solid #c9dbc4;
+  color: #306650;
+  text-align: left;
+}
+.voice-hero.on {
+  background: #f6e3dc;
+  border-color: #e3bfb2;
+  color: #a45e50;
+}
+.voice-hero-icon {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 84rpx;
+  height: 84rpx;
+  border-radius: 50%;
+  background: #fffef9;
+}
+.voice-hero-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+.voice-hero-title {
+  font-size: calc(var(--small) + 6rpx);
+  font-weight: 700;
+}
+.voice-hero-sub {
+  font-size: var(--tiny);
+  font-weight: 450;
+  opacity: 0.85;
+}
+.quick-phrase {
+  width: 100%;
+}
 .quick-extra {
   display: flex;
   flex-wrap: wrap;
