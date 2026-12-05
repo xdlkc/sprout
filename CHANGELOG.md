@@ -4,6 +4,17 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.5.14] - 2026-12-05
+
+### Changed
+
+- **Simplified Daily Care Home (`miniprogram/pages/home/*`)**: removed the hero illustration, title and 「出生 N 天」 tag (the header already shows name and age), the full-width 问芽芽 bar and mic, the 语音速记 header button, the large Smart Forecast card and the photo-strip moments card. A new **Today** card holds the date stepper, four stats, an `ask-yaya-pill` at the top right (「芽芽待开通」 when AI is off, still leading to the activation card) and a one-line 「下次喂奶 ~HH:MM（窗口）›」 row that opens the unchanged forecast sheet. Timer banners follow it. Quick Record shows four tiles, 亲喂／瓶喂／换尿布／睡眠, plus 「更多…」 for the quick-add drawer. 换尿布 opens a 大便／小便 chooser, and the drawer keeps all 8 items. The timeline count is plain text, filters are trimmed to four wrap-safe pills (a clearable pill appears when Trends jumps to another filter), and Growth Notes becomes a one-line 「成长记录 · N 条 ›」 entry with 「＋」.
+  **照护视角首页精简（`miniprogram/pages/home/*`）**：去掉首页卡片插画、标题与「出生 N 天」（顶栏已显示名字和月龄），以及整行问芽芽条与麦克风、「语音速记」按钮、大号「今日智能预测」卡和成长记录图片卡。新增「今日卡」：日期切换、4 格数据、右上角「问芽芽」胶囊（未开通 AI 时显示「芽芽待开通」并照样进入开通卡），以及一行「下次喂奶 ~HH:MM（窗口）›」，点开原有预测详情。计时条紧随今日卡。快速记录精简为 亲喂／瓶喂／换尿布／睡眠 4 个加「更多…」（打开快速添加抽屉），「换尿布」点开后选择大便或小便，抽屉里仍保留 8 个项目。时间线计数改为纯文字，筛选精简为 4 个可换行胶囊（从趋势页跳来其他筛选时显示可清除的胶囊）。成长记录收成一行「成长记录 · N 条 ›」加「＋」。
+- **Viewer 近况 Home (`miniprogram/templates/home-viewer.{wxml,wxss}`, `miniprogram/utils/viewer.js`)**: viewer markup now lives in its own template. The status card comes first: a one-line headline with a 进行中 badge, a digest of at most 2 lines in plain counts (no stat grid, no ml), a full-width 「听今日播报」 button, and the 问芽芽 pill (hidden when AI is off). A 「新照片」 strip shows the latest moment (1 large photo or up to 3 small ones, a 「新」 badge within 24 h, and 「看相册 ›」). 今日动态 shows 3 rows by default with 「展开全部」 and no filter pills. Growth and vaccine collapse into one line, 「体重 x kg · 下一针 x 约 N 天后 ›」, that expands inline. The daily brief now uses the same age wording as the header.
+  **关爱视角「近况」首页（`miniprogram/templates/home-viewer.{wxml,wxss}`、`miniprogram/utils/viewer.js`）**：关爱视角的页面结构拆为独立模板。状态卡放在最上面：一句话近况加「进行中」角标，最多两行的简明总结只说次数（不显示数据格和 ml），下方是整宽「听今日播报」大按钮，右上角是「问芽芽」胶囊（未开通 AI 时隐藏）。「新照片」条展示最新一条动态（1 张大图或最多 3 张小图），24 小时内的显示「新」角标，并提供「看相册 ›」。今日动态默认显示 3 条，可「展开全部」，不再显示筛选。身高体重与疫苗收成一行「体重 x kg · 下一针 x 约 N 天后 ›」，点开就地展开详情。播报改用与顶栏一致的月龄说法。
+- **Read-only Rows & Voice-first Quick Add (`miniprogram/components/{record-list,quick-entry}/*`)**: read-only timeline rows render as plain views, so there are no dead taps. The quick-add drawer now starts with a full-width 「语音速记」 button, followed by the text field, examples, all 8 items, 写成长记录 and 拿不准？问芽芽.
+  **只读行不可点与语音优先的快速添加（`miniprogram/components/{record-list,quick-entry}/*`）**：只读时间线的行改为普通视图，点了不会再没反应。快速添加抽屉顶部改为整宽「语音速记」按钮，下面依次是文字输入、示例、8 个项目、写成长记录和「拿不准？问芽芽」。
+
 ## [1.5.13] - 2026-12-04
 
 ### Changed
