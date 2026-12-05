@@ -5,7 +5,7 @@ import path from 'node:path'
 import { mp, runtime, personal } from './runtime.mjs'
 import { renderer } from './templates.mjs'
 
-test('home moments strip and timeline use view thumbnail containers and navigate to moment detail or edit cleanly', (t) => {
+test('home growth entry is a single line and timeline thumbnails use view containers that navigate to moment detail or edit cleanly', (t) => {
   const h = runtime(t), s = personal(h, '小芽'), view = renderer(h), day = h.util('date').dateKey()
   const id = s.saveRecord({
     type: 'moment',
@@ -16,9 +16,8 @@ test('home moments strip and timeline use view thumbnail containers and navigate
     photos: ['/assets/pic-0.jpg', '/assets/pic-1.jpg']
   })
   const home = h.show('home')
-  const stripThumbs = view.render(home).filter((n) => n.props.class === 'home-moment-thumb')
-  assert.equal(stripThumbs.length, 2)
-  assert.ok(stripThumbs.every((n) => n.tag === 'view'))
+  assert.equal(view.render(home).some((n) => n.props.class === 'home-moment-thumb'), false, 'Home no longer shows a photo strip')
+  assert.equal(view.find(home, (n) => n.props.class === 'moments-line-count').text, '· 1 条')
 
   const timelineThumbs = view.render(home).filter((n) => n.props.class === 'moment-thumb')
   assert.equal(timelineThumbs.length, 2)

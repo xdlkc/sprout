@@ -78,7 +78,8 @@ for (const large of [false, true]) {
     s.large(large)
     const page = h.show('home')
     const press = (label) => button(view, page, label).fire()
-    const quickAdd = () => view.find(page, (n) => n.props.class === 'micro' && n.dataset.type === 'growth').fire()
+    // Growth lives behind Home's 「更多…」 drawer now; the page-level shortcut still opens a blank form.
+    const quickAdd = () => page.quickLog({ currentTarget: { dataset: { type: 'growth' } } })
     const setValue = (field, tick) => view.find(page, (n) =>
       n.tag === 'slider' && n.owner.data.field === field
     ).fire('change', { value: tick })

@@ -11,7 +11,7 @@ const { openNursing, runTimer } = require('../../utils/timer-page')
 const { dateKey, days, prettyDay } = require('../../utils/date')
 const { headerTop } = require('../../utils/layout')
 const { tiles, icon, art } = require('../../utils/icons')
-const { filters, labels, groups } = require('../../utils/catalog')
+const { filters, labels, groups, tones } = require('../../utils/catalog')
 const { askHint } = require('../../utils/ask-hint')
 function resolveOnboardingInset() {
   try {
@@ -27,6 +27,22 @@ function resolveOnboardingInset() {
     return { top: Math.max(0, headerTop() - 32), rightPad: 100 }
   }
 }
+const primaryTiles = [
+  ['breast', '亲喂', true],
+  ['bottle', '瓶喂', true],
+  ['diaper', '换尿布', false],
+  ['sleep', '睡眠', true]
+].map(([type, label, micro]) => ({
+  type,
+  label,
+  micro,
+  art: art(type === 'diaper' ? 'pee' : type),
+  tone: tones[type === 'diaper' ? 'pee' : type]
+}))
+const diaperChoices = [
+  ['poop', '大便'],
+  ['pee', '小便']
+].map(([type, label]) => ({ type, label, art: art(type), tone: tones[type] }))
 const metrics = [
   ['奶量', 'ml', 'bottle', '#c98764'],
   ['亲喂', '分钟', 'heart', '#709478'],
@@ -37,7 +53,10 @@ Page(
   create(0, {
     data: {
       tiles,
+      primaryTiles,
+      diaperChoices,
       filters,
+      homeFilters: filters.slice(0, 4),
       momentArt: art('moment'),
       askMicIcon: icon('mic', '#fffef9'),
       filter: 0,
@@ -58,28 +77,10 @@ Page(
       this._briefScope = briefScope
       const s = rec.stats(b, day)
       const values = [s.ml, s.breast, s.poop + ' / ' + s.pee, s.sleep]
-      const moments = rec.recentMoments(b.records), latest = moments[0]
-      const momentThumbs = []
-      for (const moment of moments) {
-        const photos = moment.photos || []
-        for (let i = 0; i < photos.length && momentThumbs.length < 4; i++) {
-          const src = family.mediaSource(photos[i])
-          momentThumbs.push({
-            key: moment.id + '/' + i,
-            id: moment.id,
-            index: i,
-            src,
-            unresolved: Boolean(src && src.startsWith('cloud://'))
-          })
-        }
-        if (momentThumbs.length === 4) break
-      }
       return {
-        ...rec.momentCounts(moments),
+        ...rec.momentCounts(rec.recentMoments(b.records)),
         askHint: askHint(b, { viewer: store.load().viewMode === 'viewer' }),
         askReady: family.isAiEnabled(family.code()),
-        latestMoment: latest ? { text: latest.text || '', day: dateKey(latest.at), tag: latest.tags?.[0] || '' } : null,
-        momentThumbs,
         age: Math.max(0, days(b.birth, day)),
         dateFull: prettyDay(day, true),
         count: s.count,
@@ -317,6 +318,17 @@ Page(
       }
       const label = type === 'bottle' ? (day !== dateKey() ? '已补记 ' + prettyDay(day) + ' · ' : '已记 ') + d.ml + ' ml 瓶喂' : (day !== dateKey() ? '已补记 ' + prettyDay(day) : '已记') + ' · ' + labels[type]
       this.run(() => store.saveRecord(d), label)
+    },
+    primaryTap(e) {
+      const type = e.currentTarget.dataset.type
+      if (type === 'diaper') this.openDiaper()
+      else this.openLog(type)
+    },
+    openDiaper() {
+      this.showSheet('diaper', '换尿布 · 记哪一项？')
+    },
+    diaperPick(e) {
+      this.openLog(e.currentTarget.dataset.type)
     },
     openTimer(e) {
       if (e.currentTarget.dataset.type === 'breast') openNursing()

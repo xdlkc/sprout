@@ -499,8 +499,12 @@ test('one-tap buttons work on each tile and stock-neutral edits respect a manual
   const p = h.show('home'),
     before = p.data.count
   const view = renderer(h)
-  for (const t of p.data.tiles)
-    view.find(p, (n) => n.props.class === 'micro' && n.dataset.type === t.type).fire()
+  const micros = p.data.primaryTiles.filter((t) => t.micro).map((t) => t.type)
+  assert.deepEqual(micros, ['breast', 'bottle', 'sleep'])
+  for (const type of micros)
+    view.find(p, (n) => n.props.class === 'micro' && n.dataset.type === type).fire()
+  assert.equal(view.render(p).some((n) => n.props.class === 'micro' && n.dataset.type === 'diaper'), false)
+  for (const type of ['poop', 'pee', 'care']) p.quickLog(tap({ type }))
   assert.equal(p.data.count, before + 4)
   assert.equal(p.data.timers.length, 2)
   const r = s
