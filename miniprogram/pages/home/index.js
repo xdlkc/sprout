@@ -8,7 +8,7 @@ const agent = require('../../utils/agent')
 const { previewPhotos, toast } = require('../../utils/media')
 const timers = require('../../utils/timers')
 const { openNursing, runTimer } = require('../../utils/timer-page')
-const { dateKey, days, prettyDay } = require('../../utils/date')
+const { dateKey, prettyDay } = require('../../utils/date')
 const { headerTop } = require('../../utils/layout')
 const { tiles, icon, art } = require('../../utils/icons')
 const { filters, labels, groups, tones } = require('../../utils/catalog')
@@ -58,7 +58,6 @@ Page(
       filters,
       homeFilters: filters.slice(0, 4),
       momentArt: art('moment'),
-      askMicIcon: icon('mic', '#fffef9'),
       filter: 0,
       statIndex: 0,
       timers: [],
@@ -81,7 +80,6 @@ Page(
         ...rec.momentCounts(rec.recentMoments(b.records)),
         askHint: askHint(b, { viewer: store.load().viewMode === 'viewer' }),
         askReady: family.isAiEnabled(family.code()),
-        age: Math.max(0, days(b.birth, day)),
         dateFull: prettyDay(day, true),
         count: s.count,
         pumpedMl: s.pumpedMl,
