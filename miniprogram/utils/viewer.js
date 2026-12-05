@@ -2,7 +2,11 @@ const rec = require('./records')
 const who = require('./who')
 const vaccines = require('./vaccines')
 const timers = require('./timers')
+const { age } = require('./agent-workbench')
 const { dateKey, days, shift, validDay, clamp } = require('./date')
+
+const NEW_PHOTO_MS = 24 * 3600000
+const TIMELINE_PREVIEW = 3
 
 function formatRelative(at, now = Date.now()) {
   const diff = Math.max(0, now - at)
@@ -99,23 +103,37 @@ function buildStatus(b, day, now) {
   }
 }
 
-function buildDigest(b, day) {
+/**
+ * Plain-language digest for elders: counts only, no ml / minutes.
+ * e.g. 「今天吃了 6 次、睡了约 8 小时、换了 5 次尿布」
+ */
+function buildDigest(b, day, now) {
   const s = rec.stats(b, day)
-  const momentsToday = rec.onDay(b, day).filter((r) => r.type === 'moment')
+  const dayRecords = rec.onDay(b, day)
+  const feeds = dayRecords.filter((r) => r.type === 'bottle' || (r.type === 'breast' && r.way !== '吸奶器')).length
+  const diapers = s.poop + s.pee
+  const prefix = day === dateKey(now) ? '今天' : '这天'
   const parts = []
-  if (s.ml > 0) parts.push('瓶喂 ' + s.ml + ' ml')
-  if (s.breast > 0) parts.push('亲喂 ' + s.breast + ' 分钟')
-  if (s.pumpedMl > 0) parts.push('吸奶 ' + s.pumpedMl + ' ml')
-  if (s.sleep > 0) parts.push('睡眠 ' + s.sleep + ' 小时')
-  if (s.poop > 0) parts.push('大便 ' + s.poop + ' 次')
-  if (s.pee > 0) parts.push('小便 ' + s.pee + ' 次')
-  if (momentsToday.length > 0) parts.push('新增 ' + momentsToday.length + ' 条照片动态')
-  if (!parts.length) {
-    return s.count > 0
-      ? '今日已记录 ' + s.count + ' 条照护动态'
-      : '今日暂无照护记录，可左右切换日期看看前几天'
+  if (feeds > 0) parts.push('吃了 ' + feeds + ' 次')
+  if (s.sleep > 0) {
+    const hours = Math.round(s.sleep)
+    parts.push(hours >= 1 ? '睡了约 ' + hours + ' 小时' : '睡了不到 1 小时')
   }
-  return '今日共' + parts.join('、')
+  if (diapers > 0) parts.push('换了 ' + diapers + ' 次尿布')
+  if (parts.length) return prefix + parts.join('、')
+  const moments = dayRecords.filter((r) => r.type === 'moment').length
+  if (moments > 0) return prefix + '发了 ' + moments + ' 条新照片'
+  return s.count > 0 ? prefix + '记了 ' + s.count + ' 条动态' : prefix + '还没有记录'
+}
+
+function buildTimeline(b, day) {
+  const rows = rec.filterDay(b, day, 0)
+  return {
+    rows,
+    preview: rows.slice(0, TIMELINE_PREVIEW),
+    total: rows.length,
+    hasMore: rows.length > TIMELINE_PREVIEW
+  }
 }
 
 function buildGrowth(b, now) {
@@ -158,12 +176,18 @@ function buildVaccine(b, day) {
   const next = list.find((d) => !d.done) || null
   let dueHint = ''
   let expectedDay = ''
+  // Short form for the one-line Home summary, e.g. 「百白破 约 9 天后」.
+  let nextShort = next ? next.name + ' ' + next.age : ''
   if (next && validDay(b.birth)) {
     expectedDay = shift(b.birth, Math.round(next.month * 30.4375))
     const diff = days(day, expectedDay)
-    if (diff <= 0) dueHint = '已到接种月龄'
-    else if (diff <= 30) dueHint = '约 ' + diff + ' 天后'
-    else dueHint = '约 ' + next.age
+    if (diff <= 0) {
+      dueHint = '已到接种月龄'
+      nextShort = next.name + ' 已到时间'
+    } else if (diff <= 30) {
+      dueHint = '约 ' + diff + ' 天后'
+      nextShort = next.name + ' ' + dueHint
+    } else dueHint = '约 ' + next.age
   } else if (!next) {
     dueHint = '全部已完成'
   }
@@ -171,6 +195,7 @@ function buildVaccine(b, day) {
     ? next.name + '（第' + next.dose + '剂 · ' + next.age + '）'
     : '规划内疫苗已全部完成'
   return {
+    nextShort,
     doneCount,
     totalCount,
     nextLabel,
@@ -180,7 +205,14 @@ function buildVaccine(b, day) {
   }
 }
 
-function buildAlbum(b) {
+function buildGrowthLine(growth, vaccine) {
+  const parts = [growth.weightText ? '体重 ' + growth.weightText : '暂无体重记录']
+  if (vaccine.allDone) parts.push('疫苗已全部完成')
+  else if (vaccine.nextShort) parts.push('下一针 ' + vaccine.nextShort)
+  return parts.join(' · ')
+}
+
+function buildAlbum(b, now) {
   const moments = rec.recentMoments(b.records || [])
   const counts = rec.momentCounts(moments)
   const latest = moments[0] || null
@@ -198,7 +230,7 @@ function buildAlbum(b) {
         allPhotoUrls.push(src)
         flatIndex = allPhotoUrls.length - 1
       }
-      if (thumbs.length < 6) {
+      if (m === latest && thumbs.length < 3) {
         thumbs.push({
           key: m.id + '-' + index,
           id: m.id,
@@ -220,8 +252,10 @@ function buildAlbum(b) {
           id: latest.id,
           text: latest.text || '',
           day: dateKey(latest.at),
+          when: formatRelative(latest.at, now),
           tag: latest.tags?.[0] || '',
-          by: latest.by || ''
+          by: latest.by || '',
+          isNew: now - latest.at < NEW_PHOTO_MS
         }
       : null
   }
@@ -238,8 +272,11 @@ function cleanSpeechSegment(text) {
 
 function buildSpeechText(b, day, { status, digest, growth, vaccine }) {
   const name = cleanSpeechSegment(b.name) || '宝宝'
-  const ageDays = validDay(b.birth) ? Math.max(0, days(b.birth, day)) + 1 : 0
-  const intro = ageDays ? '来看看' + name + '今天出生第' + ageDays + '天的近况吧' : name + '的近况来啦'
+  // Same age wording as baby-header (agent-workbench age()), so header and brief never disagree.
+  const ageLabel = validDay(b.birth) ? age(b.birth, day).label : ''
+  let intro = name + '的近况来啦'
+  if (ageLabel === '出生当天') intro = '来看看' + name + '出生当天的近况吧'
+  else if (ageLabel) intro = '来看看' + name + ageLabel + '的近况吧'
   const statusPart = cleanSpeechSegment(status.headline + (status.detail ? '，' + status.detail : ''))
   const digestPart = cleanSpeechSegment(digest)
   const highlights = []
@@ -282,10 +319,11 @@ function buildViewerSummary(b, day, now = Date.now()) {
     ...b
   }
   const status = buildStatus(baby, safeDay, now)
-  const digest = buildDigest(baby, safeDay)
+  const digest = buildDigest(baby, safeDay, now)
   const growth = buildGrowth(baby, now)
   const vaccine = buildVaccine(baby, safeDay)
-  const album = buildAlbum(baby)
+  const album = buildAlbum(baby, now)
+  const timeline = buildTimeline(baby, safeDay)
   const speechText = buildSpeechText(baby, safeDay, { status, digest, growth, vaccine })
   return {
     status,
@@ -293,7 +331,9 @@ function buildViewerSummary(b, day, now = Date.now()) {
     speechText,
     growth,
     vaccine,
-    album
+    growthLine: buildGrowthLine(growth, vaccine),
+    album,
+    timeline
   }
 }
 

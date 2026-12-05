@@ -1,0 +1,403 @@
+.viewer-status-card {
+  position: relative;
+  margin-top: 18rpx;
+  padding: 22rpx;
+  border-radius: 28rpx;
+  border: 1px solid #d5e0cd;
+  background: linear-gradient(155deg, #f3f7ed, #fffef9);
+  overflow: hidden;
+}
+.viewer-status-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 16rpx;
+  min-width: 0;
+}
+.viewer-status-icon {
+  width: 72rpx;
+  height: 72rpx;
+  border-radius: 22rpx;
+  display: grid;
+  place-items: center;
+  flex: none;
+  background: #e8efe1;
+}
+.viewer-status-icon.tone-sleep {
+  background: #ece8f3;
+}
+.viewer-status-icon.tone-breast,
+.viewer-status-icon.tone-bottle {
+  background: #f6ebe1;
+}
+.viewer-status-icon.tone-poop,
+.viewer-status-icon.tone-pee {
+  background: #e7f0f4;
+}
+.viewer-status-icon.tone-moment {
+  background: #fbefdf;
+}
+.viewer-status-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10rpx;
+  min-width: 0;
+}
+.viewer-status-headline {
+  font-size: calc(var(--text) + 6rpx);
+  font-weight: 760;
+  color: #263e34;
+  overflow-wrap: anywhere;
+}
+.viewer-live-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  padding: 4rpx 12rpx;
+  border-radius: 999rpx;
+  background: #e3f0e5;
+  color: #2f664b;
+  font-size: var(--tiny);
+  font-weight: 700;
+  flex: none;
+}
+.viewer-live-dot {
+  width: 12rpx;
+  height: 12rpx;
+  border-radius: 50%;
+  background: #3f8f63;
+}
+.viewer-status-detail {
+  margin-top: 6rpx;
+  color: #4d6155;
+  font-size: var(--small);
+  overflow-wrap: anywhere;
+}
+.viewer-status-card .ask-yaya-pill {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6rpx;
+  min-height: 60rpx;
+  padding: 8rpx 18rpx 8rpx 12rpx;
+  border-radius: 999rpx;
+  border: 1px solid #c7d9c2;
+  background: #fffef9;
+  color: #306650;
+  font-size: var(--tiny);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.viewer-status-card .ask-yaya-pill-mark {
+  width: 34rpx;
+  height: 34rpx;
+  flex: none;
+}
+.viewer-day-note {
+  margin-top: 14rpx;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10rpx 14rpx;
+  min-width: 0;
+  color: #4d6155;
+  font-size: var(--small);
+}
+.viewer-day-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.viewer-day-today {
+  min-height: 60rpx;
+  padding: 8rpx 20rpx;
+  border-radius: 999rpx;
+  border: 1px solid #c7d9c2;
+  background: #edf3e8;
+  color: #2c5c46;
+  font-size: var(--small);
+  font-weight: 700;
+}
+.viewer-digest {
+  margin-top: 16rpx;
+  color: #31493d;
+  font-size: var(--text);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.viewer-brief-btn {
+  margin-top: 18rpx;
+  width: 100%;
+  min-height: 96rpx;
+  padding: 16rpx 22rpx;
+  border-radius: 24rpx;
+  border: none;
+  background: #306650;
+  color: #fffef9;
+  font-size: calc(var(--text) + 2rpx);
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12rpx;
+}
+.viewer-brief-btn .icon {
+  filter: brightness(0) invert(1);
+}
+.viewer-brief-btn.is-loading {
+  background: #5b8a73;
+}
+.viewer-brief-btn.is-speaking {
+  background: #964532;
+}
+.viewer-photo-strip {
+  margin-top: 18rpx;
+  padding: 20rpx;
+  border: 1px solid #ebd8c5;
+  border-radius: 28rpx;
+  background: #fbefdf;
+  overflow: hidden;
+}
+.viewer-photo-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  min-width: 0;
+}
+.viewer-new-badge {
+  flex: none;
+  padding: 2rpx 14rpx;
+  border-radius: 999rpx;
+  background: #c8553d;
+  color: #fffef9;
+  font-size: var(--tiny);
+  font-weight: 700;
+}
+.viewer-photo-more {
+  flex: none;
+  min-height: 64rpx;
+  padding: 10rpx 8rpx 10rpx 16rpx;
+  color: #6e4933;
+  font-size: var(--small);
+  font-weight: 650;
+  white-space: nowrap;
+}
+.viewer-photo-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10rpx;
+  margin-top: 14rpx;
+}
+.viewer-photo-grid.count-1 {
+  grid-template-columns: minmax(0, 1fr);
+}
+.viewer-photo-grid.count-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.viewer-photo-thumb {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 200rpx;
+  overflow: hidden;
+  border-radius: 18rpx;
+  background: #efe3d3;
+}
+.count-1 .viewer-photo-thumb {
+  height: 380rpx;
+}
+.count-2 .viewer-photo-thumb {
+  height: 280rpx;
+}
+.viewer-photo-thumb image {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.viewer-photo-text {
+  margin-top: 14rpx;
+  color: #3f3126;
+  font-size: var(--text);
+  line-height: 1.5;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.viewer-photo-meta {
+  margin-top: 6rpx;
+  color: #715c4c;
+  font-size: var(--tiny);
+  overflow-wrap: anywhere;
+}
+.viewer-photo-empty {
+  margin-top: 14rpx;
+  padding: 20rpx 16rpx;
+  border-radius: 18rpx;
+  background: rgba(255, 250, 242, 0.75);
+  text-align: center;
+  font-size: var(--small);
+  overflow-wrap: anywhere;
+}
+.viewer-timeline-head {
+  flex-wrap: wrap;
+  gap: 10rpx;
+}
+.viewer-past-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  min-height: 64rpx;
+  padding: 8rpx 18rpx;
+  border-radius: 999rpx;
+  border: 1px solid #dfe6d8;
+  background: #fffef9;
+  color: #4d6155;
+  font-size: var(--small);
+  white-space: nowrap;
+}
+.viewer-expand-btn {
+  margin-top: 12rpx;
+  width: 100%;
+  min-height: 80rpx;
+  padding: 12rpx 20rpx;
+  border-radius: 20rpx;
+  border: 1px solid #d5e0cd;
+  background: #fffef9;
+  color: #306650;
+  font-size: var(--small);
+  font-weight: 650;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.viewer-growth-card {
+  margin-top: 18rpx;
+  padding: 6rpx 22rpx;
+  border-radius: 28rpx;
+  overflow: hidden;
+}
+.viewer-growth-line {
+  width: 100%;
+  min-height: 88rpx;
+  padding: 14rpx 0;
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  text-align: left;
+  color: #263e34;
+}
+.viewer-growth-text {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--text);
+  font-weight: 650;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.viewer-growth-chevron {
+  flex: none;
+  color: #6d7d72;
+  font-size: calc(var(--text) + 6rpx);
+  transition: transform 0.2s;
+}
+.viewer-growth-chevron.open {
+  transform: rotate(90deg);
+}
+.viewer-growth-detail {
+  padding-bottom: 18rpx;
+  border-top: 1px solid #e5eadf;
+}
+.viewer-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  min-width: 0;
+}
+.viewer-sub-date {
+  margin-top: 10rpx;
+  font-size: var(--tiny);
+}
+.viewer-kv-grid {
+  margin-top: 16rpx;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12rpx;
+}
+.viewer-kv-item {
+  min-width: 0;
+  padding: 14rpx 12rpx;
+  border-radius: 18rpx;
+  border: 1px solid #e3e9dc;
+  background: #f5f7f0;
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+.viewer-kv-label {
+  font-size: var(--tiny);
+  color: #617168;
+}
+.viewer-kv-value {
+  font-size: calc(var(--text) + 2rpx);
+  font-weight: 720;
+  color: #263e34;
+  overflow-wrap: anywhere;
+}
+.viewer-who-hint {
+  margin-top: 12rpx;
+  padding: 10rpx 14rpx;
+  border-radius: 14rpx;
+  background: #eef4e9;
+  color: #376148;
+  font-size: var(--small);
+  overflow-wrap: anywhere;
+}
+.viewer-empty-inline {
+  margin-top: 14rpx;
+  font-size: var(--small);
+}
+.viewer-vaccine-box {
+  margin-top: 18rpx;
+  padding-top: 16rpx;
+  border-top: 1px solid #e5eadf;
+}
+.viewer-vaccine-title {
+  font-size: var(--small);
+  font-weight: 700;
+  color: #365243;
+}
+.viewer-vaccine-next {
+  margin-top: 10rpx;
+  font-size: var(--text);
+  font-weight: 650;
+  color: #263e34;
+  overflow-wrap: anywhere;
+}
+.viewer-vaccine-due {
+  margin-top: 4rpx;
+  font-size: var(--small);
+  overflow-wrap: anywhere;
+}
+.elder .viewer-brief-btn {
+  min-height: 104rpx;
+}
+.elder .viewer-status-card .ask-yaya-pill,
+.elder .viewer-photo-more,
+.elder .viewer-past-btn,
+.elder .viewer-day-today {
+  min-height: 72rpx;
+}
+.elder .viewer-expand-btn,
+.elder .viewer-growth-line {
+  min-height: 96rpx;
+}
+.elder .viewer-kv-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
