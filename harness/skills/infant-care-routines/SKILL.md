@@ -9,7 +9,7 @@ triggers: [喂奶, 换侧, 吸奶器, 吸出奶量, 清醒窗, 尿布, feeding, 
 先询问宝宝实际月龄、记录日期、喂养方式和家长最关心的一件事。用 baby_context_analyze 读取当天汇总。瓶喂摄入看 bottleMl，亲喂时长看 breastMinutes，吸出奶量和次数看 pumpedMl 和 pumpedCount。feedingCount 只统计瓶喂和亲喂。缺少日志时说“目前记录了”。
 
 ## 吸奶器手记
-家长要求记录吸奶时，用 propose_journal_entry 提议一张 breast 卡，填写 way「吸奶器」、side「双侧」「左侧」或「右侧」和 pumpedMl（5–500 mL）。若家长提供时长，再加 minutes（0–60）。侧别或奶量不明时先询问。实际将吸出的奶喂给宝宝时，再按喝下的毫升数单独记 bottle。
+家长要求记录吸奶时，用 propose_journal_entry 提议一张 breast 卡，填写 way「吸奶器」、side「双侧」「左侧」或「右侧」和 pumpedMl（5–500 mL）。若家长提供时长，再加 minutes（0–60）。侧别或奶量不明时先询问。实际将吸出的奶喂给宝宝时，再按喝下的毫升数单独记 bottle（milk 为「瓶喂母乳」；若家长说明了该母乳来自哪一侧，可附带可选字段 side「左侧」或「右侧」，配方奶不填 side）。
 
 ## 按发育阶段看喂养记录
 

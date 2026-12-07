@@ -154,7 +154,12 @@ Component({
         d[field] = adding ? prev.concat(value) : prev.filter((v) => v !== value)
         if (field === 'reaction' && adding)
           d.reaction = value === '无反应' ? [value] : d.reaction.filter((v) => v !== '无反应')
-      } else d[field] = value
+      } else if (d.type === 'bottle' && field === 'side') {
+        d.side = d.side === value ? '' : value
+      } else {
+        d[field] = value
+        if (d.type === 'bottle' && field === 'milk' && value !== '瓶喂母乳') d.side = ''
+      }
       if (field === 'vaccine') d.dose = ''
       if (field === 'method' && d.mode === '实时计时' && store.baby().timers.sleep) {
         try {

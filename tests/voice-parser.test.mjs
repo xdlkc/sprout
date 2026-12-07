@@ -170,4 +170,30 @@ test('quick-entry voice outputs integrate cleanly with logger-form and records.p
   assert.equal(form.data.d.ml, 85)
   form.save()
   assert.equal(s.baby().records.at(-1).ml, 85)
+
+  form = openVoice('瓶喂左侧母乳120ml')
+  assert.equal(form.data.d.type, 'bottle')
+  assert.equal(form.data.d.milk, '瓶喂母乳')
+  assert.equal(form.data.d.side, '左侧')
+  assert.equal(form.data.d.ml, 120)
+  form.save()
+  assert.equal(s.baby().records.at(-1).side, '左侧')
+})
+
+test('bottle-fed breast milk side phrases parse accurately without breaking nursing or formula', (t) => {
+  const { parse } = runtime(t).util('voice-parser')
+  assert.deepEqual(parse('瓶喂左侧母乳120ml'), { type: 'bottle', milk: '瓶喂母乳', side: '左侧', ml: 120 })
+  assert.deepEqual(parse('瓶喂母乳右侧90毫升'), { type: 'bottle', milk: '瓶喂母乳', side: '右侧', ml: 90 })
+  assert.deepEqual(parse('左侧母乳100ml'), { type: 'bottle', milk: '瓶喂母乳', side: '左侧', ml: 100 })
+  assert.deepEqual(parse('右侧瓶喂120ml'), { type: 'bottle', milk: '瓶喂母乳', side: '右侧', ml: 120 })
+  assert.deepEqual(parse('瓶喂母乳左侧120'), { type: 'bottle', milk: '瓶喂母乳', side: '左侧', ml: 120 })
+  assert.deepEqual(parse('瓶喂左侧母乳'), {
+    type: 'bottle', milk: '瓶喂母乳', side: '左侧', needsReview: true, reviewHint: '请补充实际奶量'
+  })
+  assert.deepEqual(parse('左侧和右侧瓶喂母乳120ml'), { type: 'bottle', milk: '瓶喂母乳', ml: 120 })
+  assert.deepEqual(parse('瓶喂母乳120ml'), { type: 'bottle', milk: '瓶喂母乳', ml: 120 })
+  assert.deepEqual(parse('瓶喂120ml'), { type: 'bottle', milk: '配方奶', ml: 120 })
+  assert.deepEqual(parse('左边亲喂15分钟'), { type: 'breast', side: '左侧', drained: '左侧', minutes: 15, mode: '手动补记' })
+  assert.deepEqual(parse('左侧亲喂母乳10分钟'), { type: 'breast', side: '左侧', drained: '左侧', minutes: 10, mode: '手动补记' })
+  assert.deepEqual(parse('左侧母乳15分钟'), { type: 'breast', side: '左侧', drained: '左侧', minutes: 15, mode: '手动补记' })
 })

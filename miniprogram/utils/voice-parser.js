@@ -83,14 +83,20 @@ function parse(phrase, day = dateKey(), birth = '') {
     .replace(/千克/g, 'kg')
     .replace(/半(?:个)?小时/g, '30分钟')
     .replace(/[零一二两三四五六七八九十百千]+(?:点[零一二三四五六七八九]+)?/g, spokenNumber)
-  const volume = quantity(s, 'ml', '吸奶器?|泵奶|喝奶|奶粉|瓶喂母乳|瓶喂|母乳')
+  const volume = quantity(s, 'ml', '吸奶器?|泵奶|喝奶|奶粉|(?:瓶喂母乳|瓶喂|母乳)(?:[左右][侧边乳])?')
   const duration = quantity(s, '分钟|分(?!钟)', '亲喂|睡了?')
   if (/吸奶|泵奶/.test(s)) {
     const side = /左/.test(s) ? '左侧' : /右/.test(s) ? '右侧' : '双侧'
     return withDay({ type: 'breast', way: '吸奶器', side, mode: '手动补记',
       ...(volume !== null ? { pumpedMl: clamp(Math.round(volume), 5, 500) } : {}) })
   }
-  if (/亲喂|[左右][侧边乳]/.test(s)) {
+  const hasSide = /[左右][侧边乳]/.test(s)
+  const isBottleSide = !/亲喂/.test(s) && (
+    (/瓶喂/.test(s) && /母乳/.test(s)) ||
+    (/母乳/.test(s) && volume !== null) ||
+    (/瓶喂/.test(s) && !/奶粉/.test(s) && hasSide)
+  )
+  if (!isBottleSide && (/亲喂/.test(s) || hasSide)) {
     const side = /右/.test(s) ? '右侧' : '左侧'
     const manual = duration === null ? {} : { minutes: clamp(Math.round(duration), 1, 45), mode: '手动补记' }
     return withDay({ type: 'breast', side, drained: side, ...manual })
@@ -123,14 +129,19 @@ function parse(phrase, day = dateKey(), birth = '') {
     })
   }
   if (/尿/.test(s)) return withDay({ type: 'pee' })
-  if (/喝奶|奶粉|瓶喂|母乳|ml/i.test(s))
+  if (/喝奶|奶粉|瓶喂|母乳|ml/i.test(s)) {
+    const breastMilk = /母乳/.test(s) || (/瓶喂/.test(s) && !/奶粉/.test(s) && hasSide)
+    const hasLeft = /左[侧边乳]/.test(s), hasRight = /右[侧边乳]/.test(s)
+    const side = breastMilk && hasLeft !== hasRight ? (hasRight ? '右侧' : '左侧') : ''
     return withDay({
       type: 'bottle',
-      milk: /母乳/.test(s) ? '瓶喂母乳' : '配方奶',
+      milk: breastMilk ? '瓶喂母乳' : '配方奶',
+      ...(side ? { side } : {}),
       ...(volume === null ? review('请补充实际奶量') : { ml: volume,
         ...(volume < 10 ? review('奶量偏少（<10 ml），请核对实测奶量') :
           volume > 300 ? review('奶量偏高（>300 ml），请核对实测奶量') : {}) })
     })
+  }
   if (/洗澡|护理|抚触/.test(s)) {
     const care = options.care.filter((c) => s.includes(c))
     return withDay({ type: 'care', care: care.length ? care : ['洗澡'] })

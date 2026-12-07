@@ -17,7 +17,7 @@ const fields = {
   growth: ['weight', 'length', 'head'],
   moment: ['text', 'tags'],
   breast: ['way', 'side', 'drained', 'minutes', 'pumpedMl'],
-  bottle: ['ml', 'milk', 'flags', 'itemId'],
+  bottle: ['ml', 'milk', 'side', 'flags', 'itemId'],
   sleep: ['minutes', 'end', 'method'],
   poop: ['color', 'texture', 'amount', 'private'],
   pee: ['urine', 'weight', 'red'],
@@ -89,7 +89,7 @@ function details(type, f) {
     case 'growth': return growthReadings(f)
     case 'moment': return [f.text, ...(f.tags || [])]
     case 'breast': return [f.way || '亲喂', f.side, f.way === '吸奶器' && f.pumpedMl + ' ml', f.minutes > 0 && f.minutes + ' 分钟']
-    case 'bottle': return [f.milk, f.ml + ' ml', ...(f.flags || [])]
+    case 'bottle': return [f.milk, f.milk === '瓶喂母乳' && f.side, f.ml + ' ml', ...(f.flags || [])]
     case 'sleep': return [timeKey(f.at) + '–' + timeKey(f.end), (f.end - f.at) / 60000 + ' 分钟', f.method]
     case 'poop': return [f.color, ...(f.texture || []), f.amount]
     case 'pee': return [f.urine, f.weight, f.red && '红屁屁']
@@ -167,7 +167,7 @@ function commitAction(card) {
   }
   const record = { ...f, type, day, time }
   // Optional observations stay empty. Only an explicitly selected formula item consumes stock.
-  if (type === 'bottle') Object.assign(record, { milk: f.milk ?? (f.itemId ? '配方奶' : ''), flags: f.flags || [] })
+  if (type === 'bottle') Object.assign(record, { milk: f.milk ?? (f.itemId ? '配方奶' : f.side ? '瓶喂母乳' : ''), flags: f.flags || [] })
   if (type === 'poop') Object.assign(record, { texture: f.texture || [], private: f.private ?? true })
   if (type === 'sleep') Object.assign(record, {
     startDay: dateKey(f.at), startTime: timeKey(f.at), endDay: dateKey(f.end), endTime: timeKey(f.end)

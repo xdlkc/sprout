@@ -53,7 +53,7 @@ fn record(row: &Value, zone: FixedOffset, first: i64, end: i64) -> Option<(i64, 
         "growth" => &["weight", "length", "head"],
         "moment" => &["text", "tags"],
         "breast" => &["way", "side", "drained", "minutes", "pumpedMl"],
-        "bottle" => &["ml", "milk", "flags", "itemId"],
+        "bottle" => &["ml", "milk", "side", "flags", "itemId"],
         "sleep" => &["minutes", "end", "method"],
         "poop" => &["color", "texture", "amount", "private"],
         "pee" => &["urine", "weight", "red"],
@@ -227,7 +227,7 @@ mod tests {
             .enumerate()
         {
             for (kind, extra) in [
-                ("bottle", json!({"ml":90})),
+                ("bottle", json!({"milk":"瓶喂母乳","ml":90,"side":"左侧"})),
                 ("breast", json!({"minutes":15})),
                 ("poop", json!({"color":"黄色"})),
                 ("health", json!({"temp":38.5})),
@@ -245,6 +245,15 @@ mod tests {
         let baby = json!({"id":"b","birth":"2026-05-01","records":rows});
         let ctx = project(&baby, &Value::Null, &Value::Null, Some("2026-06-14"), None).unwrap();
         assert_eq!(ctx["records"].as_array().unwrap().len(), 12);
+        assert_eq!(
+            ctx["records"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|r| r["type"] == "bottle")
+                .unwrap()["side"],
+            "左侧"
+        );
         let analysis = domain::analyze(&ctx).unwrap();
         assert_eq!(analysis["forecast"]["poop"]["sampleCount"], 3);
         assert_eq!(analysis["forecast"]["feeding"]["sampleCount"], 6);

@@ -67,6 +67,15 @@
       <button wx:else class="secondary full" bindtap="newFormula">＋ 登记奶粉</button>
       <view wx:if="{{hint}}" class="hint badge">{{hint}}</view>
     </view>
+    <choice-group
+      wx:elif="{{d.milk === '瓶喂母乳'}}"
+      field="side"
+      label="母乳侧别（选填）"
+      choices="{{o.sides}}"
+      value="{{d.side}}"
+      segmented
+      bind:choose="choose"
+    />
     <number-control
       field="ml"
       label="本次奶量"

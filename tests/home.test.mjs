@@ -830,3 +830,80 @@ test('caregiver timeline folds to 5 rows by default, keeps expansion on same-sco
   view.find(home, (n) => n.props.class === 'tool day-step' && Number(n.dataset.by) === -1).fire()
   assert.equal(home.data.timelineExpanded, false)
 })
+
+test('bottle breast milk optionally records left or right side without affecting nursing recommendation', (t) => {
+  const h = runtime(t), s = personal(h), rec = h.util('records'), inv = h.util('inventory'), view = renderer(h)
+  const today = h.util('date').dateKey()
+  s.saveItem({ ...inv.blank(), brand: '测试', name: '一段' })
+  const home = h.show('home')
+
+  // Formula mode hides 母乳侧别（选填）
+  home.openLog('bottle')
+  let f = view.find(home, (n) => n.tag === 'logger-form').component
+  assert.equal(f.data.d.milk, '配方奶')
+  assert.equal(view.render(f).some((n) => n.tag === 'choice-group' && n.props.field === 'side'), false)
+
+  // Switch to 瓶喂母乳: side control appears with neither side selected
+  f.choose(choice('milk', '瓶喂母乳'))
+  assert.equal(f.data.d.side, '')
+  assert.equal(view.render(f).some((n) => n.tag === 'choice-group' && n.props.field === 'side'), true)
+  const sideGroup = () => view.find(f, (n) => n.tag === 'choice-group' && n.props.field === 'side').component
+  const sideBtn = (side) => view.find(sideGroup(), (n) => n.tag === 'button' && n.text === side)
+  assert.equal(sideGroup().data.label, '母乳侧别（选填）')
+  assert.equal(sideBtn('左侧').props['aria-pressed'], false)
+  assert.equal(sideBtn('右侧').props['aria-pressed'], false)
+
+  // Select 左侧 and save
+  f.choose(choice('side', '左侧'))
+  assert.equal(f.data.d.side, '左侧')
+  assert.equal(sideBtn('左侧').props['aria-pressed'], true)
+  f.save()
+  view.render(home)
+
+  const first = s.baby().records.at(-1)
+  assert.equal(first.milk, '瓶喂母乳')
+  assert.equal(first.side, '左侧')
+  assert.equal(rec.describe(first).tags, '瓶喂母乳 · 左侧 · ' + first.by)
+  assert.equal(rec.lastBreastSide(s.baby()), null)
+
+  // Edit record: loads 左侧, switch to 右侧, then tap 右侧 again to clear
+  home.openLog('bottle', {}, first.id)
+  f = view.find(home, (n) => n.tag === 'logger-form').component
+  assert.equal(f.data.d.side, '左侧')
+  f.choose(choice('side', '右侧'))
+  assert.equal(f.data.d.side, '右侧')
+  f.save()
+  view.render(home)
+  assert.equal(s.baby().records.find((r) => r.id === first.id).side, '右侧')
+
+  home.openLog('bottle', {}, first.id)
+  f = view.find(home, (n) => n.tag === 'logger-form').component
+  f.choose(choice('side', '右侧'))
+  assert.equal(f.data.d.side, '')
+  f.save()
+  view.render(home)
+  const cleared = s.baby().records.find((r) => r.id === first.id)
+  assert.equal(Object.hasOwn(cleared, 'side'), false)
+  assert.equal(rec.describe(cleared).tags, '瓶喂母乳 · ' + cleared.by)
+
+  // Selecting side then switching back to 配方奶 clears side and omits it from saved record
+  home.openLog('bottle')
+  f = view.find(home, (n) => n.tag === 'logger-form').component
+  f.choose(choice('milk', '瓶喂母乳'))
+  f.choose(choice('side', '左侧'))
+  assert.equal(f.data.d.side, '左侧')
+  f.choose(choice('milk', '配方奶'))
+  assert.equal(f.data.d.side, '')
+  f.save()
+  const formulaRow = s.baby().records.at(-1)
+  assert.equal(formulaRow.milk, '配方奶')
+  assert.equal(Object.hasOwn(formulaRow, 'side'), false)
+
+  // Invalid side on bottle breast milk throws, and quickLog without formula omits side
+  assert.throws(() => rec.prepare(s.baby(), { ...rec.draft(s.baby(), 'bottle', today), milk: '瓶喂母乳', side: '双侧' }), /侧别/)
+  s.itemAction(s.baby().items[0].id, 'delete')
+  home.quickLog(tap({ type: 'bottle' }))
+  const quickBottle = s.baby().records.at(-1)
+  assert.equal(quickBottle.milk, '瓶喂母乳')
+  assert.equal(Object.hasOwn(quickBottle, 'side'), false)
+})

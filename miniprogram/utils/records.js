@@ -70,7 +70,7 @@ function draft(b, type, day, now = Date.now(), way = '亲喂') {
   const sleepEnd = at <= minStart ? minStart + 3600000 : at
   const sleepStart = Math.max(minStart, sleepEnd - 3600000)
   const fields = {
-    bottle: { milk: item ? '配方奶' : '瓶喂母乳', itemId: item ? item.id : '', ml: 120, flags: [] },
+    bottle: { milk: item ? '配方奶' : '瓶喂母乳', itemId: item ? item.id : '', side: '', ml: 120, flags: [] },
     poop: { color: '', texture: [], amount: '', photo: '', private: true },
     pee: { weight: '正常', urine: '清亮', red: false },
     care: { care: ['洗澡'], bathTemp: 37.5 },
@@ -185,15 +185,20 @@ function prepare(b, d, old) {
       })
       break
     }
-    case 'bottle':
+    case 'bottle': {
+      const rawSide = d.side == null ? '' : String(d.side).trim()
+      const side = d.milk === '瓶喂母乳' ? rawSide : ''
+      if (side && !options.sides.includes(side)) throw Error('请选择正确的侧别')
       Object.assign(r, {
         milk: d.milk,
         ml: number(d.ml, 5, 500, '奶量'),
         flags: d.flags,
         itemId: d.milk === '配方奶' ? d.itemId : '',
-        used: 0
+        used: 0,
+        ...(side ? { side } : {})
       })
       break
+    }
     case 'poop':
       Object.assign(r, {
         color: d.color || '',
@@ -319,7 +324,7 @@ function describe(r) {
       break
     case 'bottle':
       value = r.ml + ' ml'
-      tags = [r.milk, ...r.flags]
+      tags = [r.milk, r.milk === '瓶喂母乳' ? r.side : '', ...(r.flags || [])]
       break
     case 'poop':
       value = r.color || (r.texture?.length || r.amount ? '便便' : '便便（未填性状）')

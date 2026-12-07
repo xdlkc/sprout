@@ -1040,3 +1040,22 @@ test('real-device iOS/Android TTS configures wx.setInnerAudioOption, writes bina
   assert.equal(audioInstances[1].playing, true)
   assert.equal(audioInstances[1].playCalls, 1)
 })
+
+test('agent journal cards and babyContext preserve optional side on bottle-fed breast milk', (t) => {
+  const h = runtime(t), store = personal(h), journal = h.util('agent-journal')
+  const today = h.util('date').dateKey()
+  store.saveRecord({ type: 'bottle', milk: '瓶喂母乳', side: '左侧', ml: 95, day: today, time: '09:00', flags: [] })
+  const ctx = journal.babyContext(store.baby(), today)
+  assert.equal(ctx.records[0].side, '左侧')
+
+  const card = journal.journalCard(
+    { type: 'bottle', fields: { milk: '瓶喂母乳', side: '右侧', ml: 110 } },
+    journal.journalTarget()
+  )
+  assert.equal(card.detail, '瓶喂母乳 · 右侧 · 110 ml')
+  journal.commitAction(card)
+  const saved = store.baby().records.at(-1)
+  assert.equal(saved.milk, '瓶喂母乳')
+  assert.equal(saved.side, '右侧')
+  assert.equal(saved.ml, 110)
+})

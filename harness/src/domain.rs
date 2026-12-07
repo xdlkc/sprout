@@ -1491,7 +1491,7 @@ pub fn action(args: &Value) -> Result<Value> {
         "meal" => &["foods", "slot", "status", "water"],
         "moment" => &["text", "tags"],
         "growth" => &["weight", "length", "head"],
-        "bottle" => &["ml", "milk", "flags", "itemId"],
+        "bottle" => &["ml", "milk", "side", "flags", "itemId"],
         "breast" => &["way", "side", "drained", "minutes", "pumpedMl"],
         "poop" => &["color", "texture", "amount", "private"],
         "pee" => &["urine", "weight", "red"],
@@ -1590,7 +1590,12 @@ pub fn action(args: &Value) -> Result<Value> {
                 && e.get("water")
                     .is_none_or(|w| w.as_f64().is_some_and(|ml| ml >= 0.))
         }
-        "bottle" => range("ml", 10., 240.),
+        "bottle" => {
+            range("ml", 10., 240.)
+                && e.get("side").is_none_or(|v| {
+                    e["milk"] == "瓶喂母乳" && matches!(v.as_str(), Some("左侧" | "右侧"))
+                })
+        }
         "growth" => {
             let limits = [
                 ("weight", 1., 18.),
@@ -1875,6 +1880,8 @@ mod tests {
             ("meal", json!({"slot":"午餐","foods":["菠菜","自制南瓜饼"]})),
             ("growth", json!({"weight":4.5})),
             ("bottle", json!({"ml":100})),
+            ("bottle", json!({"milk":"瓶喂母乳","ml":120,"side":"左侧"})),
+            ("bottle", json!({"milk":"瓶喂母乳","ml":120,"side":"右侧"})),
             ("breast", json!({"minutes":10,"side":"左侧"})),
             ("breast", json!({"way":"亲喂","minutes":10,"side":"右侧"})),
             (
@@ -1929,6 +1936,9 @@ mod tests {
                 "breast",
                 json!({"way":"亲喂","side":"左侧","minutes":10,"pumpedMl":130}),
             ),
+            ("bottle", json!({"milk":"瓶喂母乳","ml":120,"side":"双侧"})),
+            ("bottle", json!({"milk":"配方奶","ml":120,"side":"左侧"})),
+            ("bottle", json!({"ml":120,"side":"左侧"})),
             ("health", json!({"sub":"量体温","temp":44})),
             ("inventory", json!({"name":"盒"})),
             ("other", json!({})),
