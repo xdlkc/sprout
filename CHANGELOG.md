@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.5.16] - 2026-12-08
+
+### Added
+
+- **Optional Left/Right Side for Bottle-Fed Breast Milk (`miniprogram/components/logger-form/*`, `miniprogram/utils/{records,voice-parser,agent-journal}.js`, `harness/src/{domain,journal,tools}.rs`, `harness/skills/infant-care-routines/SKILL.md`)**: when `milk` is `瓶喂母乳`, the bottle logger now shows an optional toggleable `母乳侧别（选填）` (`左侧` / `右侧`) segmented selector (hidden for `配方奶` and automatically cleared when switching back to formula or tapping the active side again). The selected side is validated and persisted on bottle records (`records.js`), displayed in timeline/stat tags (`瓶喂母乳 · 左侧`), preserved without altering direct-nursing `lastBreastSide` alternation recommendations, parsed from natural-language quick entry phrases (e.g. `瓶喂左侧母乳120ml`, `瓶喂母乳右侧90毫升`), and supported end-to-end by Yaya AI journal cards, `babyContext`, and the Rust `harness/` proposal schema.
+  **瓶喂母乳支持选填左侧或右侧（`miniprogram/components/logger-form/*`、`miniprogram/utils/{records,voice-parser,agent-journal}.js`、`harness/src/{domain,journal,tools}.rs`、`harness/skills/infant-care-routines/SKILL.md`）**：在瓶喂记录中选择「瓶喂母乳」时新增可选的「母乳侧别（选填）」分段按钮（左侧／右侧，再次点击已选侧别可取消选择；选择「配方奶」时自动隐藏并清空）。侧别随记录保存并校验，展示在时间线和统计明细标签（如 `瓶喂母乳 · 左侧`）中，同时不影响亲喂下一次换侧推荐；语音／自然语言速记（如「瓶喂左侧母乳120ml」「瓶喂母乳右侧90毫升」）以及芽芽智能助手的上下文同步与记账卡片均同步支持。
+
 ## [1.5.15] - 2026-12-05
 
 ### Changed
