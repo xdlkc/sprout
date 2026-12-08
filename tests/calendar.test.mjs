@@ -51,11 +51,12 @@ test('daily and monthly summaries distinguish intake, nursing, pumping, measurem
   assert.deepEqual(grid.find((c) => c.day === day).dots.map((dot) => dot.color),
     ['#cf916c', '#7ea3b5', '#9a88ad', '#5c8a67'])
   assert.deepEqual([d.prettyDate, d.ageLabel, d.totalEntries], ['11月5日 · 周四', '出生第 1 天', 17])
-  assert.deepEqual([d.milkMl, d.breastMinutes, d.pumpedMl, d.sleepHours, d.poop, d.pee, d.meals, d.waterMl],
-    [210, 15, 65, 1.5, 1, 2, 3, 250])
+  assert.deepEqual([d.milkMl, d.breastMinutes, d.pumpedMl, d.pumpedMinutes, d.sleepHours, d.poop, d.pee, d.meals, d.waterMl],
+    [210, 15, 65, 8, 1.5, 1, 2, 3, 250])
   assert.deepEqual(d.measurements, { weight: 4.2, length: 53 })
+  assert.ok(d.metrics.some((v) => v.label === '吸奶' && v.value === '65 ml · 8 分钟'))
   assert.ok(d.metrics.some((v) => v.value.includes('4.2 kg') && v.value.includes('53 cm')))
-  assert.deepEqual(m, { activeDays: 3, totalEntries: 20, milkMl: 210, breastMinutes: 15, pumpedMl: 65,
+  assert.deepEqual(m, { activeDays: 3, totalEntries: 20, milkMl: 210, breastMinutes: 15, pumpedMl: 65, pumpedMinutes: 8,
     sleepDays: 1, avgSleepHours: 1.5, momentsAndMeals: { moments: 1, growth: 2, meals: 4, latestWeight: 4.2 } })
   assert.ok(render('2026-11-06').daySummary.empty)
   for (const num of [4, 6, 10]) assert.deepEqual(grid.find((c) => c.num === num).dots, [])

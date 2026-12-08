@@ -18,7 +18,7 @@
       <text class="stat-label">瓶喂总量</text>
       <text class="stat-number">{{calendar.monthSummary.milkMl}} <text class="stat-unit">ml</text></text>
       <text class="stat-detail">亲喂 {{calendar.monthSummary.breastMinutes}} 分钟</text>
-      <text wx:if="{{calendar.monthSummary.pumpedMl}}" class="stat-detail">吸奶 {{calendar.monthSummary.pumpedMl}} ml</text>
+      <text wx:if="{{calendar.monthSummary.pumpedMl}}" class="stat-detail">吸奶 {{calendar.monthSummary.pumpedMl}} ml{{calendar.monthSummary.pumpedMinutes ? ' · ' + calendar.monthSummary.pumpedMinutes + ' 分钟' : ''}}</text>
     </view>
     <view class="month-stat">
       <text class="stat-label">日均睡眠</text>

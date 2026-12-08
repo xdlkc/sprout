@@ -115,8 +115,23 @@
                 <text class="num digit">{{item.value}}</text>
                 <text class="unit">{{item.unit}}</text>
               </view>
+              <view wx:if="{{item.sub}}" class="stat-sub digit">{{item.sub}}</view>
             </button>
           </view>
+          <button
+            wx:if="{{pumpedCount > 0}}"
+            id="home-pump-row"
+            class="pump-summary-line"
+            data-index="0"
+            bindtap="statTap"
+            aria-label="今日母乳吸出 {{pumpedMl}} ml{{pumpedDuration ? '，' + pumpedDuration : ''}}，共 {{pumpedCount}} 次，查看奶量与吸奶明细"
+          >
+            <text class="pump-summary-label">母乳吸出</text>
+            <text class="pump-summary-value digit">{{pumpedMl}} ml</text>
+            <text wx:if="{{pumpedDuration}}" class="pump-summary-meta digit">· {{pumpedDuration}}</text>
+            <text class="pump-summary-meta digit">· {{pumpedCount}} 次</text>
+            <text class="pump-summary-more">›</text>
+          </button>
           <button
             wx:if="{{forecast.isToday}}"
             id="home-forecast-row"
@@ -242,11 +257,28 @@
           <text class="muted">{{dateLabel}}</text>
           <text class="badge">{{detailRows.length}} 条记录</text>
         </view>
-        <view wx:if="{{statIndex === 1 && pumpedMl > 0}}" class="panel">吸奶器累计 · {{pumpedMl}} ml</view>
+        <view wx:if="{{statIndex === 0}}" class="panel milk-split-card">
+          <view class="milk-split-cell">
+            <text class="milk-split-label">宝宝瓶喂（摄入）</text>
+            <text class="milk-split-value digit">{{bottleMl}} ml</text>
+            <text class="milk-split-sub muted">{{bottleCount}} 次</text>
+          </view>
+          <view class="milk-split-cell">
+            <text class="milk-split-label">母乳吸出（吸奶）</text>
+            <text class="milk-split-value digit">{{pumpedMl}} ml</text>
+            <text class="milk-split-sub muted">{{pumpedDuration ? pumpedDuration + ' · ' : ''}}{{pumpedCount}} 次</text>
+          </view>
+          <text wx:if="{{bottleMl > 0 && pumpedMl > 0}}" class="milk-split-note muted">瓶喂摄入与母乳吸出分开统计，避免重复计算</text>
+        </view>
+        <view wx:elif="{{statIndex === 1 && pumpedMl > 0}}" class="panel">吸奶器累计 · {{pumpedMl}} ml{{pumpedDuration ? ' · ' + pumpedDuration : ''}}</view>
         <record-list rows="{{detailRows}}" readonly="{{isViewer}}" bind:action="recordAction" />
         <view wx:if="{{!detailRows.length}}" class="empty">暂无记录</view>
         <view wx:if="{{!isViewer}}" class="footer">
-          <button class="primary" data-type="{{detailType}}" bindtap="logTap">＋ 添加记录</button>
+          <block wx:if="{{statIndex === 0}}">
+            <button class="secondary" bindtap="logPump">＋ 记吸奶</button>
+            <button class="primary" data-type="{{detailType}}" bindtap="logTap">＋ 记瓶喂</button>
+          </block>
+          <button wx:else class="primary" data-type="{{detailType}}" bindtap="logTap">＋ 添加记录</button>
         </view>
       </block>
       <block wx:if="{{sheet === 'forecast'}}">

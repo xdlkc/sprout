@@ -52,7 +52,7 @@ test('manual pumping saves volume alone or with single-side minutes, and support
 
   page = openPump()
   assert.equal(page.data.draft.pumpedMl, 80)
-  assert.deepEqual(page.data.todaySummary, { count: 2, left: '15 分钟', right: '0 秒', pumpedMl: 200 })
+  assert.deepEqual(page.data.todaySummary, { count: 2, left: '15 分钟', right: '0 秒', pumpedMl: 200, pumpedDuration: '15 分钟' })
   const rowAction = (action) => ui.find((n) => n.dataset.id === both.id && n.dataset.action === action).fire()
   rowAction('edit')
   const edit = h.current()
@@ -87,7 +87,7 @@ test('bottle intake, direct nursing minutes and expressed volume remain independ
   assert.deepEqual([stats.ml, stats.breast, stats.pumpedMl, stats.pumpedCount], [90, 10, 200, 2])
   assert.equal(rec.stats(s.baby(), yesterday).pumpedMl, 55)
   assert.equal(trends.week(s.baby(), day, '奶量ml').rows.at(-1).value, 90)
-  assert.ok(trends.visit(s.baby(), day).includes('瓶喂 90 ml · 亲喂 10 分钟 · 吸奶器 200 ml'))
+  assert.ok(trends.visit(s.baby(), day).includes('瓶喂 90 ml · 亲喂 10 分钟 · 吸奶器 200 ml（15 分钟）'))
   assert.ok(trends.visit(s.baby(), shift(day, -2)).includes('瓶喂 0 ml · 亲喂 0 分钟'))
   const home = h.show('home')
   assert.deepEqual(home.data.stats.slice(0, 2).map((v) => v.value), [90, 10])
@@ -258,4 +258,54 @@ test('family sync preserves a pump record and paused timer across caregivers and
   assert.deepEqual(baby.records.map((r) => [r.way, r.side, r.pumpedMl, r.duration]),
     [['吸奶器', '双侧', 115, 0], ['吸奶器', '左侧', 85, 3456]])
   assert.equal(baby.timers.breast, undefined)
+})
+
+test('Home milk card and detail sheet display expressed milk ml and duration alongside bottle intake without double-counting', (t) => {
+  const h = runtime(t), s = personal(h), rec = h.util('records'), view = renderer(h)
+  const day = h.util('date').dateKey()
+
+  // Before any pumping record, Home omits pumping sub-line and #home-pump-row
+  s.saveRecord({ ...rec.draft(s.baby(), 'bottle', day), day, time: '08:00', milk: '瓶喂母乳', ml: 100 })
+  const home = h.show('home')
+  assert.equal(home.data.stats[0].value, 100)
+  assert.equal(home.data.stats[0].sub, '')
+  assert.equal(home.data.pumpedCount, 0)
+  assert.equal(view.render(home).find((n) => n.props.id === 'home-pump-row'), undefined)
+
+  // Add two pumping sessions (one with 15 min, one without timer) and one direct nursing session
+  s.saveRecord({ type: 'breast', way: '吸奶器', side: '双侧', day, time: '09:30', minutes: 15, pumpedMl: 120 })
+  s.saveRecord({ type: 'breast', way: '吸奶器', side: '左侧', day, time: '14:00', minutes: 0, pumpedMl: 80 })
+  s.saveRecord({ type: 'breast', way: '亲喂', side: '右侧', day, time: '11:00', minutes: 12 })
+  home.refresh()
+
+  // Stat 0 value remains strictly bottle intake (100 ml); sub and #home-pump-row surface pumping ml, duration & count
+  assert.equal(home.data.stats[0].value, 100)
+  assert.equal(home.data.stats[0].sub, '吸 200 ml')
+  assert.deepEqual([home.data.bottleMl, home.data.bottleCount, home.data.pumpedMl, home.data.pumpedCount, home.data.pumpedDuration],
+    [100, 1, 200, 2, '15 分钟'])
+  const pumpRow = view.find(home, (n) => n.props.id === 'home-pump-row')
+  assert.ok(pumpRow)
+  const homeTexts = view.render(home).map((n) => n.text).filter(Boolean).join(' ')
+  assert.match(homeTexts, /母乳吸出.*200 ml.*15 分钟.*2 次/)
+
+  // Tapping #home-pump-row or Stat 0 opens 奶量与吸奶 sheet with side-by-side totals and bottle + pump records
+  pumpRow.fire()
+  assert.equal(home.data.sheet, 'stat')
+  assert.equal(home.data.sheetTitle, '奶量与吸奶')
+  assert.equal(home.data.statIndex, 0)
+  assert.deepEqual(home.data.detailRows.map((r) => [r.time, r.title, r.value]), [
+    ['14:00', '吸奶记录', '吸出 80 ml'],
+    ['09:30', '吸奶记录', '吸出 120 ml'],
+    ['08:00', '瓶喂喝奶', '100 ml']
+  ])
+  const sheetText = view.render(home).map((n) => n.text).filter(Boolean).join(' ')
+  assert.match(sheetText, /宝宝瓶喂（摄入）.*100 ml.*1 次/)
+  assert.match(sheetText, /母乳吸出（吸奶）.*200 ml.*15 分钟 · 2 次/)
+  assert.match(sheetText, /分开统计，避免重复计算/)
+
+  // ＋ 记吸奶 button opens the nursing page directly in 吸奶器 mode
+  view.find(home, (n) => n.tag === 'button' && n.text === '＋ 记吸奶').fire()
+  assert.equal(h.current().route, 'pages/nursing/index')
+  assert.equal(h.current().data.pumping, true)
+  assert.equal(h.current().data.draft.way, '吸奶器')
 })

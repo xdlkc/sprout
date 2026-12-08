@@ -218,6 +218,7 @@ async fn meal_skill_trace_and_pump_proposal_use_the_mobile_chat_contract() {
     let daily = &result_after(2)["daily"];
     assert_eq!(daily["feedingCount"], 0);
     assert_eq!(daily["pumpedMl"], 80.);
+    assert_eq!(daily["pumpedMinutes"], 15.);
     assert_eq!(daily["breastMinutes"], 0.);
     let card = &reply["proposedActions"][0];
     assert_eq!(card["babyId"], "baby");

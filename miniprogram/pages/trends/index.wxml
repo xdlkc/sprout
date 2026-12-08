@@ -81,16 +81,22 @@
           </view>
           <view class="summaries">
             <button data-filter="1" bindtap="toHome">
-              瓶喂
-              <text>{{stats.ml}} ml</text>
+              瓶喂摄入
+              <text class="summary-main digit">{{stats.ml}} ml</text>
+              <text wx:if="{{stats.breast > 0}}" class="summary-sub">亲喂 {{stats.breast}} 分钟</text>
+            </button>
+            <button data-filter="1" bindtap="toHome">
+              母乳吸出
+              <text class="summary-main digit">{{stats.pumpedMl}} ml</text>
+              <text class="summary-sub digit">{{stats.pumpedDuration ? stats.pumpedDuration + ' · ' : ''}}{{stats.pumpedCount}} 次</text>
             </button>
             <button data-filter="2" bindtap="toHome">
               便 / 尿
-              <text>{{stats.poop}} / {{stats.pee}} 次</text>
+              <text class="summary-main digit">{{stats.poop}} / {{stats.pee}} 次</text>
             </button>
             <button data-filter="3" bindtap="toHome">
               睡眠
-              <text>{{stats.sleep}} 小时</text>
+              <text class="summary-main digit">{{stats.sleep}} 小时</text>
             </button>
           </view>
         </view>
@@ -139,7 +145,7 @@
       </block>
       <block wx:elif="{{viewIndex === 1}}">
         <view class="panel">
-          <view class="segment">
+          <view class="segment bar-metrics">
             <button
               wx:for="{{barMetrics}}"
               wx:key="*this"
@@ -154,6 +160,10 @@
           <view class="between group">
             <text class="h3">{{weekStart}} – {{dateLabel}}</text>
             <text class="badge">{{week.unit}}</text>
+          </view>
+          <view wx:if="{{barMetric === '奶量ml' || barMetric === '吸奶ml'}}" class="bar-week-note muted">
+            <text wx:if="{{barMetric === '奶量ml'}}">近7日瓶喂累计 {{week.totalMl}} ml · 母乳吸出 {{week.totalPumpedMl}} ml{{week.totalPumpedDuration ? '（' + week.totalPumpedDuration + '）' : ''}} · 分开统计不重复计入</text>
+            <text wx:else>近7日母乳吸出 {{week.totalPumpedMl}} ml{{week.totalPumpedDuration ? ' · 累计 ' + week.totalPumpedDuration : ''}}（{{week.totalPumpedCount}} 次） · 与瓶喂摄入分开统计</text>
           </view>
           <view class="bars">
             <button
@@ -172,10 +182,20 @@
             </button>
           </view>
         </view>
-        <view class="panel between">
-          <view>
+        <view class="panel between bar-detail-card">
+          <view class="bar-detail-copy">
             <text class="field-label">{{bar.day}}</text>
-            <text class="h3">{{bar.value}} {{week.unit}}</text>
+            <text wx:if="{{barMetric === '奶量ml'}}" class="h3 digit">瓶喂 {{bar.value}} ml</text>
+            <text wx:elif="{{barMetric === '吸奶ml'}}" class="h3 digit">吸出 {{bar.value}} ml{{bar.pumpedDuration ? ' · ' + bar.pumpedDuration : ''}}</text>
+            <text wx:else class="h3">{{bar.value}} {{week.unit}}</text>
+            <text wx:if="{{barMetric === '奶量ml' && (bar.pumpedCount > 0 || bar.breast > 0)}}" class="bar-detail-sub muted">
+              <block wx:if="{{bar.pumpedCount > 0}}">母乳吸出 {{bar.pumpedMl}} ml{{bar.pumpedDuration ? ' · ' + bar.pumpedDuration : ''}}（{{bar.pumpedCount}} 次）</block>
+              <block wx:if="{{bar.pumpedCount > 0 && bar.breast > 0}}"> · </block>
+              <block wx:if="{{bar.breast > 0}}">亲喂 {{bar.breast}} 分钟</block>
+            </text>
+            <text wx:elif="{{barMetric === '吸奶ml'}}" class="bar-detail-sub muted">
+              吸奶 {{bar.pumpedCount}} 次 · 瓶喂摄入 {{bar.ml}} ml{{bar.breast > 0 ? ' · 亲喂 ' + bar.breast + ' 分钟' : ''}}
+            </text>
           </view>
           <button class="tool" data-day="{{bar.day}}" data-filter="{{week.filter}}" bindtap="toHome">
             查看当天 ›

@@ -79,7 +79,7 @@
           <view><text class="muted">左侧累计</text><text class="digit">{{todaySummary.left}}</text></view>
           <view><text class="muted">右侧累计</text><text class="digit">{{todaySummary.right}}</text></view>
           <view wx:if="{{todaySummary.pumpedMl > 0 || pumping}}" class="pump-total">
-            <text>吸奶器累计 ·</text><text class="digit">{{todaySummary.pumpedMl}} ml</text>
+            <text>吸奶器累计 ·</text><text class="digit">{{todaySummary.pumpedMl}} ml{{todaySummary.pumpedDuration ? ' · ' + todaySummary.pumpedDuration : ''}}</text>
           </view>
         </view>
         <record-list wx:if="{{todayRows.length}}" id="nursing-records" rows="{{todayRows}}" bind:action="recordAction" />

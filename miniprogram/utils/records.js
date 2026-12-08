@@ -271,14 +271,19 @@ function stats(b, day) {
   const sum = (type, key) => rows.reduce((v, r) => v + (r.type === type ? r[key] : 0), 0)
   const nursing = rows.filter((r) => r.type === 'breast' && r.way !== '吸奶器')
   const pumps = rows.filter((r) => r.type === 'breast' && r.way === '吸奶器')
+  const pumpedMs = pumps.reduce((v, r) => v + (r.duration || 0), 0)
   const sleep = b.records
     .filter((r) => r.type === 'sleep')
     .reduce((v, r) => v + slices(r, day).reduce((t, [a, z]) => t + z - a, 0), 0)
   return {
     ml: sum('bottle', 'ml'),
-    breast: round(nursing.reduce((v, r) => v + r.duration, 0) / 60000),
-    pumpedMl: pumps.reduce((v, r) => v + r.pumpedMl, 0),
+    bottleCount: count('bottle'),
+    breast: round(nursing.reduce((v, r) => v + (r.duration || 0), 0) / 60000),
+    pumpedMl: pumps.reduce((v, r) => v + (r.pumpedMl || 0), 0),
     pumpedCount: pumps.length,
+    pumpedMs,
+    pumpedMinutes: round(pumpedMs / 60000),
+    pumpedDuration: pumpedMs > 0 ? nursingDuration(pumpedMs) : '',
     sleep: round(sleep / 3600000),
     poop: count('poop'),
     pee: count('pee'),

@@ -11,7 +11,7 @@ const { openNursing, runTimer } = require('../../utils/timer-page')
 
 function daily(b, today, way) {
   const rows = records.onDay(b, today).filter((r) => r.type === 'breast')
-  let left = 0, right = 0, pumpedMl = 0
+  let left = 0, right = 0, pumpedMl = 0, pumpedMs = 0
   const todayRows = rows.map((r) => {
     const duration = r.duration || 0
     left += r.left ?? (r.side === '左侧' ? duration : 0)
@@ -19,6 +19,7 @@ function daily(b, today, way) {
     const row = { ...records.describe(r), way: r.way || '亲喂', side: r.side }
     if (r.way === '吸奶器') {
       pumpedMl += r.pumpedMl
+      pumpedMs += duration
       return row
     }
     return {
@@ -30,7 +31,9 @@ function daily(b, today, way) {
     todayRows,
     todaySummary: {
       count: rows.length, left: records.nursingDuration(left), right: records.nursingDuration(right),
-      ...(pumpedMl || way === '吸奶器' ? { pumpedMl } : {})
+      ...(pumpedMl || way === '吸奶器'
+        ? { pumpedMl, pumpedDuration: pumpedMs > 0 ? records.nursingDuration(pumpedMs) : '' }
+        : {})
     }
   }
 }

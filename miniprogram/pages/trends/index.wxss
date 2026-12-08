@@ -1,10 +1,13 @@
-.views button {
+.views button,
+.bar-metrics button {
   font-size: var(--tiny);
 }
-.elder .views {
+.elder .views,
+.elder .bar-metrics {
   flex-wrap: wrap;
 }
-.elder .views button {
+.elder .views button,
+.elder .bar-metrics button {
   flex-basis: 45%;
   font-size: var(--small);
 }
@@ -125,19 +128,52 @@
 }
 .summaries {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 9rpx;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14rpx 16rpx;
   padding-top: 18rpx;
   border-top: 1px solid #dce2d5;
 }
 .summaries button {
+  min-width: 0;
+  text-align: left;
+  padding: 6rpx 8rpx;
   color: #627167;
   font-size: var(--small);
 }
-.summaries text {
+.summaries .summary-main {
   display: block;
   color: #36563e;
   font-size: var(--text);
+  overflow-wrap: anywhere;
+}
+.summaries .summary-sub {
+  display: block;
+  margin-top: 2rpx;
+  color: #617168;
+  font-size: var(--tiny);
+  overflow-wrap: anywhere;
+}
+.bar-week-note {
+  margin: 0 0 14rpx;
+  font-size: var(--tiny);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.bar-detail-card {
+  gap: 12rpx;
+  align-items: center;
+}
+.bar-detail-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+.bar-detail-sub {
+  font-size: var(--tiny);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 .bars {
   display: grid;

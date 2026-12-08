@@ -17,7 +17,7 @@ function dayTotals(log) {
   const waterMl = log?.water || 0
   return {
     totalEntries: meals + Number(waterMl > 0), meals, waterMl,
-    feeds: 0, milkMl: 0, breastMs: 0, pumpedMl: 0, sleepMs: 0, poop: 0, pee: 0,
+    feeds: 0, milkMl: 0, breastMs: 0, pumpedMl: 0, pumpedMs: 0, sleepMs: 0, poop: 0, pee: 0,
     moments: 0, growth: 0, care: 0, health: 0, measurements: {}
   }
 }
@@ -31,8 +31,10 @@ function addRecord(t, r) {
       break
     case 'breast':
       t.feeds++
-      if (r.way === '吸奶器') t.pumpedMl += r.pumpedMl || 0
-      else t.breastMs += r.duration || 0
+      if (r.way === '吸奶器') {
+        t.pumpedMl += r.pumpedMl || 0
+        t.pumpedMs += r.duration || 0
+      } else t.breastMs += r.duration || 0
       break
     case 'pee': case 'poop': case 'care': case 'health':
       t[r.type]++
@@ -84,7 +86,7 @@ function dots(t) {
 }
 
 function summarizeMonth(byDay) {
-  let activeDays = 0, totalEntries = 0, milkMl = 0, breastMs = 0, pumpedMl = 0
+  let activeDays = 0, totalEntries = 0, milkMl = 0, breastMs = 0, pumpedMl = 0, pumpedMs = 0
   let sleepMs = 0, sleepDays = 0, moments = 0, growth = 0, meals = 0, latestWeight = null
   for (const t of byDay.values()) {
     if (t.totalEntries || t.sleepMs) activeDays++
@@ -92,6 +94,7 @@ function summarizeMonth(byDay) {
     milkMl += t.milkMl
     breastMs += t.breastMs
     pumpedMl += t.pumpedMl
+    pumpedMs += t.pumpedMs
     if (t.sleepMs > 0) sleepDays++
     sleepMs += t.sleepMs
     moments += t.moments
@@ -101,20 +104,21 @@ function summarizeMonth(byDay) {
   }
   return {
     activeDays, totalEntries, milkMl, breastMinutes: round(breastMs / 60000), pumpedMl,
+    pumpedMinutes: round(pumpedMs / 60000),
     sleepDays, avgSleepHours: sleepDays ? round(sleepMs / hour / sleepDays) : 0,
     momentsAndMeals: { moments, growth, meals, latestWeight }
   }
 }
 
 function summarizeDay(b, day, t) {
-  const breastMinutes = round(t.breastMs / 60000), sleepHours = round(t.sleepMs / hour)
+  const breastMinutes = round(t.breastMs / 60000), pumpedMinutes = round(t.pumpedMs / 60000), sleepHours = round(t.sleepMs / hour)
   const readings = {}
   for (const key of growthKeys) if (t.measurements[key]) readings[key] = t.measurements[key].value
   const metrics = []
   const add = (label, value) => metrics.push({ label, value })
   if (t.milkMl) add('瓶喂', t.milkMl + ' ml')
   if (t.breastMs) add('亲喂', breastMinutes + ' 分钟')
-  if (t.pumpedMl) add('吸奶', t.pumpedMl + ' ml')
+  if (t.pumpedMl) add('吸奶', t.pumpedMl + ' ml' + (pumpedMinutes ? ' · ' + pumpedMinutes + ' 分钟' : ''))
   if (t.sleepMs) add('睡眠', sleepHours + ' 小时')
   if (t.poop || t.pee) add('便 / 尿', t.poop + ' / ' + t.pee + ' 次')
   if (t.meals) add('月子餐', t.meals + ' 顿')
@@ -124,7 +128,7 @@ function summarizeDay(b, day, t) {
   if (t.health || t.care) add('健康 / 护理', t.health + ' / ' + t.care + ' 次')
   return {
     day, prettyDate: prettyDay(day, true), ageLabel: b?.birth && day >= b.birth ? '出生第 ' + (days(b.birth, day) + 1) + ' 天' : '',
-    totalEntries: t.totalEntries, milkMl: t.milkMl, breastMinutes, pumpedMl: t.pumpedMl,
+    totalEntries: t.totalEntries, milkMl: t.milkMl, breastMinutes, pumpedMl: t.pumpedMl, pumpedMinutes,
     sleepHours, poop: t.poop, pee: t.pee, meals: t.meals, waterMl: t.waterMl, moments: t.moments,
     growth: t.growth, measurements: readings, metrics, empty: !t.totalEntries && !t.sleepMs
   }

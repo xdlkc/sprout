@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- **Separate Expressed Breast Milk Volume & Pumping Duration Across Home, Trends, Calendar & Assistant (`miniprogram/utils/{records,trends,calendar}.js`, `miniprogram/pages/{home,trends,nursing}/*`, `miniprogram/components/calendar-picker/index.wxml`, `harness/src/domain.rs`, `harness/skills/infant-care-routines/SKILL.md`)**: surfaced expressed breast milk volume (`pumpedMl`), pumping duration (`pumpedMinutes` / `pumpedDuration`), and pumping session counts across the journal while keeping baby's bottle intake strictly separate so pumped milk later fed by bottle is never double-counted. Home's Today card adds an `吸 X ml` subtitle on the **奶量** stat plus a tappable **母乳吸出** summary bar (`ml`, duration, and session count) leading to a side-by-side **奶量与吸奶** detail sheet (`宝宝瓶喂（摄入）` vs `母乳吸出（吸奶）`, listing both bottle and pumping entries with **＋ 记吸奶** / **＋ 记瓶喂** shortcuts); Trends separates maternal pumping into a dedicated **吸奶** lane in the 24-hour distribution (`2×2` summary grid for bottle intake vs expressed milk) and adds an independent **吸奶ml** metric to the 7-day bar chart with 7-day totals and daily side-by-side breakdowns; Nursing, Calendar month/day summaries, the pediatric visit card, and `baby_context_analyze` (`daily.pumpedMinutes`) now include pumping duration alongside volume.
+  **首页「奶量」卡与趋势页并列展示母乳吸出 ml 与时长（`miniprogram/utils/{records,trends,calendar}.js`、`miniprogram/pages/{home,trends,nursing}/*`、`miniprogram/components/calendar-picker/index.wxml`、`harness/src/domain.rs`、`harness/skills/infant-care-routines/SKILL.md`）**：在手记各统计入口补全母乳吸出量（`pumpedMl`）、吸奶时长（`pumpedMinutes` / `pumpedDuration`）与次数统计，并与宝宝瓶喂实际摄入严格分开统计、避免同一瓶奶吸出又瓶喂被重复计算。日常首页「今日卡」的「奶量」格新增 `吸 X ml` 副标与可点开的「母乳吸出」汇总条（展示吸出 ml、累计时长与次数），点开「奶量与吸奶」明细弹层并列展示「宝宝瓶喂（摄入）」与「母乳吸出（吸奶）」，列出当日瓶喂与吸奶时间明细并提供「＋ 记吸奶」／「＋ 记瓶喂」快捷按钮；趋势页 24 小时分布将吸奶拆入独立「吸奶」轨道（`2×2` 汇总网格并列展示瓶喂摄入与母乳吸出），7 日柱状图新增独立「吸奶ml」指标及 7 日累计与单日并列详情；喂哺页、手记日历月/日汇总、儿科问诊卡与智能助手 `baby_context_analyze`（`daily.pumpedMinutes`）均同步补齐吸奶时长统计。
+
 ## [1.5.16] - 2026-12-08
 
 ### Added

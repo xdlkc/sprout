@@ -336,3 +336,50 @@ test('Trends 24h distribution renders dashed forecast markers, legend and summar
   assert.equal(pastNodes.some((n) => n.text === '实色 已记录 · 虚框 智能预测'), false)
   assert.equal(pastNodes.some((n) => n.props.id === 'trends-forecast-panel'), false)
 })
+
+test('Trends 24h distribution and 7-day bar chart track expressed milk ml and duration separately from bottle intake', (t) => {
+  const h = runtime(t), s = personal(h), date = h.util('date'), trends = h.util('trends'), r = renderer(h)
+  const day = date.dateKey(), prev = date.shift(day, -1)
+  s.saveRecord({ type: 'bottle', milk: '瓶喂母乳', ml: 110, day, time: '08:00' })
+  s.saveRecord({ type: 'breast', way: '亲喂', side: '左侧', minutes: 12, day, time: '10:30' })
+  s.saveRecord({ type: 'breast', way: '吸奶器', side: '双侧', pumpedMl: 130, minutes: 15, day, time: '13:15' })
+  s.saveRecord({ type: 'breast', way: '吸奶器', side: '右侧', pumpedMl: 70, minutes: 10, day: prev, time: '09:00' })
+
+  const tr = h.show('trends')
+  assert.equal(tr.data.lanes.length, 5)
+  assert.deepEqual(tr.data.lanes.map((l) => l.label), ['喝奶', '便尿', '睡眠', '护理', '吸奶'])
+  assert.equal(tr.data.lanes[0].blocks.length, 2)
+  assert.equal(tr.data.lanes[4].blocks.length, 1)
+  assert.equal(tr.data.lanes[4].color, '#5a8f7b')
+  assert.equal(tr.data.lanes[4].blocks[0].label, '13:15 吸奶 130 ml · 15 分钟')
+
+  for (const large of [false, true]) {
+    tr.setMode({ detail: { large } })
+    const summaryText = r.render(tr).map((n) => n.text).filter(Boolean).join(' | ')
+    assert.match(summaryText, /瓶喂摄入 \| 110 ml/)
+    assert.match(summaryText, /亲喂 12 分钟/)
+    assert.match(summaryText, /母乳吸出 \| 130 ml \| 15 分钟 · 1 次/)
+  }
+
+  // 7-day bar chart keeps 奶量ml strictly bottle intake and exposes 吸奶ml separately
+  assert.ok(tr.data.barMetrics.includes('吸奶ml'))
+  const bottleWeek = trends.week(s.baby(), day, '奶量ml')
+  assert.equal(bottleWeek.rows.at(-1).value, 110)
+  assert.equal(bottleWeek.totalMl, 110)
+  assert.equal(bottleWeek.totalPumpedMl, 200)
+  assert.equal(bottleWeek.totalPumpedDuration, '25 分钟')
+
+  tr.selectView(tap({ index: 1 }))
+  let texts = r.render(tr).map((n) => n.text).filter(Boolean).join(' | ')
+  assert.match(texts, /近7日瓶喂累计 110 ml · 母乳吸出 200 ml（25 分钟）/)
+  assert.match(texts, /瓶喂 110 ml/)
+  assert.match(texts, /母乳吸出 130 ml · 15 分钟（1 次）/)
+
+  tr.selectMetric(tap({ field: 'barMetric', value: '吸奶ml' }))
+  assert.equal(tr.data.week.rows[5].value, 70)
+  assert.equal(tr.data.week.rows[6].value, 130)
+  texts = r.render(tr).map((n) => n.text).filter(Boolean).join(' | ')
+  assert.match(texts, /近7日母乳吸出 200 ml · 累计 25 分钟（2 次）/)
+  assert.match(texts, /吸出 130 ml · 15 分钟/)
+  assert.match(texts, /吸奶 1 次 · 瓶喂摄入 110 ml/)
+})

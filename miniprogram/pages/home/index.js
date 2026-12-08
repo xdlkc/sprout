@@ -92,13 +92,19 @@ Page(
         askReady: family.isAiEnabled(family.code()),
         dateFull: prettyDay(day, true),
         count: s.count,
+        bottleMl: s.ml,
+        bottleCount: s.bottleCount,
         pumpedMl: s.pumpedMl,
+        pumpedCount: s.pumpedCount,
+        pumpedMinutes: s.pumpedMinutes,
+        pumpedDuration: s.pumpedDuration,
         defaultBottleMl: family.info().member.prefs.defaultBottleMl,
         stats: metrics.map(([label, unit, name, color], i) => ({
           label,
           unit,
           image: icon(name, color),
-          value: values[i]
+          value: values[i],
+          sub: i === 0 && s.pumpedMl > 0 ? '吸 ' + s.pumpedMl + ' ml' : ''
         })),
         timers: Object.values(b.timers).map((t) => timers.display(t)),
         forecast: forecast.predict(b, day),
@@ -355,8 +361,11 @@ Page(
     },
     statTap(e) {
       const idx = Number(e.currentTarget.dataset.index)
-      this.showSheet('stat', ['瓶喂奶量', '亲喂与吸奶', '便尿记录', '睡眠记录'][idx], { statIndex: idx })
+      this.showSheet('stat', ['奶量与吸奶', '亲喂与吸奶', '便尿记录', '睡眠记录'][idx], { statIndex: idx })
       this.statRows()
+    },
+    logPump() {
+      this.openLog('breast', { way: '吸奶器' })
     },
     statRows() {
       const b = store.baby(),
@@ -369,7 +378,11 @@ Page(
               .sort((a, c) => c.at - a.at)
           : rec
               .onDay(b, day)
-              .filter((r) => (idx === 2 ? groups[2] : [idx === 0 ? 'bottle' : 'breast']).includes(r.type))
+              .filter((r) =>
+                idx === 0
+                  ? r.type === 'bottle' || (r.type === 'breast' && r.way === '吸奶器')
+                  : (idx === 2 ? groups[2] : ['breast']).includes(r.type)
+              )
       this.setData({
         detailRows: rows.map(rec.describe),
         detailType: ['bottle', 'breast', 'pee', 'sleep'][idx]

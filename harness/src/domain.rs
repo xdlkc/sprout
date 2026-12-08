@@ -1041,6 +1041,7 @@ pub fn analyze(ctx: &Value) -> Result<Value> {
     let mut feeds = 0;
     let mut breast = 0.;
     let mut pumped_ml = 0.;
+    let mut pumped_minutes = 0.;
     let mut pumped_count = 0;
     let mut sleep = 0;
     let mut pee = 0;
@@ -1079,6 +1080,10 @@ pub fn analyze(ctx: &Value) -> Result<Value> {
                 }
                 "breast" if r["way"] == "吸奶器" => {
                     pumped_ml += num(r, &["pumpedMl"]).unwrap_or(0.).max(0.);
+                    pumped_minutes += num(r, &["minutes"])
+                        .or_else(|| Some(num(r, &["duration"])? / 60000.))
+                        .unwrap_or(0.)
+                        .max(0.);
                     pumped_count += 1;
                 }
                 "breast" => {
@@ -1254,7 +1259,7 @@ pub fn analyze(ctx: &Value) -> Result<Value> {
         forecast_poops,
     );
     Ok(
-        json!({"day":day,"utcOffsetMinutes":offset,"profile":profile_digest(p),"daily":{"bottleMl":bottle,"feedingCount":feeds,"breastMinutes":breast,"pumpedMl":pumped_ml,"pumpedCount":pumped_count,"sleepMinutes":sleep as f64/60000.,"pee":pee,"poop":poop},
+        json!({"day":day,"utcOffsetMinutes":offset,"profile":profile_digest(p),"daily":{"bottleMl":bottle,"feedingCount":feeds,"breastMinutes":breast,"pumpedMl":pumped_ml,"pumpedMinutes":pumped_minutes,"pumpedCount":pumped_count,"sleepMinutes":sleep as f64/60000.,"pee":pee,"poop":poop},
         "forecast":forecast,"growth":growths,"recentMoments":recent_moments,"alerts":alerts,"maternalIntake":{"protein":protein,"iron":iron,"calcium":calcium,"fiber":fiber,"units":{"protein":"g","iron":"mg","calcium":"mg","fiber":"g"},"unknownFoods":unknown},"correlations":correlations,"correlationWindowHours":48}),
     )
 }
@@ -1815,7 +1820,7 @@ mod tests {
         assert_eq!(v["profile"]["id"], "chosen");
         assert_eq!(
             v["daily"],
-            json!({"bottleMl":70.0,"feedingCount":2,"breastMinutes":10.0,"pumpedMl":180.0,"pumpedCount":2,"sleepMinutes":40.0,"pee":1,"poop":2})
+            json!({"bottleMl":70.0,"feedingCount":2,"breastMinutes":10.0,"pumpedMl":180.0,"pumpedMinutes":15.0,"pumpedCount":2,"sleepMinutes":40.0,"pee":1,"poop":2})
         );
         assert_eq!(v["alerts"].as_array().unwrap().len(), 3);
         assert_eq!(
