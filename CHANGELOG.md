@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.5.17] - 2026-12-08
+
 ### Added
 
 - **Separate Expressed Breast Milk Volume & Pumping Duration Across Home, Trends, Calendar & Assistant (`miniprogram/utils/{records,trends,calendar}.js`, `miniprogram/pages/{home,trends,nursing}/*`, `miniprogram/components/calendar-picker/index.wxml`, `harness/src/domain.rs`, `harness/skills/infant-care-routines/SKILL.md`)**: surfaced expressed breast milk volume (`pumpedMl`), pumping duration (`pumpedMinutes` / `pumpedDuration`), and pumping session counts across the journal while keeping baby's bottle intake strictly separate so pumped milk later fed by bottle is never double-counted. Home's Today card adds an `吸 X ml` subtitle on the **奶量** stat plus a tappable **母乳吸出** summary bar (`ml`, duration, and session count) leading to a side-by-side **奶量与吸奶** detail sheet (`宝宝瓶喂（摄入）` vs `母乳吸出（吸奶）`, listing both bottle and pumping entries with **＋ 记吸奶** / **＋ 记瓶喂** shortcuts); Trends separates maternal pumping into a dedicated **吸奶** lane in the 24-hour distribution (`2×2` summary grid for bottle intake vs expressed milk) and adds an independent **吸奶ml** metric to the 7-day bar chart with 7-day totals and daily side-by-side breakdowns; Nursing, Calendar month/day summaries, the pediatric visit card, and `baby_context_analyze` (`daily.pumpedMinutes`) now include pumping duration alongside volume.
