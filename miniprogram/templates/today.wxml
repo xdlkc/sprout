@@ -15,7 +15,7 @@
   <view class="section-head"><text class="h2">快速记录</text><button class="tool" bindtap="openQuick">全部 ›</button></view>
   <view class="care-grid four">
     <button wx:for="{{shortcuts}}" wx:key="kind" data-kind="{{item.kind}}" bindtap="careForm">
-      <image src="{{item.image}}" style="background:{{item.tone}}"/>{{item.label}}
+      <image src="{{night && item.nightImage || item.image}}" style="background:{{item.tone}}"/>{{item.label}}
     </button>
   </view>
 </block>
@@ -30,7 +30,7 @@
   <block wx:else>
     <view class="care-grid">
       <button wx:for="{{momTiles}}" wx:key="kind" data-kind="{{item.kind}}" bindtap="careForm">
-        <image src="{{item.image}}" style="background:{{item.tone}}"/>{{item.label}}
+        <image src="{{night && item.nightImage || item.image}}" style="background:{{item.tone}}"/>{{item.label}}
       </button>
     </view>
     <button class="care-line" data-page="meals" data-section="饮食" bindtap="careGo">妈妈健康 · 饮食与运动 ›</button>

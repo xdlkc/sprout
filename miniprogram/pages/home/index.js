@@ -38,23 +38,26 @@ const primaryTiles = [
   type,
   label,
   micro,
-  art: type === 'diaper' ? icon('diaper', '#927139') : art(type)
+  art: type === 'diaper' ? icon('diaper', '#886630') : art(type)
 }))
 const diaperChoices = [
   ['poop', '大便'],
   ['pee', '小便']
 ].map(([type, label]) => ({ type, label, art: art(type), tone: tones[type] }))
 const metrics = [
-  ['奶量', 'ml', 'bottle', '#c98764'],
-  ['亲喂', '分钟', 'heart', '#709478'],
-  ['便 / 尿', '次', 'diaper', '#82a6b6'],
-  ['睡眠', '小时', 'moon', '#a38fae']
+  ['奶量', 'ml', 'bottle', '#b16543'],
+  ['亲喂', '分钟', 'heart', '#557e65'],
+  ['便 / 尿', '次', 'diaper', '#4a7b96'],
+  ['睡眠', '小时', 'moon', '#856394']
 ]
 Page(
   create(0, {
     data: {
       tiles,
       primaryTiles,
+      nightDiaper: icon('diaper', '#efbd98'),
+      quickPlus: icon('plus', '#28634f'),
+      nightPlus: icon('plus', '#a5dcbc'),
       diaperChoices,
       filters,
       homeFilters: filters.slice(0, 4),

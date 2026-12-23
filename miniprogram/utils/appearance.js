@@ -5,12 +5,13 @@ function read() {
 }
 function apply(page, night = read()) {
   if (page.data.night !== night) page.setData({ night })
+  const backgroundColor = night ? '#19211f' : '#fcfaf7'
   wx.setNavigationBarColor?.({
     frontColor: night ? '#ffffff' : '#000000',
-    backgroundColor: night ? '#14231f' : '#fbfaf5',
+    backgroundColor,
     animation: { duration: 0 }
   })
-  wx.setBackgroundColor?.({ backgroundColor: night ? '#14231f' : '#fbfaf5' })
+  wx.setBackgroundColor?.({ backgroundColor })
 }
 function toggle() {
   const night = !this.data.night

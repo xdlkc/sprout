@@ -15,7 +15,7 @@
   <view class="field-label group">就诊准备</view>
   <include src="./prep.wxml"/>
 </block>
-<view class="between group"><text>共享日程与准备事项</text><switch checked="{{form.share}}" data-field="share" bindchange="careField" color="#306650"/></view>
+<view class="between group"><text>共享日程与准备事项</text><switch checked="{{form.share}}" data-field="share" bindchange="careField" color="#28634f"/></view>
 <view wx:if="{{form.share}}" class="muted">家人只能看到 {{form.day}} {{form.time}} {{form.place}} 和准备清单。</view>
 <button class="fold-row" data-panel="visitDetails" aria-expanded="{{visitDetails}}" bindtap="toggleCarePanel">
   <text>{{form.archived ? '就诊问题与提醒' : '想问医生、备注和提醒'}}</text>

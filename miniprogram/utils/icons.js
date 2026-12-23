@@ -92,7 +92,7 @@ function svgURI(svg) {
   return 'data:image/svg+xml;base64,' + out
 }
 const memo = {}
-function icon(name, color = '#506c5b') {
+function icon(name, color = '#545d58') {
   const key = name + color
   if (!memo[key])
     memo[key] = svgURI(

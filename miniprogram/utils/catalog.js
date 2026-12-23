@@ -10,15 +10,15 @@ const labels = {
   moment: '成长记录'
 }
 const tones = {
-  breast: '#f8eee9',
-  bottle: '#faf5e8',
-  poop: '#f7f2e7',
-  pee: '#eef4f3',
-  care: '#edf4ed',
-  sleep: '#f3f0f5',
-  health: '#f9efeb',
-  growth: '#f1f4e8',
-  moment: '#faeddf'
+  breast: 'var(--peach)',
+  bottle: 'var(--sage)',
+  poop: 'var(--wheat)',
+  pee: 'var(--sky)',
+  care: 'var(--sage)',
+  sleep: 'var(--lilac)',
+  health: 'var(--blush)',
+  growth: 'var(--sage)',
+  moment: 'var(--peach)'
 }
 const colors = [
   ['黄金色', '#dab44d'],

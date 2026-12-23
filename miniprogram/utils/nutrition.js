@@ -131,7 +131,7 @@ function macros(day) {
       total,
       target,
       unit: ['g', 'mg', 'mg', 'g'][i],
-      color: ['#709478', '#cf916c', '#82a6b6', '#d5ae65'][i],
+      color: ['var(--plot-green)', 'var(--plot-clay)', 'var(--plot-blue)', 'var(--plot-violet)'][i],
       percent: Math.min(100, (total / target) * 100),
       entries
     }

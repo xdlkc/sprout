@@ -12,7 +12,7 @@
   "window": {
     "navigationStyle": "custom",
     "navigationBarTitleText": "安芽记",
-    "backgroundColor": "#fbfaf5",
+    "backgroundColor": "#fcfaf7",
     "navigationBarTextStyle": "black",
     "backgroundTextStyle": "dark"
   },
@@ -21,9 +21,9 @@
   "__usePrivacyCheck__": true,
   "tabBar": {
     "custom": true,
-    "color": "#617168",
-    "selectedColor": "#306650",
-    "backgroundColor": "#fffef9",
+    "color": "#696e6b",
+    "selectedColor": "#28634f",
+    "backgroundColor": "#ffffff",
     "list": [
       {
         "pagePath": "pages/home/index",

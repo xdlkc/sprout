@@ -50,6 +50,10 @@
 }
 .tab.active {
   color: var(--green);
+  font-weight: 700;
+}
+.tab.active .tab-mark {
+  background: var(--green);
 }
 .tab.fab {
   width: 96rpx;

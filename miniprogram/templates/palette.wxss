@@ -1,49 +1,68 @@
 /* The tab bar and privacy prompt live outside .screen. Sheets inherit from it. */
 page, .screen, .tab-shell, .privacy-overlay {
-  --paper: #fbfaf5;
-  --card: #fffef9;
-  --ink: #203c32;
-  --muted: #5d6e64;
-  --green: #306650;
-  --action: #306650;
-  --line: #e0e5da;
-  --wash: #f0f2ea;
-  --sage: #e5efdf;
-  --peach: #fae9dc;
-  --wheat: #faf0d9;
-  --lilac: #eeebf6;
-  --sky: #e5eff1;
-  --clay: #884d2f;
+  --paper: #fcfaf7;
+  --card: #ffffff;
+  --ink: #292d2b;
+  --muted: #696e6b;
+  --green: #28634f;
+  --action: #28634f;
+  --line: #e5e4df;
+  --wash: #f4f3ef;
+  --sage: #eaf2ed;
+  --peach: #faf0e9;
+  --wheat: #faf2e4;
+  --lilac: #f1eff5;
+  --sky: #edf3f5;
+  --clay: #874829;
+  --accent: #c97853;
   --alert: #9b3f33;
-  --blush: #fbe8e2;
+  --blush: #fcf0ec;
+  --column: #648c78;
+  --plot-clay: #b16543;
+  --plot-blue: #4a7b96;
+  --plot-violet: #856394;
+  --plot-green: #557e65;
+  --plot-rose: #995f69;
+  --plot-teal: #387e77;
   --display: "Songti SC", "STSong", Georgia, serif;
   --gutter: 36rpx;
   --radius: 30rpx;
 }
 .night {
-  --paper: #14231f;
-  --card: #1d302a;
-  --ink: #f0ecdc;
-  --muted: #b1c1b7;
-  --green: #a6d8b4;
-  --action: #376c55;
-  --line: #374b42;
-  --wash: #253932;
-  --sage: #294638;
-  --peach: #48362b;
-  --wheat: #403928;
-  --lilac: #383443;
-  --sky: #253c40;
-  --clay: #efbd8e;
-  --alert: #ffb39f;
-  --blush: #50332f;
+  --paper: #19211f;
+  --card: #222d2a;
+  --ink: #f3efe8;
+  --muted: #b8bfbb;
+  --green: #a5dcbc;
+  --action: #386c56;
+  --line: #404a45;
+  --wash: #2a3431;
+  --sage: #2b4037;
+  --peach: #3e332d;
+  --wheat: #3c372c;
+  --lilac: #36343e;
+  --sky: #2d383d;
+  --clay: #efbd98;
+  --accent: #df9974;
+  --alert: #ffb5a6;
+  --blush: #49332e;
+  --column: #79a18d;
   color-scheme: dark;
 }
-.night .ask-yaya-pill-mark, .night .icon, .night .chev, .night .date-chevron, .night .tab:not(.fab) image,
+/* Selected dates and filters use a dark fill in both themes. */
+.night, .care-date.chosen, .care-legend .chosen {
+  --plot-clay: #efba95;
+  --plot-blue: #9bc8e1;
+  --plot-violet: #d1b6e1;
+  --plot-green: #9ad4ab;
+  --plot-rose: #f4acbb;
+  --plot-teal: #86d2c5;
+}
+.night .ask-yaya-pill-mark, .night .icon, .night .chev, .night .date-chevron,
 .night .day-empty image, .night .field-icon, .night .scenario-log .scenario-art, .night .scenario-arrow,
 .night .journey-ask image, .night .day-tools image, .night .day-open image,
 .night .head-actions image, .night .back image, .night .attach image, .night .voice-mode image, .night .pill-chevron,
 .night .day-history image, .night .welcome-arrow { filter: brightness(1.95) saturate(.75); }
 .night .journal-art, .night .preg-nest, .night .welcome-art, .night .well-bowl { opacity: .78; }
-.night .care-grid image, .night .rec-art, .night .tile-art { filter: brightness(.83); }
-.night .tile:not(.care-tile) { background: var(--wash) !important; }
+.night .tile-art { filter: brightness(.94); }
+.night .switch-icon, .night .voice-bubble-icon { filter: brightness(2.2); }

@@ -16,14 +16,14 @@ const viewerTabs = [
   ['mine', '我的', 'mine']
 ]
 
-function buildTabs(viewMode) {
+function buildTabs(viewMode, night = appearance.read()) {
   const source = viewMode === 'viewer' ? viewerTabs : caregiverTabs
   return source.map(([page, label, name]) => ({
     page,
     label,
-    image: icon(name),
-    active: icon(name, '#306650'),
-    white: icon(name, '#fffef9')
+    image: icon(name, night ? '#b8bfbb' : '#696e6b'),
+    active: icon(name, night ? '#19211f' : '#ffffff'),
+    white: icon(name, '#ffffff')
   }))
 }
 
@@ -77,11 +77,12 @@ Component({
       try {
         const state = store.load()
         const viewMode = state.viewMode || 'caregiver'
-        const tabs = buildTabs(viewMode)
+        const night = appearance.read()
+        const tabs = buildTabs(viewMode, night)
         const selected = slotForRoute(current.route, viewMode)
         this.setData({
           selected,
-          night: appearance.read(),
+          night,
           large: state.large,
           covered: Boolean(current.data.sheet || current.data.onboarding),
           viewMode,

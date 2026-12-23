@@ -50,9 +50,9 @@
 .well-average { font-size: var(--title); color: var(--green); margin: 28rpx 0 0; font-weight: 600; }
 .well-bars { display: flex; height: 235rpx; margin: 12rpx 0 10rpx; border-bottom: 1px solid var(--line); }
 .well-bars button { display: flex; flex: 1; height: 100%; padding: 40rpx 0 0; align-items: flex-end; justify-content: center; }
-.well-bar { position: relative; width: 72%; max-width: 50rpx; min-height: 2rpx; background: #689579; border-radius: 10rpx 10rpx 0 0; }
+.well-bar { position: relative; width: 72%; max-width: 50rpx; min-height: 2rpx; background: var(--column); border-radius: 10rpx 10rpx 0 0; }
 .well-bar-label { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); color: var(--green); font-size: 23rpx; font-weight: 500; white-space: nowrap; }
-.well-bar.partial { background: #d8b47b; }
+.well-bar.partial { background: var(--plot-clay); }
 .well-privacy { text-align: center; margin: 20rpx 0; }
 .elder .well-bowl { width: 178rpx; }
 .elder .well-row { gap: 12rpx; }

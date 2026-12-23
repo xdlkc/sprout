@@ -52,7 +52,7 @@ test('daily and monthly summaries distinguish intake, nursing, pumping, measurem
   const render = (selected) => buildCalendar(b, '2026-11', selected, b.birth, '2026-11-09', '2026-11-09')
   const { grid, daySummary: d, monthSummary: m } = render(day)
   assert.deepEqual(grid.find((c) => c.day === day).dots.map((dot) => dot.color),
-    ['#cf916c', '#7ea3b5', '#9a88ad', '#5c8a67'])
+    ['var(--plot-clay)', 'var(--plot-blue)', 'var(--plot-violet)', 'var(--plot-green)'])
   assert.deepEqual([d.prettyDate, d.ageLabel, d.totalEntries], ['11月5日 · 周四', '出生第 1 天', 17])
   assert.deepEqual([d.milkMl, d.breastMinutes, d.pumpedMl, d.pumpedMinutes, d.sleepHours, d.poop, d.pee, d.meals, d.waterMl],
     [210, 15, 65, 8, 1.5, 1, 2, 3, 250])

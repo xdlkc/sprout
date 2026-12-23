@@ -34,6 +34,8 @@ When WeChat asks for privacy consent to use the clipboard, choose a photo or rec
 
 Use the moon button or **Mine → Preferences → Night mode** to switch the palette on this device. The setting survives restarts and leaves the rest of the family’s preferences unchanged. In Yaya, tap the current name to switch between available profiles.
 
+The active tab has a filled background behind its icon. Calendar dots switch to a lighter shade on the selected date. At night, pumping totals, feeding forecasts and the empty album use dark backgrounds. [Compare the night views](./docs/design/screens/compare.jpg)
+
 ### 2. Configure cloud sync and uploads
 
 1. **Mini-Program client.** In the ignored `miniprogram/config.local.js`, set `envId`, the whitelisted gateway origin `baseUrl` (`https://<your-env-id>.api.tcloudbasegateway.com`), and the anonymous `publishableKey` from CloudBase. The storage bucket defaults to `anxinya` and `cloudRunService` defaults to `anxinya-harness`. An empty `wxProviderId` uses the running Mini-Program’s AppID. To override individual fields by channel, add, for example, `module.exports.envVersions = { trial: { cloudRunService: 'sprout-trial' } }`. The resolver selects `develop`, `trial` or `release` from `wx.getAccountInfoSync().miniProgram.envVersion`. [Client template](./miniprogram/config.example.js)
@@ -229,7 +231,7 @@ Before the first successful WeChat sign-in, a device can sync under a provisiona
 ├── miniprogram/                   # Shippable Mini-Program client package (under 2 MiB)
 │   ├── app.js                     # App lifecycle, invite query capture & family/cloud bootstrap
 │   ├── app.json                   # WebView renderer, routes, global components & custom tabBar
-│   ├── app.wxss                   # Design tokens, sage-and-cream palette & elder large-text rules
+│   ├── app.wxss                   # Shared styling, day and night palette import & large-text rules
 │   ├── custom-tab-bar/            # Symmetric 5-slot bar (Today · Records · "+" · Family · Mine)
 │   ├── assets/                    # Local SVG illustrations & sample WebP media
 │   ├── components/                # calendar-picker, date-field, baby-header, bottom-sheet and journal entry controls

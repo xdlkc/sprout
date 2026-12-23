@@ -11,7 +11,7 @@
         <text class="field-label">锁定新成员加入</text>
         <view class="muted">{{space.joinLocked ? '已锁门：凭家庭码无法新加入' : '开启后仅现有成员可同步'}}</view>
       </view>
-      <switch id="sheet-join-lock-switch" color="#306650" checked="{{space.joinLocked}}" disabled="{{familyBusy}}" bindchange="toggleJoinLock" />
+      <switch id="sheet-join-lock-switch" color="#28634f" checked="{{space.joinLocked}}" disabled="{{familyBusy}}" bindchange="toggleJoinLock" />
     </view>
   </view>
   <view class="group">
@@ -66,7 +66,7 @@
   <input class="field" value="{{memberDraft.nickname}}" maxlength="16" placeholder="{{memberDraft.role}}" bindinput="memberField" adjust-position="{{false}}" />
   <choice-group label="使用视角" id="member-view-modes" field="viewMode" choices="{{familyViewModes}}" value="{{memberDraft.prefs.viewMode === 'viewer' ? familyViewModes[1] : familyViewModes[0]}}" segmented bind:choose="memberField" />
   <choice-group label="界面字号" field="large" choices="{{familySizes}}" value="{{memberDraft.prefs.large ? familySizes[1] : familySizes[0]}}" segmented bind:choose="memberField" />
-  <view class="between"><text class="field-label">触感震动</text><switch color="#306650" checked="{{memberDraft.prefs.haptic}}" data-field="haptic" bindchange="memberField" /></view>
+  <view class="between"><text class="field-label">触感震动</text><switch color="#28634f" checked="{{memberDraft.prefs.haptic}}" data-field="haptic" bindchange="memberField" /></view>
   <choice-group label="瓶喂快捷奶量" id="member-volumes" field="defaultBottleMl" choices="{{familyVolumes}}" value="{{memberDraft.prefs.defaultBottleMl + ' ml'}}" bind:choose="memberField" />
   <choice-group label="默认时间线筛选" id="member-filters" field="defaultFilter" choices="{{familyFilters}}" value="{{memberDraft.prefs.defaultFilter}}" segmented bind:choose="memberField" />
   <view class="footer"><button class="primary save-member" disabled="{{familyBusy}}" bindtap="saveMember">保存配置</button></view>

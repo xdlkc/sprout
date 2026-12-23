@@ -68,7 +68,7 @@
     <view class="trend-value digit">{{trend.average}}</view>
     <text class="muted">{{trend.first}} 至 {{trend.last}}</text>
     <view class="care-chart">
-      <button wx:for="{{trend.points}}" wx:key="date" data-action="point" data-date="{{item.date}}" data-label="{{trend.category}}" aria-label="{{item.date}} {{item.display}}" bindtap="calendarAction">
+      <button wx:for="{{trend.points}}" wx:key="date" data-action="point" data-date="{{item.date}}" data-label="{{trend.category}}" aria-pressed="{{item.date === selectedDay}}" aria-label="{{item.date}} {{item.display}}" bindtap="calendarAction">
         <view wx:if="{{item.value != null}}" class="column {{item.date === selectedDay ? 'current' : ''}}" style="height:{{item.height}}%">
           <text wx:if="{{!monthly && !large && item.value < 1000}}" class="column-value">{{item.value}}</text>
         </view>
@@ -76,7 +76,7 @@
       </button>
     </view>
     <view class="trend-ticks" aria-hidden="true">
-      <text wx:for="{{trend.points}}" wx:key="date">{{!monthly || index === 0 || index === trend.points.length - 1 || (index + 1) % 7 === 0 && index < trend.points.length - 3 ? item.tick : ''}}</text>
+      <text wx:for="{{trend.points}}" wx:key="date" class="{{item.date === selectedDay ? 'current' : ''}}">{{!monthly || index === 0 || index === trend.points.length - 1 || (index + 1) % 7 === 0 && index < trend.points.length - 3 ? item.tick : ''}}</text>
     </view>
     <view class="trend-key muted">{{trend.count ? '点柱形查看当天记录' : '这个时段还没有记录'}} · 缺失日不计入均值</view>
   </view>

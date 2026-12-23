@@ -127,7 +127,7 @@
           <view class="tiles primary-tiles">
             <view wx:for="{{primaryTiles}}" wx:key="type" class="tile care-tile care-{{item.type}}">
               <button class="tile-main" data-type="{{item.type}}" bindtap="primaryTap">
-                <image class="tile-art" src="{{item.art}}" />
+                <image class="tile-art" src="{{night && item.type === 'diaper' ? nightDiaper : item.art}}" />
                 {{item.label}}
               </button>
               <button
@@ -137,7 +137,7 @@
                 catchtap="quickLog"
                 aria-label="快速记录 {{item.type === 'bottle' ? defaultBottleMl + ' ml 瓶喂' : item.label}}"
               >
-                <image src="{{ui.plus}}" mode="aspectFit" />
+                <image src="{{night ? nightPlus : quickPlus}}" mode="aspectFit" />
                 <text wx:if="{{item.type === 'bottle'}}" class="fast-volume">{{defaultBottleMl}} mL</text>
               </button>
             </view>
@@ -195,7 +195,7 @@
       <include src="../../templates/journal.wxml" />
       <block wx:if="{{sheet === 'diaper'}}">
         <view class="diaper-choices">
-          <button wx:for="{{diaperChoices}}" wx:key="type" class="diaper-choice" style="background:{{night ? 'var(--wash)' : item.tone}}" data-type="{{item.type}}" bindtap="diaperPick">
+          <button wx:for="{{diaperChoices}}" wx:key="type" class="diaper-choice" style="background:{{item.tone}}" data-type="{{item.type}}" bindtap="diaperPick">
             <image class="tile-art" src="{{item.art}}" />
             <text>{{item.label}}</text>
           </button>

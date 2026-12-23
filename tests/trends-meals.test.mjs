@@ -350,7 +350,7 @@ test('Trends 24h distribution and 7-day bar chart track expressed milk ml and du
   assert.deepEqual(tr.data.lanes.map((l) => l.label), ['喝奶', '便尿', '睡眠', '护理', '吸奶'])
   assert.equal(tr.data.lanes[0].blocks.length, 2)
   assert.equal(tr.data.lanes[4].blocks.length, 1)
-  assert.equal(tr.data.lanes[4].color, '#5a8f7b')
+  assert.equal(tr.data.lanes[4].color, 'var(--plot-teal)')
   assert.equal(tr.data.lanes[4].blocks[0].label, '13:15 吸奶 130 ml · 15 分钟')
 
   for (const large of [false, true]) {

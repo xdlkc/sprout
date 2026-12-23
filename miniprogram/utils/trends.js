@@ -3,7 +3,7 @@ const forecast = require('./forecast')
 const { groups } = require('./catalog')
 const { dateKey, timeKey, epoch, shift, days, round } = require('./date')
 const barMetrics = ['奶量ml', '吸奶ml', '排便次数', '睡眠时长']
-const barColors = ['#cf916c', '#5a8f7b', '#cca755', '#ad99b5']
+const barColors = ['var(--plot-clay)', 'var(--plot-teal)', 'var(--plot-blue)', 'var(--plot-violet)']
 function lanes(b, day) {
   const start = epoch(day),
     end = epoch(shift(day, 1)),
@@ -11,11 +11,11 @@ function lanes(b, day) {
     predicted = forecast.laneForecasts(b, day),
     laneForecasts = [predicted.feedBlocks || [], predicted.poopBlocks || [], [], [], []]
   const defs = [
-    ['喝奶', 1, '#cf916c', (r) => r.type === 'bottle' || (r.type === 'breast' && r.way !== '吸奶器')],
-    ['便尿', 2, '#82a6b6', (r) => groups[2].includes(r.type)],
-    ['睡眠', 3, '#b5a0bc', (r) => groups[3].includes(r.type)],
-    ['护理', 4, '#709478', (r) => groups[4].includes(r.type)],
-    ['吸奶', 1, '#5a8f7b', (r) => r.type === 'breast' && r.way === '吸奶器']
+    ['喝奶', 1, 'var(--plot-clay)', (r) => r.type === 'bottle' || (r.type === 'breast' && r.way !== '吸奶器')],
+    ['便尿', 2, 'var(--plot-blue)', (r) => groups[2].includes(r.type)],
+    ['睡眠', 3, 'var(--plot-violet)', (r) => groups[3].includes(r.type)],
+    ['护理', 4, 'var(--plot-green)', (r) => groups[4].includes(r.type)],
+    ['吸奶', 1, 'var(--plot-teal)', (r) => r.type === 'breast' && r.way === '吸奶器']
   ]
   return defs.map(([label, filter, color, match], i) => {
     const blocks = []

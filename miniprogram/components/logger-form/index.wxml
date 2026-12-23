@@ -158,7 +158,7 @@
     </view>
     <view class="between switchline">
       <text>隐私模糊</text>
-      <switch checked="{{d.private}}" color="#306650" data-field="private" bindchange="picker" />
+      <switch checked="{{d.private}}" color="#28634f" data-field="private" bindchange="picker" />
     </view>
   </block>
   <block wx:elif="{{d.type === 'pee'}}">
@@ -179,7 +179,7 @@
     />
     <view class="between switchline">
       <text>红屁屁</text>
-      <switch color="#306650" checked="{{d.red}}" data-field="red" bindchange="picker" />
+      <switch color="#28634f" checked="{{d.red}}" data-field="red" bindchange="picker" />
     </view>
   </block>
   <block wx:elif="{{d.type === 'care'}}">
@@ -262,11 +262,11 @@
       <view wx:if="{{alert}}" class="alert">{{alert}}</view>
       <view class="between switchline">
         <text>伴随皮疹</text>
-        <switch checked="{{d.rash}}" color="#306650" data-field="rash" bindchange="picker" />
+        <switch checked="{{d.rash}}" color="#28634f" data-field="rash" bindchange="picker" />
       </view>
       <view class="between switchline">
         <text>伴随湿疹</text>
-        <switch checked="{{d.eczema}}" color="#306650" data-field="eczema" bindchange="picker" />
+        <switch checked="{{d.eczema}}" color="#28634f" data-field="eczema" bindchange="picker" />
       </view>
     </block>
     <block wx:else>

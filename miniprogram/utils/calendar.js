@@ -4,10 +4,10 @@ const { hasMeal } = require('./nutrition')
 
 const weekdays = ['日', '一', '二', '三', '四', '五', '六']
 const activities = [
-  { key: 'feed', label: '喂养', color: '#cf916c' },
-  { key: 'diaper', label: '便尿', color: '#7ea3b5' },
-  { key: 'sleep', label: '睡眠', color: '#9a88ad' },
-  { key: 'milestone', label: '成长、照护与餐饮', color: '#5c8a67' }
+  { key: 'feed', label: '喂养', color: 'var(--plot-clay)' },
+  { key: 'diaper', label: '便尿', color: 'var(--plot-blue)' },
+  { key: 'sleep', label: '睡眠', color: 'var(--plot-violet)' },
+  { key: 'milestone', label: '成长、照护与餐饮', color: 'var(--plot-green)' }
 ]
 const hour = 3600000
 const bound = (value, start, end) => value < start ? start : value > end ? end : value

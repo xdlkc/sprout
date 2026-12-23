@@ -48,7 +48,7 @@ Repository operating contract distilled from product, architecture, UX, and engi
 
 - **Low-Friction Onboarding**: Creating or joining a family should ask only essential inputs (family code / baby profile basics) and apply sensible defaults—do not burden users upfront with font size, haptics, default milk volume, or timeline sort options.
 - **Visual Custom Controls Over Raw `<picker>`**:
-  - Use custom components styled in the warm botanical palette (`#fbfaf5`, `#fffef9`, `#306650`) instead of bare native dropdowns—such as `calendar-picker` and `date-field` (7-column Apple Calendar month grid, color-coded activity dots, monthly overview, and daily summary agenda).
+  - Use custom components styled in the warm botanical palette (`#fcfaf7`, `#ffffff`, `#28634f`) from [the shared day and night palette](miniprogram/templates/palette.wxss) instead of bare native dropdowns—such as `calendar-picker` and `date-field` (7-column Apple Calendar month grid, color-coded activity dots, monthly overview, and daily summary agenda).
   - Guarantee **zero horizontal overflow at `390px`** in both Standard and Elder (`large`) font modes.
 - **Real-Device Streaming & Thinking UX**:
   - **Never** gate `/api/v1/chat/stream` behind `wx.canIUse('request.object.enableChunked')` or `wx.canIUse('RequestTask.onChunkReceived')`—both return `false` on real iOS WeChat even when `enableChunked: true` and `task.onChunkReceived` work natively. Use `/api/v1/chat/stream` over HTTPS/DevTools, and automatically stream via cursor-based HTTP long-poll jobs (`/api/v1/chat/jobs`) over cleartext `http://` real-device gateways or Cronet chunk-unsupported errors (falling back to `/api/v1/chat` only on `404`/`405`/`501`).

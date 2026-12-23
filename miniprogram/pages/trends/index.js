@@ -183,13 +183,13 @@ Page(
           height: 190 + this.data.visitLines.length * 58
         })
         const c = canvas.getContext('2d')
-        c.fillStyle = '#fbfaf5'
+        c.fillStyle = '#fcfaf7'
         c.fillRect(0, 0, canvas.width, canvas.height)
-        c.fillStyle = '#306650'
+        c.fillStyle = '#28634f'
         c.font = 'bold 44px sans-serif'
         c.fillText('安心芽 · 儿科问诊卡', 44, 87)
         c.font = '29px sans-serif'
-        c.fillStyle = '#263e34'
+        c.fillStyle = '#292d2b'
         this.data.visitLines.forEach((line, i) => c.fillText(line, 44, 167 + i * 58, 812))
         const image = await media.call((opts) => wx.canvasToTempFilePath(opts, this), { canvas })
         wx.previewImage({ urls: [image.tempFilePath], current: image.tempFilePath })

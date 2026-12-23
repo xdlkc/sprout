@@ -101,24 +101,24 @@ function chart(b, day, metric, corrected, zoom, selectedId) {
 }
 // Canvas and the SVG fallback share colors as well as coordinates.
 const dayChart = {
-  axis: '#617168',
-  grid: '#d9dfd3',
-  range: '#e5eddf',
-  line: '#709478',
+  axis: '#696e6b',
+  grid: '#e5e4df',
+  range: '#eaf2ed',
+  line: '#557e65',
   guide: '#a38b78',
-  data: '#ba7552',
-  card: '#fffaf2',
+  data: '#ac5c37',
+  card: '#ffffff',
   border: '#cba689',
   label: '#73492e'
 }
 const nightChart = {
-  axis: '#b1c1b7',
-  grid: '#41574e',
-  range: '#294638',
+  axis: '#b8bfbb',
+  grid: '#404a45',
+  range: '#2b4037',
   line: '#92bd97',
   guide: '#c1a08b',
   data: '#ffb783',
-  card: '#1d302a',
+  card: '#222d2a',
   border: '#cba689',
   label: '#efbd8e'
 }

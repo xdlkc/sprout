@@ -52,8 +52,8 @@
   bottom: 3rpx;
   border-radius: 6rpx;
   min-width: 14rpx;
-  border: 1.5px dashed #cf916c;
-  background: rgba(255, 254, 249, 0.74);
+  border: 1.5px dashed var(--plot-clay);
+  background: var(--card);
   pointer-events: none;
 }
 .lane-legend {
@@ -76,10 +76,10 @@
   border-radius: 4rpx;
 }
 .legend-swatch.solid {
-  background: #cf916c;
+  background: var(--plot-clay);
 }
 .legend-swatch.dashed {
-  border: 1.5px dashed #cf916c;
+  border: 1.5px dashed var(--plot-clay);
   background: var(--card);
 }
 .lane-legend-text {
@@ -102,7 +102,7 @@
   padding: 13rpx 15rpx;
   border-radius: 20rpx;
   border: 1px solid var(--line);
-  background: rgba(255, 254, 249, 0.88);
+  background: var(--card);
 }
 .trends-forecast-kicker {
   font-size: var(--small);
@@ -292,13 +292,13 @@ canvas.plot-layer {
 }
 .care-date { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2rpx; min-height:44px; line-height:1.12; padding:6rpx 0; border:2rpx solid transparent; border-radius:18rpx; font-size:var(--small); }
 .care-date.is-now { border-color:var(--green); }
-.care-date.faded { opacity:.42; }
+.care-date.faded { color:var(--muted); font-weight:400; }
 .care-date.chosen, .care-legend .chosen, .week-lookup .chosen { background:var(--action); color:white; opacity:1; }
 .date-tag { display:block; line-height:1.05; font-size:20rpx; }
 .elder .date-tag { font-size:24rpx; }
 .care-dots, .care-legend, .care-legend button { display:flex; align-items:center; justify-content:center; gap:4rpx; }
 .care-dots { height:10rpx; }
-.care-dot { width:9rpx; height:9rpx; border-radius:50%; }
+.care-dot { width:10rpx; height:10rpx; border-radius:50%; }
 .care-legend { flex-wrap:wrap; margin:12rpx 0; }
 .care-legend button { font-size:var(--tiny); padding:12rpx 10rpx; min-height:76rpx; border-radius:20rpx; }
 .week-lookup .h3 { grid-column:1 / -1; text-align:left; margin:12rpx; }
@@ -321,13 +321,14 @@ canvas.plot-layer {
 .care-chart, .trend-ticks { display:flex; }
 .care-chart { height:210rpx; margin:58rpx 0 0; border-bottom:1px solid var(--line); }
 .care-chart button { flex:1; height:100%; display:flex; align-items:flex-end; justify-content:center; overflow:visible; }
-.column { position:relative; background:#8bb299; width:65%; max-width:50rpx; border-radius:10rpx 10rpx 0 0; min-height:2px; }
+.column { position:relative; background:var(--column); width:65%; max-width:50rpx; border-radius:10rpx 10rpx 0 0; min-height:2px; }
 .column.current { background:var(--green); }
 .column-value, .missing, .trend-ticks { font-size:var(--tiny); font-weight:500; color:var(--muted); }
 .column-value { position:absolute; bottom:100%; left:50%; transform:translateX(-50%); padding-bottom:8rpx; }
 .missing { transform:scaleX(.62); }
 .trend-ticks { margin-top:10rpx; }
 .trend-ticks text { flex:1; min-width:0; text-align:center; white-space:nowrap; }
+.trend-ticks .current { color:var(--green); font-weight:750; text-decoration:underline; }
 .trend-key { text-align:center; font-size:var(--tiny); margin-top:20rpx; }
 .agenda-row { text-align:left; overflow-wrap:anywhere; }
 

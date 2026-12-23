@@ -60,7 +60,7 @@
             <switch
               id="mine-join-lock-switch"
               class="pref-switch-ctrl"
-              color="#306650"
+              color="#28634f"
               checked="{{space.joinLocked}}"
               disabled="{{familyBusy}}"
               bindchange="toggleJoinLock"
@@ -159,7 +159,7 @@
             <text class="pref-title">夜间模式</text>
             <view class="muted pref-desc">只在这台设备上使用深色背景</view>
           </view>
-          <switch id="mine-night" color="#306650" checked="{{night}}" bindchange="toggleNight" />
+          <switch id="mine-night" color="#28634f" checked="{{night}}" bindchange="toggleNight" />
         </view>
         <view id="mine-view-mode-group" class="pref-item">
           <view class="between pref-head">
@@ -205,17 +205,17 @@
           <switch
             id="mine-haptic-switch"
             class="pref-switch-ctrl"
-            color="#306650"
+            color="#28634f"
             checked="{{prefs.haptic}}"
             data-field="haptic"
             bindchange="prefHapticChange"
           />
         </view>
-        <view wx:if="{{pregnant && owner}}" class="between group"><text>共享孕期日程</text><switch checked="{{carePrefs.share}}" bindchange="shareSchedule" color="#306650" /></view>
-        <view class="between group"><text>使用芽芽</text><switch disabled="{{!space.aiEnabled}}" checked="{{canAsk}}" data-field="ai" bindchange="aiPreference" color="#306650"/></view>
+        <view wx:if="{{pregnant && owner}}" class="between group"><text>共享孕期日程</text><switch checked="{{carePrefs.share}}" bindchange="shareSchedule" color="#28634f" /></view>
+        <view class="between group"><text>使用芽芽</text><switch disabled="{{!space.aiEnabled}}" checked="{{canAsk}}" data-field="ai" bindchange="aiPreference" color="#28634f"/></view>
         <view class="muted">家庭开通后才可用。会话按本人和档案隔离，原件须每次主动选择。修改授权后使用新会话。</view>
-        <view wx:if="{{owner && pregnant}}" class="between group"><text>允许引用本人近期测量</text><switch checked="{{carePrefs.personal}}" data-field="personal" bindchange="aiPreference" color="#306650"/></view>
-        <view class="between group"><text>保留会话历史</text><switch checked="{{carePrefs.history !== false}}" data-field="history" bindchange="aiPreference" color="#306650"/></view>
+        <view wx:if="{{owner && pregnant}}" class="between group"><text>允许引用本人近期测量</text><switch checked="{{carePrefs.personal}}" data-field="personal" bindchange="aiPreference" color="#28634f"/></view>
+        <view class="between group"><text>保留会话历史</text><switch checked="{{carePrefs.history !== false}}" data-field="history" bindchange="aiPreference" color="#28634f"/></view>
         <view wx:if="{{!isViewer}}" id="mine-volume-group" class="pref-item">
           <view class="between pref-head">
             <text class="pref-title">瓶喂快捷奶量</text>
@@ -257,7 +257,7 @@
             <switch
               id="mine-autospeak-switch"
               class="pref-switch-ctrl"
-              color="#306650"
+              color="#28634f"
               checked="{{autoSpeak}}"
               data-field="autoSpeak"
               bindchange="toggleAutoSpeak"

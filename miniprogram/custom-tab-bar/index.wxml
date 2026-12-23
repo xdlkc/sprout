@@ -5,6 +5,7 @@
     class="tab {{item.page === 'quick' ? 'fab' : ''}} {{selected === index ? 'active' : ''}}"
     data-page="{{item.page}}"
     aria-label="{{item.label}}"
+    aria-current="{{selected === index ? 'page' : 'false'}}"
     bindtap="tap"
   >
     <view class="tab-mark">

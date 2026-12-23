@@ -19,7 +19,7 @@ const labels = {
   appointment: '产检'
 }
 const babyTypes = { breast: '喂养', bottle: '喂养', pee: '尿布', poop: '尿布', sleep: '睡眠', moment: '手记' }
-const colors = ['#3f785c', '#628aa6', '#d69353', '#937daa', '#be6f6d']
+const colors = ['var(--plot-clay)', 'var(--plot-blue)', 'var(--plot-violet)', 'var(--plot-green)', 'var(--plot-rose)']
 function index(b, entries) {
   const byDay = {}
   const add = (day, row) => (byDay[day] ||= []).push(row)

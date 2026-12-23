@@ -34,6 +34,8 @@
 
 点月亮按钮或在「我的 → 偏好 → 夜间模式」切换配色。选择只保存在这台设备，重启后保留，不影响家人。芽芽有多个可用档案时，点当前名字即可切换。
 
+底栏当前页的图标带实心底，日历选中日的活动点会变亮。夜间查看吸奶汇总、喂养预测和空相册时，信息区会跟随页面切换为深色。[查看夜间配色对照](./docs/design/screens/compare.jpg)
+
 ### 2. 配置云同步与上传
 
 1. **小程序客户端。** 在 Git 忽略的 `miniprogram/config.local.js` 中填写 `envId`、已加入微信合法域名的网关地址 `baseUrl`（`https://<your-env-id>.api.tcloudbasegateway.com`）及 CloudBase 匿名公开密钥 `publishableKey`。存储桶默认为 `anxinya`，`cloudRunService` 默认为 `anxinya-harness`。留空 `wxProviderId` 会自动使用当前小程序的 AppID。可按版本覆盖部分字段，例如 `module.exports.envVersions = { trial: { cloudRunService: 'sprout-trial' } }`。客户端根据 `wx.getAccountInfoSync().miniProgram.envVersion` 选择开发版 `develop`、体验版 `trial` 或正式版 `release`。[客户端配置模板](./miniprogram/config.example.js)
@@ -229,7 +231,7 @@ Node 测试使用模拟网关。静态校验会在已安装独立 WCC/WCSC 编�
 ├── miniprogram/                   # 小程序客户端发布源码目录（小于 2 MiB）
 │   ├── app.js                     # 应用生命周期、分享家庭码捕获与云存储启动引导
 │   ├── app.json                   # WebView 渲染器、页面路由、全局组件与自定义 tabBar 配置
-│   ├── app.wxss                   # 鼠尾草绿与暖米色视觉变量及长辈大字模式样式
+│   ├── app.wxss                   # 全局样式、日夜配色引入与长辈大字模式样式
 │   ├── custom-tab-bar/            # 五槽对称底栏（今天 · 记录 ·「＋」· 家庭 · 我的）
 │   ├── assets/                    # 本地矢量插画与示例 WebP 图片资源
 │   ├── components/                # calendar-picker、date-field、baby-header、bottom-sheet 及手记录入组件

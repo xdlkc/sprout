@@ -434,7 +434,7 @@
   padding: 10rpx 16rpx;
   border-radius: 20rpx;
   border: 1px solid var(--line);
-  background: rgba(242, 248, 243, 0.92);
+  background: var(--sage);
   color: var(--green);
   font-size: var(--small);
   text-align: left;
@@ -507,27 +507,29 @@
 .forecast-line-more { margin-left: auto; color: var(--muted); font-size: var(--text); }
 .quick-section { position:relative; margin-top:30rpx; }
 .primary-tiles { grid-template-columns:repeat(2,minmax(0,1fr)); gap:16rpx; margin-top:18rpx; }
-.care-tile { display:flex; align-items:stretch; border:none; box-shadow:none; border-radius:var(--radius); }
-.care-breast { background:var(--peach); }
-.care-bottle { background:var(--sage); }
-.care-diaper { background:var(--wheat); }
-.care-sleep { background:var(--lilac); }
+.care-tile {
+  display:flex; align-items:stretch; background:var(--card);
+  border:1px solid var(--line); box-shadow:none; border-radius:var(--radius);
+}
+.care-breast .tile-art { background:var(--peach); }
+.care-bottle .tile-art { background:var(--sage); }
+.care-diaper .tile-art { background:var(--wheat); }
+.care-sleep .tile-art { background:var(--lilac); }
 .care-tile .tile-main {
   display:grid; grid-template-columns:76rpx auto; align-content:center; align-items:center;
   justify-content:start; flex:1; column-gap:12rpx; row-gap:0; padding:12rpx 0 12rpx 16rpx;
   font-size:var(--text); text-align:left; min-height:144rpx;
 }
-.care-tile .tile-art { width:76rpx; height:76rpx; }
-.care-diaper .tile-art { width:62rpx; margin-left:8rpx; }
+.care-tile .tile-art { width:76rpx; height:76rpx; padding:7rpx; border-radius:50%; }
+.care-diaper .tile-art { padding:12rpx; }
 .fast-volume { display:block; font-size:var(--tiny); font-weight:500; color:var(--muted); }
 .micro {
   display:flex; flex-direction:column; align-items:center; justify-content:center;
   min-width:44px; padding:0 14rpx; min-height:44px; flex:none;
 }
 .elder .micro { padding:0 6rpx; }
-.night .care-diaper .tile-art { filter:brightness(1.8); }
-.micro image { background:var(--card); border-radius:50%; width:56rpx; height:56rpx; padding:10rpx; }
-.night .micro image { filter:brightness(1.7); }
+.night .care-diaper .tile-art { filter:none; }
+.micro image { background:var(--sage); border-radius:50%; width:56rpx; height:56rpx; padding:10rpx; }
 .care-tile:active { opacity:.8; }
 .tile-more { position:absolute; top:-12rpx; right:0; }
 .tile-more .tile-main { min-height:44px; font-size:var(--small); color:var(--green); padding:0 8rpx; }
@@ -593,7 +595,7 @@
   place-items: center;
   width: 68rpx;
   height: 68rpx;
-  border: 1px solid var(--line);
+  border: 1px solid var(--accent);
   border-radius: 50%;
   background: var(--card);
   color: var(--clay);
@@ -613,7 +615,7 @@
   justify-content: center;
   gap: 10rpx;
   min-height: 210rpx;
-  border: 1px solid rgba(100, 115, 83, 0.18);
+  border: 1px solid var(--line);
   border-radius: 28rpx;
   font-size: var(--text);
   font-weight: 700;

@@ -70,7 +70,7 @@
     <view class="progress">
       <view
         class="progress-fill"
-        style="width:{{item.percent}}%;background:{{item.lowStock ? '#c87a53' : item.cat === '奶粉' ? '#cf916c' : '#709478'}}"
+        style="width:{{item.percent}}%;background:{{item.lowStock ? 'var(--alert)' : item.cat === '奶粉' ? 'var(--plot-clay)' : 'var(--column)'}}"
       ></view>
     </view>
     <view class="actions item-actions">

@@ -272,7 +272,7 @@
   line-height: 1.5;
 }
 .highlight-dot {
-  background: #709478;
+  background: var(--column);
   margin-top: 13rpx;
   flex-shrink: 0;
 }

@@ -211,7 +211,7 @@
       <text>{{itemDraftConsumable ? '已开封' : '在用（已启用）'}}</text>
       <switch
         checked="{{itemDraft.opened}}"
-        color="#306650"
+        color="#28634f"
         data-field="opened"
         bindchange="itemField"
       />

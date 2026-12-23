@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Changed
+
+- Use warm off-white pages, white cards and neutral text in daylight. Quick-log icons retain their category colors and the current tab has a filled marker in both themes.
+- Strengthen the contrast of trend columns, growth curves and calendar dots, including on selected dates.
+
+### Fixed
+
+- Keep the pumping summary, feeding forecasts and the empty album readable at night by matching their backgrounds to the active theme.
+
 ## [1.5.19] - 2026-12-24
 
 ### Added

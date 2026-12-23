@@ -16,7 +16,7 @@
   <block wx:if="{{pregnant || !quickVoice}}">
     <view class="care-grid">
       <button wx:for="{{grid}}" wx:key="kind" data-kind="{{item.kind}}" data-day="{{quickDay}}" bindtap="careForm">
-        <image src="{{item.image}}" style="background:{{item.tone}}"/>{{item.kind === 'visit' ? '产检' : item.label}}
+        <image src="{{night && item.nightImage || item.image}}" style="background:{{item.tone}}"/>{{item.kind === 'visit' ? '产检' : item.label}}
       </button>
     </view>
     <button wx:if="{{canAsk}}" class="secondary full" bindtap="quickAgent">问芽芽 · 一句话记多件事</button>
@@ -58,7 +58,7 @@
 <block wx:elif="{{sheet === 'profile'}}">
   <label wx:if="{{profileDraft.demo}}" class="between demo-choice">
     <text>清空示例记录，作为我的真实宝宝开始记录</text>
-    <switch checked="{{profileDraft.clearDemo}}" color="#306650" data-field="clearDemo" bindchange="profileField" />
+    <switch checked="{{profileDraft.clearDemo}}" color="#28634f" data-field="clearDemo" bindchange="profileField" />
   </label>
   <block wx:if="{{firstBaby}}">
     <date-field label="出生日期" end="{{today}}" value="{{profileDraft.birth}}" data-field="birth" bind:change="profileField"/>

@@ -62,7 +62,8 @@ function tiles(types) {
       kind,
       label: labels[kind],
       image: icons[kind] ? icon(icons[kind]) : art(key),
-      tone: tones[key] || ['#faf1de', '#faeae1', '#e8f0e1', '#e3eef4', '#f0ebf5'][i % 5]
+      nightImage: icons[kind] ? icon(icons[kind], '#f3efe8') : '',
+      tone: tones[key] || ['var(--wheat)', 'var(--peach)', 'var(--sage)', 'var(--sky)', 'var(--lilac)'][i % 5]
     }
   })
 }

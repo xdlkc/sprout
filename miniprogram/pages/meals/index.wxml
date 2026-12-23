@@ -141,7 +141,7 @@
           <button wx:for="{{macros}}" wx:key="name" data-index="{{index}}" bindtap="macroTap">
             <view
               class="ring"
-              style="background:conic-gradient({{item.color}} {{item.percent}}%,#e9eddf 0)"
+              style="background:conic-gradient({{item.color}} {{item.percent}}%,var(--wash) 0)"
             >
               <view class="digit">{{item.total}}</view>
             </view>

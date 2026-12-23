@@ -25,7 +25,7 @@ const tools = {
   mic: icon('mic'),
   micActive: icon('mic', '#294f3c'),
   keyboard: icon('keyboard'),
-  volume: icon('volume', '#306650'),
+  volume: icon('volume', '#28634f'),
   wave: icon('wave', '#814936'),
   stop: icon('stop', '#814936'),
   history: icon('clock'),
