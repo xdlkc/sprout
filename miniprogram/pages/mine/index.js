@@ -8,10 +8,10 @@ const media = require('../../utils/media')
 const { getVersionInfo } = require('../../utils/version')
 
 const HIGHLIGHTS = [
-  '孕期和宝宝可分别建档，确认出生后保留相册、物品和待产包',
-  '用月历、周历补记和查看趋势，产检原件与就诊问题仅本人可见',
-  '家人可分工、交班和准备待产包，换尿布可关联库存',
-  '芽芽支持逐项改量和确认，按相同截止时间比较两天的瓶喂量'
+  '首页显示上次喂养间隔，点月亮即可切换夜间模式',
+  '孕周、产检和日常记录放在一起，快速记录可按类型或语音填写',
+  '饮食与运动支持拍照、改份量和看趋势，个人记录仅自己可见',
+  '芽芽可切换档案，新增 Kimi 和 MiniMax 图文模型'
 ]
 
 const VOLUME_OPTIONS = ws.volumes.map((ml) => ({ ml, label: ml + ' ml' }))

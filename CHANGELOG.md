@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.5.19] - 2026-12-24
+
 ### Added
 
 - Switch to a device-local night palette from the header or Preferences. The last-feed summary links to bottle or nursing trends and handles midnight, future entries and pumping separately.
