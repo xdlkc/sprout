@@ -79,7 +79,7 @@ BEGIN
         OR (prior.body->>'status'='archived' AND (prior.body->>'babyId' IS DISTINCT FROM op->>'babyId' OR op->>'status'<>'archived'))
       THEN RAISE insufficient_privilege; END IF;
       IF op->>'status'='archived' AND NOT EXISTS(SELECT FROM jsonb_array_elements(snap->'babies')
-        WHERE value->>'id'=op->>'babyId' AND value->>'pregnancyId'=dest AND value->>'birth' <= (now() AT TIME ZONE 'Asia/Shanghai')::date::text)
+        WHERE value->>'id'=op->>'babyId' AND value->>'id'='born-' || dest AND value->>'pregnancyId'=dest AND value->>'birth' <= (now() AT TIME ZONE 'Asia/Shanghai')::date::text)
       THEN RAISE insufficient_privilege; END IF;
     ELSIF child IS NULL AND (subject.id IS NULL OR (typ NOT IN ('task','pack') AND subject.owner_id<>actor)) THEN
       RAISE insufficient_privilege;
@@ -166,6 +166,19 @@ BEGIN
   END IF;
   IF act='saveFamilySnapshot' AND snap IS NOT NULL THEN
     SELECT f.snapshot INTO old_snap FROM public.anxinya_families f WHERE f.family_code=code FOR UPDATE;
+    -- Legacy clients may edit a child but cannot replace the pregnancy link.
+    IF EXISTS (
+      SELECT FROM jsonb_array_elements(old_snap->'babies') b
+      JOIN jsonb_array_elements(snap->'babies') n ON n->>'id'=b->>'id'
+      WHERE b ? 'pregnancyId' AND b->>'pregnancyId' IS DISTINCT FROM n->>'pregnancyId'
+    ) THEN RAISE insufficient_privilege; END IF;
+    IF EXISTS (
+      SELECT FROM jsonb_array_elements(snap->'babies') b
+      WHERE b ? 'pregnancyId' AND (b->>'id' IS DISTINCT FROM 'born-' || (b->>'pregnancyId')
+        OR (NOT EXISTS(SELECT FROM jsonb_array_elements(old_snap->'babies') old WHERE old->>'id'=b->>'id')
+          AND (NOT enabled OR NOT EXISTS(SELECT FROM jsonb_array_elements(req->'careOps') op
+            WHERE op->>'kind'='pregnancy' AND op->>'id'=b->>'pregnancyId' AND op->>'status'='archived' AND op->>'babyId'=b->>'id'))))
+    ) THEN RAISE insufficient_privilege; END IF;
     IF old_snap ? 'resources' AND (NOT enabled OR NOT snap ? 'resources') THEN
       snap := snap || jsonb_build_object('resources',old_snap->'resources');
       req := jsonb_set(req,'{snapshot}',snap);

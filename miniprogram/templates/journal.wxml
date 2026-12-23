@@ -59,6 +59,12 @@
       男宝
     </button>
   </view>
+  <block wx:if="{{profileDraft.pregnancyId}}">
+    <text class="field-label">出生体重（g）</text>
+    <input class="field" type="number" value="{{profileDraft.birthGrams}}" data-field="birthGrams" bindinput="profileField" />
+    <text class="field-label">出生时间</text>
+    <input class="field" value="{{profileDraft.birthTime}}" maxlength="5" data-field="birthTime" bindinput="profileField"/>
+  </block>
   <date-field label="出生日期" end="{{today}}" value="{{profileDraft.birth}}" data-field="birth"
     journal="{{!!profileDraft.id}}" profile="{{profileDraft.id}}" bind:change="profileField" />
   <number-control

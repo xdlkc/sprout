@@ -1,3 +1,4 @@
+<button wx:if="{{careConflicts.length}}" class="care-line" bindtap="ackConflict">家人已更新同一项内容，已显示同步结果。点此核对 ›</button>
 <view class="journey-top">
   <button wx:if="{{source}}" class="tool" bindtap="careBack">‹ 返回</button>
   <button wx:else class="journey-phase" bindtap="openProfiles">{{phase}}⌄</button>

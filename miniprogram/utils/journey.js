@@ -33,6 +33,7 @@ function view(page, b, day, tab) {
   const age = p ? care.gestation(p.due,day) : { label:'出生 ' + days(b.birth,day) + ' 天', countdown:last ? '上次喂养 ' + timeKey(last.at) : '记下宝宝的第一笔照护' }
   return {
     ...(tab === 1 ? calendar.view(b,c,page.data,entries,section) : {}),
+    pregnancyLink:b.pregnancyId || '', birthGrams:b.birthGrams || '', birthTime:b.birthTime || '',
     visits:p ? visits.list() : [], todayVisits:p ? visits.list().filter(v => v.day === day) : [],
     ...collab.summary(c,page.data.taskFilter), hasBag:Boolean(b.pregnancyId),
     diaperItems:b.items.filter(i => i.cat === '纸尿裤' && !i.deleted), diaperItem:b.diaperItem || '',
@@ -76,6 +77,13 @@ function consume(page, c) {
   apply(page,dest)
 }
 const methods = {
+  ackConflict() {
+    const rows = family.careState().rows
+    const text = this.data.careConflicts.map(v => rows.find(r => r.id === v.id)).filter(Boolean)
+      .map(r => [r.name,r.birth,r.due,r.title,r.day,r.time,r.place,r.text].filter(Boolean).join(' · ')).join('\n')
+    wx.showModal({title:'请核对已同步的内容',content:text || '请刷新后查看',confirmText:'已核对',
+      success:({confirm}) => { if (confirm) this.run(() => family.changeCare({dismiss:true})) }})
+  },
   onPageScroll(e) { this._scroll = e.scrollTop },
   careGo(e) {
     const dest = e.currentTarget.dataset
@@ -98,6 +106,13 @@ const methods = {
   familyStory() {
     if (this.data.changed) return media.toast('请先保存或放弃私人草稿')
     this.openLog('moment',{},'',this.data.form.day)
+  },
+  beginBirth() {
+    const c = care.current()
+    if (!c.pregnancy || !c.owner || c.pregnancy.babyId) return media.toast('请核对已关联的宝宝档案')
+    this.showSheet('care','宝宝出生啦',{ changed:false, formError:'', form:{ kind:'birth', key:c.key, stamp:c.pregnancy.stamp,
+      pregnancyId:c.id, day:dateKey(), time:'', name:c.name, sex:'girls', delivery:'顺产',
+      gest:Math.min(42,Math.max(22,care.gestation(c.pregnancy.due).weeks)) } })
   },
   async chooseOriginal() {
     const key = this.data.form.key
@@ -242,6 +257,13 @@ const methods = {
     try {
       if (d.key !== care.current().key) throw Error('档案已切换，请重新填写')
       if (this.data.careTimer && !this.data.careTimer.end) throw Error('请先结束计时')
+      if (d.kind === 'birth') {
+        care.birth(d)
+        this.closeSheet()
+        this.refresh()
+        getApp().globalData.day = d.day
+        return this.goSection({ page:'home', section:'宝宝', day:d.day })
+      }
       if (d.kind === 'visit') visits.save(d)
       else if (d.kind === 'task') collab.task(d)
       else if (d.kind === 'vaccine') {

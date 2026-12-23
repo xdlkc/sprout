@@ -165,7 +165,7 @@ Page({
   },
   refresh() {
     try {
-      const state = store.load(), b = store.target(state), space = family.info(), me = space.member
+      const state = store.load(), b = store.album(state), space = family.info(), me = space.member
       const viewMode = state.viewMode || 'caregiver'
       const isViewer = viewMode === 'viewer'
       const scope = space.familyCode + '/' + me.id + '/' + b.id
@@ -222,7 +222,7 @@ Page({
   },
   assertCanManage(id) {
     if (!id) return true
-    const state = store.load(), b = store.target(state), space = family.info()
+    const state = store.load(), b = store.album(state), space = family.info()
     const isViewer = (state.viewMode || 'caregiver') === 'viewer'
     const row = b.records.find((r) => r.id === id && r.type === 'moment')
     if (row && !canManageMoment(row, space.member, isViewer)) {
@@ -240,7 +240,7 @@ Page({
   openDetail(idOrEvent) {
     const id = typeof idOrEvent === 'string' ? idOrEvent : idOrEvent?.currentTarget?.dataset?.id
     if (!id) return
-    const state = store.load(), b = store.target(state), me = family.info().member
+    const state = store.load(), b = store.album(state), me = family.info().member
     const isViewer = (state.viewMode || 'caregiver') === 'viewer'
     const row = b.records.find((r) => r.id === id && r.type === 'moment')
     if (!row) return media.toast('这条成长记录已不存在')
@@ -274,7 +274,7 @@ Page({
     this.syncBar()
   },
   openForm(id = '') {
-    const state = store.load(), b = store.target(state), me = family.info().member
+    const state = store.load(), b = store.album(state), me = family.info().member
     const isViewer = (state.viewMode || 'caregiver') === 'viewer'
     const row = b.records.find((r) => r.id === id && r.type === 'moment')
     if (id && !row) return media.toast('这条成长记录已不存在')
@@ -509,7 +509,7 @@ Page({
     const cid = e.currentTarget.dataset.cid
     if (!cid) return
     if (this.data.playingComment === cid) return this.stopCommentAudio()
-    const comment = store.target()?.comments?.[cid]
+    const comment = store.album()?.comments?.[cid]
     if (!comment?.audio) return media.toast('这条留言已不存在')
     if (family.mediaSource(comment.audio).startsWith('cloud://')) {
       if (family.needsMediaSync()) family.sync()
@@ -532,7 +532,7 @@ Page({
     } catch (err) { media.toast(err.message) }
   },
   checkTarget() {
-    if (this._scope === family.info().familyCode + '/' + family.info().member.id + '/' + store.target().id) return true
+    if (this._scope === family.info().familyCode + '/' + family.info().member.id + '/' + store.album().id) return true
     this.refresh()
     media.toast('宝宝档案已切换，请重新打开记录')
     return false

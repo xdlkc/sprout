@@ -360,6 +360,16 @@ function accept(reply, localCode, sent, acknowledged) {
   // Upload paths in unchanged rows have the same version as their local file. Prefer the cloud copy.
   if (sent && local) local = withUploadedPaths(local, sent.files)
   const snapshot = local ? ws.mergeFamily(reply.snapshot, local) : reply.snapshot
+  if (reply.careConflict) {
+    const conflicts = reply.care?.find(r => r.id === reply.careConflict)
+    if (conflicts?.kind === 'pregnancy') {
+      const child = 'born-' + conflicts.id
+      const remote = reply.snapshot.babies.find(b => b.id === child)
+      if (!remote) snapshot.babies = snapshot.babies.filter(b => b.id !== child)
+      else snapshot.babies = snapshot.babies.map(b => b.id === child ? { ...b, name:remote.name, birth:remote.birth,
+        birthGrams:remote.birthGrams, birthTime:remote.birthTime, sex:remote.sex, gest:remote.gest, delivery:remote.delivery } : b)
+    }
+  }
   const expiresAt = reply.mediaUrlsExpireAt || Date.now() + 50 * 60 * 1000
   const urls = { ...space.mediaUrls }
   for (const [path, url] of Object.entries(reply.mediaUrls || {})) {

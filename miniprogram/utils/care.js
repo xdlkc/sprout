@@ -1,5 +1,5 @@
 const family = require('./family')
-const { uid } = require('./seed')
+const { uid, profile } = require('./seed')
 const { dateKey, epoch, validDay, shift, days } = require('./date')
 
 function pregnancies() {
@@ -45,6 +45,33 @@ function rows(kind) {
   const { id, actor } = current()
   return family.careState().rows.filter(r => r.target === id && r.kind !== 'pregnancy' && (!kind || r.kind === kind))
     .map(r => ({ ...r, mine:r.owner === actor }))
+}
+function birth(d) {
+  const c = current()
+  const p = pregnancies().find(r => r.id === d.pregnancyId)
+  if (!p || p.owner !== c.actor) throw Error('请由本人确认出生')
+  if (p.babyId) {
+    if (!family.load().babies.some(b => b.id === p.babyId)) throw Error('关联档案已删除，请核对档案')
+    return p.babyId
+  }
+  if (p.id !== c.id || d.stamp !== p.stamp) throw Error('档案已变化，请核对后重试')
+  if (!validDay(d.day) || d.day > dateKey()) throw Error('出生日期不能晚于今天')
+  if (d.time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(d.time)) throw Error('请核对出生时间')
+  const grams = d.grams === '' || d.grams == null ? null : positive(d.grams)
+  if (grams && !Number.isInteger(grams)) throw Error('请用整数克填写出生体重')
+  const gest = Number(d.gest || 40)
+  if (gest < 22 || gest > 42 || !Number.isFinite(gest)) throw Error('请核对出生孕周')
+  const id = 'born-'+p.id
+  family.changeCare({ target:id, edits:[{ ...p, status:'archived', babyId:id, birth:d.day }] }, s => {
+    if (s.babies.some(b => b.id === id || b.pregnancyId === p.id)) throw Error('已关联宝宝，请核对档案')
+    const journal = s.resources.find(r => r.id === p.id)
+    const baby = profile({ id, pregnancyId:p.id, name:(d.name || '').trim().slice(0,16) || p.name, birth:d.day,
+      birthTime:d.time || '', birthGrams:grams, sex:d.sex === 'boys' ? 'boys' : 'girls',
+      delivery:d.delivery === '剖宫产' ? '剖宫产' : '顺产', gest, items:journal.items })
+    journal.items = []
+    s.babies.push(baby)
+  })
+  return id
 }
 function correct(due, nickname, stamp) {
   const { owner, pregnancy:p } = current()
@@ -115,4 +142,4 @@ function save(d) {
   } else commit(r)
   return r.id
 }
-module.exports = { correct, remove, timer, units, current, pregnancies, select, gestation, create, rows, save }
+module.exports = { birth, correct, remove, timer, units, current, pregnancies, select, gestation, create, rows, save }

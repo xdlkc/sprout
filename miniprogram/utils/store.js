@@ -16,10 +16,22 @@ function target(s = load()) {
   if (!b) throw Error('请重新选择档案')
   return b
 }
-function transact(update) {
+function album(s = load()) {
+  const b = target(s)
+  const archive = s.resources?.find(r => r.id === b.pregnancyId)
+  if (!archive) return b
+  return { ...b, records:[...b.records,...archive.records], reactions:{...archive.reactions,...b.reactions},
+    comments:{...archive.comments,...b.comments} }
+}
+function sourceForMoment(s, id) {
+  const b = target(s)
+  return id && s.resources?.find(r => r.id === b.pregnancyId &&
+    (r.records.some(v => v.id === id) || r.comments?.[id])) || b
+}
+function transact(update, momentId) {
   const before = load()
   const next = JSON.parse(JSON.stringify(before))
-  const result = update(target(next), next)
+  const result = update(sourceForMoment(next,momentId), next)
   family.commit(before, next)
   return result
 }
@@ -76,6 +88,11 @@ function saveProfile(d) {
         throw Error('出生日期晚于最早记录（' + dateKey(earliest) + '），请先删除早期记录或新建宝宝档案')
     }
     if (['顺产', '剖宫产'].includes(d.delivery)) fields.delivery = d.delivery
+    if (target.pregnancyId) {
+      if (d.birthGrams != null && d.birthGrams !== '') fields.birthGrams = inventory.number(d.birthGrams,1,99999,'出生体重')
+      if (d.birthTime && !/^([01]\d|2[0-3]):[0-5]\d$/.test(d.birthTime)) throw Error('请核对出生时间')
+      if (d.birthTime != null) fields.birthTime = d.birthTime
+    }
     Object.assign(target, fields)
     if (!d.id) {
       s.babies = s.babies.filter((v) => !isOnboardingBaby(v))
@@ -156,7 +173,7 @@ function diaperStock(b, row, old) {
   if (!old && row.used) item.remaining--
 }
 function saveRecord(d, id, { proposalId, allowUnlinkedFormula = false } = {}) {
-  const current = target()
+  const current = sourceForMoment(load(),id)
   if (current.resource && d.type !== 'moment') throw Error('请先选择已出生的宝宝')
   if (proposalId && (current.records.some((r) => r.id === proposalId) ||
     load().revisions?.[current.id + '/record/' + proposalId]?.deleted)) return proposalId
@@ -173,7 +190,7 @@ function saveRecord(d, id, { proposalId, allowUnlinkedFormula = false } = {}) {
     if (old) b.records[b.records.findIndex((r) => r.id === id)] = row
     else b.records.push(row)
     return row.id
-  }))
+  },id))
 }
 function pruneRecordChildren(b, key, recordId) {
   const map = b[key], removed = []
@@ -199,7 +216,7 @@ function deleteRecord(id) {
       for (const c of pruneRecordChildren(b, 'comments', id)) files.push(...media.localAttachments(c))
     }
     return files
-  })
+  },id)
   media.discardRemoved(removed)
 }
 function assertMoment(b, recordId) {
@@ -220,7 +237,7 @@ function toggleMomentLike(recordId) {
     }
     reactions[key] = { recordId, memberId: me.id, by: me.nickname || me.role, at: Date.now() }
     return true
-  })
+  },recordId)
 }
 function addMomentComment(recordId, text) {
   return transact((b) => {
@@ -238,7 +255,7 @@ function addMomentComment(recordId, text) {
       at: Date.now()
     }
     return id
-  })
+  },recordId)
 }
 const VOICE_COMMENT_MAX_SECONDS = 60
 // Voice comments carry an audio attachment that syncs like a journal recording.
@@ -247,7 +264,7 @@ function addMomentVoiceComment(recordId, path, durationMs) {
   const ms = Number(durationMs)
   if (!(ms >= 1000)) throw Error('说话时间太短，请按住多说一会儿')
   const duration = Math.min(VOICE_COMMENT_MAX_SECONDS, Math.max(1, Math.round(ms / 1000)))
-  assertMoment(target(), recordId)
+  assertMoment(album(), recordId)
   return media.commitMedia({ audio: path }, null, (row) => transact((b) => {
     assertMoment(b, recordId)
     const me = family.info().member
@@ -262,7 +279,7 @@ function addMomentVoiceComment(recordId, path, durationMs) {
       at: Date.now()
     }
     return id
-  }))
+  },recordId))
 }
 function deleteMomentComment(commentId) {
   const removed = transact((b) => {
@@ -275,7 +292,7 @@ function deleteMomentComment(commentId) {
     delete b.comments[commentId]
     if (!Object.keys(b.comments).length) delete b.comments
     return media.localAttachments(comment)
-  })
+  },commentId)
   media.discardRemoved(removed)
 }
 function privacy(id) {
@@ -409,6 +426,7 @@ module.exports = {
   load,
   baby,
   target,
+  album,
   isOnboardingBaby,
   isOnboarding,
   transact,

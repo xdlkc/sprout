@@ -225,7 +225,7 @@ function create(tab, page) {
       }
       const isOnboardingPlaceholder = Boolean(b && b.onboarding)
       const d = b
-        ? { id, name: isOnboardingPlaceholder ? '' : b.name, birth: b.birth, gest: b.gest, sex: b.sex, delivery: b.delivery || '顺产',
+        ? { id, pregnancyId:b.pregnancyId, birthGrams:b.birthGrams, birthTime:b.birthTime, name: isOnboardingPlaceholder ? '' : b.name, birth: b.birth, gest: b.gest, sex: b.sex, delivery: b.delivery || '顺产',
             demo: Boolean(b.demo), clearDemo: Boolean(b.demo) }
         : { name: '', birth: dateKey(), gest: 40, sex: 'girls', delivery: '顺产' }
       const title = isOnboardingPlaceholder ? '录入我的宝宝' : id ? '编辑宝宝档案' : '添加宝宝'

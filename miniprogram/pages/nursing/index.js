@@ -101,7 +101,7 @@ Page({
     this._tick = setTimeout(() => {
       const time = Date.now()
       if (dateKey(time) !== this.data.today) return this.refresh()
-      const active = store.baby().timers.breast
+      const active = store.baby()?.timers.breast
       this.setData({ timer: timers.display(active, time) })
       this.scheduleTick(active, time)
     }, delay)
@@ -110,7 +110,7 @@ Page({
     clearTimeout(this._tick)
     try {
       const state = store.load(), b = store.baby(state), now = Date.now(), today = dateKey(now)
-      if (this._babyId && this._babyId !== b.id) throw Error('宝宝档案已切换，请返回重新打开')
+      if (!b || this._babyId && this._babyId !== b.id) throw Error('宝宝档案已切换，请返回重新打开')
       const query = this._query
       const row = query.id && b.records.find((r) => r.type === 'breast' && r.id === query.id)
       if (query.id && !row) throw Error('这条亲喂记录已不存在')

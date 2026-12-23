@@ -23,6 +23,8 @@
         <button class="care-line" wx:for="{{pregnancyProfiles}}" wx:key="id" data-id="{{item.id}}" bindtap="switchProfile">{{item.name}} · {{item.due}} · {{item.status === 'archived' ? '已归档' : '孕期'}}</button>
       </view>
       <button wx:if="{{section === '档案' && pregnant && owner}}" class="care-line" data-kind="due" data-edit="true" bindtap="careForm">校正预产期 · {{due}} ›</button>
+      <button wx:if="{{section === '档案' && pregnant && owner && !archived}}" class="primary full" bindtap="beginBirth">宝宝出生啦</button>
+      <view wx:if="{{section === '档案' && pregnancyLink}}" class="panel">出生 · {{birth}} {{birthTime}} {{birthGrams ? birthGrams + ' g' : ''}}</view>
       <view hidden="{{!isViewer && section !== '成员'}}" id="mine-family-section" class="card mine-card">
         <view class="between card-head">
           <view class="card-title-group">

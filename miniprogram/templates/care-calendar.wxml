@@ -46,6 +46,7 @@
 </block>
 <block wx:if="{{section === '手记'}}">
   <button wx:if="{{!pregnant || owner}}" class="primary full" data-kind="note" bindtap="careForm">＋ 写手记</button>
+  <button wx:if="{{pregnancyLink}}" class="care-line" data-id="{{pregnancyLink}}" bindtap="switchProfile">回看孕期档案 ›</button>
   <button wx:if="{{!pregnant}}" class="care-line" data-page="moments" bindtap="careGo">家庭成长相册 ›</button>
 </block>
 <block wx:if="{{section === '日历' || section === '手记'}}">
