@@ -59,8 +59,8 @@
         <block wx:if="{{insight}}">
           <text user-select class="review-detail">{{insight.text}}</text>
           <view class="review-tools">
-            <button catchtap="inspect" data-day="{{insight.day}}">{{insight.previous ? '今天' : '查看记录'}} ›</button>
-            <button wx:if="{{insight.previous}}" catchtap="inspect" data-day="{{insight.previous}}">昨天 ›</button>
+            <button catchtap="inspect" data-day="{{insight.day}}">{{insight.previous ? '当日' : '查看记录'}} ›</button>
+            <button wx:if="{{insight.previous}}" catchtap="inspect" data-day="{{insight.previous}}">前一天 ›</button>
             <button wx:if="{{insight.mode === 'handoff'}}" catchtap="inspect" data-mode="handoff">编辑交班草稿</button>
             <button wx:if="{{insight.mode === 'summary'}}" catchtap="inspect" data-mode="copy">复制摘要</button>
           </view>
@@ -110,7 +110,7 @@
           </view>
           <view wx:for="{{msg.actions}}" wx:key="id" wx:for-item="action" wx:for-index="ai" class="journal-card">
             <view class="card-head"><image src="{{cardIcons[action.type]}}" mode="aspectFit" />
-              <view><text class="card-title">{{action.title}}</text><text class="card-date">{{action.day}} · {{action.time}}</text></view></view>
+              <view><text class="card-title">{{action.title}}</text><text class="card-date">{{action.type === 'report' && !action.fields.day ? '检查日待核对' : action.day + ' · ' + action.time}}</text></view></view>
             <text class="card-detail" user-select>{{action.detail}}</text>
             <button wx:if="{{action.type === 'report'}}" class="save-card" catchtap="inspect" data-mode="report" data-message="{{mi}}" data-card="{{ai}}">核对并归档 {{action.fields.followDay ? '· 建议复诊 '+action.fields.followDay : ''}}</button>
             <view wx:elif="{{!action.committed}}" class="review-tools">

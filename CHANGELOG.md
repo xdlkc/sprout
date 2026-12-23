@@ -4,6 +4,21 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Pregnancy profiles can coexist with children. A confirmed birth links one newborn to the archived pregnancy while retaining the family, album, supplies and packing progress.
+- Add monthly and weekly records, gestational weeks, personal measurements, timers, visit checklists, private reports, follow-ups, family tasks and editable handoffs.
+- Link diaper stock to actual changes. Review Yaya suggestions individually, edit measurements and compare bottle totals at the same daily cutoff.
+
+### Changed
+
+- Caregivers navigate Today, Records, Family and Mine with quick entry in place. Viewer navigation, existing journal tools, feeding timers, six meals, growth and vaccine records remain available.
+- Apply the two dated 20261223 PostgreSQL migrations in order before deploying the updated harness and client. Existing baby IDs and shared snapshots are retained.
+
+### Security
+
+- Separate member-only rows, report originals and scoped assistant sessions from shared snapshots and family recall. Original reads require a single-use owner ticket. Older chats without verified ownership stay hidden.
+
 ## [1.5.17] - 2026-12-08
 
 ### Added

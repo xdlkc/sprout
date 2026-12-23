@@ -227,6 +227,10 @@ function pendingStatus(space) {
     if (typeof path !== 'string' || !path.trim() || path.startsWith('/assets/')) return
     if (!path.startsWith('cloud://') || (space.files?.[path] && path.split('/')[2] !== cloud.defaultEnv())) files.add(space.files?.[path] || path)
   })
+  const actor = space.profiles?.[dir.identity]?.id
+  for (const op of ledger.outgoing(space,actor)) {
+    if (op.photo && !op.photo.startsWith('cloud://')) files.add(op.photo)
+  }
   return {
     pendingDirty: Boolean(space.dirty || space.joinLockedPending || space.profiles[dir.identity]?.pending || (dir.identity === settings.device && space.localMember && space.profiles[space.localMember]?.pending)),
     pendingMediaCount: files.size
@@ -618,6 +622,7 @@ async function synchronize() {
     if (!s.linked && isOnboardingSpace(s)) continue
     // Reserve an offline workspace before uploading media. A collision receives a different code.
     if (!s.linked) {
+      if (s.care?.rows?.length && !isWechatOpenid(boot.openid)) throw Error('请通过微信确认本人再同步档案')
       const pendingJoinLock = Boolean(s.joinLockedPending)
       reply = await memberCall('createFamily', {
         familyCode: code,
@@ -627,8 +632,9 @@ async function synchronize() {
         ...(s.joinLocked ? { joinLocked: true } : {}),
         snapshot: {
           ...(s.snapshot.resources?.length ? { resources: s.snapshot.resources.map(({ id, name }) => ({ id, name, resource: true })) } : {}),
-          babies: s.snapshot.babies.map(({ id, name, birth, gest, sex, stage, delivery }) => ({
+          babies: s.snapshot.babies.map(({ id, name, birth, gest, sex, stage, delivery, pregnancyId }) => ({
             id,
+            ...(pregnancyId ? { pregnancyId } : {}),
             name,
             birth,
             gest,

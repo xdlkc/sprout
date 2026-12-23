@@ -260,6 +260,7 @@
       <block wx:if="{{sheet === 'stat'}}">
         <view class="between">
           <text class="muted">{{dateLabel}}</text>
+          <button class="tool" data-page="trends" data-section="趋势" data-metric="{{statIndex === 0 ? '瓶喂' : statIndex === 1 ? '亲喂' : statIndex === 2 ? '尿布' : '睡眠'}}" bindtap="careGo">看趋势 ›</button>
           <text class="badge">{{detailRows.length}} 条记录</text>
         </view>
         <view wx:if="{{statIndex === 0}}" class="panel milk-split-card">

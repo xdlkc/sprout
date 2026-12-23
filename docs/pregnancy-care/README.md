@@ -1,6 +1,6 @@
 # 安芽记 · 从孕期到育儿期
 
-**设计提案，待实现。** 本目录以 [v1.5.17 对应的代码](https://github.com/xdlkc/sprout/tree/dec9e384ac8f21f88a06c5b3c7eea06ece1b4c71) 为起点。家人从准备第一次产检开始共用一个家庭。妈妈确认出生后，原有成员和物品继续使用，宝宝从出生当天开始记第一笔，妈妈仍能回看自己的孕期档案。
+**设计与验收基线** · [查看分项执行记录](verification.md)。 本目录以 [v1.5.17 对应的代码](https://github.com/xdlkc/sprout/tree/dec9e384ac8f21f88a06c5b3c7eea06ece1b4c71) 为起点。家人从准备第一次产检开始共用一个家庭。妈妈确认出生后，原有成员和物品继续使用，宝宝从出生当天开始记第一笔，妈妈仍能回看自己的孕期档案。
 
 [交互原型](prototype/index.html) · [逐屏交互](interaction.md) · [实现顺序和数据边界](implementation.md) · [验收用例](acceptance.md) · [测试数据](fixtures.json)
 
@@ -37,13 +37,9 @@
 | 家庭 | 陪诊任务、待产包、饮食、相册 | 分工与交班、库存、月子餐、相册 | 核对清单、识餐、交班草稿 |
 | 我的 | 预产期与出生确认、成员、偏好 | 出生资料与孕期档案、成员、偏好 | 数据引用范围、历史、关闭入口 |
 
-## 接手开发
+## 实现与验证
 
-先读 [任务表](implementation.md#任务表) 找到依赖，按任务编号取对应的 [交互](interaction.md) 和 [用例](acceptance.md)。首个可合入的切片是 **T01**，先锁住已有家庭的升级行为和隐私边界。示例 HTML 是评审成品，微信端继续用原生 WXML、WXSS 和 JS。无需将浏览器外框、React 或示例数据放入小程序。
-
-可直接给实现 Agent 下面这段任务说明，后续替换任务编号即可。
-
-> 在 xdlkc/sprout 读取 AGENTS.md 与 docs/pregnancy-care/README.md，按 implementation.md 完成 T01。先对照当前主干核对依赖和现有测试，补充对应的失败用例，再实现这一项。按 acceptance.md 报告用例编号、代码位置、实测结果与尚未验证的场景。不要用演示开关模拟鉴权，也不要将示例数据写进真实家庭。
+[任务表](implementation.md#任务表) 记录 T01–T09 的依赖和数据边界。[分项执行记录](verification.md) 对照 [验收用例](acceptance.md) 列出自动化结果、数据库检查及真机待测项。演示数据只用于原型和测试。产品使用原生小程序组件和真实家庭档案。
 
 ## 六张交互图
 

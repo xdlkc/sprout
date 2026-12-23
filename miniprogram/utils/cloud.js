@@ -243,7 +243,7 @@ const HARNESS_PATHS = [
   '/api/v1/speech/tts'
 ]
 
-async function prepareHarnessCall(operation) {
+async function prepareHarnessCall(operation, assistant = true) {
   // family.js also uses the journal gateway; resolve it after module initialization.
   const family = require('./family'), config = pgConfig
   const initial = family.info()
@@ -261,7 +261,7 @@ async function prepareHarnessCall(operation) {
     if (family.wechatSubject() !== subject || family.info().familyCode !== selected.familyCode) throw Error('家庭已切换，请重新发送')
     const current = require('./care').current()
     if (target.id !== current.id || target.stage !== current.stage || target.prefs.scope !== current.prefs.scope ||
-      current.prefs.ai === false || (current.actor !== target.actor && !target.actor.startsWith('local-'))) throw Error('档案或授权已更改')
+      (assistant && (current.prefs.ai === false || !family.isAiEnabled())) || (current.actor !== target.actor && !target.actor.startsWith('local-'))) throw Error('档案或授权已更改')
     checkPgEnvironment(config)
   }
   return { family, config, selected, subject, checkFamily }
@@ -313,7 +313,7 @@ function mapHarnessStatusError(reply, path, family, familyCode) {
 
 async function callHarness(path, { method = 'POST', data = {}, operation } = {}) {
   if (!pgConfig || !HARNESS_PATHS.includes(path)) throw Error('智能助手服务暂未连接，请稍后再试')
-  const { family, config, selected, subject, checkFamily } = await prepareHarnessCall(operation)
+  const { family, config, selected, subject, checkFamily } = await prepareHarnessCall(operation, !path.startsWith('/api/v1/inventory/'))
   let retriedColdStart = false
   let chunked = Boolean(operation && path.endsWith('/stream') && canStreamHarness(config))
   async function send(options, timeout) {
@@ -732,9 +732,12 @@ async function callPg(action, data = {}, openid) {
       const state = await pgRpc('getFamilyState', { familyCode: data.familyCode }, openid)
       return withMediaUrls(state)
     }
-    const careOps = await originals(data.familyCode,data.careOps || [],openid)
     let state = await pgRpc('getFamilyState', { familyCode: data.familyCode }, openid)
+    if (data.careOps?.length && !Array.isArray(state.care)) throw Error('需要支持个人档案的云端与本人身份')
+    const ops = await originals(data.familyCode,data.careOps || [],openid)
     for (let attempt = 0; attempt < 8; attempt++) {
+      // A previously visible shared task may have been withdrawn while offline.
+      const careOps = ops.filter(r => !r.rev || state.care.some(v => v.id === r.id))
       const merged = ws.mergeFamily(state.snapshot, data.snapshot)
       const saved = await pgRpc('saveFamilySnapshot', {
         familyCode: data.familyCode,
@@ -743,7 +746,7 @@ async function callPg(action, data = {}, openid) {
         snapshot: merged
       }, openid)
       if (!saved.conflict) return withMediaUrls(saved)
-      state = saved
+      state = ops.length ? await pgRpc('getFamilyState', { familyCode:data.familyCode },openid) : saved
     }
     throw Error('云端同步繁忙，请稍后重试')
   }

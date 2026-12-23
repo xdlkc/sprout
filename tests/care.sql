@@ -10,6 +10,8 @@ DECLARE
   r jsonb; actor text;
 BEGIN
   PERFORM set_config('request.jwt.claims','{"role":"authenticated","sub":"m1"}',true);
+  r := public.anxinya_rpc('{"action":"bootstrap","careVersion":1}');
+  ASSERT r->>'activeFamilyCode'='' AND r->>'openid'='m1',r::text;
   r := public.anxinya_rpc(f || jsonb_build_object('action','createFamily','snapshot',snap,'careOps',ops));
   ASSERT r->>'familyCode'='ABCD2345' AND jsonb_array_length(r->'care')=2, r::text;
   ASSERT r->>'snapshot' NOT LIKE '%privateSentinel%';
@@ -58,5 +60,31 @@ BEGIN
   ASSERT r#>>'{error,code}'='FAMILY_FORBIDDEN',r::text;
   r := public.anxinya_family_agent_rpc(req || '{"action":"loadDialog","personal":false}');
   ASSERT r->'messages'='[]'::jsonb AND r::text NOT LIKE '%privateSentinel%',r::text;
+END $$;
+-- A stale device must not create a second birth or overwrite the winner.
+DO $$
+DECLARE
+  req jsonb := '{"action":"saveFamilySnapshot","careVersion":1,"familyCode":"ABCD2345"}';
+  snap jsonb := '{"resources":[{"id":"p1","resource":true}],"babies":[{"id":"born-p1","pregnancyId":"p1","birth":"2025-01-01","name":"first"}]}';
+  archive jsonb := '{"kind":"pregnancy","id":"p1","target":"p1","audience":"all","status":"archived","stamp":"winner","rev":1,"babyId":"born-p1","due":"2025-01-08","birth":"2025-01-01"}';
+  r jsonb;
+BEGIN
+  PERFORM set_config('request.jwt.claims','{"role":"authenticated","sub":"m2"}',true);
+  r := public.anxinya_rpc(req || jsonb_build_object('expectedRevision',2,'snapshot',snap,'careOps',jsonb_build_array(archive)));
+  ASSERT r#>>'{error,code}'='FAMILY_FORBIDDEN',r::text;
+  PERFORM set_config('request.jwt.claims','{"role":"authenticated","sub":"m1"}',true);
+  r := public.anxinya_rpc(req || jsonb_build_object('expectedRevision',2,'snapshot',snap,'careOps',jsonb_build_array(archive)));
+  ASSERT r->>'revision'='3',r::text;
+  r := public.anxinya_rpc(req || jsonb_build_object('expectedRevision',2,'snapshot',snap,'careOps',jsonb_build_array(archive)));
+  ASSERT r->>'conflict'='true',r::text;
+  r := public.anxinya_rpc(req || jsonb_build_object('expectedRevision',3,
+    'snapshot',jsonb_set(snap,'{babies,0,name}','"second"'),'careOps',jsonb_build_array(archive||'{"stamp":"second"}')));
+  ASSERT r->>'careConflict'='p1' AND r#>>'{snapshot,babies,0,name}'='first' AND r->>'revision'='3',r::text;
+  r := public.anxinya_rpc(req || jsonb_build_object('expectedRevision',3,'snapshot',snap,'careOps',jsonb_build_array(archive)));
+  ASSERT jsonb_array_length(r#>'{snapshot,babies}')=1 AND r->>'revision'='4',r::text;
+  r := public.anxinya_rpc((req-'careVersion') || jsonb_build_object('expectedRevision',4,'snapshot',snap-'resources'));
+  ASSERT NOT (r ? 'care') AND r#>>'{snapshot,resources,0,id}'='p1',r::text;
+  r := public.anxinya_rpc(req || '{"action":"getFamilyState"}');
+  ASSERT r->>'care' LIKE '%privateSentinel%' AND jsonb_array_length(r#>'{snapshot,babies}')=1,r::text;
 END $$;
 ROLLBACK;

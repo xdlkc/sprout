@@ -153,6 +153,7 @@ pageDef.syncBar = function () {
 }
 
 pageDef.openFamily = function () {
+  this.setData({section:'成员'})
   if (this.data.sheet) this.closeSheet()
   this.refresh()
 }

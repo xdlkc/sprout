@@ -168,12 +168,12 @@ Page({
         this.cancelVoice()
         this.stopSpeech()
         this._ttsFiles.clear()
-        this.setData({insight:null})
       }
       if (!agent.sameBaby(this._target, target)) {
         this.stop()
         this.persist()
         this._target = target
+        this.setData({insight:null})
         const book = sessions.read(target), freshScene = this._scene
         this._scene = ''
         const saved = !freshScene && book.threads.find((t) => t.id === book.active)
@@ -782,7 +782,7 @@ Page({
       this.stopThinkingPulse(turn)
       this.flushPendingText(turn)
       if (typeof reply?.message !== 'string') throw Error('芽芽暂时没能回复，请重试')
-      const { actions, notice } = reply.triage && target.stage === 'pregnancy' ? {actions:[], notice:''} :
+      const { actions, notice } = (reply.triage && target.stage === 'pregnancy') || reply.status === 'max_steps' ? {actions:[], notice:''} :
         agent.replyCards(reply.proposedActions, target, ask.sentAt || Date.now(), replyId, ask.text, ask.photos)
       this._session.remoteId = reply.sessionId || this._session.remoteId
       const answered = workbench.models.find((m) => m.provider === reply.provider && m.model === reply.model)
@@ -934,7 +934,7 @@ Page({
     const {mode,day,message,card} = e.currentTarget.dataset
     const value = this.data.insight
     if (mode === 'copy') return media.copy(value.text,'摘要已复制')
-    const dest = {key:care.current().key,scope:target.scope,page:'trends',section:'日历',day,filter:value?.mode === 'compare' ? '喂养' : ''}
+    const dest = {key:care.current().key,scope:target.scope,page:'trends',section:'日历',origin:{page:'agent'},day,filter:value?.mode === 'compare' ? '喂养' : ''}
     if (mode === 'handoff' && value?.mode === 'handoff') {
       const fresh = review.insight(value.day,'handoff')
       Object.assign(dest,{page:'meals',section:'任务',day:value.day,draft:fresh})

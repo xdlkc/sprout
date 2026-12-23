@@ -28,6 +28,7 @@ function create(tab, page) {
       sheet: '',
       sheetTitle: '',
       quickPreferToday: false,
+      weekMode:false, monthly:false, showWeeks:false, careFilter:'', taskFilter:'全部',
       request: {},
       profileDraft: {},
       deliveries: ['顺产', '剖宫产'],
@@ -363,7 +364,7 @@ function create(tab, page) {
     recordAction(e) {
       if (this.data.isViewer) return
       const { action, id } = e.detail
-      const r = store.baby().records.find((record) => record.id === id)
+      const r = store.target().records.find((record) => record.id === id)
       if (!r) return
       if (action === 'edit') this.openLog(r.type, {}, id, dateKey(r.at))
       else if (action === 'privacy') {
@@ -378,7 +379,7 @@ function create(tab, page) {
       }
     },
     deleteRecord() {
-      const r = store.baby().records.find((v) => v.id === this.data.deleteId)
+      const r = store.target().records.find((v) => v.id === this.data.deleteId)
       if (r && this.run(() => store.deleteRecord(r.id), '记录已删除')) {
         this.closeSheet()
       }

@@ -59,17 +59,8 @@
         <button wx:if="{{careTimer && !careTimer.end}}" class="secondary" data-action="finish" bindtap="track">结束计时</button>
         <button wx:if="{{careTimer}}" class="tool" data-action="cancel" bindtap="track">重置</button>
       </view>
-      <block wx:if="{{form.kind === 'note'}}">
-      <view wx:if="{{!pregnant && !form.id}}" class="segment">
-        <button class="on">仅自己</button><button bindtap="familyStory">写给家人 ›</button>
-      </view>
-      <view class="actions group">
-        <button class="tool" bindtap="chooseOriginal">选择私人照片</button>
-        <button class="tool" wx:if="{{form.photo}}" bindtap="viewOriginal">查看</button>
-      </view>
-    </block>
-    <block wx:if="{{form.kind === 'visit'}}"><include src="./visit-form.wxml" /></block>
-    <block wx:if="{{form.kind === 'movement'}}">
+      <view wx:if="{{careTimer}}" class="muted">从 {{form.time}} 开始 · {{careTimer.end ? '已结束' : '计时中，可稍后回来继续'}}</view>
+      <block wx:if="{{form.kind === 'movement'}}">
         <text class="field-label">用时（秒）</text>
         <input class="field" type="number" data-field="seconds" value="{{form.seconds}}" bindinput="careField" adjust-position="{{false}}"/>
       </block>

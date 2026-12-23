@@ -112,6 +112,7 @@ const shared = require('../../utils/page').create(2, { view:() => ({}) })
 Page({
   ...shared,
   data: {
+    ...shared.data,
     top: 0, babyName: '', birth: '', today: '', large: false, isViewer: false,
     momentArt: art('moment'),
     downIcon: icon('down', '#617168'),
@@ -298,7 +299,7 @@ Page({
     this.cancelVoiceComment()
     this.stopCommentAudio()
     this.setData({
-      sheet: '', editId: '', detailId: '', detailMoment: null, commentDraft: '',
+      sheet: '', form:{}, request:{}, changed:false, editId: '', detailId: '', detailMoment: null, commentDraft: '',
       draft: null, picked: [], picking: false
     })
     this.syncBar()

@@ -178,16 +178,23 @@ BEGIN
 END
 \$\$;
 
--- Journal tables: ENABLE RLS (blocking direct access by ${APP_ROLE}/anon/authenticated) +
--- NO FORCE RLS so SECURITY DEFINER anxinya_rpc (owned by non-superuser anxinya_owner) can
--- execute createFamily / joinFamily / multi-member anxinya_build_result without RLS recursion.
-DROP POLICY IF EXISTS anxinya_members_self_select_policy ON public.anxinya_members;
+-- Only the non-login RPC owner can execute the multi-row onboarding and
+-- membership checks. Do not recurse into members from its own policy.
 ALTER TABLE public.anxinya_families ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.anxinya_families NO FORCE ROW LEVEL SECURITY;
+ALTER TABLE public.anxinya_families FORCE ROW LEVEL SECURITY;
+CREATE POLICY journal_rpc ON public.anxinya_families FOR ALL TO anxinya_owner
+  USING (auth.role() IN ('anon','authenticated','service_role'))
+  WITH CHECK (auth.role() IN ('anon','authenticated','service_role'));
 ALTER TABLE public.anxinya_members ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.anxinya_members NO FORCE ROW LEVEL SECURITY;
+ALTER TABLE public.anxinya_members FORCE ROW LEVEL SECURITY;
+CREATE POLICY journal_rpc ON public.anxinya_members FOR ALL TO anxinya_owner
+  USING (auth.role() IN ('anon','authenticated','service_role'))
+  WITH CHECK (auth.role() IN ('anon','authenticated','service_role'));
 ALTER TABLE public.anxinya_creation_receipts ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.anxinya_creation_receipts NO FORCE ROW LEVEL SECURITY;
+ALTER TABLE public.anxinya_creation_receipts FORCE ROW LEVEL SECURITY;
+CREATE POLICY journal_rpc ON public.anxinya_creation_receipts FOR ALL TO anxinya_owner
+  USING (auth.role() IN ('anon','authenticated','service_role'))
+  WITH CHECK (auth.role() IN ('anon','authenticated','service_role'));
 
 -- Harness & platform tables: explicitly enforce both ENABLE + FORCE ROW LEVEL SECURITY.
 ALTER TABLE public.anxinya_family_memories ENABLE ROW LEVEL SECURITY;

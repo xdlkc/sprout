@@ -1,14 +1,14 @@
 <view class="journey-hero">
   <view class="fill">
     <text class="muted">{{babyName}} · {{archived ? '孕期档案' : phase}}</text>
-    <view class="journey-number">{{age.label}}</view>
+    <view class="journey-number" data-page="trends" data-section="{{pregnant ? '孕周' : '趋势'}}" bindtap="careGo">{{age.label}}</view>
     <view class="muted">{{age.countdown}}</view>
-    <button wx:if="{{!isViewer}}" class="journey-link" data-page="trends" data-section="{{pregnant ? '孕周' : '趋势'}}" data-metric="{{pregnant ? '体重' : '瓶喂'}}" bindtap="careGo">{{pregnant ? '孕周总览' : '照护趋势'}} ›</button>
+    <button wx:if="{{!isViewer}}" class="journey-link" data-page="trends" data-section="{{pregnant ? '孕周' : '趋势'}}" data-metric="{{pregnant ? '体重' : '瓶喂'}}" bindtap="careGo">{{pregnant ? '孕周总览' : '瓶喂 ' + todayBottle + ' mL · 趋势'}} ›</button>
   </view>
   <image class="journey-art" mode="aspectFit" src="{{pregnant ? '/assets/sprout.svg' : '/assets/cradle.svg'}}" />
 </view>
 <block wx:if="{{pregnant && !isViewer}}">
-  <button class="care-line" wx:for="{{todayVisits}}" wx:key="id" data-kind="visit" data-id="{{item.id}}" bindtap="careForm">{{item.time}} · {{item.title}} · {{item.person}} ›</button>
+  <button class="care-line" wx:for="{{todayVisits}}" wx:key="id" data-kind="visit" data-id="{{item.id}}" bindtap="careForm"><view class="fill">{{item.time}} · {{item.title}}<view class="muted">{{item.place}} · {{item.person}}</view></view>去准备 ›</button>
   <button wx:if="{{owner && !todayVisits.length}}" class="care-line" data-page="trends" data-section="产检" bindtap="careGo">安排产检 ›</button>
 </block>
 <block wx:if="{{section === '宝宝' && pregnant && owner && !isViewer}}">
@@ -20,7 +20,7 @@
   </view>
 </block>
 <block wx:if="{{section === '爸爸' || (pregnant && section === '宝宝')}}">
-  <button wx:if="{{!isViewer}}" class="care-line" data-page="meals" data-section="物品" bindtap="careGo">待产包 · {{packed}} / {{bag.length}} ›</button>
+  <button wx:if="{{!isViewer && (pregnant || hasBag)}}" class="care-line" data-page="meals" data-section="物品" bindtap="careGo">待产包 · {{packed}} / {{bag.length}} ›</button>
   <view class="between group"><text class="h2">一起完成</text><button wx:if="{{!isViewer}}" class="tool" data-page="meals" data-section="任务" bindtap="careGo">家庭分工 ›</button></view>
   <button class="care-line" wx:for="{{related}}" wx:key="id" disabled="{{isViewer}}" data-id="{{item.id}}" bindtap="toggleTask">{{item.done ? '✓' : '○'}} {{item.title}} · {{item.day}}</button>
   <button wx:if="{{!pregnant}}" class="care-line" data-kind="handoff" bindtap="careForm">{{published.text || '写交班留言'}} ›</button>

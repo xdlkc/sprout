@@ -86,10 +86,22 @@ BEGIN
     ELSIF child IS NOT NULL AND typ IN ('appointment','visit','question','movement','contraction') THEN
       RAISE insufficient_privilege;
     END IF;
+    IF typ='visit' AND coalesce(op->>'parent','')<>'' AND NOT coalesce((op->>'deleted')::boolean,false) THEN
+      IF NOT EXISTS (SELECT FROM public.anxinya_care v WHERE v.family_code=code AND v.target=dest
+        AND v.kind='visit' AND v.id=op->>'parent' AND v.owner_id=actor AND v.body->>'archived'='true'
+        AND v.body->>'day' < op->>'day' AND NOT coalesce((v.body->>'deleted')::boolean,false)) THEN RAISE insufficient_privilege; END IF;
+      IF EXISTS (SELECT FROM public.anxinya_care v WHERE v.family_code=code AND v.target=dest
+        AND v.kind='visit' AND v.id<>op->>'id' AND v.body->>'parent'=op->>'parent'
+        AND NOT coalesce((v.body->>'deleted')::boolean,false)) THEN
+        RAISE EXCEPTION USING ERRCODE='P4001', MESSAGE=op->>'id';
+      END IF;
+    END IF;
     IF typ='appointment' THEN
       op := jsonb_build_object('id',op->'id','kind',typ,'target',dest,'day',op->'day','time',op->'time',
         'place',op->'place','assignee',op->'assignee','stamp',op->'stamp','updated',op->'updated','deleted',coalesce(op->'deleted','false'));
     END IF;
+    IF typ IN ('weight','pressure','movement','contraction','glucose','question') AND child IS NOT NULL
+      THEN RAISE insufficient_privilege; END IF;
     IF coalesce(op->>'photo','')<>'' AND (typ NOT IN ('visit','note') OR NOT EXISTS (
       SELECT FROM public.anxinya_originals o WHERE o.family_code=code AND o.owner_id=actor AND o.path=op->>'photo'))
     THEN RAISE insufficient_privilege; END IF;
@@ -164,6 +176,9 @@ BEGIN
     NOT EXISTS (SELECT FROM public.anxinya_members m WHERE m.family_code=code AND m.openid=auth.uid()) THEN
     RAISE insufficient_privilege;
   END IF;
+  IF jsonb_array_length(coalesce(payload->'careOps','[]'::jsonb))>0 AND NOT enabled THEN
+    RAISE insufficient_privilege;
+  END IF;
   IF act='saveFamilySnapshot' AND snap IS NOT NULL THEN
     SELECT f.snapshot INTO old_snap FROM public.anxinya_families f WHERE f.family_code=code FOR UPDATE;
     -- Legacy clients may edit a child but cannot replace the pregnancy link.
@@ -192,7 +207,7 @@ BEGIN
   END IF;
   BEGIN
     reply := anxinya_agent_private.journal_v1(req);
-    IF reply ? 'error' OR coalesce((reply->>'conflict')::boolean,false) OR NOT enabled OR reply->>'activeFamilyCode' IS NULL THEN
+    IF reply ? 'error' OR coalesce((reply->>'conflict')::boolean,false) OR NOT enabled OR coalesce(reply->>'activeFamilyCode','')='' THEN
       RETURN reply;
     END IF;
     code := reply->>'activeFamilyCode';
@@ -202,6 +217,10 @@ BEGIN
     IF act IN ('saveFamilySnapshot','createFamily') THEN
       PERFORM anxinya_agent_private.apply_care(code,actor,reply->'snapshot',payload->'careOps');
     END IF;
+      IF EXISTS (SELECT FROM jsonb_array_elements(reply#>'{snapshot,resources}') res
+        WHERE res->>'resource' IS DISTINCT FROM 'true' OR NOT EXISTS (
+          SELECT FROM public.anxinya_care r WHERE r.family_code=code AND r.kind='pregnancy' AND r.id=res->>'id'))
+        THEN RAISE insufficient_privilege; END IF;
   EXCEPTION WHEN SQLSTATE 'P4001' THEN
     GET STACKED DIAGNOSTICS conflict_id=MESSAGE_TEXT;
     reply := public.anxinya_build_result(code,auth.uid()) || jsonb_build_object('careConflict',conflict_id);
@@ -220,6 +239,23 @@ END $$;
 DO $$
 BEGIN
   IF EXISTS (SELECT FROM pg_roles WHERE rolname='anxinya_owner') THEN
+-- Only the non-login RPC owner can execute the multi-row onboarding and
+-- membership checks. Do not recurse into members from its own policy.
+ALTER TABLE public.anxinya_families ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.anxinya_families FORCE ROW LEVEL SECURITY;
+CREATE POLICY journal_rpc ON public.anxinya_families FOR ALL TO anxinya_owner
+  USING (auth.role() IN ('anon','authenticated','service_role'))
+  WITH CHECK (auth.role() IN ('anon','authenticated','service_role'));
+ALTER TABLE public.anxinya_members ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.anxinya_members FORCE ROW LEVEL SECURITY;
+CREATE POLICY journal_rpc ON public.anxinya_members FOR ALL TO anxinya_owner
+  USING (auth.role() IN ('anon','authenticated','service_role'))
+  WITH CHECK (auth.role() IN ('anon','authenticated','service_role'));
+ALTER TABLE public.anxinya_creation_receipts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.anxinya_creation_receipts FORCE ROW LEVEL SECURITY;
+CREATE POLICY journal_rpc ON public.anxinya_creation_receipts FOR ALL TO anxinya_owner
+  USING (auth.role() IN ('anon','authenticated','service_role'))
+  WITH CHECK (auth.role() IN ('anon','authenticated','service_role'));
     ALTER TABLE public.anxinya_originals OWNER TO anxinya_owner;
     ALTER FUNCTION anxinya_agent_private.original(jsonb,text,text) OWNER TO anxinya_owner;
     ALTER TABLE public.anxinya_care OWNER TO anxinya_owner;

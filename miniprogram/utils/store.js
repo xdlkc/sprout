@@ -361,7 +361,8 @@ function timer(type, action, d = {}, now = Date.now()) {
   })
 }
 function saveItem(d, proposalId) {
-  if (proposalId && baby().items.some((i) => i.id === proposalId)) return proposalId
+  if (proposalId && (baby().items.some((i) => i.id === proposalId) ||
+    load().revisions?.[baby().id + '/item/' + proposalId]?.deleted)) return proposalId
   return transact((b) => {
     const old = d.id ? find(b.items, d.id) : null
     const i = inventory.normalize(d, old)

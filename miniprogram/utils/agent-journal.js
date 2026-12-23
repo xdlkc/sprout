@@ -45,13 +45,17 @@ function sameBaby(a, b) {
     a.actor === b.actor && a.stage === b.stage && a.scope === b.scope && a.personal === b.personal)
 }
 function requestContext(target, question) {
-  if (!target.enabled || !sameBaby(target,journalTarget())) throw Error('授权或档案已变更')
+  if (!target.enabled || !journalTarget().enabled || !sameBaby(target,journalTarget())) throw Error('授权或档案已变更')
   const careScope = pick(target,['stage','scope','personal','history'])
-  const context = { familyCode:target.family, careScope, day:target.day }
+  const context = { familyCode:target.family, careScope, day:target.day, utcOffsetMinutes:-new Date(epoch(target.day,'12:00')).getTimezoneOffset() }
   if (target.stage !== 'pregnancy') return { ...babyContext(store.baby(),target.day), ...context }
-  if (/产检|安排|待产|准备|陪诊/.test(question)) {
+  if (/产检|预约|日程|安排|待产|准备|陪诊/.test(question)) {
     context.tasks = care.rows('task').filter(r => r.audience && !r.done).slice(0,20)
       .map(r => pick(r,['title','day','time']))
+  }
+  if (/产检|预约|日程|陪诊/.test(question)) {
+    context.tasks.push(...care.rows('appointment').filter(r=>r.audience && r.day >= target.day)
+      .map(r=>({title:'产检安排',...pick(r,['day','time','place'])})).slice(0,5))
   }
   if (/待产包/.test(question)) context.tasks = [...(context.tasks || []),...require('./collaboration').pack()
     .filter(r => !r.done).map(r => ({title:r.title}))]
@@ -165,8 +169,7 @@ function revise(card,key,value) {
       f.end = f.at+length
     }
     f.time = value
-    delete f.at
-    if (card.type === 'sleep') f.at = epoch(card.day,value)
+    if (card.type !== 'sleep') delete f.at
   } else if (['ml','value','high','low','minutes','pumpedMl'].includes(key)) {
     f[key] = Number(value)
     if (card.type === 'sleep') f.end = f.at+f.minutes*60000
