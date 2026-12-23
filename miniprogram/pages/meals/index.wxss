@@ -45,7 +45,7 @@
   overflow: hidden;
   background: var(--sage);
 }
-.meal-photo image {
+.meal-thumb, .meal-photo image {
   width: 100%;
   height: 100%;
 }
@@ -110,7 +110,7 @@
   min-height: 64rpx;
   color: var(--ink);
 }
-.time-chip image, .food-tab image {
+.time-chip image, .food-tab image, .food-tab .tab-thumb {
   width: 32rpx;
   height: 32rpx;
   flex: none;

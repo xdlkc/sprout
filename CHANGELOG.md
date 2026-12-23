@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Changed
+
+- Give all 2,254 built-in food entries offline thumbnails in a consistent photographic style. Similar variants share images while retaining their own portion and nutrition data.
+- Show the same food images in personal meals, family meal cards, category tabs and selections. Prefer the caregiver’s own photos and use a neutral bowl for unillustrated custom entries.
+
 ## [1.5.21] - 2026-12-24
 
 ### Added

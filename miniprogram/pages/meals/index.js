@@ -6,15 +6,16 @@ const catalog = require('../../utils/food-catalog')
 const media = require('../../utils/media')
 const inventoryPage = require('../../utils/inventory-page')
 const wellness = require('../../utils/wellness-page')
-const { artwork } = require('../../utils/food-book')
+const { picture } = require('../../utils/food-book')
 const { svgURI } = require('../../utils/icons')
 const { dateKey, timeKey, clamp, shift } = require('../../utils/date')
 
 function foodTile(name) {
   const preset = catalog.getFood(name)
-  if (!preset) return { name, art: catalog.foods.length, allergen: catalog.hasAllergen(name) }
+  if (!preset) return { name, picture: picture(name), art: catalog.foods.length, allergen: catalog.hasAllergen(name) }
   return {
     name,
+    picture: picture(name),
     art: preset.index,
     tag: preset.caution ? '' : preset.tag,
     caution: preset.caution,
@@ -67,8 +68,6 @@ Page(
       stages: food.stages,
       momStatus: ['恶露正常', '涨奶', '通畅', '情绪好'],
       quickTags: food.quickTags,
-      // Cards, tabs, search results and selections share one image table across the view bridge.
-      foodIcons: catalog.foods.map((preset) => preset.icon).concat(catalog.iconFor('')),
       foodQuery: '',
       mealCombos: [],
       ...wellness.data,
@@ -168,8 +167,8 @@ Page(
       this._allNames = catalog.foods.map((f) => f.name).concat(recent.filter((name) => !catalog.getFood(name)))
       const tabs = [{ id: 'all', label: '全部', icon: this.data.ui.list }]
       if (recent.length) tabs.unshift({ id: 'recent', label: '最近常吃', icon: this.data.ui.clock })
-      for (const { id, label, tone, cover } of catalog.categories) {
-        tabs.push({ id, label, tone, art: catalog.getFood(cover).index })
+      for (const { id, label, cover } of catalog.categories) {
+        tabs.push({ id, label, picture: picture(cover) })
       }
       this.showSheet('meal', food.slots[i] + (food.hasMeal(meal) ? ' · 编辑餐食' : ' · 添加餐食'), {
         slot: i,
@@ -211,7 +210,7 @@ Page(
         queryName: query.trim(),
         foodCategory: category,
         activeFoodTab: term ? 'all' : category,
-        foodTiles: names.map((name) => ({ ...foodTile(name), picture: artwork(name) || null })),
+        foodTiles: names.map(foodTile),
         // A new scroll target brings the first result back into view after changing the filter.
         foodListStart: this.data.foodListStart === 'food-top-a' ? 'food-top-b' : 'food-top-a',
         canQuickAdd: Boolean(term) && !names.some((name) => name.toLowerCase() === term)

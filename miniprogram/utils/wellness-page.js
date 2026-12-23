@@ -83,7 +83,7 @@ function view(b, day) {
     wellTrend: trend,
     wellRows: list.map((r) => {
       const row = model.display(r, b)
-      if (!row.photo && r.items?.length) row.picture = library.artwork(r.items[0].name) || null
+      if (!row.photo && r.category === 'food') row.picture = library.picture(r.items?.[0]?.name)
       return row
     })
   }

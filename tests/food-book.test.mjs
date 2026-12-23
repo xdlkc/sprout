@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { runtime, personal, tap, change, mp } from './runtime.mjs'
 import { renderer } from './templates.mjs'
 
@@ -53,17 +54,47 @@ test('WXML meal picker adds several items without saving, revises a portion and 
 test('all built-in foods have local artwork and can be reached through one category or global search', t => {
   const { w, lib } = setup(t)
   const index = lib.index([], [])
+  execFileSync(process.execPath, [mp + '../scripts/build-food-images.mjs', '--check'])
   const seen = []
+  const sheets = new Set()
+  const slots = new Set()
   for (const group of lib.groups.slice(2, -1)) {
     for (const row of lib.search(index, '', group, 3000).results) {
       seen.push(row.name)
-      if (row.art.style) {
-        assert.ok(existsSync(mp + row.art.src), row.name)
-        assert.doesNotMatch(row.art.style, /NaN|undefined/)
-      } else assert.match(row.art.src, /^data:image\/svg\+xml/)
+      const { src, style } = row.art
+      assert.equal(row.art, lib.artwork(row.name), row.name)
+      assert.match(src, /^\/assets\/food-[a-z]+\.webp$/)
+      const side = /-(atlas|table)\.webp$/.test(src) ? 6 : 8
+      const [, width, height, left, top] = style.match(/^width:(\d+)%;height:(\d+)%;left:-(\d+)%;top:-(\d+)%$/) || []
+      assert.equal(+width, side * 100, row.name)
+      assert.equal(+height, +width, row.name)
+      assert.ok([left, top].every(x => x % 100 === 0 && +x < +width), row.name)
+      if (!sheets.has(src)) {
+        const file = readFileSync(mp + src)
+        assert.equal(file.toString('ascii', 8, 16), 'WEBPVP8 ', src)
+        const pixels = file.readUInt16LE(26) & 0x3fff
+        assert.equal(pixels, file.readUInt16LE(28) & 0x3fff, src)
+        assert.ok(pixels % side === 0 && pixels / side >= 52, src)
+        sheets.add(src)
+      }
+      slots.add(src + style)
     }
   }
   assert.deepEqual(seen.sort(), [...w.names].sort())
+  assert.ok(slots.size >= 933)
+  const custom = lib.picture('外婆炖菜')
+  assert.ok(!slots.has(custom.src + custom.style))
+  assert.equal(lib.artwork('外婆炖菜'), undefined)
+  assert.deepEqual(lib.picture('苹果', 'wxfile://mine'), { src: 'wxfile://mine', style: '', personal: true })
+  for (const names of [
+    ['北豆腐', '嫩豆腐', '豆腐皮'], ['白玉米', '玉米', '玉米笋', '玉米油'],
+    ['猪肚', '猪腰', '猪心', '猪耳'], ['拿铁咖啡(无糖)', '美式咖啡(无糖)', '可乐'],
+    ['红龙果(白肉)', '红龙果(红肉)']
+  ]) {
+    const pictures = names.map(lib.artwork)
+    assert.ok(pictures.every(Boolean), names.join(','))
+    assert.equal(new Set(pictures).size, names.length)
+  }
   assert.equal(lib.search(index, '鸡蛋', '水果').results[0].name, '鸡蛋')
   assert.equal(lib.artwork('鸡蛋(白壳)'), lib.artwork('鸡蛋'))
   assert.notEqual(lib.artwork('鸡蛋面'), lib.artwork('鸡蛋'))

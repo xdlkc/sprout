@@ -100,6 +100,8 @@ Open **Family → Meals** or **Today → Mom → 妈妈健康**. Log any number 
 
 **Pick foods.** In the meal editor, tap a recent food or open the [illustrated library](./docs/design/screens/food-overview.jpg). Browse by category or search the entire library. Tap **＋** to add several items in succession, the checkmark to remove one, or a name to change the portion. Review the meal, then save it.
 
+All 2,254 built-in foods have [offline, AI-generated illustrations](./docs/design/screens/food-photos.jpg). Similar varieties and serving formats share some of the 933 images. Use the food name and portion fields to check what you are logging. The pictures do not determine quantities or nutrition.
+
 **My foods.** Tap **＋ 自建** and enter a name and a serving in grams or milliliters. A photo and calories per 100 units are optional. Save the template alone or add a serving to the draft. Use the pencil in **我的食物** to edit or remove a template. Templates and their photos stay on this device, scoped to the family, member and profile. Changes leave saved meals intact. Clearing local data can remove templates.
 
 Each member’s additions and photos are private to that account and profile. During pregnancy, only the owner can use the personal diary. Existing meal slots and the water tracker stay shared. Adding a personal portion to a shared meal counts it once and keeps the family entry intact. The offline table includes 2,120 food names from [TFDA](https://data.gov.tw/dataset/8543) and [USDA](https://fdc.nal.usda.gov/download-datasets/). Portion conversions, photo estimates and weight-based exercise estimates are approximate.
@@ -108,7 +110,7 @@ When Yaya is enabled, request a draft from a meal photo, a nutrition label, a wo
 
 ### Shared meals and expressed milk
 
-The meal picker includes 254 Chinese everyday and postpartum foods across ten categories, generated through compact composable SVG illustrations. Search by name, regional alias, benefit tag or pinyin initials, apply a slot-tailored postpartum combo, pick a frequently used food from **最近常吃**, or enter any custom dish name in one tap. In an empty meal slot, **沿用昨日** copies the foods from yesterday’s matching slot. Catalog servings contribute to the 5-group dietary diversity bar, protein, iron, calcium and fiber estimates, and 48-hour allergen correlation in both the Mini-Program and the Rust harness. [Food catalog](./miniprogram/utils/food-catalog.js)
+The shared meal picker covers 254 everyday Chinese and postpartum foods in ten categories. Each has a distinct thumbnail that matches the personal library. Search by name, regional alias, benefit tag or pinyin initials, apply a slot-tailored postpartum combo, pick a frequently used food from **最近常吃**, or enter any custom dish name in one tap. In an empty meal slot, **沿用昨日** copies the foods from yesterday’s matching slot. Catalog servings contribute to the 5-group dietary diversity bar, protein, iron, calcium and fiber estimates, and 48-hour allergen correlation in both the Mini-Program and the Rust harness. [Food catalog](./miniprogram/utils/food-catalog.js)
 
 Choose **吸奶器** in Nursing to record 5–500 ml expressed from both, left or right sides (`双侧`, `左侧`, `右侧`). Use the timer, enter a duration of up to 60 minutes, or save volume alone. The journal (Home Today card & **奶量与吸奶** sheet, Trends 24-hour **吸奶** lane & 7-day **吸奶ml** chart, Calendar month/day summaries, and Pediatric Visit card) and assistant (`pumpedMl`, `pumpedMinutes`, `pumpedCount`) total expressed volume, duration, and sessions separately from baby's bottle intake so milk pumped and later bottle-fed is never double-counted. Direct nursing contributes minutes, and bottle intake is recorded when the baby drinks the milk. [Nursing page](./miniprogram/pages/nursing/index.js)
 
@@ -237,7 +239,7 @@ Before the first successful WeChat sign-in, a device can sync under a provisiona
 │   ├── app.json                   # WebView renderer, routes, global components & custom tabBar
 │   ├── app.wxss                   # Shared styling, day and night palette import & large-text rules
 │   ├── custom-tab-bar/            # Symmetric 5-slot bar (Today · Records · "+" · Family · Mine)
-│   ├── assets/                    # Local SVG illustrations & sample WebP media
+│   ├── assets/                    # Local illustrations, food atlases and sample media
 │   ├── components/                # calendar-picker, date-field, baby-header, bottom-sheet and journal entry controls
 │   ├── pages/                     # home, trends, meals, inventory, mine (tabs), moments, nursing and agent (subpages)
 │   ├── templates/                 # Shared WXML templates (journal, calendar, visits, family & tasks)

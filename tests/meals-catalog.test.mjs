@@ -283,12 +283,26 @@ test('quick-add and search keep custom food names, pictures and journal boundari
   ui.tile('西兰花').fire()
   ui.save()
   assert.deepEqual(store.baby().days[p.data.day].meals[3].foods, ['外婆炖菜', '西兰花'])
-  const fallback = h.util('food-catalog').iconFor('')
-  assert.deepEqual(ui.nodes('chip-art').map((n) => n.props.src), [fallback, h.util('food-catalog').iconFor('西兰花')])
+  const lib = h.util('food-book')
+  const thumb = (name) => {
+    const { src, style } = lib.picture(name)
+    return { webp: true, src, style }
+  }
+  const images = (cls) => {
+    const nodes = renderer(h).render(p)
+    return nodes.flatMap((node, i) => node.props.class?.split(' ').includes(cls) ? [nodes[i + 1].props] : [])
+  }
+  assert.deepEqual(images('meal-thumb'), [thumb('外婆炖菜')])
+  assert.deepEqual(images('chip-art'), [thumb('外婆炖菜'), thumb('西兰花')])
   ui.open(3)
   assert.equal(ui.tab('recent').props['aria-label'], '最近常吃，已选 2 项')
   assert.deepEqual(ui.nodes('tray-chip').map((n) => n.dataset.name), ['外婆炖菜', '西兰花'])
-  assert.ok(ui.nodes('food-art').some((n) => n.props.src === fallback))
+  assert.deepEqual(images('food-art'), ui.names().map(thumb))
+  assert.deepEqual(p.data.selectedChips.map(chip => chip.picture), ['外婆炖菜', '西兰花'].map(name => lib.picture(name)))
+  const catalog = h.util('food-catalog')
+  const crops = catalog.foods.map(f => lib.artwork(f.name))
+  assert.ok(crops.every(Boolean))
+  assert.equal(new Set(crops.map(c => c.src + c.style)).size, catalog.foods.length)
   ui.one('clear-foods').fire()
   p.closeSheet()
   assert.deepEqual(p.data.meals[3].foods, ['外婆炖菜', '西兰花'])
