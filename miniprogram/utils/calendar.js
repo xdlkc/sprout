@@ -144,9 +144,12 @@ function buildCalendar(b, month, selectedDay, start = b?.birth, end = dateKey(),
   const byDay = collectDays(b, bound(first, start, end), bound(last, start, end))
   const selected = byDay.get(selectedDay) || collectDays(b, selectedDay, selectedDay).get(selectedDay)
   const offset = new Date(epoch(first)).getDay(), count = Number(last.slice(-2))
-  const grid = Array.from({ length: Math.ceil((offset + count) / 7) * 7 }, (_, i) => {
+  // Keep six rows even for a four-week February. Adjacent dates are context only.
+  const previousCount = Number(shift(first, -1).slice(-2))
+  const grid = Array.from({ length: 42 }, (_, i) => {
     const num = i - offset + 1
-    if (num < 1 || num > count) return { key: 'blank-' + i, blank: true }
+    if (num < 1 || num > count)
+      return { key: 'blank-' + i, blank: true, outside: num < 1 ? previousCount + num : num - count }
     const day = month + '-' + pad(num), totals = byDay.get(day)
     const activityDots = totals ? dots(totals) : []
     return { key: day, day, num, isToday: day === today, isSelected: day === selectedDay,

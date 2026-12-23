@@ -1,4 +1,5 @@
 @import "../inventory/index.wxss";
+@import "./wellness.wxss";
 
 .stage-panel {
   margin-top: 0;

@@ -1,5 +1,6 @@
 const { activities, buildCalendar } = require('../../utils/calendar')
 const { addMonths, dateKey, validDay } = require('../../utils/date')
+const navigation = require('../../utils/month-navigation')
 const store = require('../../utils/store')
 const family = require('../../utils/family')
 
@@ -38,12 +39,20 @@ Component({
     }
   },
   methods: {
+    ...navigation.methods,
+    jumpMonth(month) {
+      this.renderMonth(month, this.data.calendar.selectedDay)
+    },
     renderMonth(month, day) {
       const { start, end } = this.data
       this._baby = journalFor(this.data)
       const today = dateKey()
       const calendar = buildCalendar(this._baby, month, day, start || this._baby?.birth, end || today, today)
-      this.setData({ calendar, todayAvailable: today >= calendar.start && today <= calendar.end })
+      this.setData({
+        calendar,
+        monthNav: navigation.header(calendar.month, calendar),
+        todayAvailable: today >= calendar.start && today <= calendar.end
+      })
     },
     stepMonth(e) {
       const by = Number(e.currentTarget.dataset.by)

@@ -1,10 +1,11 @@
 <block wx:if="{{sheet === 'care'}}">
   <block wx:if="{{form.kind === 'due'}}">
-    <text class="field-label">小名（可稍后填写）</text>
-    <input class="field" value="{{form.nickname}}" maxlength="16" data-field="nickname" bindinput="careField" />
     <date-field label="预产期" value="{{form.due}}" end="{{careEnd}}" data-field="due" bind:change="careField"/>
-    <view class="panel">今天 · {{duePreview.label}}，{{duePreview.countdown}}</view>
-    <view class="muted">预产期与小名对家人可见。身体记录、问题和产检资料仅本人可见。</view>
+    <view wx:if="{{duePreview}}" class="panel">今天 · {{duePreview.label}}，{{duePreview.countdown}}</view>
+    <view wx:else class="muted group">选好日期就能看到当前孕周，之后可以修改。</view>
+    <text class="field-label">小名（选填）</text>
+    <input class="field" value="{{form.nickname}}" placeholder="可以先叫「宝宝」" maxlength="16" data-field="nickname" bindinput="careField" />
+    <view class="muted group">预产期与小名对家人可见。身体记录、问题和产检资料仅本人可见。</view>
   </block>
   <block wx:elif="{{form.kind === 'birth'}}">
     <view class="panel">确认后保留成员、相册、待产包及孕期档案。宝宝从出生当天开始记录。已有宝宝请先核对档案，多胎可再添加宝宝。</view>
@@ -38,10 +39,26 @@
       <button class="{{form.plan ? 'on' : ''}}" data-field="plan" data-value="{{true}}" bindtap="careField">接种预约</button>
     </view>
     <block wx:if="{{form.kind !== 'vaccine' || form.plan}}">
-    <view class="muted">{{babyName}} · {{form.kind === 'task' ? '安排' : '仅本人可见'}}</view>
-    <date-field label="日期" data-field="day" value="{{form.day}}" end="{{form.kind === 'task' || form.kind === 'visit' || form.kind === 'vaccine' ? careEnd : today}}" bind:change="careField"/>
-    <text class="field-label">时间（时:分）</text>
-    <input class="field" value="{{form.time}}" maxlength="5" data-field="time" bindinput="careField" adjust-position="{{false}}" />
+    <block wx:if="{{dailyForm}}">
+      <view class="between wrap stamp-row">
+        <button class="stamp" data-panel="careWhen" disabled="{{!!careTimer}}" aria-expanded="{{careWhen}}" bindtap="toggleCarePanel">
+          <image src="{{ui.clock}}"/>{{form.day === today ? '今天' : form.day}} {{form.time}}<image wx:if="{{!careTimer}}" src="{{careWhen ? ui.up : ui.down}}"/>
+        </button>
+        <text class="muted">仅本人可见</text>
+      </view>
+    </block>
+    <view wx:elif="{{form.kind !== 'visit'}}" class="muted">{{babyName}} · {{form.kind === 'task' ? '安排' : '仅本人可见'}}</view>
+    <view wx:if="{{form.kind === 'visit'}}" class="segment visit-type">
+      <button class="{{!form.archived ? 'on' : ''}}" data-field="archived" data-value="{{false}}" bindtap="careField">预约产检</button>
+      <button class="{{form.archived ? 'on' : ''}}" data-field="archived" data-value="{{true}}" bindtap="careField">记录结果</button>
+    </view>
+    <view wx:if="{{!dailyForm || (careWhen && !careTimer)}}" class="well-when">
+      <date-field layout="clock" label="{{form.kind === 'visit' ? '就诊日期' : '日期'}}" data-field="day" value="{{form.day}}" end="{{form.kind === 'task' || (form.kind === 'visit' && !form.archived) || form.kind === 'vaccine' ? careEnd : today}}" bind:change="careField">
+        <picker mode="time" value="{{form.time}}" data-field="time" bindchange="careField" aria-label="修改时间">
+          <view class="time-chip"><image src="{{ui.clock}}"/>{{form.time}} ⌄</view>
+        </picker>
+      </date-field>
+    </view>
     <block wx:if="{{form.kind === 'note'}}">
       <view wx:if="{{!pregnant && !form.id}}" class="segment">
         <button class="on">仅自己</button><button bindtap="familyStory">写给家人 ›</button>
@@ -52,22 +69,15 @@
       </view>
     </block>
     <block wx:if="{{form.kind === 'visit'}}"><include src="./visit-form.wxml" /></block>
-    <block wx:if="{{form.kind === 'movement' || form.kind === 'contraction'}}">
-      <view wx:if="{{!form.id && (form.day === today || careTimer)}}" class="actions group">
-        <button wx:if="{{!careTimer}}" class="secondary" data-action="start" bindtap="track">开始计时</button>
-        <button wx:if="{{careTimer && !careTimer.end && form.kind === 'movement'}}" class="primary" data-action="count" bindtap="track">胎动 +1</button>
-        <button wx:if="{{careTimer && !careTimer.end}}" class="secondary" data-action="finish" bindtap="track">结束计时</button>
-        <button wx:if="{{careTimer}}" class="tool" data-action="cancel" bindtap="track">重置</button>
-      </view>
-      <view wx:if="{{careTimer}}" class="muted">从 {{form.time}} 开始 · {{careTimer.end ? '已结束' : '计时中，可稍后回来继续'}}</view>
-      <block wx:if="{{form.kind === 'movement'}}">
-        <text class="field-label">用时（秒）</text>
-        <input class="field" type="number" data-field="seconds" value="{{form.seconds}}" bindinput="careField" adjust-position="{{false}}"/>
-      </block>
+    <block wx:if="{{timing}}">
+      <include src="./pregnancy-timer.wxml" />
     </block>
-    <block wx:if="{{form.unit && form.kind !== 'pressure'}}">
-      <text class="field-label">{{sheetTitle}} · {{form.unit}}</text>
+    <block wx:if="{{form.unit && form.kind !== 'pressure' && (!timing || (careTimer ? careTimer.end : timerManual || form.day !== today))}}">
+      <text class="field-label">{{form.kind === 'movement' ? '胎动次数' : form.kind === 'contraction' ? '持续时间' : sheetTitle}} · {{form.unit}}</text>
       <input class="field" type="digit" data-field="value" value="{{form.value}}" bindinput="careField" adjust-position="{{false}}"/>
+      <view wx:if="{{dailyForm && form.kind === 'water'}}" class="actions group">
+        <button class="pill {{form.value == item ? 'on' : ''}}" wx:for="{{[100, 200, 250, 300]}}" wx:key="*this" data-field="value" data-value="{{item}}" bindtap="careField">{{item}} mL</button>
+      </view>
       <view wx:if="{{form.kind === 'glucose'}}" class="segment">
         <button class="{{form.unit === 'mmol/L' ? 'on' : ''}}" data-field="unit" data-value="mmol/L" bindtap="careField">mmol/L</button>
         <button class="{{form.unit === 'mg/dL' ? 'on' : ''}}" data-field="unit" data-value="mg/dL" bindtap="careField">mg/dL</button>
@@ -86,14 +96,21 @@
       </view>
       <include src="./assignment.wxml" />
     </block>
-    <text class="field-label">{{form.kind === 'glucose' ? '测量场景与备注' : '内容与备注'}}</text>
-    <textarea class="field" auto-height value="{{form.text}}" data-field="text" maxlength="2000" bindinput="careField" adjust-position="{{false}}" />
+    <block wx:if="{{form.kind !== 'visit' && (!timing || (careTimer ? careTimer.end : timerManual || form.day !== today))}}">
+      <button wx:if="{{dailyForm && (form.unit || form.kind === 'pressure')}}" class="fold-row" data-panel="careMore" aria-expanded="{{careMore}}" bindtap="toggleCarePanel">
+        {{form.kind === 'glucose' ? '测量场景与备注' : '备注'}}<text class="fold-value">{{careMore ? '收起 ⌃' : '选填 ⌄'}}</text>
+      </button>
+      <text wx:elif="{{!dailyForm}}" class="field-label">内容与备注</text>
+      <textarea wx:if="{{!dailyForm || careMore || (!form.unit && form.kind !== 'pressure')}}" class="field" auto-height value="{{form.text}}" data-field="text" maxlength="2000" bindinput="careField" adjust-position="{{false}}" placeholder="{{form.kind === 'question' ? '下次产检想问医生什么？' : form.kind === 'mood' ? '今天感觉怎么样？' : '写点什么…'}}" />
+    </block>
     </block>
   </block>
   <button wx:if="{{form.id && form.mine}}" class="danger" bindtap="removeCare">删除记录</button>
   <view wx:if="{{formError}}" role="alert" class="warn panel">{{formError}}</view>
-  <view wx:if="{{form.kind !== 'handoff' && form.kind !== 'appointment'}}" class="footer">
-    <button class="secondary" bindtap="dismissForm">取消</button>
-    <button class="primary" bindtap="careSave">{{form.kind === 'birth' ? '确认出生，开启育儿记录' : '确认保存'}}</button>
+  <view wx:if="{{form.kind !== 'handoff' && form.kind !== 'appointment' && (!timing || (careTimer ? careTimer.end : timerManual || form.day !== today))}}" class="footer">
+    <button wx:if="{{!dailyForm}}" class="secondary" bindtap="dismissForm">取消</button>
+    <button wx:if="{{form.kind === 'visit'}}" class="primary" bindtap="careSave">{{form.archived ? '确认归档' : form.id ? '保存修改' : '保存预约'}}</button>
+    <button wx:elif="{{onboarding && form.kind === 'due'}}" class="primary" disabled="{{!form.due}}" bindtap="careSave">开始记录孕期</button>
+    <button wx:else class="primary" bindtap="careSave">{{form.kind === 'birth' ? '确认出生，开启育儿记录' : '确认保存'}}</button>
   </view>
 </block>

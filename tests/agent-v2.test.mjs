@@ -398,7 +398,9 @@ test('model choices and 4-level thinkingEffort persist, migrate legacy booleans 
   assert.equal(view.find(p, (n) => n.props.class?.split(' ').includes('thinking-pill')).text, '思考 · 中')
   tapClass('model-pill')
   assert.deepEqual(view.render(p).filter((n) => n.props.class === 'model-label').map((n) => n.text),
-    ['DeepSeek V4.1 Flash', 'GLM-5.3-Flash', 'GLM-5.4', 'Kimi K3', 'Kimi K3.1 Pro', 'MiniMax M3.1 Flash'])
+    ['DeepSeek V4.1 Flash', 'GLM-5.3-Flash', 'GLM-5.4', 'Kimi K3', 'Kimi K3.1 Pro', 'Kimi K3.2 Flash', 'MiniMax M4', 'MiniMax M3.1 Flash'])
+  assert.deepEqual(models.filter(m => ['kimi-k3.2-flash', 'minimax-m4'].includes(m.id))
+    .map(m => [m.provider, m.model]), [['kimi', 'k3.2-flash'], ['minimax', 'MiniMax-M4']])
   for (const model of models) {
     tapClass('model-pill')
     view.find(p, (n) => n.tag === 'button' && n.dataset.id === model.id).fire()

@@ -7,21 +7,26 @@ const clean = (value) =>
     .replace(/[^A-Z0-9]/g, '')
     .slice(0, 8)
 const sizes = ['标准模式', '长辈大字版']
+const joiningFamily = ({ onboarding, joining, sheet }) => sheet === 'joinFamily' || (onboarding && joining && !sheet)
+const inviteDraft = () => ({ ...ws.memberProfile(), role: '', nickname: '' })
 const familyFields = {
   roles: ws.roles,
   familyViewModes: ['照护视角', '关爱视角'],
   familySizes: sizes,
   familyVolumes: ws.volumes.map((n) => n + ' ml'),
   familyFilters: ws.filters,
+  joining: false,
   inviteCode: '',
   preview: null,
   previewHint: '',
+  previewRetry: false,
   familyBusy: false,
   memberDraft: ws.memberProfile()
 }
 
 module.exports = {
   familyFields,
+  joiningFamily,
   methods: {
     onLoad(options = {}) {
       if (options.familyCode) getApp().globalData.invite = options.familyCode
@@ -89,38 +94,61 @@ module.exports = {
       })
       if (ws.familyCode(inviteCode)) return this.previewCode()
     },
+    showInvite() {
+      this.prefillInvite('')
+    },
+    leaveInvite() {
+      if (this.data.familyBusy) return
+      this._pasteRequest = null
+      this._previewRequest = null
+      this.setData({ joining: false, inviteCode: '', preview: null, previewHint: '', memberDraft: ws.memberProfile() })
+    },
     prefillInvite(code) {
       if (this.data.onboarding && this.route === 'pages/home/index') {
         const inviteCode = clean(typeof code === 'string' ? code : '')
+        this._pasteRequest = null
+        this._previewRequest = null
         this.setData({
+          joining: true,
+          sheet: '',
           inviteCode,
-          memberDraft: this.data.memberDraft?.role ? this.data.memberDraft : ws.memberProfile(),
+          memberDraft: inviteDraft(),
           preview: null,
           previewHint: '',
           familyBusy: false
         })
-        if (ws.familyCode(inviteCode)) return this.previewCode()
+        if (inviteCode.length === 8) return this.previewCode()
         return
       }
       return this.openJoin(code)
     },
     async pasteInviteCode() {
+      const token = {}
+      this._pasteRequest = token
+      const current = () => this._pasteRequest === token && joiningFamily(this.data) && !this.data.familyBusy
       try {
         const result = await media.permission((opts) => wx.getClipboardData(opts))
+        if (!current()) return
         const raw = String(result?.data || '')
         const match = raw.toUpperCase().match(/[A-Z0-9]{8}/g) || []
         const found = match.find((c) => ws.familyCode(c)) || clean(raw)
         if (!found) return media.toast('剪贴板里没有找到8位家庭码')
-        this.setData({ inviteCode: found, preview: null, previewHint: '' })
-        if (ws.familyCode(found)) return this.previewCode()
-        media.toast('请检查8位家庭码格式')
+        if (found.length < 8) return media.toast('请检查8位家庭码格式')
+        this.setInviteCode(found)
+        return this.previewCode()
       } catch (_) {
-        media.toast('请手动输入8位家庭码')
+        if (current()) media.toast('请手动输入8位家庭码')
       }
+    },
+    setInviteCode(inviteCode) {
+      this._pasteRequest = null
+      this._previewRequest = null
+      const reset = this.data.joining && inviteCode !== this.data.inviteCode
+      this.setData({ inviteCode, preview: null, previewHint: '', ...(reset ? { memberDraft: inviteDraft() } : {}) })
     },
     codeInput(e) {
       const inviteCode = clean(e.detail.value)
-      this.setData({ inviteCode, preview: null, previewHint: '' })
+      this.setInviteCode(inviteCode)
       if (inviteCode.length === 8) this.previewCode()
       return inviteCode
     },
@@ -128,28 +156,34 @@ module.exports = {
       const code = this.data.inviteCode,
         token = {}
       this._previewRequest = token
+      if (!ws.familyCode(code)) {
+        this.setData({ preview: null, previewHint: '家庭码需要同时包含字母和数字，请核对后修改。', previewRetry: false })
+        return
+      }
+      this.setData({ previewHint: '' })
       const current = () =>
         this._previewRequest === token &&
-        (this.data.sheet === 'joinFamily' || (this.data.onboarding && !this.data.sheet)) &&
+        joiningFamily(this.data) &&
         this.data.inviteCode === code
       try {
         const preview = await family.previewFamily(code)
         if (current()) this.setData({ preview, previewHint: '' })
       } catch (e) {
-        if (current()) this.setData({ preview: null, previewHint: e.message || '暂时无法验证家庭码' })
+        if (current()) this.setData({ preview: null, previewHint: e.message || '暂时无法验证家庭码', previewRetry: true })
       }
     },
     memberField(e) {
       const { field, value } = e.detail
       const d = this.data.memberDraft
-      const isJoining = this.data.sheet === 'joinFamily' || (this.data.onboarding && !this.data.sheet)
+      const isJoining = joiningFamily(this.data)
+      if (isJoining && this.data.familyBusy) return
       if (field === 'role') {
         const nickname = d.nickname === d.role || !d.nickname ? value : d.nickname
         const elder = ws.elder(value)
         this.setData({
           'memberDraft.role': value,
           'memberDraft.nickname': nickname,
-          'memberDraft.prefs.large': isJoining ? elder : elder || d.prefs.large,
+          'memberDraft.prefs.large': isJoining ? elder || (this.data.onboarding && this.data.large) : elder || d.prefs.large,
           'memberDraft.prefs.viewMode': isJoining
             ? (elder ? 'viewer' : 'caregiver')
             : (elder && !ws.elder(d.role) ? 'viewer' : (d.prefs?.viewMode || (elder ? 'viewer' : 'caregiver')))
@@ -165,11 +199,14 @@ module.exports = {
       else this.setData({ 'memberDraft.nickname': value })
     },
     async submitOnboardingJoin() {
-      if (this.data.familyBusy) return
+      if (this.data.familyBusy || !this.data.onboarding || !this.data.joining) return
       if (this.data.preview?.familyCode !== this.data.inviteCode) return this.previewCode()
+      if (!this.data.memberDraft.role) return media.toast('请选择你和宝宝的关系')
+      this._pasteRequest = null
       this.setData({ familyBusy: true })
       try {
         await family.joinFamily(this.data.inviteCode, this.data.memberDraft)
+        this.setData({ joining: false, inviteCode: '', preview: null, previewHint: '' })
         this.refresh()
         media.tactile()
         media.toast('已加入家庭')

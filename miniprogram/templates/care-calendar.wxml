@@ -1,19 +1,8 @@
 <block wx:if="{{section === '日历' || section === '趋势'}}">
-  <view class="between wrap">
-    <view class="row">
-      <button class="tool" data-by="-1" aria-label="上一期" bindtap="calendarAction">‹</button>
-      <text class="h3">{{month}}</text>
-      <button class="tool" data-by="1" aria-label="下一期" bindtap="calendarAction">›</button>
-    </view>
-    <view class="row">
-      <button class="tool" data-action="today" bindtap="calendarAction">今天</button>
-      <button wx:if="{{section === '日历'}}" class="pill on" data-action="week" bindtap="calendarAction">{{weekMode ? '切到月' : '切到周'}}</button>
-      <button wx:else class="pill on" data-action="range" bindtap="calendarAction">{{monthly ? '近 7 天' : '按月'}}</button>
-    </view>
-  </view>
+  <include src="./month-navigation.wxml" />
 </block>
 <block wx:if="{{section === '日历'}}">
-  <view class="care-calendar">
+  <view wx:if="{{!monthNav.panel}}" class="care-calendar {{weekMode ? '' : 'full-month'}}">
     <text wx:for="{{weekdays}}" wx:key="*this" class="muted">{{item}}</text>
     <button wx:for="{{cells}}" wx:key="date" data-date="{{item.date}}" bindtap="calendarAction" aria-label="{{item.aria}}"
       class="care-date {{item.date === today ? 'is-now' : ''}} {{item.date === selectedDay ? 'chosen' : ''}} {{item.faded || !item.match ? 'faded' : ''}}">
@@ -52,7 +41,7 @@
 <block wx:if="{{section === '日历' || section === '手记'}}">
   <view wx:if="{{!agenda.length}}" class="muted panel">还没有记录，可从上方添加。</view>
   <view wx:for="{{agenda}}" wx:key="id" class="care-line">
-    <button class="fill agenda-row" data-id="{{item.id}}" data-kind="{{item.kind}}" data-day="{{item.day}}" data-type="{{item.type}}" bindtap="editAgenda">
+    <button class="fill agenda-row" data-id="{{item.id}}" data-kind="{{item.kind}}" data-day="{{item.day}}" data-type="{{item.type}}" data-wellness="{{item.wellness}}" bindtap="editAgenda">
       <text class="muted">{{section === '手记' ? item.day : item.time}}</text>
       <view>{{item.title}} · {{item.value}}</view>
     </button>

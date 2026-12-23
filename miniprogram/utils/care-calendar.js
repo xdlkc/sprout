@@ -1,5 +1,6 @@
 const { dateKey, timeKey, epoch, days, shift, addMonths, round } = require('./date')
 const care = require('./care')
+const navigation = require('./month-navigation')
 const rec = require('./records')
 const { hasMeal } = require('./nutrition')
 const labels = {
@@ -23,6 +24,18 @@ function index(b, entries) {
   const byDay = {}
   const add = (day, row) => (byDay[day] ||= []).push(row)
   for (const r of entries) {
+    if (r.kind === 'wellness' && r.mine && r.day) {
+      const activeSlot = r.legacy && b.days[r.day]?.meals?.[r.legacy.split('/')[1]]
+      if (!hasMeal(activeSlot)) {
+        const label = r.category === 'steps' ? '当天步数' : r.category === 'sport' ? '运动' : '饮食'
+        // Keep photos and notes out of the agenda. Only pass the type and identifier to the editor.
+        add(r.day, {
+          id: r.id, day: r.day, time: r.time, at: r.at, kind: 'food', wellness: r.category, category: b.resource ? '其他' : '健康',
+          title: label, value: '仅本人可见'
+        })
+      }
+      continue
+    }
     if (!r.day || !labels[r.kind] || (r.kind === 'appointment' && r.mine) || r.source) continue
     const type = labels[r.kind]
     const category = b.resource
@@ -144,7 +157,7 @@ function view(b, c, data, entries, section) {
   const legends = (p ? ['产检', '体重', '胎动', '其他', '安排'] : ['喂养', '尿布', '睡眠', '健康', '手记']).map(
     (label, i) => ({ label, color: colors[i] })
   )
-  const age = p && care.gestation(p.due, day)
+  const age = p ? care.gestation(p.due, day) : null
   const first = data.weekMode ? day : day.slice(0, 8) + '01'
   const offset = data.weekMode && p ? ((days(age.start, day) % 7) + 7) % 7 : new Date(epoch(first)).getDay()
   const start = shift(first, -offset)
@@ -215,8 +228,10 @@ function view(b, c, data, entries, section) {
           }
         })
       : []
+  const period = section === '日历' ? (data.weekMode ? '切到月' : '切到周') : (data.monthly ? '近 7 天' : '按月')
   return {
     selectedDay: day,
+    monthNav: navigation.header(day.slice(0, 7), { period }),
     month: day.slice(0, 7),
     cells,
     legends,

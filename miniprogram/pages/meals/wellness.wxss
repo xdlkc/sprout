@@ -1,0 +1,59 @@
+.well-hero {
+  background: linear-gradient(110deg,#e0efe0,#eef2df);
+  border-radius: 36rpx;
+  color: #28533e;
+  padding: 26rpx 31rpx 0;
+  margin-top: 16rpx;
+}
+.well-bowl {
+  width: 225rpx;
+  height: 160rpx;
+  flex-shrink: 0;
+}
+.well-hero .well-caption { color: #496c55; }
+.well-total {
+  font-size: 70rpx;
+  line-height: 1.24;
+  font-weight: 650;
+  letter-spacing: -2rpx;
+  color: var(--green);
+}
+.well-stats {
+  margin-top: 18rpx;
+  padding: 18rpx 0 22rpx;
+  border-top: 1px solid #cadaC7;
+  gap: 8rpx;
+}
+.well-stats button {
+  font-size: var(--small);
+  font-weight: 400;
+  text-align: left;
+  color: #47664d;
+}
+.well-stats button view { margin-top: 6rpx; }
+.well-stats .digit { font-size: var(--text); font-weight: 650; color: #234732; }
+.well-time { color: var(--muted); font-size: var(--small); }
+.well-thumb { width: 86rpx; height: 86rpx; border-radius: 23rpx; flex-shrink: 0; }
+.well-thumb.sport { padding: 12rpx; background: #faebd7; }
+.well-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  margin-bottom: 6rpx;
+}
+.well-value { text-align: right; color: var(--green); font-size: calc(var(--text) + 5rpx); }
+.well-value view { font-size: var(--tiny); color: var(--muted); font-weight: 400; }
+.well-nutrients { gap: 18rpx 8rpx; font-size: var(--small); padding: 18rpx 0; color: var(--muted); }
+.well-nutrients view view { color: var(--ink); font-weight: 600; margin-top: 4rpx; }
+.well-nutrients text { grid-column: 1/-1; }
+.well-average { font-size: var(--title); color: var(--green); margin: 28rpx 0 0; font-weight: 600; }
+.well-bars { display: flex; height: 235rpx; margin: 12rpx 0 10rpx; border-bottom: 1px solid var(--line); }
+.well-bars button { display: flex; flex: 1; height: 100%; padding: 40rpx 0 0; align-items: flex-end; justify-content: center; }
+.well-bar { position: relative; width: 72%; max-width: 50rpx; min-height: 2rpx; background: #689579; border-radius: 10rpx 10rpx 0 0; }
+.well-bar-label { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); color: #425f50; font-size: 23rpx; font-weight: 500; white-space: nowrap; }
+.well-bar.partial { background: #d8b47b; }
+.well-privacy { text-align: center; margin: 20rpx 0; }
+.elder .well-bowl { width: 178rpx; }
+.elder .well-row { gap: 12rpx; }
+.elder .well-name { white-space: normal; }
+.elder .well-thumb { width: 74rpx; height: 74rpx; }

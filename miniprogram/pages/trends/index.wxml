@@ -301,7 +301,7 @@
       </button>
       </view>
     </view>
-    <bottom-sheet visible="{{!!sheet}}" title="{{sheetTitle}}" large="{{large}}" bind:dismiss="dismissForm">
+    <bottom-sheet visible="{{!!sheet}}" title="{{sheetTitle}}" large="{{large}}" bind:dismiss="dismissWell">
       <include src="../../templates/journal.wxml" />
       <block wx:if="{{sheet === 'visit'}}">
         <view class="visit-card">

@@ -1,13 +1,23 @@
 <view wx:if="{{calendar}}" class="calendar {{compact || !summary ? 'inline-calendar' : ''}}">
-  <view class="month-switcher">
-    <view class="month-nav">
-      <button class="month-arrow prev-month" disabled="{{!calendar.canPrev}}" data-by="-1" aria-label="上个月" bindtap="stepMonth">‹</button>
-      <text class="month-name">{{calendar.monthLabel}}</text>
-      <button class="month-arrow next-month" disabled="{{!calendar.canNext}}" data-by="1" aria-label="下个月" bindtap="stepMonth">›</button>
+  <include src="../../templates/month-navigation.wxml" />
+  <block wx:if="{{!monthNav.panel}}">
+    <view class="weekdays">
+      <text wx:for="{{calendar.weekdays}}" wx:key="*this" class="weekday">{{item}}</text>
     </view>
-    <button class="calendar-today" disabled="{{!todayAvailable}}" bindtap="goToday">回到今天</button>
-  </view>
-
+    <view class="calendar-grid">
+      <block wx:for="{{calendar.grid}}" wx:key="key">
+        <view wx:if="{{item.blank}}" class="calendar-cell outside-day" aria-hidden="true">{{item.outside}}</view>
+        <button wx:else id="day-{{item.day}}" class="calendar-cell day-button {{item.disabled ? 'unavailable' : ''}} {{item.isToday ? 'today' : ''}} {{item.isSelected ? 'selected' : ''}}"
+          data-day="{{item.day}}" disabled="{{item.disabled}}" aria-pressed="{{item.isSelected}}" bindtap="pick"
+          aria-label="{{item.day}} {{item.isToday ? '今天' : ''}} {{item.activityLabel}}">
+          <text class="day-number">{{item.num}}</text>
+          <view class="activity-dots" aria-hidden="true">
+            <view wx:for="{{item.dots}}" wx:for-item="dot" wx:key="key" class="activity-dot" style="background:{{dot.color}}"></view>
+          </view>
+        </button>
+      </block>
+    </view>
+  </block>
   <view wx:if="{{summary && !compact}}" class="month-summary" aria-label="本月汇总">
     <view class="month-stat">
       <text class="stat-label">记录天数</text>
@@ -18,7 +28,7 @@
       <text class="stat-label">瓶喂总量</text>
       <text class="stat-number">{{calendar.monthSummary.milkMl}} <text class="stat-unit">ml</text></text>
       <text class="stat-detail">亲喂 {{calendar.monthSummary.breastMinutes}} 分钟</text>
-      <text wx:if="{{calendar.monthSummary.pumpedMl}}" class="stat-detail">吸奶 {{calendar.monthSummary.pumpedMl}} ml{{calendar.monthSummary.pumpedMinutes ? ' · ' + calendar.monthSummary.pumpedMinutes + ' 分钟' : ''}}</text>
+      <view class="stat-detail stat-extra"><text wx:if="{{calendar.monthSummary.pumpedMl}}">吸奶 {{calendar.monthSummary.pumpedMl}} ml{{calendar.monthSummary.pumpedMinutes ? ' · ' + calendar.monthSummary.pumpedMinutes + ' 分钟' : ''}}</text></view>
     </view>
     <view class="month-stat">
       <text class="stat-label">日均睡眠</text>
@@ -29,26 +39,10 @@
       <text class="stat-label">成长与月子餐</text>
       <text class="stat-number">{{calendar.monthSummary.momentsAndMeals.moments + calendar.monthSummary.momentsAndMeals.growth}} <text class="stat-unit">条</text></text>
       <text class="stat-detail">月子餐 {{calendar.monthSummary.momentsAndMeals.meals}} 顿</text>
-      <text wx:if="{{calendar.monthSummary.momentsAndMeals.latestWeight !== null}}" class="stat-detail">最近体重 {{calendar.monthSummary.momentsAndMeals.latestWeight}} kg</text>
+      <view class="stat-detail stat-extra"><text wx:if="{{calendar.monthSummary.momentsAndMeals.latestWeight !== null}}">最近体重 {{calendar.monthSummary.momentsAndMeals.latestWeight}} kg</text></view>
     </view>
   </view>
 
-  <view class="weekdays">
-    <text wx:for="{{calendar.weekdays}}" wx:key="*this" class="weekday">{{item}}</text>
-  </view>
-  <view class="calendar-grid">
-    <block wx:for="{{calendar.grid}}" wx:key="key">
-      <view wx:if="{{item.blank}}" class="calendar-cell" aria-hidden="true"></view>
-      <button wx:else id="day-{{item.day}}" class="calendar-cell day-button {{item.isToday ? 'today' : ''}} {{item.isSelected ? 'selected' : ''}}"
-        data-day="{{item.day}}" disabled="{{item.disabled}}" aria-pressed="{{item.isSelected}}" bindtap="pick"
-        aria-label="{{item.day}} {{item.isToday ? '今天' : ''}} {{item.activityLabel}}">
-        <text class="day-number">{{item.num}}</text>
-        <view class="activity-dots" aria-hidden="true">
-          <view wx:for="{{item.dots}}" wx:for-item="dot" wx:key="key" class="activity-dot" style="background:{{dot.color}}"></view>
-        </view>
-      </button>
-    </block>
-  </view>
   <block wx:if="{{summary && !compact}}">
     <view class="calendar-legend">
       <view wx:for="{{activities}}" wx:key="key" class="legend-item">

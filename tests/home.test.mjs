@@ -21,6 +21,7 @@ test('onboarding placeholder converts into a newborn with zero sample data acros
   nickname.fire('input', { value: '晨晨' })
   view.find(home, (n) => n.dataset.sex === 'boys').fire()
   view.find(home, (n) => n.dataset.field === 'birth').fire('change', { value: today })
+  view.find(home, (n) => n.props.id === 'birth-details').fire()
   home.profileField(choice('gest', 40))
   view.find(home, (n) => n.dataset.v === '剖宫产').fire()
   home.saveProfile()

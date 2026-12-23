@@ -1,3 +1,4 @@
+@import "../../templates/month-navigation.wxss";
 .views button,
 .bar-metrics button {
   font-size: var(--tiny);
@@ -277,6 +278,14 @@ canvas.plot-layer {
   display: block;
   margin-top: 12rpx;
 }
+.care-calendar.full-month {
+  height: 296px;
+  grid-template-rows: 32px repeat(6, 44px);
+  row-gap: 0;
+  padding: 0 4rpx;
+  align-items: center;
+}
+.care-calendar.full-month .care-date { height: 44px; padding: 0; }
 .care-calendar, .week-lookup {
   display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:6rpx;
   padding:16rpx 4rpx; background:#fffef9; border-radius:24rpx; text-align:center;

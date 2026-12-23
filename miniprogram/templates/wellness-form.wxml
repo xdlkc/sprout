@@ -1,0 +1,156 @@
+<view wx:if="{{sheet === 'wellness'}}" class="well-form">
+  <block wx:if="{{wellStep === 'search'}}">
+    <view class="between">
+      <button class="well-link" bindtap="wellBack">‹ 回到这餐</button>
+      <text class="muted">食物库 · 最近吃过优先</text>
+    </view>
+    <input class="well-search" placeholder="查食物，如鸡蛋、米饭" value="{{wellQuery}}" maxlength="32" bindinput="wellSearchInput"/>
+    <button class="well-link" data-custom="1" bindtap="wellPortion">＋ 自己填写{{wellQuery ? '「'+wellQuery+'」' : '食物'}}</button>
+    <button wx:for="{{wellSearch.results}}" wx:key="name" class="well-item" data-find="1" data-index="{{index}}" bindtap="wellPortion">
+      <view class="fill">{{item.name}}<text wx:if="{{item.recent}}" class="well-caption"> · 最近</text></view>
+      <text class="muted">{{item.desc}}</text> ＋
+    </button>
+    <button wx:if="{{wellSearch.results.length < wellSearch.count}}" class="well-link" bindtap="wellMore">查看更多 · 共 {{wellSearch.count}} 项</button>
+    <view class="well-caption">食物参考值来自 USDA FoodData Central 与衛生福利部食品藥物管理署「食品營養成分資料集」（政府資料開放授權條款第1版，已整理为简体中文）。</view>
+  </block>
+  <block wx:elif="{{wellStep === 'portion'}}">
+    <button class="well-link" bindtap="wellBack">‹ 返回</button>
+    <view class="well-field"><text>食物名</text><input value="{{portion.name}}" placeholder="输入名称" maxlength="32" data-field="name" bindinput="wellPortionField"/></view>
+    <view class="well-field">
+      <text>实际吃了</text>
+      <input type="digit" value="{{portion.amount}}" placeholder="选填" data-field="amount" bindinput="wellPortionField"/>
+      <button class="pill {{portion.unit === '克' ? 'on' : ''}}" data-field="unit" data-value="克" bindtap="wellPortionField">克</button>
+      <button class="pill {{portion.unit === 'ml' ? 'on' : ''}}" data-field="unit" data-value="ml" bindtap="wellPortionField">ml</button>
+    </view>
+    <view class="well-fractions">
+      <button wx:for="{{fractions}}" wx:key="*this" class="{{portion.amount == item*portionBase ? 'active' : ''}}" data-ratio="{{item}}" bindtap="wellPortionField">{{item === 0.5 ? '半' : item}}{{portionUnit}}</button>
+    </view>
+    <view class="well-caption">每{{portionUnit}}按 {{portionBase}} {{portion.unit}}换算，可按实物修改。</view>
+    <button class="fold-row" data-panel="portionDetails" aria-expanded="{{portionDetails}}" bindtap="wellToggle">
+      <text>本份热量</text><text class="fold-value">{{portionEnergy === '—' ? '填写热量' : portionEnergy + ' 千卡'}} {{portionDetails ? '⌃' : '⌄'}}</text>
+    </button>
+    <block wx:if="{{portionDetails}}">
+      <view class="well-field">
+        <text>每 100 {{portion.unit}}</text><input type="digit" value="{{portion.rate}}" placeholder="参考值" data-field="rate" bindinput="wellPortionField"/>千卡
+      </view>
+      <view class="well-field">
+        <text>本份热量</text><input type="digit" value="{{portion.fixed}}" placeholder="{{portionEnergy === '—' ? '可稍后补' : portionEnergy}}" data-field="fixed" bindinput="wellPortionField"/>千卡
+      </view>
+      <view class="well-caption">{{portion.ref ? '食物库参考值' : portion.origin || '自定义食物'}} · 直接填写本份热量可覆盖估算，改份量后重新计算。</view>
+    </block>
+    <view class="well-note" wx:if="{{wellInfo}}">{{wellInfo}}</view>
+    <view class="footer">
+      <button wx:if="{{portionIndex >= 0}}" class="danger" data-remove="1" bindtap="wellApply">移除</button>
+      <button class="primary" bindtap="wellApply">{{portionIndex >= 0 ? '完成修改' : '加入这餐'}}</button>
+    </view>
+  </block>
+  <block wx:else>
+    <view class="between wrap stamp-row">
+      <button wx:if="{{well.category !== 'steps'}}" class="stamp" data-panel="wellWhen" aria-expanded="{{wellWhen}}" bindtap="wellToggle">
+        <image src="{{ui.clock}}"/>{{well.day === today ? '今天' : well.day}} {{well.time}}<image src="{{wellWhen ? ui.up : ui.down}}"/>
+      </button>
+      <text wx:else>{{well.day}}</text>
+      <text class="well-caption">仅本人可见</text>
+    </view>
+    <view wx:if="{{well.legacy}}" class="well-caption">只补充个人记录，不改家庭餐单。</view>
+    <view wx:if="{{wellWhen}}" class="well-when">
+      <date-field layout="clock" wx:if="{{!well.legacy}}" label="日期" value="{{well.day}}" start="{{birth || '1970-01-01'}}" end="{{today}}" data-field="day" bind:change="wellField">
+        <picker mode="time" value="{{well.time}}" data-field="time" bindchange="wellField"><view class="time-chip">时间 {{well.time}} ⌄</view></picker>
+      </date-field>
+      <picker wx:else mode="time" value="{{well.time}}" data-field="time" bindchange="wellField"><view class="time-chip">时间 {{well.time}} ⌄</view></picker>
+    </view>
+    <block wx:if="{{well.category === 'steps'}}">
+      <view class="well-field"><text>当天总计</text><input value="{{well.steps}}" type="number" placeholder="输入步数" data-field="steps" bindinput="wellField" disabled="{{!!wellBusy}}"/>步</view>
+      <button class="secondary" disabled="{{!!wellBusy}}" bindtap="wellWeRun">从微信运动读取</button>
+      <view class="well-caption">授权后加密步数会传到安芽记服务端解密。核对并保存后更新所选日期的步数。</view>
+    </block>
+    <block wx:else>
+      <block wx:if="{{well.category === 'food'}}">
+        <view class="meal-energy">
+          <text>整餐热量</text>
+          <input id="meal-total" type="digit" value="{{well.total}}" placeholder="{{wellPreview.energy === '—' ? '直接填' : wellPreview.energy}}"
+            aria-label="整餐热量，千卡" maxlength="8" data-field="total" bindinput="wellField" adjust-position="{{false}}"/>
+          <text>千卡</text>
+        </view>
+        <view class="well-caption" wx:if="{{wellPreview.manual && wellParts.length}}">已按手填热量统计，清空后按明细计算。</view>
+        <view class="well-caption" wx:elif="{{wellPreview.missing && wellParts.length}}">有 {{wellPreview.missing}} 项未填热量，暂不计入合计。</view>
+        <view class="actions" wx:if="{{wellPreview.hasPhotoItems}}">
+          <button class="pill" data-ratio="1" bindtap="wellFraction">照片整份</button>
+          <button class="pill" data-ratio="0.5" bindtap="wellFraction">吃了一半</button>
+        </view>
+        <button wx:for="{{wellParts}}" wx:key="index" class="well-item" data-index="{{index}}" bindtap="wellPortion">
+          <view class="fill">{{item.name}}<view class="muted">{{item.quantity}} {{item.origin}}</view></view>
+          <text>{{item.energy === '—' ? '待补' : item.energy+' 千卡'}} ›</text>
+        </button>
+      </block>
+      <block wx:else>
+        <view class="well-field"><text>运动</text><input value="{{well.name}}" maxlength="32" data-field="name" placeholder="选择或输入名称" bindinput="wellField" adjust-position="{{false}}"/></view>
+        <view class="actions">
+          <block wx:for="{{activities}}" wx:key="*this">
+            <button wx:if="{{wellExtra || index < 3 || well.name === item}}" class="pill {{well.name === item ? 'on' : ''}}" data-field="name" data-value="{{item}}" bindtap="wellField">{{item}}</button>
+          </block>
+          <button wx:if="{{!wellExtra}}" class="pill" data-panel="wellExtra" bindtap="wellToggle">更多</button>
+        </view>
+        <view class="well-field"><text>时长</text><input type="number" value="{{well.minutes}}" placeholder="填分钟数" data-field="minutes" bindinput="wellField" adjust-position="{{false}}"/>分钟</view>
+        <view class="well-fractions">
+          <button wx:for="{{durations}}" wx:key="*this" class="{{well.minutes == item ? 'active' : ''}}" data-field="minutes" data-value="{{item}}" bindtap="wellField">{{item}} 分钟</button>
+        </view>
+        <view class="well-field"><text>活动消耗</text><input type="digit" value="{{well.total}}" placeholder="{{wellPreview.energy === '—' ? '选填' : '估算 ' + wellPreview.energy}}" data-field="total" bindinput="wellField" adjust-position="{{false}}"/>千卡</view>
+      </block>
+
+      <view class="entry-tools">
+        <button wx:if="{{!well.photo}}" data-camera="1" bindtap="wellPickPhoto" disabled="{{!!wellBusy}}"><image src="{{ui.photo}}"/>{{well.category === 'food' ? '拍照 / 相册' : '运动截图'}}</button>
+        <button wx:if="{{well.category === 'food'}}" data-panel="food" bindtap="wellFind" disabled="{{!!wellBusy}}"><image src="{{ui.find}}"/>{{wellParts.length ? '再添食物' : '查食物'}}</button>
+        <button wx:if="{{canAsk}}" data-panel="wellAssist" bindtap="wellToggle" aria-expanded="{{wellAssist}}" disabled="{{!!wellBusy}}"><image src="{{ui.mic}}"/>{{wellAssist ? '收起描述' : wellReviewed ? '重新识别' : '说给芽芽'}}</button>
+      </view>
+
+      <view wx:if="{{well.photo}}" class="well-photo-box">
+        <button bindtap="wellLook" class="well-cover" aria-label="查看原图">
+          <image wx:if="{{wellPhoto}}" src="{{wellPhoto}}" mode="aspectFill"/><text wx:else>查看原图 ›</text>
+        </button>
+        <view class="fill">
+          <view wx:if="{{well.category === 'food' && !wellParts.length && !wellPreview.manual}}" class="well-caption">可先存照片，稍后补热量。</view>
+          <view class="actions">
+            <button class="well-link" bindtap="wellPickPhoto" disabled="{{!!wellBusy}}">换一张</button>
+            <button class="well-link" disabled="{{!!wellBusy}}" bindtap="wellClearPhoto">移除</button>
+          </view>
+        </view>
+      </view>
+      <view wx:if="{{canAsk && !wellReviewed && (wellAssist || well.photo)}}" class="well-assist">
+        <view wx:if="{{(!pregnant || carePrefs.personal) && (wellAssist || (well.photo && wellVoice))}}" class="row">
+          <input class="fill" bindinput="wellText" value="{{wellVoice}}" maxlength="300" placeholder="{{well.category === 'sport' ? '如散步半小时' : '如半碗饭和一个鸡蛋'}}" disabled="{{!!wellBusy}}" adjust-position="{{false}}"/>
+          <button class="well-link" bindtap="wellSpeak" disabled="{{!!wellBusy && wellBusy !== '录音中'}}"><image class="icon" src="{{ui.mic}}"/>{{wellBusy === '录音中' ? '停止' : '语音'}}</button>
+        </view>
+        <view wx:if="{{pregnant && !carePrefs.personal}}" class="well-caption">使用芽芽前，请在「我的 → 偏好」开启「允许引用本人近期测量」。也可以直接手动记录。</view>
+        <view wx:else class="actions">
+          <button class="pill on" bindtap="wellRecognize" disabled="{{!!wellBusy || (!well.photo && !wellVoice)}}">{{well.category === 'sport' ? '芽芽整理运动' : well.photo ? '芽芽识餐' : '芽芽整理'}}</button>
+          <button wx:if="{{well.category === 'food' && well.photo}}" class="pill" data-mode="label" disabled="{{!!wellBusy}}" bindtap="wellRecognize">识包装营养表</button>
+        </view>
+        <view wx:if="{{!pregnant || carePrefs.personal}}" class="well-caption">{{wellAssist ? '语音会提交转写。' : ''}}识别只发送本次图片和描述，请核对结果后保存。</view>
+      </view>
+      <button class="fold-row" data-panel="wellExtra" aria-expanded="{{wellExtra}}" bindtap="wellToggle">
+        <text>{{well.category === 'food' ? '餐名与备注' : '更多运动与备注'}}</text>
+        <text class="fold-value">{{wellExtra ? '收起 ⌃' : '选填 ⌄'}}</text>
+      </button>
+      <block wx:if="{{wellExtra}}">
+        <block wx:if="{{well.category === 'food'}}">
+          <view class="well-field"><text>餐名</text><input value="{{well.name}}" maxlength="16" data-field="name" placeholder="可重复" bindinput="wellField" adjust-position="{{false}}"/></view>
+          <view class="actions"><button wx:for="{{mealNames}}" wx:key="*this" class="pill {{well.name === item ? 'on' : ''}}" data-field="name" data-value="{{well.name === item ? '' : item}}" bindtap="wellField">{{item}}</button></view>
+        </block>
+        <block wx:elif="{{wellPreview.pace}}">
+          <view class="well-field"><text>估算用体重</text><input type="digit" value="{{well.kg}}" placeholder="选填" data-field="kg" bindinput="wellField" adjust-position="{{false}}"/>kg</view>
+          <view class="well-caption">{{wellPreview.pace}} · 未填消耗时按成人 MET 粗估活动消耗，已扣除静息部分。孕产期个体差异较大。</view>
+        </block>
+        <view class="well-field"><text>备注</text><input value="{{well.text}}" maxlength="300" data-field="text" bindinput="wellField" placeholder="选填" adjust-position="{{false}}"/></view>
+      </block>
+    </block>
+    <view wx:if="{{wellInfo || wellBusy}}" class="well-note" role="alert">{{wellBusy || wellInfo}}</view>
+    <view wx:if="{{well.id || well.legacy}}" class="between">
+      <button class="well-link" wx:if="{{well.category !== 'steps'}}" bindtap="wellCopy">复制到今天</button>
+      <button class="well-link well-red" wx:if="{{well.id}}" bindtap="wellDelete">{{well.legacy ? '删除个人补充' : '删除记录'}}</button>
+    </view>
+    <view class="footer">
+      <button id="well-confirm" class="primary" bindtap="wellSave" disabled="{{!!wellBusy || !wellReady}}">{{well.id ? '保存修改' : well.category === 'food' && well.photo && !wellParts.length && !wellPreview.manual ? '只存照片' : '保存记录'}}{{well.category !== 'steps' && wellPreview.energy !== '—' ? ' · ' + wellPreview.energy + ' 千卡' : ''}}</button>
+    </view>
+  </block>
+</view>

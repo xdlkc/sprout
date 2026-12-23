@@ -2,12 +2,22 @@
   <text class="h2">产检与复诊</text>
   <button wx:if="{{owner}}" class="tool" data-kind="visit" data-day="{{selectedDay}}" bindtap="careForm">＋ 新建预约</button>
 </view>
-<text class="muted">{{owner ? '问题和检查资料仅自己可见' : '仅展示家人分享的安排和准备事项'}}</text>
 <view wx:if="{{!visits.length}}" class="panel">还没有预约安排</view>
-<block wx:for="{{visits}}" wx:key="id">
+<block wx:for="{{plannedVisits}}" wx:key="id">
   <button class="care-line" data-kind="visit" data-id="{{item.id}}" bindtap="careForm">
-    <view class="fill">{{item.title}} · {{item.place}}<view class="muted">{{item.day}} {{item.time}} · {{item.person}}</view></view>
-    <text>{{item.archived ? '已归档' : '去准备'}} ›</text>
+    <view class="fill">{{item.day}} {{item.time}}<view class="muted">{{item.title}} {{item.place}} {{item.share || !owner ? '· ' + item.person : ''}}</view></view>
+    <text>去准备 ›</text>
+  </button>
+</block>
+<view class="between group">
+  <text class="h3">历史产检</text>
+  <button wx:if="{{owner}}" class="tool" data-kind="visit" data-day="{{today}}" data-result="{{true}}" bindtap="careForm">＋ 记录结果</button>
+</view>
+<view class="muted">{{owner ? '问题、结果和报告仅自己可见' : '仅展示家人分享的安排和准备事项'}}</view>
+<block wx:for="{{pastVisits}}" wx:key="id">
+  <button class="care-line" data-kind="visit" data-result="{{owner}}" data-id="{{item.id}}" bindtap="careForm">
+    <view class="fill">{{item.day}} {{item.time}}<view class="muted">{{item.title}} {{item.place}}</view></view>
+    <text>{{!owner ? '查看安排' : item.archived ? '已归档' : '补记结果'}} ›</text>
   </button>
   <button class="tool" wx:if="{{item.archived && owner}}" data-id="{{item.id}}" bindtap="followUp">安排或更改复诊 ›</button>
 </block>

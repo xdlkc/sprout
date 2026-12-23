@@ -2,6 +2,7 @@ const store = require('./store')
 const family = require('./family')
 const journey = require('./journey')
 const care = require('./care')
+const wellness = require('./wellness-page')
 const familyPage = require('./family-page')
 const { filters, labels, groups } = require('./catalog')
 const records = require('./records')
@@ -13,6 +14,7 @@ const route = (name) => '/pages/' + name + '/index'
 function create(tab, page) {
   return {
     ...journey.methods,
+    ...wellness.methods,
     ...page,
     ...familyPage.methods,
     data: {
@@ -34,13 +36,14 @@ function create(tab, page) {
       deliveries: ['顺产', '剖宫产'],
       startupError: '',
       ...familyPage.familyFields,
+      ...wellness.editor,
       ...page.data
     },
     onShow() {
       if (!this._unsubscribe) this._unsubscribe = family.subscribe(() => {
         try { this.refresh(true) }
         catch (e) { this.setData({ startupError: e.message, sheet: '' }); return }
-        if ((this.data.sheet === 'joinFamily' || (this.data.onboarding && !this.data.sheet)) && !this.data.preview && this.data.inviteCode.length === 8) this.previewCode()
+        if (familyPage.joiningFamily(this.data) && !this.data.preview && this.data.inviteCode.length === 8) this.previewCode()
       })
       const global = getApp().globalData
       let b
@@ -71,15 +74,20 @@ function create(tab, page) {
         global.invite = ''
         this.prefillInvite(code)
       }
+      this.syncCareClock()
       if (page.shown) page.shown.call(this)
     },
     onHide() {
+      this.stopCareClock()
+      wellness.hidden.call(this)
       if (this._unsubscribe) this._unsubscribe()
       this._unsubscribe = null
       if (page.hidden) page.hidden.call(this)
       media.stop(this)
     },
     onUnload() {
+      this.stopCareClock()
+      wellness.closed.call(this)
       if (this._unsubscribe) this._unsubscribe()
       this._unsubscribe = null
       if (page.hidden) page.hidden.call(this)
@@ -97,12 +105,14 @@ function create(tab, page) {
       const memberKey = space.familyCode + '/' + space.member.id
       const context = care.current()
       if (this._context && this._context !== context.key) {
+        this.stopCareClock()
+        wellness.closed.call(this)
         this._returnLog = null
         getApp().globalData.pending = null
         const promoted = this._context.startsWith(space.familyCode + '/local-') && b.id === this._profileId
         const resetDay = promoted ? this.data.day : dateKey()
         getApp().globalData.day = resetDay
-        this.setData({ sheet:'', request:{}, form:{}, section:'', viewIndex:0, metricName:'', source:null,
+        this.setData({ sheet:'', request:{}, form:{}, careTimer:null, prep:[], careElapsed:'', section:'', viewIndex:0, metricName:'', source:null,
           day:resetDay, selectedDay:resetDay, careFilter:'', filter:0, detailRows:[], point:'', weekMode:false })
       }
       this._context = context.key
@@ -141,7 +151,7 @@ function create(tab, page) {
         today,
         dateLabel: prettyDay(day),
         ...(b.resource && (tab === 0 || tab === 1) ? { forecast:{ isToday:false }, timers:[], rows:[], previewRows:[], viewerSummary:null } : page.view.call(this, b, day)),
-        ...journey.view(this, b, day, tab)
+        ...journey.view(this, b, day, tab, isViewer)
       })
       this.syncBar()
       if (!b.resource && page.afterRefresh) page.afterRefresh.call(this)
@@ -163,7 +173,9 @@ function create(tab, page) {
       this.syncBar()
     },
     closeSheet() {
-      this.setData({ sheet: '', request: {}, form:{}, changed:false })
+      this.stopCareClock()
+      if (this.data.sheet === 'wellness') wellness.closed.call(this)
+      this.setData({ sheet: '', request: {}, form:{}, changed:false, careTimer:null, careElapsed:'', prep:[] })
       this.syncBar()
       if (page.closed) page.closed.call(this)
       if (this._refreshOnClose) this.refresh()
@@ -226,13 +238,19 @@ function create(tab, page) {
       }
       const isOnboardingPlaceholder = Boolean(b && b.onboarding)
       const d = b
-        ? { id, pregnancyId:b.pregnancyId, birthGrams:b.birthGrams, birthTime:b.birthTime, name: isOnboardingPlaceholder ? '' : b.name, birth: b.birth, gest: b.gest, sex: b.sex, delivery: b.delivery || '顺产',
+        ? { id, pregnancyId:b.pregnancyId, birthGrams:b.birthGrams, birthTime:b.birthTime,
+            name: isOnboardingPlaceholder ? '' : b.name, birth: isOnboardingPlaceholder ? '' : b.birth,
+            sex: isOnboardingPlaceholder ? '' : b.sex, gest: b.gest, delivery: b.delivery || '顺产',
             demo: Boolean(b.demo), clearDemo: Boolean(b.demo) }
         : { name: '', birth: dateKey(), gest: 40, sex: 'girls', delivery: '顺产' }
-      const title = isOnboardingPlaceholder ? '录入我的宝宝' : id ? '编辑宝宝档案' : '添加宝宝'
+      const title = isOnboardingPlaceholder ? '宝宝的出生信息' : id ? '编辑宝宝档案' : '添加宝宝'
       this.showSheet('profile', title, {
+        firstBaby: isOnboardingPlaceholder, showBirthDetails: !isOnboardingPlaceholder,
         profileDraft: d, canDeleteProfile: Boolean(b && !isOnboardingPlaceholder && (babies.length > 1 || b.demo))
       })
+    },
+    toggleBirthDetails() {
+      this.setData({ showBirthDetails: !this.data.showBirthDetails })
     },
     profileField(e) {
       this.setData({
@@ -243,8 +261,14 @@ function create(tab, page) {
       this.setData({ 'profileDraft.sex': e.currentTarget.dataset.sex })
     },
     saveProfile() {
-      const d = this.data.profileDraft
-      if (!this.run(() => store.saveProfile({ ...d, keepDemo: d.clearDemo === false }), '档案已保存')) return
+      const d = { ...this.data.profileDraft }
+      if (this.data.firstBaby) {
+        if (!this.data.onboarding || d.id !== store.target().id) return media.toast('档案已更新，请重新打开')
+        if (!d.birth || !d.sex) return media.toast('请选择出生日期和性别')
+        d.name = d.name.trim() || '宝宝'
+      }
+      const message = this.data.firstBaby ? '已建档，点「＋」记第一笔' : '档案已保存'
+      if (!this.run(() => store.saveProfile({ ...d, keepDemo: d.clearDemo === false }), message)) return
       getApp().globalData.day = dateKey()
       this.setData({ day: dateKey() })
       this.closeSheet()

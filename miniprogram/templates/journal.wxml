@@ -1,9 +1,15 @@
 <include src="care-form.wxml" />
+<include src="wellness-form.wxml" />
 <block wx:if="{{sheet === 'quick'}}">
   <view class="muted">{{babyName}} · {{quickDay}}</view>
+  <view wx:if="{{pregnant && owner && !isViewer}}" class="well-actions quick-well">
+    <button class="well-photo" data-category="food" data-day="{{quickDay}}" bindtap="wellOpen"><image src="{{ui.bowl}}"/>记饮食</button>
+    <button data-category="sport" data-day="{{quickDay}}" bindtap="wellOpen"><image src="{{running}}"/>记运动</button>
+    <button data-kind="water" data-day="{{quickDay}}" bindtap="careForm"><image src="{{ui.water}}"/>记饮水</button>
+  </view>
   <view class="care-grid">
     <button wx:for="{{grid}}" wx:key="kind" data-kind="{{item.kind}}" data-day="{{quickDay}}" bindtap="careForm">
-      <image src="{{item.image}}" style="background:{{item.tone}}"/>{{item.label}}
+      <image src="{{item.image}}" style="background:{{item.tone}}"/>{{item.kind === 'visit' ? '产检' : item.label}}
     </button>
   </view>
   <button wx:if="{{canAsk}}" class="secondary full" bindtap="quickAgent">问芽芽 · 一句话记多件事</button>
@@ -40,17 +46,13 @@
     <text>清空示例记录，作为我的真实宝宝开始记录</text>
     <switch checked="{{profileDraft.clearDemo}}" color="#306650" data-field="clearDemo" bindchange="profileField" />
   </label>
-  <text class="field-label">宝宝昵称</text>
-  <input
-    id="profile-nickname"
-    class="field"
-    value="{{profileDraft.name}}"
-    maxlength="16"
-    placeholder="宝宝昵称"
-    data-field="name"
-    adjust-position="{{false}}"
-    bindinput="profileField"
-  />
+  <block wx:if="{{firstBaby}}">
+    <date-field label="出生日期" end="{{today}}" value="{{profileDraft.birth}}" data-field="birth" bind:change="profileField"/>
+    <text class="field-label group">宝宝性别</text>
+  </block>
+  <block wx:else>
+    <include src="./profile-name.wxml"/>
+  </block>
   <view class="segment group">
     <button class="{{profileDraft.sex === 'girls' ? 'on' : ''}}" data-sex="girls" bindtap="profileSex">
       女宝
@@ -65,21 +67,30 @@
     <text class="field-label">出生时间</text>
     <input class="field" value="{{profileDraft.birthTime}}" maxlength="5" data-field="birthTime" bindinput="profileField"/>
   </block>
-  <date-field label="出生日期" end="{{today}}" value="{{profileDraft.birth}}" data-field="birth"
+  <block wx:if="{{firstBaby}}">
+    <include src="./profile-name.wxml"/>
+    <button id="birth-details" class="between full care-line" aria-expanded="{{showBirthDetails}}" bindtap="toggleBirthDetails">
+      <text>出生孕周与分娩方式</text>
+      <text class="muted">{{showBirthDetails ? '收起 ⌃' : profileDraft.gest + ' 周 · ' + profileDraft.delivery + ' ›'}}</text>
+    </button>
+  </block>
+  <date-field wx:else label="出生日期" end="{{today}}" value="{{profileDraft.birth}}" data-field="birth"
     journal="{{!!profileDraft.id}}" profile="{{profileDraft.id}}" bind:change="profileField" />
-  <number-control
-    field="gest"
-    label="出生孕周"
-    unit="周"
-    min="{{22}}"
-    max="{{42}}"
-    value="{{profileDraft.gest}}"
-    bind:change="profileField"
-  />
-  <choice-group id="profile-delivery" label="分娩方式" field="delivery" choices="{{deliveries}}" value="{{profileDraft.delivery}}" segmented bind:choose="profileField" />
+  <block wx:if="{{showBirthDetails}}">
+    <number-control
+      field="gest"
+      label="出生孕周"
+      unit="周"
+      min="{{22}}"
+      max="{{42}}"
+      value="{{profileDraft.gest}}"
+      bind:change="profileField"
+    />
+    <choice-group id="profile-delivery" label="分娩方式" field="delivery" choices="{{deliveries}}" value="{{profileDraft.delivery}}" segmented bind:choose="profileField" />
+  </block>
   <view class="footer">
     <button wx:if="{{canDeleteProfile}}" class="danger" data-id="{{profileDraft.id}}" bindtap="confirmDeleteProfile">删除档案</button>
-    <button class="primary" bindtap="saveProfile">保存档案</button>
+    <button class="primary" bindtap="saveProfile" disabled="{{firstBaby && (!profileDraft.birth || !profileDraft.sex)}}">{{firstBaby ? '开始记录宝宝成长' : '保存档案'}}</button>
   </view>
 </block>
 <block wx:elif="{{sheet === 'deleteProfile'}}">

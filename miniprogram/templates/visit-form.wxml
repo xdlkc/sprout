@@ -1,16 +1,39 @@
-<text class="field-label">地点 · {{form.share ? '陪诊人可见' : '仅本人'}}</text>
+<text class="field-label">就诊地点{{form.share ? '（与陪诊人共享）' : '（选填）'}}</text>
 <input class="field" value="{{form.place}}" data-field="place" bindinput="careField" maxlength="100" placeholder="医院、科室或楼层" adjust-position="{{false}}"/>
-<include src="./assignment.wxml"/>
+<block wx:if="{{form.archived}}">
+  <text class="field-label group">检查结果 · 仅本人可见</text>
+  <textarea class="field" auto-height value="{{form.text}}" data-field="text" maxlength="2000" bindinput="careField" adjust-position="{{false}}" placeholder="记录检查结果或医嘱"/>
+  <view class="actions group">
+    <button class="tool" bindtap="chooseOriginal">{{form.photo ? '替换产检单' : '选择产检单'}}</button>
+    <button class="tool" wx:if="{{form.photo}}" bindtap="viewOriginal">查看原件</button>
+    <button class="tool" wx:if="{{form.photo}}" data-field="photo" data-value="" bindtap="careField">移除</button>
+  </view>
+  <view wx:if="{{form.followDay}}" class="panel">待核对复诊日期 · {{form.followDay}}，归档后可修改或取消。</view>
+  <view wx:else class="muted group">归档后可以安排复诊。</view>
+</block>
+<block wx:elif="{{prep.length}}">
+  <view class="field-label group">就诊准备</view>
+  <include src="./prep.wxml"/>
+</block>
 <view class="between group"><text>共享日程与准备事项</text><switch checked="{{form.share}}" data-field="share" bindchange="careField" color="#306650"/></view>
-<view class="muted" wx:if="{{form.share}}">共享预览 · {{form.day}} {{form.time}} {{form.place}} · 仅含安排与准备清单</view>
-<include src="./prep.wxml"/>
-<text class="field-label">想问医生 · 仅本人</text>
-<textarea class="field" auto-height maxlength="2000" data-field="questions" value="{{form.questions}}" bindinput="careField" adjust-position="{{false}}"/>
-<view class="actions group">
-  <button class="tool" bindtap="chooseOriginal">选择产检单</button>
-  <button class="tool" wx:if="{{form.photo}}" bindtap="viewOriginal">查看原件</button>
-  <button class="tool" wx:if="{{form.photo}}" data-field="photo" data-value="" bindtap="careField">移除</button>
-</view>
-<view class="between group"><text>已就诊，确认归档</text><switch checked="{{form.archived}}" color="#306650" data-field="archived" bindchange="careField" /></view>
-<text class="muted">归档后可单独安排复诊。</text>
-<view wx:if="{{form.followDay}}" class="panel">待核对复诊日期 · {{form.followDay}}，归档后可修改或取消。</view>
+<view wx:if="{{form.share}}" class="muted">家人只能看到 {{form.day}} {{form.time}} {{form.place}} 和准备清单。</view>
+<button class="fold-row" data-panel="visitDetails" aria-expanded="{{visitDetails}}" bindtap="toggleCarePanel">
+  <text>{{form.archived ? '就诊问题与提醒' : '想问医生、备注和提醒'}}</text>
+  <text class="fold-value">{{visitDetails ? '收起 ⌃' : '选填 ⌄'}}</text>
+</button>
+<block wx:if="{{visitDetails || form.share}}">
+  <include src="./assignment.wxml"/>
+</block>
+<block wx:if="{{visitDetails}}">
+  <text class="field-label group">想问医生 · 仅本人可见</text>
+  <textarea class="field" auto-height maxlength="2000" data-field="questions" value="{{form.questions}}" bindinput="careField" adjust-position="{{false}}"/>
+  <block wx:if="{{!form.archived}}">
+    <text class="field-label">备注 · 仅本人可见</text>
+    <textarea class="field" auto-height value="{{form.text}}" data-field="text" maxlength="2000" bindinput="careField" adjust-position="{{false}}" />
+    <view class="actions group">
+      <button class="tool" bindtap="chooseOriginal">{{form.photo ? '替换产检单' : '添加产检单'}}</button>
+      <button class="tool" wx:if="{{form.photo}}" bindtap="viewOriginal">查看原件</button>
+      <button class="tool" wx:if="{{form.photo}}" data-field="photo" data-value="" bindtap="careField">移除</button>
+    </view>
+  </block>
+</block>

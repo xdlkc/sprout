@@ -245,6 +245,10 @@ async fn handle(
         }
         let sid = p["sessionId"].as_str().unwrap_or("");
         match action {
+            "loadDialog" => {
+                json!({"familyCode":code,"openid":token,"aiEnabled":f.ai_enabled,
+                    "snapshot":f.snapshot, "messages":[{"role":"user","content":"prior-private-dialog"}]})
+            }
             "loadContext" => {
                 json!({"familyCode":code,"openid":if token==SERVICE{"__admin__"}else{token},
                 "snapshot":f.snapshot,"userMd":f.user,"memoryMd":f.memory,"pendingTurns":f.pending,

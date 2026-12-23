@@ -1,0 +1,23 @@
+<view class="month-switcher {{monthNav.period ? 'with-period' : ''}}">
+  <button class="month-arrow prev-month" disabled="{{!monthNav.canPrev}}" data-by="-1" aria-label="{{monthNav.prevLabel}}" bindtap="movePeriod">‹</button>
+  <view class="month-name">
+    <text wx:if="{{monthNav.panel === 'years'}}" class="year-span">{{monthNav.pageStart}} – {{monthNav.pageStart + 11}}</text>
+    <block wx:else>
+      <button class="year-jump" data-panel="years" bindtap="togglePeriod" aria-label="选择年份，当前 {{monthNav.year}} 年">
+        {{monthNav.year}}年<view class="period-chevron"/>
+      </button>
+      <button class="month-jump {{monthNav.panel ? 'expanded' : ''}}" data-panel="months" bindtap="togglePeriod" aria-expanded="{{monthNav.panel === 'months'}}"
+        aria-label="{{monthNav.panel ? '返回日期' : '选择月份，当前 ' + monthNav.number + ' 月'}}">
+        {{monthNav.panel ? '选月' : monthNav.number + '月'}}<view class="period-chevron"/>
+      </button>
+    </block>
+  </view>
+  <button class="month-arrow next-month" disabled="{{!monthNav.canNext}}" data-by="1" aria-label="{{monthNav.nextLabel}}" bindtap="movePeriod">›</button>
+  <button wx:if="{{monthNav.panel}}" class="calendar-today" bindtap="togglePeriod">返回</button>
+  <button wx:else class="calendar-today" disabled="{{!monthNav.period && !todayAvailable}}" data-action="today" bindtap="periodAction" aria-label="回到今天">今天</button>
+  <button wx:if="{{monthNav.period && !monthNav.panel}}" class="period-mode" data-action="{{section === '日历' ? 'week' : 'range'}}" bindtap="periodAction">{{monthNav.period}}</button>
+</view>
+<view wx:if="{{monthNav.panel}}" class="period-grid" aria-label="{{monthNav.panel === 'years' ? '选择年份' : '选择月份'}}">
+  <button wx:for="{{monthNav.items}}" wx:key="value" class="period-choice {{item.disabled ? 'unavailable' : ''}} {{item.active ? 'picked' : ''}} {{item.current ? 'current' : ''}}"
+    disabled="{{item.disabled}}" aria-pressed="{{item.active}}" data-value="{{item.value}}" bindtap="pickPeriod">{{item.label}}</button>
+</view>

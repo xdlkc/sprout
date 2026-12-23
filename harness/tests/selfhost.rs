@@ -81,7 +81,7 @@ async fn wx_handler(
         (
             // Real api.weixin.qq.com often responds with text/plain for JSON payloads.
             [(header::CONTENT_TYPE, "text/plain")],
-            json!({"openid": openid, "session_key": "wx-session-key"}).to_string(),
+            json!({"openid": openid, "session_key": "AQEBAQEBAQEBAQEBAQEBAQ=="}).to_string(),
         )
             .into_response()
     } else {
@@ -1305,4 +1305,54 @@ async fn join_lock_rate_limiting_and_admin_local_only_surface_hardening() {
         )
         .await;
     assert_eq!(st_locked, StatusCode::TOO_MANY_REQUESTS, "{err_locked}");
+}
+
+#[tokio::test]
+async fn werun_only_returns_requested_steps_after_login_and_membership_checks() {
+    use aes::cipher::{BlockEncryptMut, KeyIvInit, block_padding::Pkcs7};
+    use base64::{Engine, engine::general_purpose::STANDARD};
+
+    let f = Fixture::start("", "anxinya_app").await;
+    let me = f.login_wechat("wx-step-user", "oStep_Member").await;
+    let token = me["access_token"].as_str();
+    let other = f.login_wechat("wx-step-other", "oStep_Other").await;
+    let rpc = "/v1/rdb/rest/rpc/anxinya_rpc";
+    let create = json!({"payload":{"action":"createFamily","familyCode":"ALPHA001",
+        "clientToken":"ax_steps_member_token_1234567890",
+        "snapshot":{"babies":[{"id":"b1","name":"芽芽","records":[],"days":{}}]}}});
+    assert_eq!(
+        f.json_req("POST", rpc, token, &[], Some(create)).await.0,
+        StatusCode::OK
+    );
+    let iv = [2; 16];
+    let sample = json!({"watermark":{"appid": WX_APPID,"timestamp":chrono::Utc::now().timestamp()},
+        "stepInfoList":[{"timestamp":1699891200,"step":301},{"timestamp":1699977600,"step":520}]})
+    .to_string();
+    let mut buf = [0; 512];
+    buf[..sample.len()].copy_from_slice(sample.as_bytes());
+    let bytes = cbc::Encryptor::<aes::Aes128>::new(&[1; 16].into(), &iv.into())
+        .encrypt_padded_mut::<Pkcs7>(&mut buf, sample.len())
+        .unwrap();
+    let req = json!({"payload":{"action":"readWeRun","familyCode":"ALPHA001",
+        "provider_code":"wx-step-read","iv":STANDARD.encode(iv),"encryptedData":STANDARD.encode(bytes),
+        "day":"2023-11-15"}});
+    f.wx.allow_code("wx-step-read", "oStep_Member");
+    let (status, _, _) = f
+        .json_req(
+            "POST",
+            rpc,
+            other["access_token"].as_str(),
+            &[],
+            Some(req.clone()),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _, data) = f.json_req("POST", rpc, token, &[], Some(req.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{data}");
+    assert_eq!(data, json!({"steps":520}));
+    f.wx.allow_code("wx-step-read", "oStep_Other");
+    assert_eq!(
+        f.json_req("POST", rpc, token, &[], Some(req)).await.0,
+        StatusCode::FORBIDDEN
+    );
 }

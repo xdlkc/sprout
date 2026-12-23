@@ -1,0 +1,74 @@
+<view id="onboarding-screen" class="onboarding-screen">
+  <view class="onboarding-top" style="padding-top:{{onboardingInset.top}}px;padding-right:{{onboardingInset.rightPad}}px">
+    <button wx:if="{{joining}}" id="welcome-back" class="welcome-back" bindtap="leaveInvite" disabled="{{familyBusy}}">
+      <image class="welcome-arrow" src="{{ui.left}}" />返回
+    </button>
+    <view wx:else class="onboarding-brand">
+      <view class="onboarding-brand-mark"><image src="/assets/sprout.svg" mode="aspectFit" /></view>
+      <text class="onboarding-brand-name">安芽记</text>
+    </view>
+    <button class="onboarding-mode-pill {{large ? 'active' : ''}}" bindtap="toggleOnboardingLarge"
+      aria-label="{{large ? '切换为常规字号' : '切换为大字号'}}">{{large ? '大字✓' : '大字'}}</button>
+  </view>
+
+  <view class="page-body onboarding-body">
+    <block wx:if="{{!joining}}">
+      <view class="welcome-hero">
+        <image class="welcome-art" mode="aspectFit" src="/assets/welcome-nest.svg" aria-hidden="true"/>
+        <view class="welcome-title">欢迎来到安芽记</view>
+        <view class="welcome-lead">选择当前阶段，或和家人一起记录</view>
+      </view>
+      <view id="onboarding-create-card">
+        <button id="onboarding-pregnancy-btn" class="welcome-choice expecting" data-kind="due" bindtap="careForm">
+          <view class="welcome-icon"><image src="{{ui.sprout}}"/></view>
+          <view class="fill"><view>怀孕中</view><view class="welcome-detail">看孕周，记胎动和产检</view></view>
+          <image class="welcome-arrow" src="{{ui.right}}" />
+        </button>
+        <button id="onboarding-create-btn" class="welcome-choice newborn" data-id="{{babyId}}" bindtap="editProfile">
+          <view class="welcome-icon"><image src="{{babyFace}}"/></view>
+          <view class="fill"><view>宝宝已出生</view><view class="welcome-detail">记录喂养、睡眠和成长</view></view>
+          <image class="welcome-arrow" src="{{ui.right}}" />
+        </button>
+      </view>
+      <button id="onboarding-join-card" class="welcome-choice invite" bindtap="showInvite">
+        <view class="welcome-icon"><image src="{{ui.heart}}"/></view>
+        <view class="fill"><view>加入已有家庭</view><view class="welcome-detail">我有家人分享的 8 位家庭码</view></view>
+        <image class="welcome-arrow" src="{{ui.right}}" />
+      </button>
+    </block>
+
+    <view wx:else class="welcome-invite">
+      <view class="welcome-title">加入已有家庭</view>
+      <view class="welcome-lead">输入家人发来的家庭码，和他们一起记录。</view>
+      <view class="between onboarding-card-head">
+        <text class="h3">8 位家庭码</text>
+        <button class="tool onboarding-paste-btn" bindtap="pasteInviteCode" disabled="{{familyBusy}}">粘贴家庭码</button>
+      </view>
+      <input id="onboarding-code-input" class="field code-input" value="{{inviteCode}}" maxlength="8"
+        disabled="{{familyBusy}}" bindinput="codeInput" placeholder="例如 A8K3M9X2" aria-label="8 位家庭码"/>
+      <view wx:if="{{preview && preview.familyCode === inviteCode}}" class="welcome-confirm">
+        <view class="onboarding-preview">
+          <image class="welcome-arrow" src="{{ui.check}}"/>
+          <view class="fill">{{preview.familyName}} · {{preview.memberCount}} 位成员</view>
+        </view>
+        <choice-group label="你和宝宝的关系" id="onboarding-roles" field="role" choices="{{roles}}"
+          value="{{memberDraft.role}}" bind:choose="memberField"/>
+        <block wx:if="{{memberDraft.role}}">
+          <text class="field-label">显示称呼（选填）</text>
+          <input id="onboarding-nickname-input" class="field" value="{{memberDraft.nickname}}" maxlength="16"
+            placeholder="{{memberDraft.role}}" bindinput="memberField" disabled="{{familyBusy}}"/>
+        </block>
+        <view wx:if="{{memberDraft.prefs.viewMode === 'viewer'}}" class="welcome-detail">
+          加入后先看宝宝近况和相册，默认使用大字。可在「我的」切换。
+        </view>
+        <button id="onboarding-join-btn" class="primary full onboarding-join-btn" disabled="{{familyBusy || !memberDraft.role}}"
+          bindtap="submitOnboardingJoin">{{familyBusy ? '正在加入…' : '确认加入家庭'}}</button>
+      </view>
+      <button wx:elif="{{previewHint && previewRetry}}" class="onboarding-preview-err" bindtap="previewCode">{{previewHint}} · 重试</button>
+      <view wx:elif="{{previewHint}}" class="onboarding-preview-err" role="alert">{{previewHint}}</view>
+      <view wx:elif="{{inviteCode.length === 8}}" class="welcome-detail">正在核对家庭码…</view>
+      <view wx:else class="welcome-detail">请家人在「我的 → 成员」中复制家庭码发给你。</view>
+      <button wx:if="{{!preview}}" class="welcome-restart" disabled="{{familyBusy}}" bindtap="leaveInvite">没有家庭码？自己建档 ›</button>
+    </view>
+  </view>
+</view>

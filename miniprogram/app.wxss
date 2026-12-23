@@ -1,3 +1,4 @@
+@import "./templates/wellness.wxss";
 page {
   background: #fbfaf5;
   color: #263e34;
@@ -622,3 +623,12 @@ button[disabled] {
   margin:8rpx 0; overflow-wrap:anywhere; font-size:var(--text);
 }
 .care-line > view, .care-line > text { min-width:0; }
+
+/* Private daily entries and visits can be opened without leaving the current tab. */
+.visit-type { margin: 14rpx 0 24rpx; }
+.visit-type button { min-height: 76rpx; }
+.preg-counter { text-align: center; padding: 34rpx 24rpx; border-radius: 32rpx; background: #edf3e6; }
+.preg-counter .counter-main { font-size: 72rpx; font-weight: 650; color: var(--green); }
+.preg-counter .count-up { min-height: 138rpx; font-size: var(--title); }
+.timer-controls { display: flex; gap: 14rpx; margin-top: 24rpx; }
+.timer-controls button { flex: 1; }

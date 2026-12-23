@@ -4,6 +4,23 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Yaya can select Kimi K3.2 Flash or MiniMax M4 for image and text conversations. Stock catalogs gain both models without changing saved defaults or custom provider lists.
+- Record private meals at any time with photos, manual calories, portions, an offline food reference and daily nutrient totals. Yaya can prepare editable drafts from meal photos, package labels, workout screenshots, text or transcribed speech.
+- Track workouts and daily steps alongside intake and shared water totals. Review 7- and 30-day trends. The self-hosted gateway supports optional WeRun import with explicit confirmation.
+
+### Changed
+
+- Date fields and journal calendars now keep a six-row month grid. Tap the month or year to jump directly, including in Records and Trends. Browsing preserves the original form date until a day or Today is selected.
+- Pregnancy owners can log meals, movement, weight, water and exercise directly from Today, resume timers, and edit entries from the day log or calendar. Meal entry starts with one calorie field and optional photo, food search and Yaya tools. The visit form separates appointments from results, and the diary shows personal hydration separately from family water.
+- First launch now starts with pregnancy, newborn or family invitation. Preview the pregnancy week before saving, skip the nickname or open birth details as needed. New invitees choose their role after verifying the family.
+- Family → Meals opens the personal diary for eligible members. The shared six-meal planner remains available below it. Apply `20261223230000_private_wellness.sql` after the earlier care migrations, then update the harness before rolling out the client. Existing family records need no conversion.
+
+### Fixed
+
+- Map existing Kimi K3 and K3.1 Pro choices to the official Kimi Code IDs so the upstream service selects the intended model.
+
 ## [1.5.18] - 2026-12-23
 
 ### Added
