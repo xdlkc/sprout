@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.5.22] - 2026-12-24
+
 ### Changed
 
 - Give all 2,254 built-in food entries offline thumbnails in a consistent photographic style. Similar variants share images while retaining their own portion and nutrition data.

@@ -8,10 +8,10 @@ const media = require('../../utils/media')
 const { getVersionInfo } = require('../../utils/version')
 
 const HIGHLIGHTS = [
-  '记饮食时可从最近和常用食物里一键添加',
-  '按分类看图选食物，点加号可连续添加多种食物',
-  '点食物改份量，整餐热量随明细更新',
-  '在我的食物里保存常吃的菜、份量和照片，仅存本机'
+  '食物库的 2,254 项食物都能离线看图',
+  '家庭餐单的 254 项食物各有一张图',
+  '从搜索、选餐到调整份量，同一种食物用同一张图',
+  '自建食物优先显示你选的照片，没加照片时显示小白碗'
 ]
 
 const VOLUME_OPTIONS = ws.volumes.map((ml) => ({ ml, label: ml + ' ml' }))
