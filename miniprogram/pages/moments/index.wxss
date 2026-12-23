@@ -10,21 +10,11 @@
 .moments-header.viewer-header .h2 { text-align: left; }
 .header-spacer { width: 0; }
 .back { font-size: var(--small); color: var(--green); padding: 10rpx 0; }
-.new-moment { background: #ecf2e6; font-size: var(--small); }
-.moment-summary {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 14rpx 20rpx;
-  padding: 16rpx 22rpx;
-  background: #fbefdf;
-  border: 1px solid #ead6c0;
-  border-radius: 26rpx;
-  color: #735945;
-  font-size: var(--small);
-}
-.moment-summary image { flex: none; width: 67rpx; height: 67rpx; }
-.total { font-size: var(--title); font-weight: 700; }
+.new-moment { min-height:44px; background:var(--action); color:#fffef9; font-size: var(--small); }
+.moment-summary { display:flex; align-items:center; gap:16rpx; color:var(--muted); font-size:var(--small); }
+.moment-summary image { width:37%; height:144rpx; flex:none; }
+.album-title { font:700 52rpx/1.4 var(--display); color:var(--ink); margin-bottom:8rpx; }
+.total { color:var(--green); font-size:var(--text); }
 .album-view-switch { margin-top: 18rpx; }
 .album-view-switch button {
   display: inline-flex;
@@ -45,13 +35,7 @@
   text-align: center;
 }
 .moment-empty .primary { margin-top: 12rpx; }
-.moment-card {
-  margin-top: 20rpx;
-  border: 1px solid #e6dece;
-  border-radius: 28rpx;
-  background: #fffdf8;
-  padding: 22rpx;
-}
+.moment-card { padding:34rpx 0 18rpx; border-bottom:1px solid var(--line); }
 .moment-date, .card-footer, .card-actions {
   display: flex;
   align-items: center;
@@ -59,16 +43,16 @@
   gap: 12rpx;
 }
 .moment-date { font-size: var(--small); }
-.date { font-weight: 700; }
+.date { color:var(--green); font-size:var(--text); font-weight:650; }
 .age-badge, .milestone, .caregiver {
   padding: 4rpx 13rpx;
   border-radius: 20rpx;
   font-size: var(--tiny);
   overflow-wrap: anywhere;
 }
-.age-badge { background: #f9e9db; color: #805439; }
-.milestone { background: #e9efe1; color: #4d684a; }
-.caregiver { background: #f2f0e9; color: #616557; }
+.age-badge { background: var(--peach); color: var(--clay); }
+.milestone { background: var(--sage); color: var(--muted); }
+.caregiver { background: var(--wash); color: var(--muted); }
 .moment-text, .moment-detail-text {
   display: block;
   white-space: pre-wrap;
@@ -95,7 +79,7 @@
   min-width: 0;
   border-radius: 14rpx;
   overflow: hidden;
-  background: #f1eee5;
+  background: var(--wash);
 }
 .cols-1 .photo-cell { height: 380rpx; }
 .cols-2 .photo-cell { height: 288rpx; }
@@ -127,7 +111,7 @@
   min-width: 0;
   border-radius: 14rpx;
   overflow: hidden;
-  background: #f1eee5;
+  background: var(--wash);
 }
 .photo-missing {
   display: flex;
@@ -140,20 +124,20 @@
   padding: 16rpx;
   box-sizing: border-box;
   text-align: center;
-  color: #7b6a58;
+  color: var(--muted);
   font-size: var(--small);
-  background: #f5efe4;
+  background: var(--wash);
 }
 .photo-missing-sub {
   font-size: var(--tiny);
-  color: #5b7553;
+  color: var(--muted);
 }
 .photo-missing-sm { font-size: var(--tiny); gap: 4rpx; }
 .moment-social {
   margin-top: 16rpx;
   padding: 12rpx 16rpx;
   border-radius: 16rpx;
-  background: #f8f5ec;
+  background: var(--wash);
   display: flex;
   flex-direction: column;
   gap: 8rpx;
@@ -179,7 +163,7 @@
   flex: 1;
   min-width: 0;
   font-size: var(--small);
-  color: #7e5245;
+  color: var(--clay);
   overflow-wrap: anywhere;
 }
 .comment-preview {
@@ -194,7 +178,7 @@
 }
 .comment-author {
   font-weight: 650;
-  color: #365740;
+  color: var(--green);
 }
 .comment-body { color: var(--ink); }
 .comment-more {
@@ -203,7 +187,7 @@
   font-weight: 600;
   margin-top: 2rpx;
 }
-.card-footer { margin-top: 18rpx; padding-top: 12rpx; border-top: 1px solid #eee9de; }
+.card-footer { margin-top: 14rpx; }
 .card-actions { margin-left: auto; color: var(--green); }
 .card-actions button {
   padding: 8rpx 12rpx;
@@ -216,22 +200,22 @@
   padding: 10rpx 14rpx;
 }
 .card-actions .like-btn {
-  color: #617168;
-  background: #f3f1ea;
+  color: var(--muted);
+  background: var(--wash);
   border-radius: 28rpx;
   padding: 8rpx 16rpx;
 }
 .card-actions .like-btn.liked {
-  color: #b64e3e;
-  background: #fbe9e3;
+  color: var(--alert);
+  background: var(--peach);
 }
 .card-actions .comment-btn {
-  color: #425d48;
-  background: #eff3e9;
+  color: var(--ink);
+  background: var(--wash);
   border-radius: 28rpx;
   padding: 8rpx 16rpx;
 }
-.delete-moment { color: #8a5949; }
+.delete-moment { color: var(--clay); }
 .detail-like-bar {
   display: flex;
   align-items: center;
@@ -239,7 +223,7 @@
   gap: 14rpx;
   margin-top: 20rpx;
   padding-top: 16rpx;
-  border-top: 1px solid #eee9de;
+  border-top: 1px solid var(--line);
 }
 .detail-like-btn {
   display: inline-flex;
@@ -248,13 +232,13 @@
   min-height: 60rpx;
   padding: 8rpx 20rpx;
   font-size: var(--small);
-  color: #617168;
-  background: #f3f1ea;
+  color: var(--muted);
+  background: var(--wash);
   border-radius: 32rpx;
 }
 .detail-like-btn.liked {
-  color: #b64e3e;
-  background: #fbe9e3;
+  color: var(--alert);
+  background: var(--peach);
 }
 .elder .detail-like-btn {
   min-height: 70rpx;
@@ -264,7 +248,7 @@
 .detail-comments {
   margin-top: 20rpx;
   padding-top: 16rpx;
-  border-top: 1px solid #eee9de;
+  border-top: 1px solid var(--line);
 }
 .comment-list {
   display: flex;
@@ -275,7 +259,7 @@
 .comment-item {
   padding: 12rpx 16rpx;
   border-radius: 16rpx;
-  background: #f7f4eb;
+  background: var(--wash);
 }
 .comment-item-head {
   display: flex;
@@ -291,7 +275,7 @@
 .comment-del-btn {
   margin-left: auto;
   font-size: var(--tiny);
-  color: #8a5949;
+  color: var(--clay);
   padding: 4rpx 10rpx;
   min-height: 44rpx;
 }
@@ -312,9 +296,9 @@
   margin-top: 16rpx;
 }
 .quick-reply-chip {
-  background: #f2f5ec;
-  color: #365740;
-  border-color: #d8e2d0;
+  background: var(--wash);
+  color: var(--green);
+  border-color: var(--line);
 }
 .comment-compose-bar {
   display: flex;
@@ -343,8 +327,8 @@
   display: grid;
   place-items: center;
   border-radius: 50%;
-  background: #eff3e9;
-  border: 1px solid #d8e2d0;
+  background: var(--wash);
+  border: 1px solid var(--line);
 }
 .comment-mode-btn image { width: 40rpx; height: 40rpx; }
 .voice-hold-btn {
@@ -353,9 +337,9 @@
   min-height: 74rpx;
   padding: 0 16rpx;
   border-radius: 16rpx;
-  background: #fffef9;
-  border: 1px solid #c9d6c0;
-  color: #306650;
+  background: var(--card);
+  border: 1px solid var(--line);
+  color: var(--green);
   font-size: var(--small);
   font-weight: 650;
   font-variant-numeric: tabular-nums;
@@ -364,8 +348,8 @@
   text-overflow: ellipsis;
 }
 .voice-hold-btn.recording {
-  background: #306650;
-  border-color: #306650;
+  background: var(--action);
+  border-color: var(--green);
   color: #fffef9;
 }
 .comment-voice-cancel {
@@ -389,13 +373,13 @@
   margin-top: 4rpx;
   padding: 8rpx 18rpx;
   border-radius: 32rpx;
-  background: #e6efe0;
-  border: 1px solid #cddcc4;
-  color: #306650;
+  background: var(--sage);
+  border: 1px solid var(--line);
+  color: var(--green);
   font-size: var(--small);
   box-sizing: border-box;
 }
-.voice-bubble.playing { background: #fbe9e3; border-color: #efc9bd; color: #b64e3e; }
+.voice-bubble.playing { background: var(--peach); border-color: var(--line); color: var(--alert); }
 .voice-bubble.pending { opacity: 0.7; }
 .voice-bubble-icon { flex: none; width: 30rpx; height: 30rpx; }
 .voice-bubble-label { flex: 1; min-width: 0; text-align: left; white-space: nowrap; overflow: hidden; }
@@ -414,16 +398,16 @@
   height: 48rpx;
   line-height: 44rpx;
   border-radius: 50%;
-  background: #fffaf0;
-  color: #774e3c;
+  background: var(--card);
+  color: var(--clay);
   font-size: 36rpx;
   display: grid;
   place-items: center;
 }
 .add-photos {
-  border: 1px dashed #aebda3;
-  background: #f3f5eb;
-  color: #516d51;
+  border: 1px dashed var(--line);
+  background: var(--wash);
+  color: var(--green);
   font-size: var(--small);
 }
 .add-photos text { display: block; }

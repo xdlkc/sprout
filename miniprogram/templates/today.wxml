@@ -1,11 +1,11 @@
-<view class="journey-hero">
+<view wx:if="{{pregnant || section !== '宝宝'}}" class="journey-hero">
   <view class="fill">
     <text class="muted">{{babyName}} · {{archived ? '孕期档案' : phase}}</text>
     <view class="journey-number" data-page="trends" data-section="{{pregnant ? '孕周' : '趋势'}}" bindtap="careGo">{{age.label}}</view>
     <view class="muted">{{age.countdown}}</view>
     <button wx:if="{{!isViewer}}" class="journey-link" data-page="trends" data-section="{{pregnant ? '孕周' : '趋势'}}" data-metric="{{pregnant ? '体重' : '瓶喂'}}" bindtap="careGo">{{pregnant ? '孕周总览' : '瓶喂 ' + todayBottle + ' mL · 趋势'}} ›</button>
   </view>
-  <image class="journey-art" mode="aspectFit" src="{{pregnant ? '/assets/sprout.svg' : '/assets/cradle.svg'}}" />
+  <image class="journey-art" mode="aspectFit" src="/assets/nest.png" />
 </view>
 <block wx:if="{{pregnant && !isViewer}}">
   <button class="care-line" wx:for="{{todayVisits}}" wx:key="id" data-kind="visit" data-id="{{item.id}}" bindtap="careForm"><view class="fill">{{item.time}} · {{item.title}}<view class="muted">{{item.place}} · {{item.person}}</view></view>去准备 ›</button>

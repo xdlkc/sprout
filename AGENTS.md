@@ -44,6 +44,8 @@ Repository operating contract distilled from product, architecture, UX, and engi
 
 ## 4. Mobile UX & Real-Device WeChat Pitfalls
 
+- Before changing the UI, follow the [mobile design system](docs/design/README.md) and [screen verification checklist](docs/design/verification.md). Keep day and night semantic colors, both font sizes, profile isolation and explicit save actions intact.
+
 - **Low-Friction Onboarding**: Creating or joining a family should ask only essential inputs (family code / baby profile basics) and apply sensible defaults—do not burden users upfront with font size, haptics, default milk volume, or timeline sort options.
 - **Visual Custom Controls Over Raw `<picker>`**:
   - Use custom components styled in the warm botanical palette (`#fbfaf5`, `#fffef9`, `#306650`) instead of bare native dropdowns—such as `calendar-picker` and `date-field` (7-column Apple Calendar month grid, color-coded activity dots, monthly overview, and daily summary agenda).

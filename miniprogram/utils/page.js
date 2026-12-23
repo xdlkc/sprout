@@ -1,3 +1,4 @@
+const appearance = require('./appearance')
 const store = require('./store')
 const family = require('./family')
 const journey = require('./journey')
@@ -17,7 +18,9 @@ function create(tab, page) {
     ...wellness.methods,
     ...page,
     ...familyPage.methods,
+    toggleNight: appearance.toggle,
     data: {
+      night: appearance.read(),
       ui,
       day: '',
       today: '',
@@ -40,6 +43,7 @@ function create(tab, page) {
       ...page.data
     },
     onShow() {
+      appearance.apply(this)
       if (!this._unsubscribe) this._unsubscribe = family.subscribe(() => {
         try { this.refresh(true) }
         catch (e) { this.setData({ startupError: e.message, sheet: '' }); return }
@@ -292,10 +296,19 @@ function create(tab, page) {
       const quickDay = this.data.section === '日历' ? this.data.selectedDay : preferToday ? dateKey() : this.data.day
       if (quickDay > dateKey() || quickDay < this.data.birth || (this.data.pregnant && !this.data.owner))
         return this.careForm({ currentTarget:{ dataset:{ kind:'task', day:quickDay } } })
-      this.showSheet('quick', '快速记录', { quickDay, quickPreferToday: preferToday })
+      this.showSheet('quick', '快速记录', { quickDay, quickPreferToday: preferToday, quickVoice: false })
+    },
+    quickExtra(e) {
+      this.openLog(e.currentTarget.dataset.type, {}, '', this.data.quickDay)
+    },
+    quickMode(e) {
+      const voice = e.currentTarget.dataset.mode === 'voice'
+      if (!voice && this.selectComponent?.('#quick-entry')?.data.recording)
+        return media.toast('请先结束录音')
+      this.setData({ quickVoice: voice })
     },
     openVoice() {
-      this.showSheet('quick', '语音速记', { quickDay:this.data.day, quickPreferToday: false })
+      this.showSheet('quick', '语音速记', { quickDay:this.data.day, quickPreferToday: false, quickVoice: true })
     },
     openAgent(e) {
       if (care.current().prefs.ai === false) return media.toast('芽芽已关闭，可在我的偏好中开启')

@@ -1,10 +1,12 @@
 <page-meta page-style="{{deleteId ? 'overflow:hidden' : ''}}" />
-<view class="screen nursing {{large ? 'elder' : ''}}">
+<view class="screen nursing {{large ? 'elder' : ''}} {{night ? 'night' : ''}}">
   <view class="page-body nursing-body" style="padding-top:{{top}}px">
     <view class="nursing-header">
       <button class="nursing-back" bindtap="back" aria-label="返回">‹ 返回</button>
       <text class="h2">{{editing ? (pumping ? '编辑吸奶记录' : '编辑亲喂记录') : '亲喂母乳'}}</text>
-      <text wx:if="{{!pumping && lastSummary}}" class="badge last-side">{{lastSummary}}</text>
+      <button class="light-switch" aria-label="{{night ? '切换日间模式' : '切换夜间模式'}}" aria-pressed="{{night}}" bindtap="toggleNight">
+        <image src="{{night ? sun : moon}}"/>
+      </button>
     </view>
     <view wx:if="{{error}}" class="panel">{{error}}</view>
     <block wx:else>
@@ -18,6 +20,7 @@
         <view wx:if="{{mode === 'live'}}" class="clock-face">
           <text class="badge timer-status">{{timer ? (timer.running ? '正在计时 · ' : '已暂停 · ') + timer.side : '待开始 · ' + (pumping ? draft.side : '推荐' + draftSide)}}</text>
           <text class="digit nursing-clock">{{timer ? timer.total : '00:00'}}</text>
+          <text wx:if="{{!pumping && lastSummary}}" class="muted last-side">{{lastSummary}}</text>
         </view>
         <view wx:if="{{!editing && day !== today}}" class="between target-day-bar">
           <text class="h3">{{pumping ? '手动记录' : '手动补记'}} · {{dayLabel}}</text>
@@ -35,7 +38,10 @@
         </block>
         <view wx:elif="{{mode === 'live'}}" class="nursing-sides">
           <button wx:for="{{sides}}" wx:key="*this" class="side-choice {{(timer ? timer.side : draftSide) === item ? 'selected' : ''}}"
-            data-side="{{item}}" aria-pressed="{{(timer ? timer.side : draftSide) === item}}" bindtap="timerAction">{{item}}</button>
+            data-side="{{item}}" aria-label="{{item + (!timer ? '开始计时' : timer.side === item ? (timer.running ? '暂停计时' : '继续计时') : '换侧重计')}}" aria-pressed="{{(timer ? timer.side : draftSide) === item}}" bindtap="timerAction">
+            <view>{{item}}</view>
+            <view class="side-hint">{{!timer ? '开始计时' : timer.side === item ? (timer.running ? '暂停' : '继续') : '换侧'}}</view>
+          </button>
         </view>
         <choice-group wx:else label="喂奶侧" field="side" choices="{{sides}}" value="{{draft.side}}" segmented bind:choose="field" />
         <block wx:if="{{mode === 'live'}}">
@@ -95,4 +101,4 @@
     </view>
   </bottom-sheet>
 </view>
-<privacy-prompt id="privacy-prompt" large="{{large}}" />
+<privacy-prompt night="{{night}}" id="privacy-prompt" large="{{large}}" />

@@ -2,7 +2,7 @@
   margin-bottom: 16rpx;
   padding: 12rpx 18rpx;
   border-radius: 18rpx;
-  background: #f3f6ed;
+  background: var(--wash);
 }
 .hint {
   margin-top: 10rpx;
@@ -21,7 +21,7 @@
   justify-content: center;
   gap: 15rpx;
   border-radius: 28rpx;
-  background: #f0ebf3;
+  background: var(--wash);
   padding: 35rpx;
   font-size: 62rpx;
 }
@@ -31,15 +31,15 @@
   gap: 12rpx;
 }
 .swatch {
-  border: 1px solid #dbe2d5;
+  border: 1px solid var(--line);
   border-radius: 17rpx;
   font-size: var(--tiny);
   min-height: 100rpx;
   padding: 7rpx 1rpx;
 }
 .swatch.picked {
-  border-color: #65896e;
-  background: #edf2e6;
+  border-color: var(--green);
+  background: var(--sage);
 }
 .dot {
   width: 44rpx;
@@ -56,7 +56,7 @@
   top: 43%;
   width: 46rpx;
   height: 46rpx;
-  background: #fffef9;
+  background: var(--card);
   border-radius: 50%;
   padding: 7rpx;
 }

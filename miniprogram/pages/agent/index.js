@@ -1,3 +1,4 @@
+const appearance = require('../../utils/appearance')
 const review = require('../../utils/care-review')
 const agent = require('../../utils/agent')
 const care = require('../../utils/care')
@@ -53,6 +54,7 @@ function render(message) {
 }
 Page({
   data: {
+    night: appearance.read(),
     top: 0, navHeight: 32, inset: 100, large: false, scene: 'home', babyName: '', ageLabel: '', summary: [],
     babies: [], babyIndex: 0, tools, cardIcons, scenarios: availableScenarios, prompts: [],
     models: workbench.models, currentModel: workbench.models[0],
@@ -82,6 +84,7 @@ Page({
     else wx.switchTab({ url: '/pages/home/index' })
   },
   onShow() {
+    appearance.apply(this)
     this.setData(workbench.preferences())
     const target = this.refreshTarget()
     if (target) {
@@ -249,8 +252,15 @@ Page({
     }
     return true
   },
+  openBabySheet() {
+    if (this.data.babies.length < 2) return
+    this.dismissKeyboard()
+    this.setData({ sheet: 'babies' })
+  },
   switchBaby(e) {
-    const baby = this.data.babies[Number(e.detail.value)]
+    const id = e.currentTarget?.dataset?.id
+    const baby = id ? this.data.babies.find(b => b.id === id) : this.data.babies[Number(e.detail.value)]
+    this.closeSheet()
     if (baby && baby.id !== this._target?.babyId) {
       this.cancelVoice()
       this.stopSpeech()

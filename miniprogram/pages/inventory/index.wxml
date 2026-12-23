@@ -1,5 +1,5 @@
 <page-meta page-style="{{sheet ? 'overflow:hidden' : ''}}" />
-<view class="screen {{large ? 'elder' : ''}}">
+<view class="screen {{large ? 'elder' : ''}} {{night ? 'night' : ''}}">
   <view wx:if="{{startupError}}" class="startup-error panel">
     <text class="h3">手记暂时无法读取</text>
     <view class="muted group">{{startupError}}</view>
@@ -8,6 +8,8 @@
   <block wx:else>
     <baby-header
       id="baby-header"
+      night="{{night}}"
+      bind:theme="toggleNight"
       name="{{babyName}}"
       birth="{{birth}}"
       demo="{{demo}}"
@@ -17,6 +19,7 @@
       bind:home="goHome"
     />
     <view class="page-body">
+      <view class="journey-top"><text class="page-name">家庭物品</text></view>
       <include src="../../templates/logistics-switch.wxml" />
       <include src="../../templates/inventory-body.wxml" />
     </view>
@@ -26,4 +29,4 @@
     </bottom-sheet>
   </block>
 </view>
-<privacy-prompt id="privacy-prompt" large="{{large}}" />
+<privacy-prompt night="{{night}}" id="privacy-prompt" large="{{large}}" />

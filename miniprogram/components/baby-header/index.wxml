@@ -20,4 +20,7 @@
     bindtap="mode"
     aria-label="{{large ? '切换为常规字号' : '切换为大字号'}}"
   >{{large ? '大字✓' : '大字'}}</button>
+  <button class="light-switch" aria-label="{{night ? '切换日间模式' : '切换夜间模式'}}" aria-pressed="{{night}}" bindtap="theme">
+    <image src="{{night ? ui.sun : ui.moon}}"/>
+  </button>
 </view>

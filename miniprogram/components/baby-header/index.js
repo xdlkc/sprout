@@ -36,6 +36,7 @@ function resolveAge(data) {
 Component({
   options: { styleIsolation: 'apply-shared' },
   properties: {
+    night: Boolean,
     name: String,
     birth: String,
     age: String,
@@ -73,6 +74,9 @@ Component({
     },
     profiles() {
       this.triggerEvent('profiles')
+    },
+    theme() {
+      this.triggerEvent('theme')
     },
     home() {
       this.triggerEvent('home')

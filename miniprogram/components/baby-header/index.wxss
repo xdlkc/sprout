@@ -3,7 +3,7 @@
   position: sticky;
   top: 0;
   z-index: 4;
-  background: #fbfaf5;
+  background: var(--paper);
 }
 .head {
   display: flex;
@@ -13,7 +13,7 @@
   width: 100%;
   max-width: 960rpx;
   margin: 0 auto;
-  padding-left: 24rpx;
+  padding-left: 30rpx;
   padding-bottom: 12rpx;
   box-sizing: border-box;
 }
@@ -22,7 +22,7 @@
 .mode-pill {
   display: inline-flex;
   align-items: center;
-  height: 60rpx;
+  height: 72rpx;
   box-sizing: border-box;
   transition: background-color 0.12s ease, opacity 0.12s ease, transform 0.12s ease;
 }
@@ -35,7 +35,8 @@
 .brand {
   flex: none;
   justify-content: center;
-  width: 60rpx;
+  width: 62rpx;
+  height: 62rpx;
   padding: 0;
   border-radius: 18rpx;
 }
@@ -44,7 +45,7 @@
   height: 100%;
   padding: 8rpx;
   border-radius: 18rpx 20rpx 18rpx 13rpx;
-  background: #306650;
+  background: var(--action);
   box-sizing: border-box;
 }
 .brand-mark image {
@@ -57,12 +58,9 @@
   min-width: 0;
   margin-right: auto;
   gap: 6rpx;
-  padding: 0 14rpx;
-  background: #fffef9;
-  border: 1px solid #d5ddcf;
-  border-radius: 32rpx;
-  color: #263e34;
-  font-size: 23rpx;
+  padding: 0 6rpx;
+  color: var(--ink);
+  font-size: 28rpx;
   font-weight: 650;
   overflow: hidden;
 }
@@ -77,8 +75,8 @@
 .baby-demo {
   flex: none;
   padding-left: 6rpx;
-  border-left: 1px solid #dae1d4;
-  color: #6a795f;
+  border-left: 1px solid var(--line);
+  color: var(--muted);
   font-size: 21rpx;
   font-weight: 500;
   white-space: nowrap;
@@ -93,19 +91,19 @@
 .mode-pill {
   flex: none;
   justify-content: center;
-  min-width: 92rpx;
+  min-width: 80rpx;
   padding: 0 12rpx;
   border-radius: 30rpx;
-  background: #edf1e5;
-  border: 1px solid #d5ddcf;
-  color: #4e6354;
-  font-size: 22rpx;
-  font-weight: 650;
+  background: var(--sage);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 24rpx;
+  font-weight: 600;
   white-space: nowrap;
 }
 .mode-pill.active {
-  background: #306650;
-  border-color: #306650;
+  background: var(--action);
+  border-color: var(--green);
   color: #fffef5;
 }
 .big .brand,
@@ -118,7 +116,7 @@
 }
 .big .baby {
   padding: 0 12rpx;
-  font-size: 25rpx;
+  font-size: 28rpx;
 }
 .big .baby-demo {
   font-size: 22rpx;
@@ -129,5 +127,5 @@
 }
 .big .mode-pill {
   padding: 0 11rpx;
-  font-size: 25rpx;
+  font-size: 28rpx;
 }

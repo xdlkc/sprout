@@ -131,7 +131,7 @@ function viewInventory(b) {
       const v = inv.describe(i, weight && weight.weight)
       return { ...v, art: art(v.visual) }
     })
-  return { items, categoryTabs, latestWeight: weight ? weight.weight : null }
+  return { items, categoryTabs, lowCount: items.filter((item) => item.lowStock).length, latestWeight: weight ? weight.weight : null }
 }
 
 const methods = {

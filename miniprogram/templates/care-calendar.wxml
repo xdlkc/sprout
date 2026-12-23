@@ -5,9 +5,9 @@
   <view wx:if="{{!monthNav.panel}}" class="care-calendar {{weekMode ? '' : 'full-month'}}">
     <text wx:for="{{weekdays}}" wx:key="*this" class="muted">{{item}}</text>
     <button wx:for="{{cells}}" wx:key="date" data-date="{{item.date}}" bindtap="calendarAction" aria-label="{{item.aria}}"
-      class="care-date {{item.date === today ? 'is-now' : ''}} {{item.date === selectedDay ? 'chosen' : ''}} {{item.faded || !item.match ? 'faded' : ''}}">
-      <text>{{item.number}}</text><text class="date-tag">{{item.tag}}</text>
-      <view class="care-dots"><view wx:for="{{item.dots}}" wx:key="label" class="care-dot" style="background:{{item.color}}"/></view>
+      aria-pressed="{{item.date === selectedDay}}" class="care-date {{item.date === today ? 'is-now' : ''}} {{item.date === selectedDay ? 'chosen' : ''}} {{item.faded || !item.match ? 'faded' : ''}}">
+      <text>{{item.number}}</text><text wx:if="{{item.tag}}" class="date-tag">{{item.tag}}</text>
+      <view wx:if="{{item.dots.length}}" class="care-dots"><view wx:for="{{item.dots}}" wx:key="label" class="care-dot" style="background:{{item.color}}"/></view>
     </button>
   </view>
   <view class="care-legend">
@@ -31,15 +31,25 @@
     <button wx:if="{{selectedDay <= today && (!birth || selectedDay >= birth) && (!pregnant || owner)}}" class="pill on" bindtap="openQuick">{{selectedDay === today ? '记一笔' : '补记'}}</button>
   </view>
   <text class="muted">{{careFilter || '全天'}} · {{agenda.length}} 条</text>
-  <view wx:if="{{!pregnant && !careFilter && selectedStats.events}}" class="panel">瓶喂 {{selectedStats.bottleMl}} mL · 亲喂 {{selectedStats.breastMin}} 分钟 · 尿布 {{selectedStats.diapers}} 次 · 睡眠 {{selectedStats.sleepMin}} 分钟</view>
+  <view wx:if="{{!pregnant && !careFilter && selectedStats.events}}" class="day-totals">
+    <view>瓶喂<text>{{selectedStats.bottleMl}} mL</text></view>
+    <view>亲喂<text>{{selectedStats.breastMin}} 分钟</text></view>
+    <view>尿布<text>{{selectedStats.diapers}} 次</text></view>
+    <view>睡眠<text>{{selectedStats.sleepMin}} 分钟</text></view>
+  </view>
 </block>
 <block wx:if="{{section === '手记'}}">
+  <view wx:if="{{!agenda.length}}" class="journal-start">
+    <image class="journal-art" src="/assets/{{pregnant ? 'nest' : 'bud'}}.png" mode="aspectFit" aria-hidden="true"/>
+    <view class="h2">{{pregnant && !owner ? '还没有可查看的手记' : '留下一句今天的故事'}}</view>
+    <view wx:if="{{!pregnant || owner}}" class="muted">{{pregnant ? '第一次感受到胎动，是在什么时候？' : '今天宝宝做了什么，让你笑了起来？'}}</view>
+  </view>
   <button wx:if="{{!pregnant || owner}}" class="primary full" data-kind="note" bindtap="careForm">＋ 写手记</button>
   <button wx:if="{{pregnancyLink}}" class="care-line" data-id="{{pregnancyLink}}" bindtap="switchProfile">回看孕期档案 ›</button>
   <button wx:if="{{!pregnant}}" class="care-line" data-page="moments" bindtap="careGo">家庭成长相册 ›</button>
 </block>
 <block wx:if="{{section === '日历' || section === '手记'}}">
-  <view wx:if="{{!agenda.length}}" class="muted panel">还没有记录，可从上方添加。</view>
+  <view wx:if="{{section === '日历' && !agenda.length}}" class="muted panel">这一天还没有记录。</view>
   <view wx:for="{{agenda}}" wx:key="id" class="care-line">
     <button class="fill agenda-row" data-id="{{item.id}}" data-kind="{{item.kind}}" data-day="{{item.day}}" data-type="{{item.type}}" data-wellness="{{item.wellness}}" bindtap="editAgenda">
       <text class="muted">{{section === '手记' ? item.day : item.time}}</text>
@@ -50,14 +60,28 @@
 </block>
 <block wx:if="{{section === '趋势'}}">
   <view class="actions group"><button wx:for="{{metricNames}}" wx:key="*this" class="pill {{metricName === item ? 'on' : ''}}" data-name="{{item}}" data-action="metric" bindtap="calendarAction">{{item}}</button></view>
-  <view class="panel">
-    <text class="muted">{{trend.first}} 至 {{trend.last}} · 已记 {{trend.count}} 天</text>
-    <view class="h2">{{metricName}} · 日均 {{trend.average}}</view>
-    <view class="care-chart">
-      <button wx:for="{{trend.points}}" wx:key="date" data-action="point" data-date="{{item.date}}" data-label="{{trend.category}}" aria-label="{{item.date}} {{item.display}}" bindtap="calendarAction"><view style="height:{{item.height}}%"/></button>
+  <view class="trend-report">
+    <view class="between wrap">
+      <text class="muted">{{metricName}} · 日均</text>
+      <text class="muted">已记 {{trend.count}} / {{trend.points.length}} 天</text>
     </view>
+    <view class="trend-value digit">{{trend.average}}</view>
+    <text class="muted">{{trend.first}} 至 {{trend.last}}</text>
+    <view class="care-chart">
+      <button wx:for="{{trend.points}}" wx:key="date" data-action="point" data-date="{{item.date}}" data-label="{{trend.category}}" aria-label="{{item.date}} {{item.display}}" bindtap="calendarAction">
+        <view wx:if="{{item.value != null}}" class="column {{item.date === selectedDay ? 'current' : ''}}" style="height:{{item.height}}%">
+          <text wx:if="{{!monthly && !large && item.value < 1000}}" class="column-value">{{item.value}}</text>
+        </view>
+        <text wx:else class="missing">—</text>
+      </button>
+    </view>
+    <view class="trend-ticks" aria-hidden="true">
+      <text wx:for="{{trend.points}}" wx:key="date">{{!monthly || index === 0 || index === trend.points.length - 1 || (index + 1) % 7 === 0 && index < trend.points.length - 3 ? item.tick : ''}}</text>
+    </view>
+    <view class="trend-key muted">{{trend.count ? '点柱形查看当天记录' : '这个时段还没有记录'}} · 缺失日不计入均值</view>
   </view>
+  <view class="between group"><text class="h3">每日明细</text><text class="muted">{{trend.unit}}</text></view>
   <button wx:for="{{trend.points}}" wx:key="date" class="care-line" data-action="point" data-date="{{item.date}}" data-label="{{trend.category}}" bindtap="calendarAction">
-    <text>{{item.date}}</text><text>{{item.display}} {{item.extra}}</text>
+    <text class="muted">{{item.date}}</text><text class="digit">{{item.display}} {{item.extra}}</text>
   </button>
 </block>

@@ -21,9 +21,7 @@
   align-items: center;
   justify-content: center;
 }
-.last-side {
-  margin-left: auto;
-}
+.nursing-header .light-switch { margin-left:auto; }
 .nursing-modes {
   margin-bottom: 16rpx;
 }
@@ -39,15 +37,16 @@
   flex-direction: column;
   align-items: center;
   gap: 8rpx;
-  padding: 16rpx 0 24rpx;
+  padding: 22rpx 0 36rpx;
 }
 .timer-status {
   color: var(--green);
-  background: #e6eee2;
+  background: var(--sage);
 }
 .nursing-clock {
   max-width: 100%;
-  font-size: 100rpx;
+  font-size: 112rpx;
+  font-weight: 500;
   line-height: 1.15;
   letter-spacing: -2rpx;
   color: var(--ink);
@@ -64,15 +63,18 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .side-choice {
-  min-height: 104rpx;
+  flex-direction: column;
+  gap: 8rpx;
+  min-height: 128rpx;
   border-radius: 24rpx;
   border: 2rpx solid var(--line);
-  background: #fbfaf5;
+  background: var(--paper);
   color: var(--green);
   font-size: calc(var(--text) + 6rpx);
 }
+.side-hint { font-size:var(--small); font-weight:450; }
 .side-choice.selected {
-  background: #e6eee2;
+  background: var(--sage);
   border-color: var(--green);
 }
 .timing-actions,
@@ -87,7 +89,7 @@
 }
 .timing-actions button {
   padding: 12rpx 4rpx;
-  min-height: 44px;
+  min-height: 96rpx;
 }
 .start-feed {
   grid-column: 1 / -1;
@@ -99,7 +101,7 @@
   margin-top: 8rpx;
 }
 .timer-utilities button {
-  min-height: 68rpx;
+  min-height: 44px;
   padding: 8rpx 12rpx;
   font-size: var(--small);
   color: var(--muted);
@@ -138,7 +140,7 @@
   margin: 10rpx 0 6rpx;
   padding: 12rpx 16rpx;
   border-radius: 18rpx;
-  background: #f3f6ed;
+  background: var(--wash);
 }
 .minute-presets {
   grid-template-columns: repeat(4, minmax(0, 1fr));

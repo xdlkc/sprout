@@ -1,3 +1,4 @@
+const appearance = require('../utils/appearance')
 const store = require('../utils/store')
 const { icon } = require('../utils/icons')
 
@@ -43,6 +44,7 @@ function slotForRoute(route, viewMode) {
 Component({
   options: { styleIsolation: 'apply-shared' },
   data: {
+    night: appearance.read(),
     selected: 0,
     large: false,
     covered: false,
@@ -79,6 +81,7 @@ Component({
         const selected = slotForRoute(current.route, viewMode)
         this.setData({
           selected,
+          night: appearance.read(),
           large: state.large,
           covered: Boolean(current.data.sheet || current.data.onboarding),
           viewMode,

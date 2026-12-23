@@ -1,5 +1,5 @@
 <page-meta page-style="{{sheet ? 'overflow:hidden' : ''}}" />
-<view class="screen {{large ? 'elder' : ''}}">
+<view class="screen {{large ? 'elder' : ''}} {{night ? 'night' : ''}}">
   <view wx:if="{{startupError}}" class="startup-error panel">
     <text class="h3">手记暂时无法读取</text>
     <view class="muted group">{{startupError}}</view>
@@ -8,6 +8,8 @@
   <block wx:else>
     <baby-header
       id="baby-header"
+      night="{{night}}"
+      bind:theme="toggleNight"
       name="{{babyName}}"
       birth="{{birth}}"
       demo="{{demo}}"
@@ -18,13 +20,14 @@
     />
     <view class="page-body mine-body">
       <include src="../../templates/sections.wxml" />
-      <view wx:if="{{section === '档案' && !isViewer}}" class="card mine-card">
-        <view class="between"><text class="h2">孕期档案</text><button class="tool" data-kind="due" bindtap="careForm">＋ 新增孕期</button></view>
-        <button class="care-line" wx:for="{{pregnancyProfiles}}" wx:key="id" data-id="{{item.id}}" bindtap="switchProfile">{{item.name}} · {{item.due}} · {{item.status === 'archived' ? '已归档' : '孕期'}}</button>
-      </view>
-      <button wx:if="{{section === '档案' && pregnant && owner}}" class="care-line" data-kind="due" data-edit="true" bindtap="careForm">校正预产期 · {{due}} ›</button>
-      <button wx:if="{{section === '档案' && pregnant && owner && !archived}}" class="primary full" bindtap="beginBirth">宝宝出生啦</button>
-      <view wx:if="{{section === '档案' && pregnancyLink}}" class="panel">出生 · {{birth}} {{birthTime}} {{birthGrams ? birthGrams + ' g' : ''}}</view>
+      <button wx:if="{{section === '档案' && !isViewer}}" class="profile-cover" bindtap="openProfiles" aria-label="查看或切换档案">
+        <image src="/assets/{{pregnant ? 'nest' : 'bud'}}.png" class="journal-art" mode="aspectFit" aria-hidden="true" />
+        <view class="fill">
+          <view class="profile-title">{{babyName}}</view>
+          <view class="muted">{{pregnant ? '预产期 ' + due : birth + ' 出生'}}</view>
+        </view>
+        <text class="profile-change">切换 ›</text>
+      </button>
       <view hidden="{{!isViewer && section !== '成员'}}" id="mine-family-section" class="card mine-card">
         <view class="between card-head">
           <view class="card-title-group">
@@ -115,7 +118,7 @@
         <view class="between card-head">
           <view class="card-title-group">
             <view class="card-icon-badge"><image class="icon sm" src="{{ui.baby}}" mode="aspectFit" /></view>
-            <text class="h2">宝宝档案管理</text>
+            <text class="h2">宝宝档案</text>
           </view>
           <button wx:if="{{!isViewer}}" class="tool add-baby" bindtap="editProfile">＋ 添加宝宝</button>
         </view>
@@ -137,6 +140,13 @@
         </view>
       </view>
 
+      <view wx:if="{{section === '档案' && !isViewer}}" class="card mine-card">
+        <view class="between"><text class="h2">孕期档案</text><button class="tool" data-kind="due" bindtap="careForm">＋ 新增孕期</button></view>
+        <button class="care-line" wx:for="{{pregnancyProfiles}}" wx:key="id" data-id="{{item.id}}" bindtap="switchProfile">{{item.name}} · {{item.due}} · {{item.status === 'archived' ? '已归档' : '孕期'}}</button>
+      </view>
+      <button wx:if="{{section === '档案' && pregnant && owner}}" class="care-line" data-kind="due" data-edit="true" bindtap="careForm">校正预产期 · {{due}} ›</button>
+      <button wx:if="{{section === '档案' && pregnant && owner && !archived}}" class="primary full" bindtap="beginBirth">宝宝出生啦</button>
+      <view wx:if="{{section === '档案' && pregnancyLink}}" class="panel">出生 · {{birth}} {{birthTime}} {{birthGrams ? birthGrams + ' g' : ''}}</view>
       <view hidden="{{!isViewer && section !== '偏好'}}" id="mine-prefs-section" class="card mine-card">
         <view class="between card-head">
           <view class="card-title-group">
@@ -144,11 +154,13 @@
             <text class="h2">个性化偏好</text>
           </view>
         </view>
-        <view wx:if="{{pregnant && owner}}" class="between group"><text>共享孕期日程</text><switch checked="{{carePrefs.share}}" bindchange="shareSchedule" color="#306650" /></view>
-        <view class="between group"><text>使用芽芽</text><switch disabled="{{!space.aiEnabled}}" checked="{{canAsk}}" data-field="ai" bindchange="aiPreference" color="#306650"/></view>
-        <view class="muted">家庭开通后才可用。会话按本人和档案隔离，原件须每次主动选择。修改授权后使用新会话。</view>
-        <view wx:if="{{owner && pregnant}}" class="between group"><text>允许引用本人近期测量</text><switch checked="{{carePrefs.personal}}" data-field="personal" bindchange="aiPreference" color="#306650"/></view>
-        <view class="between group"><text>保留会话历史</text><switch checked="{{carePrefs.history !== false}}" data-field="history" bindchange="aiPreference" color="#306650"/></view>
+        <view class="between pref-item pref-switch-row">
+          <view class="fill">
+            <text class="pref-title">夜间模式</text>
+            <view class="muted pref-desc">只在这台设备上使用深色背景</view>
+          </view>
+          <switch id="mine-night" color="#306650" checked="{{night}}" bindchange="toggleNight" />
+        </view>
         <view id="mine-view-mode-group" class="pref-item">
           <view class="between pref-head">
             <text class="pref-title">使用视角</text>
@@ -199,6 +211,11 @@
             bindchange="prefHapticChange"
           />
         </view>
+        <view wx:if="{{pregnant && owner}}" class="between group"><text>共享孕期日程</text><switch checked="{{carePrefs.share}}" bindchange="shareSchedule" color="#306650" /></view>
+        <view class="between group"><text>使用芽芽</text><switch disabled="{{!space.aiEnabled}}" checked="{{canAsk}}" data-field="ai" bindchange="aiPreference" color="#306650"/></view>
+        <view class="muted">家庭开通后才可用。会话按本人和档案隔离，原件须每次主动选择。修改授权后使用新会话。</view>
+        <view wx:if="{{owner && pregnant}}" class="between group"><text>允许引用本人近期测量</text><switch checked="{{carePrefs.personal}}" data-field="personal" bindchange="aiPreference" color="#306650"/></view>
+        <view class="between group"><text>保留会话历史</text><switch checked="{{carePrefs.history !== false}}" data-field="history" bindchange="aiPreference" color="#306650"/></view>
         <view wx:if="{{!isViewer}}" id="mine-volume-group" class="pref-item">
           <view class="between pref-head">
             <text class="pref-title">瓶喂快捷奶量</text>
@@ -287,4 +304,4 @@
     </bottom-sheet>
   </block>
 </view>
-<privacy-prompt id="privacy-prompt" large="{{large}}" />
+<privacy-prompt night="{{night}}" id="privacy-prompt" large="{{large}}" />

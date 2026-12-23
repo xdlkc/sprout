@@ -6,11 +6,11 @@
   z-index: 10;
   display: grid;
   grid-template-columns: 1fr 1fr 0.76fr 1fr 1fr;
-  align-items: start;
+  align-items: center;
   justify-items: center;
   padding: 10rpx 8rpx calc(10rpx + env(safe-area-inset-bottom));
-  border-top: 1px solid #d9dfd3;
-  background: #fffef9;
+  border-top: 1px solid var(--line);
+  background: var(--card);
   box-shadow: 0 -4rpx 18rpx rgba(34, 58, 40, 0.035);
 }
 .tab-shell.viewer {
@@ -29,11 +29,12 @@
   display: flex;
   flex-direction: column;
   align-items: center;
+  width: 100%;
   gap: 3rpx;
   font-size: var(--tiny);
   padding: 3rpx;
-  min-height: 80rpx;
-  color: #526459;
+  min-height: 44px;
+  color: var(--muted);
 }
 .tab-mark {
   width: 73rpx;
@@ -44,35 +45,22 @@
   border-radius: 25rpx;
 }
 .tab image {
-  width: 36rpx;
-  height: 36rpx;
+  width: 42rpx;
+  height: 42rpx;
 }
 .tab.active {
-  color: #306650;
-}
-.active .tab-mark {
-  background: #e8efdf;
+  color: var(--green);
 }
 .tab.fab {
-  width: 90rpx;
-  height: 90rpx;
-  background: #306650;
-  border-radius: 32rpx;
-  color: white;
-  transform: translateY(-21rpx);
-  align-items: center;
+  width: 96rpx;
+  height: 96rpx;
+  background: var(--action);
+  border-radius: 50%;
   justify-content: center;
-  box-shadow:
-    0 0 0 8rpx #fbfaf5,
-    0 6rpx 15rpx #d4dfcd;
+  box-shadow: 0 4rpx 12rpx rgba(35,70,50,.14);
 }
-.fab image {
-  width: 46rpx;
-  height: 46rpx;
-}
-.tab.fab:active {
-  transform: translateY(-21rpx) scale(0.96);
-}
+.fab image { width: 52rpx; height: 52rpx; }
+.tab.fab:active { transform: scale(.96); }
 .elder .tab {
   font-size: 29rpx;
 }

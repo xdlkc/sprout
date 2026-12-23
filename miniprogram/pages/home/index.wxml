@@ -1,5 +1,5 @@
 <page-meta page-style="{{sheet ? 'overflow:hidden' : ''}}" />
-<view class="screen {{large ? 'elder' : ''}}">
+<view class="screen {{large ? 'elder' : ''}} {{night ? 'night' : ''}}">
   <view wx:if="{{startupError}}" class="startup-error panel">
     <text class="h3">手记暂时无法读取</text>
     <view class="muted group">{{startupError}}</view>
@@ -10,6 +10,8 @@
     <block wx:else>
     <baby-header
       id="baby-header"
+      night="{{night}}"
+      bind:theme="toggleNight"
       name="{{babyName}}"
       birth="{{birth}}"
       demo="{{demo}}"
@@ -34,7 +36,7 @@
         <include src="../../templates/today.wxml" />
       </block>
       <block wx:if="{{!isViewer && !pregnant && section === '宝宝'}}">
-        <view id="home-today-card" class="today-card card">
+        <view id="home-today-card" class="today-card">
           <view class="today-head">
             <include src="../../templates/date-stepper.wxml" />
             <button
@@ -43,10 +45,19 @@
               bindtap="openAgent"
               aria-label="{{askReady ? '问芽芽：' + askHint : '芽芽 AI 待开通，查看开通方式'}}"
             >
-              <image class="ask-yaya-pill-mark" src="/assets/sprout.svg" mode="aspectFit" />
+              <image class="ask-yaya-pill-mark" src="{{ui.sprout}}" mode="aspectFit" />
               {{askReady ? '问芽芽' : '芽芽待开通'}}
             </button>
           </view>
+          <button class="journal-lead" data-page="trends" data-section="趋势" data-metric="{{feed.metric || '瓶喂'}}" bindtap="careGo">
+            <view class="fill">
+              <view class="journal-caption">{{feed ? (feed.elapsed ? '距上次喂养' : '最近一次喂养') : age.label}}</view>
+              <view wx:if="{{feed}}" class="journal-number">{{feed.elapsed || feed.stamp}}</view>
+              <view wx:else class="journal-empty">{{day === today ? '还没记过喂养' : '这天还没记喂养'}}</view>
+              <view class="journal-detail">{{feed ? ((feed.elapsed ? feed.prefix + feed.stamp + ' · ' : day === today && feed.prefix ? feed.prefix + '· ' : '') + feed.detail) : '查看喂养趋势'}} ›</view>
+            </view>
+            <image class="journal-art" src="/assets/bud.png" mode="aspectFit" aria-hidden="true"/>
+          </button>
           <view class="stats">
             <button wx:for="{{stats}}" wx:key="label" class="stat" data-index="{{index}}" bindtap="statTap">
               <view class="stat-label">
@@ -82,7 +93,7 @@
             aria-label="下次喂奶参考 {{forecast.feeding.nextTime || '待推算'}}，查看今日智能预测"
           >
             <image class="icon sm" src="{{ui.sprout}}" />
-            <text class="forecast-line-label">下次喂奶</text>
+            <text class="forecast-line-label">下次喂奶{{forecast.feeding.nextTime ? '参考' : ''}}</text>
             <text class="forecast-line-time digit">{{forecast.feeding.nextTime ? '~' + forecast.feeding.nextTime : '待推算'}}</text>
             <text wx:if="{{forecast.feeding.nextWindow}}" class="forecast-line-window digit">（{{forecast.feeding.nextWindow}}）</text>
             <text class="forecast-line-more">›</text>
@@ -111,12 +122,10 @@
             </button>
           </view>
         </view>
-        <view class="section">
-          <view class="section-head">
-            <text class="h2">快速记录</text>
-          </view>
+        <view class="quick-section">
+          <text class="h2">{{day === today ? '快速记录' : '补记 · ' + dateLabel}}</text>
           <view class="tiles primary-tiles">
-            <view wx:for="{{primaryTiles}}" wx:key="type" class="tile" style="background:{{item.tone}}">
+            <view wx:for="{{primaryTiles}}" wx:key="type" class="tile care-tile care-{{item.type}}">
               <button class="tile-main" data-type="{{item.type}}" bindtap="primaryTap">
                 <image class="tile-art" src="{{item.art}}" />
                 {{item.label}}
@@ -128,14 +137,12 @@
                 catchtap="quickLog"
                 aria-label="快速记录 {{item.type === 'bottle' ? defaultBottleMl + ' ml 瓶喂' : item.label}}"
               >
-                <view>＋</view>
+                <image src="{{ui.plus}}" mode="aspectFit" />
+                <text wx:if="{{item.type === 'bottle'}}" class="fast-volume">{{defaultBottleMl}} mL</text>
               </button>
             </view>
-            <view class="tile tile-more">
+            <view class="tile-more">
               <button class="tile-main" bindtap="openQuick" aria-label="更多记录类型与语音速记">
-                <view class="tile-more-art">
-                  <image class="icon" src="{{ui.plus}}" mode="aspectFit" />
-                </view>
                 更多…
               </button>
             </view>
@@ -188,7 +195,7 @@
       <include src="../../templates/journal.wxml" />
       <block wx:if="{{sheet === 'diaper'}}">
         <view class="diaper-choices">
-          <button wx:for="{{diaperChoices}}" wx:key="type" class="diaper-choice" style="background:{{item.tone}}" data-type="{{item.type}}" bindtap="diaperPick">
+          <button wx:for="{{diaperChoices}}" wx:key="type" class="diaper-choice" style="background:{{night ? 'var(--wash)' : item.tone}}" data-type="{{item.type}}" bindtap="diaperPick">
             <image class="tile-art" src="{{item.art}}" />
             <text>{{item.label}}</text>
           </button>
@@ -236,7 +243,7 @@
           </view>
           <view class="forecast-kv-list">
             <view class="forecast-kv">
-              <text class="muted">下次喂奶参考</text>
+              <text class="muted">下次喂奶{{forecast.feeding.nextTime ? '参考' : ''}}</text>
               <text class="digit">{{forecast.feeding.nextTime || '待推算'}}{{forecast.feeding.nextWindow ? '（' + forecast.feeding.nextWindow + '）' : ''}}</text>
             </view>
             <view class="forecast-kv">
@@ -312,4 +319,4 @@
     </bottom-sheet>
   </block>
 </view>
-<privacy-prompt id="privacy-prompt" large="{{large}}" />
+<privacy-prompt night="{{night}}" id="privacy-prompt" large="{{large}}" />

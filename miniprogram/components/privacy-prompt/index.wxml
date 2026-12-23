@@ -1,4 +1,4 @@
-<view wx:if="{{visible}}" class="privacy-overlay {{large ? 'elder' : ''}}" catchtouchmove="noop">
+<view wx:if="{{visible}}" class="privacy-overlay {{night ? 'night' : ''}} {{large ? 'elder' : ''}}" catchtouchmove="noop">
   <view class="privacy-card" aria-role="dialog" aria-label="隐私保护指引">
     <text class="privacy-title">隐私保护指引</text>
     <text>使用这项功能前，请阅读并同意小程序的隐私保护指引。</text>

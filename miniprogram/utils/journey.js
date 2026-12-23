@@ -67,6 +67,29 @@ function tiles(types) {
   })
 }
 
+// Elapsed time belongs to today's log only. Never count a pumping session as a feed.
+function feedSummary(records, day, now = Date.now()) {
+  const today = dateKey(now)
+  const live = today === day
+  let last
+  for (const r of records) {
+    if (r.type !== 'bottle' && !(r.type === 'breast' && r.way !== '吸奶器')) continue
+    if (r.at > now || (!live && dateKey(r.at) !== day)) continue
+    if (!last || r.at > last.at) last = r
+  }
+  if (!last) return null
+  const minutes = Math.floor((now - last.at) / 60000)
+  const stamp = timeKey(last.at)
+  const date = dateKey(last.at)
+  const prefix = date === today ? '' : date === shift(today, -1) ? '昨天 ' : prettyDay(date) + ' '
+  const detail = last.type === 'bottle' ? '瓶喂 ' + last.ml + ' mL' : '亲喂 ' + Math.round(last.duration / 60000) + ' 分钟'
+  return {
+    stamp, detail, prefix, metric: last.type === 'breast' ? '亲喂' : '瓶喂',
+    elapsed: !live || minutes >= 1440 ? '' : !minutes ? '刚刚' :
+      (minutes >= 60 ? Math.floor(minutes / 60) + ' 小时 ' : '') + (minutes % 60) + ' 分钟'
+  }
+}
+
 function view(page, b, day, tab, isViewer) {
   const c = care.current(),
     p = c.pregnancy
@@ -84,14 +107,12 @@ function view(page, b, day, tab, isViewer) {
   const appointments = p ? visits.list() : []
   const today = dateKey()
   const dailyHome = tab === 0 && p && c.owner && section === '宝宝' && !isViewer
-  const last = b.records
-    .filter((r) => (r.type === 'bottle' || (r.type === 'breast' && r.way !== '吸奶器')) && dateKey(r.at) <= day)
-    .sort((a, b) => b.at - a.at)[0]
+  const feed = !p && tab === 0 ? feedSummary(b.records, day) : null
   const age = p
     ? care.gestation(p.due, day)
     : {
         label: '出生 ' + days(b.birth, day) + ' 天',
-        countdown: last ? '上次喂养 ' + timeKey(last.at) : '记下宝宝的第一笔照护'
+        countdown: feed ? '上次喂养 ' + feed.prefix + feed.stamp : '记下宝宝的第一笔照护'
       }
   return {
     ...(tab === 1 ? calendar.view(b, c, page.data, entries, section) : {}),
@@ -118,6 +139,8 @@ function view(page, b, day, tab, isViewer) {
     section,
     sections,
     pregnant: Boolean(p),
+    pageTitle: ['今天', '记录', '家庭', '物品', '我的'][tab],
+    feed,
     phase: p ? '孕期' : '育儿期',
     owner: c.owner,
     age,
@@ -591,4 +614,4 @@ const methods = {
     }
   }
 }
-module.exports = { view, methods, consume, labels }
+module.exports = { feedSummary, view, methods, consume, labels }

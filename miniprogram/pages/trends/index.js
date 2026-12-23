@@ -57,7 +57,7 @@ Page(
         this._chart = g
         const index = g.points.indexOf(g.selected)
         return {
-          fallback: who.fallback(g),
+          fallback: who.fallback(g, this.data.night),
           points: g.points,
           selected: g.selected,
           previousPoint: g.points[index - 1]?.id || '',
@@ -96,13 +96,16 @@ Page(
             if (!el || !el.node || !el.width || g !== this._chart || this.data.sheet || this.data.viewIndex !== 2) return
             try {
               const win = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync()
-              who.draw(el.node, el.width, el.height, win.pixelRatio || 1, g)
+              who.draw(el.node, el.width, el.height, win.pixelRatio || 1, g, this.data.night)
               if (!this.data.canvasReady) this.setData({ canvasReady: true })
             } catch (_) {
               this.setData({ canvasReady: false })
             }
           })
       })
+    },
+    onAppearanceChange() {
+      if (this.data.viewIndex === 2) this.refresh()
     },
     selectView(e) {
       const viewIndex = Number(e.currentTarget.dataset.index)

@@ -1,4 +1,5 @@
 const { create } = require('../../utils/page')
+const { feedSummary } = require('../../utils/journey')
 const store = require('../../utils/store')
 const family = require('../../utils/family')
 const rec = require('../../utils/records')
@@ -37,8 +38,7 @@ const primaryTiles = [
   type,
   label,
   micro,
-  art: art(type === 'diaper' ? 'pee' : type),
-  tone: tones[type === 'diaper' ? 'pee' : type]
+  art: type === 'diaper' ? icon('diaper', '#927139') : art(type)
 }))
 const diaperChoices = [
   ['poop', '大便'],
@@ -154,7 +154,11 @@ Page(
         }
         if (Date.now() - this._forecastAt >= 60000) {
           this._forecastAt = Date.now()
-          if (this.data.day === now) patch.forecast = forecast.predict(store.baby(), this.data.day)
+          if (this.data.day === now) {
+            const baby = store.baby()
+            patch.forecast = forecast.predict(baby, now)
+            patch.feed = feedSummary(baby.records, now)
+          }
         }
         if (Object.keys(patch).length) this.setData(patch)
       }, 1000)

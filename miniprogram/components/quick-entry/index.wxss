@@ -15,15 +15,15 @@
   margin-bottom: 16rpx;
   padding: 22rpx 24rpx;
   border-radius: 24rpx;
-  background: #e6efe0;
-  border: 1px solid #c9dbc4;
-  color: #306650;
+  background: var(--sage);
+  border: 1px solid var(--line);
+  color: var(--green);
   text-align: left;
 }
 .voice-hero.on {
-  background: #f6e3dc;
-  border-color: #e3bfb2;
-  color: #a45e50;
+  background: var(--peach);
+  border-color: var(--line);
+  color: var(--alert);
 }
 .voice-hero-icon {
   flex: none;
@@ -33,7 +33,7 @@
   width: 84rpx;
   height: 84rpx;
   border-radius: 50%;
-  background: #fffef9;
+  background: var(--card);
 }
 .voice-hero-copy {
   flex: 1;
@@ -69,13 +69,13 @@
   gap: 12rpx;
   padding: 17rpx 10rpx;
   border-radius: 20rpx;
-  background: #faeddf;
-  color: #71523d;
+  background: var(--peach);
+  color: var(--clay);
   white-space: nowrap;
 }
 .ask-entry {
-  background: #e6efe0;
-  color: #306650;
+  background: var(--sage);
+  color: var(--green);
 }
 
 :host, view, button, input, text {
@@ -89,8 +89,8 @@
   margin: 14rpx 0;
   padding: 14rpx 18rpx;
   border-radius: 16rpx;
-  background: #f9efd8;
-  color: #71523d;
+  background: var(--wheat);
+  color: var(--clay);
   font-size: var(--small);
 }
 .footer {

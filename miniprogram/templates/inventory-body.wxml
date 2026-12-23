@@ -25,7 +25,11 @@
     <text wx:if="{{item.count}}" class="cat-count">{{item.count}}</text>
   </button>
 </scroll-view>
-<view wx:for="{{items}}" wx:key="id" class="panel">
+<view class="between stock-title">
+  <text class="h3">{{category === '全部' ? '物品清单' : category}} · {{items.length}}</text>
+  <text wx:if="{{lowCount}}" class="badge warn">{{lowCount}} 项需补货</text>
+</view>
+<view wx:for="{{items}}" wx:key="id" class="stock-item">
   <view class="row item-top">
     <button class="product-art cat-{{item.visual}}" data-id="{{item.id}}" bindtap="itemEdit">
       <image src="{{item.art}}" />
@@ -138,6 +142,6 @@
   </block>
 </view>
 <view wx:if="{{!items.length}}" class="empty">
-  没有匹配物品
+  {{categoryTabs[0].count ? '没有匹配物品' : '先登记奶粉、纸尿裤或常用物品'}}
   <button class="tool" bindtap="itemEdit">＋ 登记</button>
 </view>

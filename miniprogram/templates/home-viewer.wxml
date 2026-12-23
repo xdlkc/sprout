@@ -19,7 +19,7 @@
       bindtap="openAgent"
       aria-label="问芽芽：{{askHint}}"
     >
-      <image class="ask-yaya-pill-mark" src="/assets/sprout.svg" mode="aspectFit" />
+      <image class="ask-yaya-pill-mark" src="{{ui.sprout}}" mode="aspectFit" />
       <text>问芽芽</text>
     </button>
   </view>
@@ -27,7 +27,10 @@
     <text class="viewer-day-label">正在看 {{dateFull}}</text>
     <button class="viewer-day-today" bindtap="goToday">回今天</button>
   </view>
-  <view class="viewer-digest">{{viewerSummary.digest}}</view>
+  <view class="viewer-story">
+    <view class="viewer-digest">{{viewerSummary.digest}}</view>
+    <image class="journal-art" src="/assets/nest.png" mode="aspectFit" aria-hidden="true" />
+  </view>
   <button
     class="viewer-brief-btn {{briefSpeaking ? 'is-speaking' : ''}} {{briefLoading ? 'is-loading' : ''}}"
     bindtap="toggleDailyBrief"
@@ -40,7 +43,7 @@
 <view class="viewer-photo-strip">
   <view class="viewer-photo-head">
     <view class="viewer-title-row">
-      <text class="h3">新照片</text>
+      <text class="h3">{{viewerSummary.album.thumbs.length ? '新照片' : '成长手记'}}</text>
       <text wx:if="{{viewerSummary.album.latestMoment.isNew}}" class="viewer-new-badge">新</text>
     </view>
     <button class="viewer-photo-more" aria-label="看相册" bindtap="openMoments">看相册 ›</button>

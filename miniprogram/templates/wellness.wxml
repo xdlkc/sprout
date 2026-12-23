@@ -2,7 +2,7 @@
   <view class="well-hero">
     <view class="between">
       <view class="fill">
-        <view class="well-caption">已记录摄入 · {{wellSummary.mealCount}} 次进食</view>
+        <view class="well-caption">我的摄入 · {{wellSummary.mealCount}} 次进食</view>
         <view class="well-unit"><text class="well-total digit">{{wellSummary.eaten}}</text> 千卡</view>
         <view class="well-caption">{{wellSummary.missing ? wellSummary.missing+' 项热量待补' : '份量和热量可随时修正'}}</view>
       </view>

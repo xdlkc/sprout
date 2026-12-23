@@ -1,3 +1,4 @@
+const appearance = require('../../utils/appearance')
 const store = require('../../utils/store')
 const family = require('../../utils/family')
 const records = require('../../utils/records')
@@ -62,7 +63,10 @@ function newDraft(b, day, now, way, query) {
 }
 
 Page({
+  toggleNight: appearance.toggle,
   data: {
+    night: appearance.read(),
+    sun: icon('sun'), moon: icon('moon'),
     top: 0, large: false, editing: false, pumping: false, mode: 'live', day: '', dayLabel: '', today: '', birth: '',
     downIcon: icon('down', '#617168'),
     ways: options.breastWays, sides: options.sides, pumpSides: options.pumpSides, volumes: options.volumes,
@@ -80,6 +84,7 @@ Page({
     this.setData({ top: headerTop() })
   },
   onShow() {
+    appearance.apply(this)
     this.refresh()
     if (!this._unsubscribe) this._unsubscribe = family.subscribe(() => this.refresh())
   },

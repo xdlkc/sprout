@@ -7,6 +7,9 @@
       <view class="onboarding-brand-mark"><image src="/assets/sprout.svg" mode="aspectFit" /></view>
       <text class="onboarding-brand-name">安芽记</text>
     </view>
+    <button class="light-switch" aria-pressed="{{night}}" aria-label="{{night ? '切换日间模式' : '切换夜间模式'}}" bindtap="toggleNight">
+      <image src="{{night ? ui.sun : ui.moon}}"/>
+    </button>
     <button class="onboarding-mode-pill {{large ? 'active' : ''}}" bindtap="toggleOnboardingLarge"
       aria-label="{{large ? '切换为常规字号' : '切换为大字号'}}">{{large ? '大字✓' : '大字'}}</button>
   </view>
@@ -14,9 +17,9 @@
   <view class="page-body onboarding-body">
     <block wx:if="{{!joining}}">
       <view class="welcome-hero">
-        <image class="welcome-art" mode="aspectFit" src="/assets/welcome-nest.svg" aria-hidden="true"/>
-        <view class="welcome-title">欢迎来到安芽记</view>
-        <view class="welcome-lead">选择当前阶段，或和家人一起记录</view>
+        <image class="welcome-art" mode="aspectFit" src="/assets/nest.png" aria-hidden="true"/>
+        <view class="welcome-title">从哪一天开始记？</view>
+        <view class="welcome-lead">从孕期到出生，和家人一起记录</view>
       </view>
       <view id="onboarding-create-card">
         <button id="onboarding-pregnancy-btn" class="welcome-choice expecting" data-kind="due" bindtap="careForm">

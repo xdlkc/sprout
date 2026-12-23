@@ -3,7 +3,7 @@
 }
 .reading {
   font-variant-numeric: tabular-nums;
-  color: #306650;
+  color: var(--green);
   font-size: calc(var(--text) + 12rpx);
 }
 .measure .field-label {

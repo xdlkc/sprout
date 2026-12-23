@@ -2,7 +2,7 @@ const privacy = require('../../utils/privacy')
 
 Component({
   options: { styleIsolation: 'apply-shared' },
-  properties: { large: Boolean },
+  properties: { night: Boolean, large: Boolean },
   data: { visible: false, contractName: '' },
   lifetimes: { ready: privacy.present },
   pageLifetimes: {

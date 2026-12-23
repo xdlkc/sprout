@@ -16,6 +16,6 @@
   font-variant-numeric: tabular-nums;
   font-weight: 550;
 }
-.date-trigger.open { border-color: #5c8a67; }
+.date-trigger.open { border-color: var(--green); }
 .field-icon { width: 16px; height: 16px; flex: none; display: block; }
-.trailing .date-trigger { border-radius: 24px; font-size: var(--tiny); color: #40664e; background: #f3f6ed; }
+.trailing .date-trigger { border-radius: 24px; font-size: var(--tiny); color: var(--green); background: var(--wash); }

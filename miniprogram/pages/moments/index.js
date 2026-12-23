@@ -1,3 +1,4 @@
+const appearance = require('../../utils/appearance')
 const store = require('../../utils/store')
 const family = require('../../utils/family')
 const records = require('../../utils/records')
@@ -113,6 +114,7 @@ const shared = require('../../utils/page').create(2, { view:() => ({}) })
 Page({
   ...shared,
   data: {
+    night: appearance.read(),
     ...shared.data,
     top: 0, babyName: '', birth: '', today: '', large: false, isViewer: false,
     momentArt: art('moment'),
@@ -138,6 +140,7 @@ Page({
     this.setData({ top: headerTop() })
   },
   onShow() {
+    appearance.apply(this)
     this.syncCareClock()
     this.refresh()
     if (family.needsMediaSync()) family.sync()

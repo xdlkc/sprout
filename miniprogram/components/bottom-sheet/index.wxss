@@ -16,14 +16,14 @@
   right: 0;
   max-width: 960rpx;
   margin: auto;
-  background: #fffef9;
+  background: var(--card);
   border-radius: 36rpx 36rpx 0 0;
   box-shadow: 0 -8rpx 48rpx rgba(30, 48, 37, 0.12);
   display: flex;
   flex-direction: column;
   padding-bottom: env(safe-area-inset-bottom);
   transform: translateY(104%);
-  transition: transform 0.2s ease-out;
+  transition: transform 0.2s cubic-bezier(.22,.75,.32,1);
 }
 .drawer.keyboard {
   padding-bottom: 0;
@@ -41,7 +41,7 @@
   width: 64rpx;
   height: 8rpx;
   border-radius: 9rpx;
-  background: #d3dccd;
+  background: var(--sage);
   margin: auto;
 }
 .heading {
@@ -50,11 +50,11 @@
 }
 .close {
   border-radius: 50%;
-  background: #eff2e9;
-  width: 60rpx;
-  height: 60rpx;
+  background: var(--wash);
+  width: 44px;
+  height: 44px;
   font-size: 42rpx;
-  line-height: 55rpx;
+  line-height: 44px;
 }
 .sheet-body {
   min-height: 0;

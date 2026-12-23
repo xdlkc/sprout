@@ -19,8 +19,8 @@
   overflow-y: auto;
   padding: 36rpx;
   border-radius: 28rpx;
-  background: #fbfaf5;
-  color: #263e34;
+  background: var(--paper);
+  color: var(--ink);
 }
 .privacy-title {
   display: block;
@@ -39,7 +39,7 @@
   transition: opacity 0.12s ease;
 }
 .privacy-card .contract {
-  color: #306650;
+  color: var(--green);
   text-align: left;
   text-decoration: underline;
 }

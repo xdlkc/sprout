@@ -134,12 +134,13 @@ function series(byDay, name, day, monthly) {
           ? samples.sort((a, b) => b.at - a.at)[0].value
           : samples.length
     const extra = ['胎动', '宫缩'].includes(name) ? samples.map((r) => r.summary).join('、') : ''
-    return { date, value, extra, display: value == null ? '—' : value + ' ' + unit }
+    return { date, tick: Number(date.slice(-2)), value, extra, display: value == null ? '—' : value + ' ' + unit }
   })
   const values = points.filter((r) => r.value != null).map((r) => r.value)
   const max = Math.max(1, ...values)
   return {
     points: points.map((r) => ({ ...r, height: Math.round((100 * r.value) / max) })),
+    unit,
     first,
     last: points[length - 1].date,
     count: values.length,

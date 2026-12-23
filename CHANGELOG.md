@@ -6,12 +6,15 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- Switch to a device-local night palette from the header or Preferences. The last-feed summary links to bottle or nursing trends and handles midnight, future entries and pumping separately.
+
 - Yaya can select Kimi K3.2 Flash or MiniMax M4 for image and text conversations. Stock catalogs gain both models without changing saved defaults or custom provider lists.
 - Record private meals at any time with photos, manual calories, portions, an offline food reference and daily nutrient totals. Yaya can prepare editable drafts from meal photos, package labels, workout screenshots, text or transcribed speech.
 - Track workouts and daily steps alongside intake and shared water totals. Review 7- and 30-day trends. The self-hosted gateway supports optional WeRun import with explicit confirmation.
 
 ### Changed
 
+- All eight Mini-Program pages now share a paper-and-ink visual system. Today separates quick actions from the timeline. The quick drawer separates type selection from voice and text. Trends show dates, units, sample coverage and daily values. Yaya uses an in-app profile sheet.
 - Date fields and journal calendars now keep a six-row month grid. Tap the month or year to jump directly, including in Records and Trends. Browsing preserves the original form date until a day or Today is selected.
 - Pregnancy owners can log meals, movement, weight, water and exercise directly from Today, resume timers, and edit entries from the day log or calendar. Meal entry starts with one calorie field and optional photo, food search and Yaya tools. The visit form separates appointments from results, and the diary shows personal hydration separately from family water.
 - First launch now starts with pregnancy, newborn or family invitation. Preview the pregnancy week before saving, skip the nickname or open birth details as needed. New invitees choose their role after verifying the family.
@@ -19,6 +22,7 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- Viewer Home identifies text-only growth updates correctly. Timeline times retain their last digit in large type.
 - Map existing Kimi K3 and K3.1 Pro choices to the official Kimi Code IDs so the upstream service selects the intended model.
 
 ## [1.5.18] - 2026-12-23

@@ -1,9 +1,9 @@
 <button wx:if="{{careConflicts.length}}" class="care-line" bindtap="ackConflict">家人已更新同一项内容，已显示同步结果。点此核对 ›</button>
-<view wx:if="{{!isViewer && !(pregnant && owner && section === '饮食' && !source && !canAsk)}}" class="journey-top">
+<view wx:if="{{!isViewer && (source || pageTitle !== '今天' || headerAsk)}}" class="journey-top">
   <button wx:if="{{source}}" class="tool" bindtap="careBack">‹ 返回</button>
-  <button wx:else class="journey-phase" bindtap="openProfiles">{{phase}}⌄</button>
-  <button wx:if="{{!(pregnant && owner && section === '饮食')}}" class="journey-date" data-page="trends" data-section="日历" data-today="true" bindtap="careGo">{{selectedDate}}</button>
-  <button wx:if="{{canAsk && headerAsk}}" class="journey-ask" bindtap="openAgent"><image src="/assets/sprout.svg" />问芽芽</button>
+  <text wx:else class="page-name">{{pageTitle}}</text>
+  <button wx:if="{{pageTitle !== '记录' && pageTitle !== '我的' && section !== '饮食' && (pageTitle !== '今天' || headerAsk)}}" class="journey-date" data-page="trends" data-section="日历" data-today="true" bindtap="careGo">{{selectedDate}}</button>
+  <button wx:if="{{canAsk && headerAsk}}" class="journey-ask" bindtap="openAgent"><image src="{{ui.sprout}}" />问芽芽</button>
 </view>
 <view wx:if="{{!isViewer}}" class="journey-sections">
   <button wx:for="{{sections}}" wx:key="*this" data-tab="{{item === '物品' ? 'inventory' : item === '饮食' ? 'meals' : ''}}" data-section="{{item}}" aria-pressed="{{section === item}}" class="{{section === item ? 'chosen' : ''}}" bindtap="sectionTap">{{item === '宝宝' && pregnant && owner ? '孕期首页' : item}}</button>

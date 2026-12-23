@@ -1,4 +1,4 @@
-<view class="screen agent-screen {{large ? 'elder' : ''}}">
+<view class="screen agent-screen {{large ? 'elder' : ''}} {{night ? 'night' : ''}}">
   <view class="assistant-head" style="padding-top:{{top}}px">
     <view class="brand-row" style="min-height:{{navHeight}}px;padding-right:{{inset}}px">
       <button class="back" aria-label="返回" bindtap="back"><image src="{{tools.back}}" /></button>
@@ -6,7 +6,7 @@
       <text class="assistant-title">芽芽智能助手</text>
     </view>
     <view class="session-bar">
-      <text class="context-label">今日手记</text>
+      <text class="context-label">{{pregnant ? '孕期手记' : '今日手记'}}</text>
       <view class="head-actions">
         <button wx:if="{{keepHistory && aiEnabled}}" class="history-button" bindtap="openHistory"><image src="{{tools.history}}" />历史</button>
         <button class="new-chat" bindtap="resetChat"><image src="{{tools.newChat}}" />新对话</button>
@@ -14,10 +14,10 @@
     </view>
   </view>
   <view wx:if="{{babyName}}" class="context-capsule">
-    <picker class="baby-picker" range="{{babies}}" range-key="name" value="{{babyIndex}}" disabled="{{babies.length < 2}}" bindchange="switchBaby">
+    <button class="baby-picker" bindtap="openBabySheet" aria-label="{{babies.length > 1 ? '切换档案，当前' + babyName : babyName}}">
       <view class="identity"><text class="baby-name">{{babyName}}</text><text class="age"> · {{ageLabel}}</text>
         <image wx:if="{{babies.length > 1}}" src="{{tools.switch}}" aria-label="切换宝宝" /></view>
-    </picker>
+    </button>
     <view class="summary"><text wx:for="{{summary}}" wx:key="*this">{{item}}</text></view>
   </view>
   <scroll-view class="conversation" scroll-y scroll-with-animation="{{keyboardHeight > 0}}" scroll-into-view="{{scrollTo}}" bindscroll="scroll" bindtap="dismissKeyboard">
@@ -42,15 +42,25 @@
         <button class="primary ai-gate-refresh" disabled="{{refreshingAi}}" catchtap="refreshAiStatus">{{refreshingAi ? '正在刷新状态…' : '我已开通，刷新状态'}}</button>
       </view>
       <view wx:if="{{!messages.length && familyCode && aiEnabled}}" class="workbench">
-        <text class="work-title">今天想做什么？</text>
+        <view class="assistant-greeting">
+          <image class="journal-art" src="/assets/bud.png" mode="aspectFit" aria-hidden="true"/>
+          <view class="fill">
+            <text class="work-title">{{pregnant ? '一起准备下一次产检' : '今天想聊点什么？'}}</text>
+            <text class="muted">想记一笔也可以，确认后才写入手记。</text>
+          </view>
+        </view>
         <view class="scenario-grid">
           <button wx:for="{{scenarios}}" wx:key="id" class="scenario scenario-{{item.id}}" data-id="{{item.id}}"
             catchtap="scenario" disabled="{{picking || contextError}}">
             <image class="scenario-art" mode="aspectFit" src="{{item.art}}" />
-            <text class="scenario-title">{{item.title}}</text><text class="scenario-hint">{{item.hint}}</text>
+            <view class="fill">
+              <view class="scenario-title">{{item.title}}</view>
+              <view class="scenario-hint">{{item.hint}}</view>
+            </view>
+            <image class="scenario-arrow" src="{{tools.switch}}" aria-hidden="true"/>
           </button>
         </view>
-        <text class="section-label">猜你想问</text>
+        <text class="section-label">点一下，直接提问</text>
         <view class="starter-list"><button wx:for="{{prompts}}" wx:key="*this" class="starter" data-prompt="{{item}}"
           catchtap="starter" disabled="{{picking || contextError}}">{{item}}</button></view>
       </view>
@@ -180,7 +190,7 @@
         <button wx:elif="{{photos.length && !recording && !transcribing}}" class="send" disabled="{{contextError || picking || !familyCode || !aiEnabled}}" catchtap="send">发送</button>
       </block>
       <block wx:else>
-        <textarea class="question" placeholder="{{familyCode && !aiEnabled ? '开通家庭 AI 权限后即可向芽芽提问…' : '问芽芽，或说说想记的事…'}}"
+        <textarea class="question" placeholder="{{familyCode && !aiEnabled ? '开通家庭 AI 权限后即可向芽芽提问…' : '提问或记一笔…'}}"
           value="{{draft}}" focus="{{focusDraft}}" disabled="{{!familyCode || !aiEnabled}}"
           adjust-position="{{false}}" show-confirm-bar="{{false}}" hold-keyboard="{{false}}" cursor-spacing="16"
           maxlength="8000" auto-height bindinput="editDraft" bindfocus="focusInput" bindblur="blurDraft"
@@ -190,6 +200,14 @@
       </block>
     </view>
   </view>
+  <bottom-sheet visible="{{sheet === 'babies'}}" title="切换档案" large="{{large}}" bind:dismiss="closeSheet">
+    <view class="model-list">
+      <button wx:for="{{babies}}" wx:key="id" class="model-option {{index === babyIndex ? 'selected' : ''}}"
+        aria-pressed="{{index === babyIndex}}" data-id="{{item.id}}" bindtap="switchBaby">
+        <view class="model-option-head">{{item.name}}<text wx:if="{{index === babyIndex}}" class="model-check">当前</text></view>
+      </button>
+    </view>
+  </bottom-sheet>
   <bottom-sheet id="model-sheet" visible="{{sheet === 'model'}}" title="选择模型" large="{{large}}" bind:dismiss="closeSheet">
     <view class="model-list">
       <button wx:for="{{models}}" wx:key="id" class="model-option {{item.id === currentModel.id ? 'selected' : ''}}"
@@ -224,4 +242,4 @@
     <view wx:else class="empty-history">和芽芽聊过之后，对话会保存在这里。</view>
   </bottom-sheet>
 </view>
-<privacy-prompt id="privacy-prompt" large="{{large}}" />
+<privacy-prompt night="{{night}}" id="privacy-prompt" large="{{large}}" />

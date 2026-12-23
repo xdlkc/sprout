@@ -15,7 +15,7 @@
         <view class="preg-age"><text>{{age.weeks}}</text> 周 <text>{{age.days}}</text> 天</view>
         <view class="preg-countdown">{{age.countdown}} · {{pregnancyDay.dueLabel}}</view>
       </view>
-      <image class="preg-nest" src="/assets/welcome-nest.svg" mode="aspectFit" aria-hidden="true"/>
+      <image class="preg-nest" src="/assets/nest.png" mode="aspectFit" aria-hidden="true"/>
     </button>
     <view class="preg-next">
       <button class="fill" data-page="trends" data-section="产检" bindtap="careGo">

@@ -1,53 +1,34 @@
-.list {
-  display: grid;
-  gap: 12rpx;
-  margin-top: 15rpx;
-}
+.list { margin-top:12rpx; }
 .record {
-  display: grid;
-  grid-template-columns: 96rpx minmax(0, 1fr);
-  gap: 8rpx;
-  position: relative;
+  display:grid;
+  grid-template-columns:110rpx minmax(0,1fr);
+  gap:10rpx;
+  align-items:center;
+  padding:14rpx 0;
+  border-bottom:1px solid var(--line);
 }
-.record:before {
-  content: "";
-  width: 1px;
-  background: #d6dfd1;
-  position: absolute;
-  top: 0;
-  bottom: -12rpx;
-  left: 6rpx;
+.record .stamp {
+  display:flex;
+  align-items:center;
+  color:var(--muted);
+  font-size:var(--small);
+  background:transparent;
+  min-height:44px;
+  padding:0;
+  white-space:nowrap;
 }
-.record:first-child:before {
-  top: 50%;
-}
-.record:last-child:before {
-  bottom: 50%;
-}
-.stamp {
-  display: flex;
-  align-items: center;
-  gap: 8rpx;
-  color: #657568;
-  font-size: var(--tiny);
-  z-index: 1;
-}
-.stamp .bullet {
-  border: 1px solid #b0bea7;
-  flex: none;
-}
+.record .stamp .bullet { display:none; }
 .rec-card {
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  padding: 10rpx 6rpx 10rpx 13rpx;
-  background: #fffef9;
-  border: 1px solid #dde2d7;
-  border-radius: 22rpx;
+  min-width:0;
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:4rpx;
 }
 .rec-main {
   min-width: 0;
-  flex: 1;
+  flex: 1 1 220rpx;
+  min-height:44px;
   display: flex;
   align-items: center;
   gap: 10rpx;
@@ -66,10 +47,11 @@
   height: 100%;
 }
 .title {
-  font-size: var(--small);
+  overflow-wrap: anywhere;
+  font-size: var(--text);
 }
 .title text {
-  color: #437657;
+  color: var(--green);
 }
 .copy {
   min-width: 0;
@@ -96,7 +78,8 @@
   top: 14rpx;
 }
 .icon-btn {
-  min-width: 42rpx;
+  min-width: 72rpx;
+  min-height: 80rpx;
 }
 .moment-row { flex-wrap: wrap; }
 .moment-text, .moment-thumbs {
@@ -122,7 +105,7 @@
   min-width: 0;
   border-radius: 10rpx;
   overflow: hidden;
-  background: #f1eee5;
+  background: var(--wash);
 }
 .moment-thumb image { display: block; width: 100%; height: 100%; }
 .photo-missing {
@@ -135,9 +118,9 @@
   padding: 10rpx;
   box-sizing: border-box;
   text-align: center;
-  color: #7b6a58;
+  color: var(--muted);
   font-size: var(--tiny);
-  background: #f5efe4;
+  background: var(--wash);
 }
 /* Read-only rows render as plain views; mirror the button typography so the look is unchanged. */
 .list.readonly .stamp,

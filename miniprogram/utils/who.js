@@ -99,32 +99,57 @@ function chart(b, day, metric, corrected, zoom, selectedId) {
   return { months: range.months, rangeKey: range.key, lines, points, selected,
     horizontal, ticks, callout: callout(selected, unit) }
 }
-function fallback(g) {
+// Canvas and the SVG fallback share colors as well as coordinates.
+const dayChart = {
+  axis: '#617168',
+  grid: '#d9dfd3',
+  range: '#e5eddf',
+  line: '#709478',
+  guide: '#a38b78',
+  data: '#ba7552',
+  card: '#fffaf2',
+  border: '#cba689',
+  label: '#73492e'
+}
+const nightChart = {
+  axis: '#b1c1b7',
+  grid: '#41574e',
+  range: '#294638',
+  line: '#92bd97',
+  guide: '#c1a08b',
+  data: '#ffb783',
+  card: '#1d302a',
+  border: '#cba689',
+  label: '#efbd8e'
+}
+function fallback(g, night = false) {
+  const color = night ? nightChart : dayChart
   const pill = g.callout
   const coords = (arr) => arr.map((p) => p.join(',')).join(' ')
   const poly = (points, color, width, dash = '') => points.length ?
     `<polyline points="${coords(points)}" stroke="${color}" fill="none" stroke-width="${width}" ${dash}/>` : ''
   const axes = g.horizontal.map((t) =>
-    `<path d="M32 ${t.y}h260" stroke="#d9dfd3" stroke-dasharray="2 3"/>` +
+    `<path d="M32 ${t.y}h260" stroke="${color.grid}" stroke-dasharray="2 3"/>` +
     `<text x="27" y="${t.y + 4}" text-anchor="end">${t.n}</text>`).join('')
   const outline = g.lines[0].concat(g.lines[2].slice().reverse())
-  const band = outline.length ? `<polygon points="${coords(outline)}" fill="#e5eddf"/>` : ''
+  const band = outline.length ? `<polygon points="${coords(outline)}" fill="${color.range}"/>` : ''
   const lines = g.lines.map((line, i) =>
-    poly(line, '#709478', i === 1 ? 2 : 1, i === 1 ? '' : 'stroke-dasharray="4 3"')).join('')
-  const guide = pill ? `<path d="M${g.selected.x} 18V146" stroke="#a38b78" stroke-dasharray="3 3"/>` : ''
-  const trace = poly(g.points.map((p) => [p.x, p.y]), '#ba7552', 2.5)
+    poly(line, color.line, i === 1 ? 2 : 1, i === 1 ? '' : 'stroke-dasharray="4 3"')).join('')
+  const guide = pill ? `<path d="M${g.selected.x} 18V146" stroke="${color.guide}" stroke-dasharray="3 3"/>` : ''
+  const trace = poly(g.points.map((p) => [p.x, p.y]), color.data, 2.5)
   const dots = g.points.map((p) => {
-    const style = p === g.selected ? 'r="5" stroke="#fffaf2" stroke-width="1.5"' : 'r="3"'
-    return `<circle cx="${p.x}" cy="${p.y}" ${style} fill="#ba7552"/>`
+    const style = p === g.selected ? `r="5" stroke="${color.card}" stroke-width="1.5"` : 'r="3"'
+    return `<circle cx="${p.x}" cy="${p.y}" ${style} fill="${color.data}"/>`
   }).join('')
   const ticks = g.ticks.map((t) => `<text x="${t.x}" y="166" text-anchor="middle">${t.label}</text>`).join('')
   const label = pill ?
-    `<rect x="${pill.left}" y="${pill.top}" width="${pill.width}" height="${pill.height}" rx="9" fill="#fffaf2" stroke="#cba689"/>` +
-    `<text x="${pill.left + pill.width / 2}" y="${pill.top + 13.5}" text-anchor="middle" fill="#73492e">${pill.text}</text>` : ''
-  return svgURI('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 312 174" preserveAspectRatio="none" font-family="sans-serif" font-size="10" fill="#617168">' +
+    `<rect x="${pill.left}" y="${pill.top}" width="${pill.width}" height="${pill.height}" rx="9" fill="${color.card}" stroke="${color.border}"/>` +
+    `<text x="${pill.left + pill.width / 2}" y="${pill.top + 13.5}" text-anchor="middle" fill="${color.label}">${pill.text}</text>` : ''
+  return svgURI(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 312 174" preserveAspectRatio="none" font-family="sans-serif" font-size="10" fill="${color.axis}">` +
     axes + band + lines + guide + trace + dots + ticks + label + '</svg>')
 }
-function draw(canvas, width, height, dpr, g) {
+function draw(canvas, width, height, dpr, g, night = false) {
+  const color = night ? nightChart : dayChart
   const w = Math.round(width * dpr), h = Math.round(height * dpr)
   if (canvas.width !== w) canvas.width = w
   if (canvas.height !== h) canvas.height = h
@@ -133,7 +158,7 @@ function draw(canvas, width, height, dpr, g) {
   c.clearRect(0, 0, 312, 174)
   c.lineWidth = 1
   c.font = '10px sans-serif'
-  c.fillStyle = '#617168'
+  c.fillStyle = color.axis
   c.textAlign = 'right'
   function path(points) {
     c.beginPath()
@@ -145,45 +170,45 @@ function draw(canvas, width, height, dpr, g) {
       [32, t.y],
       [292, t.y]
     ])
-    c.strokeStyle = '#d9dfd3'
+    c.strokeStyle = color.grid
     c.setLineDash([2, 3])
     c.stroke()
   })
   path(g.lines[0].concat(g.lines[2].slice().reverse()))
   c.closePath()
-  c.fillStyle = '#e5eddf'
+  c.fillStyle = color.range
   c.fill()
   g.lines.forEach((l, i) => {
     path(l)
     c.setLineDash(i === 1 ? [] : [4, 3])
-    c.strokeStyle = '#709478'
+    c.strokeStyle = color.line
     c.lineWidth = i === 1 ? 2 : 1
     c.stroke()
   })
   if (g.selected) {
     path([[g.selected.x, 18], [g.selected.x, 146]])
     c.setLineDash([3, 3])
-    c.strokeStyle = '#a38b78'
+    c.strokeStyle = color.guide
     c.lineWidth = 1
     c.stroke()
   }
   c.setLineDash([])
   path(g.points.map((p) => [p.x, p.y]))
-  c.strokeStyle = '#ba7552'
+  c.strokeStyle = color.data
   c.lineWidth = 2.5
   c.stroke()
   g.points.forEach((p) => {
     c.beginPath()
     c.arc(p.x, p.y, p === g.selected ? 5 : 3, 0, Math.PI * 2)
-    c.fillStyle = '#ba7552'
+    c.fillStyle = color.data
     c.fill()
     if (p === g.selected) {
-      c.strokeStyle = '#fffaf2'
+      c.strokeStyle = color.card
       c.lineWidth = 1.5
       c.stroke()
     }
   })
-  c.fillStyle = '#617168'
+  c.fillStyle = color.axis
   c.textAlign = 'center'
   g.ticks.forEach((t) => c.fillText(t.label, t.x, 166))
   if (g.callout) {
@@ -196,12 +221,12 @@ function draw(canvas, width, height, dpr, g) {
     c.arcTo(left, bottom, left, top, 9)
     c.arcTo(left, top, right, top, 9)
     c.closePath()
-    c.fillStyle = '#fffaf2'
+    c.fillStyle = color.card
     c.fill()
-    c.strokeStyle = '#cba689'
+    c.strokeStyle = color.border
     c.lineWidth = 1
     c.stroke()
-    c.fillStyle = '#73492e'
+    c.fillStyle = color.label
     c.fillText(text, left + width / 2, top + 13.5)
   }
 }

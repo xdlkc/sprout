@@ -1,10 +1,10 @@
 <page-meta page-style="{{sheet ? 'overflow:hidden' : ''}}" />
-<view class="screen {{large ? 'elder' : ''}}">
+<view class="screen {{large ? 'elder' : ''}} {{night ? 'night' : ''}}">
   <view class="page-body moments-body" style="padding-top:{{top}}px">
     <view class="moments-header {{isViewer ? 'viewer-header' : ''}}">
       <button wx:if="{{!isViewer}}" class="back" bindtap="back">‹ 返回</button>
       <view wx:else class="header-spacer"></view>
-      <text class="h2">{{babyName}}的{{isViewer ? '成长相册' : '成长记录'}}</text>
+      <text class="h2">{{babyName}}</text>
       <button class="tool new-moment" bindtap="compose" disabled="{{!!error}}">＋ {{isViewer ? '发照片' : '记一条'}}</button>
     </view>
     <view wx:if="{{error}}" class="panel">
@@ -12,9 +12,12 @@
     </view>
     <block wx:else>
       <view class="moment-summary">
-        <image src="{{momentArt}}" mode="aspectFit" />
+        <view class="fill">
+          <view class="album-title">{{isViewer ? '成长相册' : '成长手记'}}</view>
         <text><text class="total digit">{{momentCount}}</text> 条成长记录</text>
-        <text><text class="total digit">{{photoCount}}</text> 张照片</text>
+        <text> · <text class="total digit">{{photoCount}}</text> 张照片</text>
+        </view>
+        <image src="/assets/nest.png" class="journal-art" mode="aspectFit" aria-hidden="true"/>
       </view>
       <view class="segment album-view-switch">
         <button class="{{albumView === 'feed' ? 'on' : ''}}" data-view="feed" bindtap="switchAlbumView" aria-pressed="{{albumView === 'feed'}}">
@@ -39,7 +42,7 @@
       <block wx:elif="{{albumView === 'feed'}}">
         <view wx:for="{{rows}}" wx:key="id" class="moment-card" data-id="{{item.id}}" bindtap="openDetail">
           <view class="moment-date">
-            <text class="date digit">{{item.day}}</text>
+            <text class="date digit">{{item.day === today ? '今天' : item.day}}</text>
             <text class="muted digit">{{item.time}}</text>
             <text class="age-badge">{{item.age ? '出生第 ' + item.age + ' 天' : '孕期'}}</text>
           </view>
@@ -221,4 +224,4 @@
     </block>
   </bottom-sheet>
 </view>
-<privacy-prompt id="privacy-prompt" large="{{large}}" />
+<privacy-prompt night="{{night}}" id="privacy-prompt" large="{{large}}" />
