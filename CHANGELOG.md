@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.5.18] - 2026-12-23
+
 ### Added
 
 - Pregnancy profiles can coexist with children. A confirmed birth links one newborn to the archived pregnancy while retaining the family, album, supplies and packing progress.
