@@ -59,6 +59,7 @@ Page(
       filters,
       homeFilters: filters.slice(0, 4),
       momentArt: art('moment'),
+      babyFace: icon('baby', '#995632'),
       filter: 0,
       statIndex: 0,
       timers: [],

@@ -1,0 +1,11 @@
+<text class="field-label">{{firstBaby ? '宝宝小名（选填）' : '宝宝昵称'}}</text>
+<input
+  id="profile-nickname"
+  class="field"
+  value="{{profileDraft.name}}"
+  maxlength="16"
+  placeholder="{{firstBaby ? '可以先叫「宝宝」' : '宝宝昵称'}}"
+  data-field="name"
+  adjust-position="{{false}}"
+  bindinput="profileField"
+/>

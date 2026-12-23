@@ -15,7 +15,12 @@ A fresh checkout keeps the journal on the device. Configure either a single self
 ### 1. Open the journal
 
 1. With Node.js 20 or newer, run `npm ci` from the repository root. The `prepare` hook creates `miniprogram/config.local.js` on first install. To open the journal, import the repository root in WeChat DevTools. The public project uses `touristappid` for offline development.
-2. On first launch (with zero sample babies or fake records), the welcome screen prompts you to paste or enter an 8-character Family Code to join an existing family (or use the top-right toggle to switch to large text), tap **怀孕中，登记预产期** to enter a due date, or tap **宝宝已出生，录入我的宝宝** to set a nickname, birth date, sex, gestational age, and delivery mode. Returning WeChat users on a new device automatically adopt their synced cloud family on `bootstrap`. The profile list on **Mine** also supports adding a separate baby and confirming profile deletion.
+2. The welcome screen starts with an empty journal and a large-text toggle. Pick the path that fits you.
+   - **怀孕中** (Pregnant) asks for a due date and shows the current week and countdown before you save.
+   - **宝宝已出生** (Baby born) asks for the birth date and sex. Expand the birth details to review or change the defaults of 40 weeks and vaginal delivery. Both paths use **宝宝** until you choose a nickname.
+   - **加入已有家庭** (Join a family) accepts a pasted or typed 8-character Family Code. A shared invitation fills it in for you. Check the family preview, choose your relationship to the baby and confirm.
+
+   Returning WeChat users recover their synced family on a new device during `bootstrap`. Use **Mine** to add a separate baby or confirm profile deletion.
 3. Once cloud sync is configured, open **Mine → Members** (`我的 → 成员`). Its **Family Space & Identity** card displays live sync state (`已同步` with timestamp, `同步中…`, `当前网络不可用`, `本地更改待上传` with pending record/photo counts, or classified retry errors with a **立即重试** button). Open the Mini-Program with the same WeChat account on another device to find your synced families.
    - The card shows your 8-character Family Code and lets you copy it or share an invite card (`?familyCode=XXXXXXXX`) with another caregiver.
    - To join, open an invite or tap **输入家庭码加入** (Enter Family Code to Join), check the family preview and choose your role. Add a display name if you like, then tap **确认加入家庭** (Join family). Elder roles (`奶奶`/`外婆`/`爷爷`/`外公`) default to **Viewer** (`关爱视角`) with large text, while parents and nannies start in **Caregiver** (`照护视角`); both `viewMode` and font size remain independently adjustable on the **Mine** tab alongside haptics, quick bottle volume, default timeline filter, and Yaya auto-speak.

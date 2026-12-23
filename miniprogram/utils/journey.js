@@ -450,6 +450,7 @@ const methods = {
     if (kind === 'task' && row && row.owner !== c.actor) return media.toast('请由创建人更改，家人可勾选完成')
     if (id && !row) return media.toast('记录已更新，请重新选择')
     const timer = !id && c.prefs.timers?.[c.id + '/' + kind]
+    const firstDue = kind === 'due' && this.data.onboarding && !edit
     const form = {
       visitId: id || '',
       share: Boolean(c.prefs.share),
@@ -460,17 +461,17 @@ const methods = {
       time: timeKey(),
       kind,
       unit: care.units[kind] || '',
-      due: edit ? c.pregnancy.due : shift(dateKey(), 140),
+      due: edit ? c.pregnancy.due : firstDue ? '' : shift(dateKey(), 140),
       ...(edit ? { correct: true, nickname: c.pregnancy.name, stamp: c.pregnancy.stamp } : {}),
       ...row,
       key: c.key
     }
-    this.showSheet('care', labels[kind] || '记录', {
+    this.showSheet('care', firstDue ? '宝宝的预产期' : labels[kind] || '记录', {
       form,
       careTimer: timer || null,
       changed: false,
       formError: '',
-      duePreview: care.gestation(form.due)
+      duePreview: form.due ? care.gestation(form.due) : null
     })
     if (timer) {
       const seconds = Math.max(1, Math.round(((timer.end || Date.now()) - timer.start) / 1000))

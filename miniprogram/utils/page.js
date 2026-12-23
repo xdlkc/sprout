@@ -40,7 +40,7 @@ function create(tab, page) {
       if (!this._unsubscribe) this._unsubscribe = family.subscribe(() => {
         try { this.refresh(true) }
         catch (e) { this.setData({ startupError: e.message, sheet: '' }); return }
-        if ((this.data.sheet === 'joinFamily' || (this.data.onboarding && !this.data.sheet)) && !this.data.preview && this.data.inviteCode.length === 8) this.previewCode()
+        if (familyPage.joiningFamily(this.data) && !this.data.preview && this.data.inviteCode.length === 8) this.previewCode()
       })
       const global = getApp().globalData
       let b
@@ -226,13 +226,19 @@ function create(tab, page) {
       }
       const isOnboardingPlaceholder = Boolean(b && b.onboarding)
       const d = b
-        ? { id, pregnancyId:b.pregnancyId, birthGrams:b.birthGrams, birthTime:b.birthTime, name: isOnboardingPlaceholder ? '' : b.name, birth: b.birth, gest: b.gest, sex: b.sex, delivery: b.delivery || '顺产',
+        ? { id, pregnancyId:b.pregnancyId, birthGrams:b.birthGrams, birthTime:b.birthTime,
+            name: isOnboardingPlaceholder ? '' : b.name, birth: isOnboardingPlaceholder ? '' : b.birth,
+            sex: isOnboardingPlaceholder ? '' : b.sex, gest: b.gest, delivery: b.delivery || '顺产',
             demo: Boolean(b.demo), clearDemo: Boolean(b.demo) }
         : { name: '', birth: dateKey(), gest: 40, sex: 'girls', delivery: '顺产' }
-      const title = isOnboardingPlaceholder ? '录入我的宝宝' : id ? '编辑宝宝档案' : '添加宝宝'
+      const title = isOnboardingPlaceholder ? '宝宝的出生信息' : id ? '编辑宝宝档案' : '添加宝宝'
       this.showSheet('profile', title, {
+        firstBaby: isOnboardingPlaceholder, showBirthDetails: !isOnboardingPlaceholder,
         profileDraft: d, canDeleteProfile: Boolean(b && !isOnboardingPlaceholder && (babies.length > 1 || b.demo))
       })
+    },
+    toggleBirthDetails() {
+      this.setData({ showBirthDetails: !this.data.showBirthDetails })
     },
     profileField(e) {
       this.setData({
@@ -243,8 +249,14 @@ function create(tab, page) {
       this.setData({ 'profileDraft.sex': e.currentTarget.dataset.sex })
     },
     saveProfile() {
-      const d = this.data.profileDraft
-      if (!this.run(() => store.saveProfile({ ...d, keepDemo: d.clearDemo === false }), '档案已保存')) return
+      const d = { ...this.data.profileDraft }
+      if (this.data.firstBaby) {
+        if (!this.data.onboarding || d.id !== store.target().id) return media.toast('档案已更新，请重新打开')
+        if (!d.birth || !d.sex) return media.toast('请选择出生日期和性别')
+        d.name = d.name.trim() || '宝宝'
+      }
+      const message = this.data.firstBaby ? '已建档，点「＋」记第一笔' : '档案已保存'
+      if (!this.run(() => store.saveProfile({ ...d, keepDemo: d.clearDemo === false }), message)) return
       getApp().globalData.day = dateKey()
       this.setData({ day: dateKey() })
       this.closeSheet()

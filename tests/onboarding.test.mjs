@@ -1,10 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { runtime, personal, tap, change } from './runtime.mjs'
+import { runtime, tap, change } from './runtime.mjs'
 import { service, connectPg } from './cloud-runtime.mjs'
 import { renderer } from './templates.mjs'
 
-test('fresh launch enters family-code onboarding with zero sample data and hides the tab bar', (t) => {
+test('fresh launch offers both stages and invitations before asking for any information', (t) => {
   const h = runtime(t)
   const store = h.util('store')
   const home = h.show('home')
@@ -24,6 +24,9 @@ test('fresh launch enters family-code onboarding with zero sample data and hides
   assert.ok(nodes.some((n) => n.props.id === 'onboarding-screen'))
   assert.ok(nodes.some((n) => n.props.id === 'onboarding-join-card'))
   assert.ok(nodes.some((n) => n.props.id === 'onboarding-create-card'))
+  assert.ok(nodes.some((n) => n.props.id === 'onboarding-pregnancy-btn'))
+  assert.ok(nodes.some((n) => n.props.id === 'onboarding-create-btn'))
+  assert.equal(nodes.some((n) => n.tag === 'input' || n.props.id === 'onboarding-roles'), false)
   assert.equal(nodes.some((n) => n.props.id === 'baby-header'), false)
   assert.equal(nodes.some((n) => /小芽|小满|示例/.test(n.text || '')), false)
 })
@@ -88,10 +91,17 @@ test('onboarding joins an existing family via pasted or typed code, sets elder v
   const view = renderer(h)
 
   assert.equal(home.data.onboarding, true)
+  view.find(home, (n) => n.props.id === 'onboarding-join-card').fire()
+  assert.ok(home.data.joining)
+  assert.equal(view.render(home).some((n) => n.props.id === 'onboarding-roles'), false)
   await view.find(home, (n) => n.props.class?.includes('onboarding-paste-btn')).fire()
   assert.equal(home.data.inviteCode, creator.familyCode)
   assert.equal(home.data.preview.familyCode, creator.familyCode)
   assert.equal(home.data.preview.familyName, '乐乐')
+  assert.equal(home.data.memberDraft.role, '')
+  assert.equal(view.find(home, (n) => n.props.id === 'onboarding-join-btn').props.disabled, true)
+  await home.submitOnboardingJoin()
+  assert.equal(store.isOnboarding(), true)
 
   view.find(home, (n) => n.owner.data.field === 'role' && n.dataset.v === '奶奶').fire()
   assert.equal(home.data.memberDraft.prefs.large, true)
@@ -126,6 +136,8 @@ test('deep link invite prefills onboarding family code, while new-family creatio
   home.onShow()
   await new Promise(setImmediate)
   assert.equal(home.data.sheet, '')
+  assert.equal(home.data.joining, true)
+  assert.ok(view.render(home).some((n) => n.props.id === 'onboarding-join-btn'))
   assert.equal(home.data.inviteCode, 'H7N3Q5R8')
   assert.equal(home.data.preview?.familyCode, 'H7N3Q5R8')
 
@@ -134,7 +146,7 @@ test('deep link invite prefills onboarding family code, while new-family creatio
   modePill.fire()
   assert.equal(home.data.large, true)
 
-  // Choosing "我是新家庭，录入我的宝宝" clears onboarding and enables cloud family creation
+  // A new family is registered only when a parent saves the profile.
   const client = api.client('openid-new-mom')
   const hNew = runtime(t, { reboot: true })
   connectPg(hNew, client)
@@ -149,6 +161,8 @@ test('deep link invite prefills onboarding family code, while new-family creatio
   assert.equal(homeNew.data.canDeleteProfile, false)
 
   homeNew.profileField(change('团团', { field: 'name' }))
+  homeNew.profileSex(tap({ sex: 'boys' }))
+  homeNew.profileField(change(homeNew.data.today, { field: 'birth' }))
   homeNew.saveProfile()
   assert.equal(storeNew.isOnboarding(), false)
   assert.equal(homeNew.data.onboarding, false)
@@ -159,4 +173,103 @@ test('deep link invite prefills onboarding family code, while new-family creatio
   assert.equal(familyNew.info().connected, true)
   const remote = await api.call('openid-new-mom', 'bootstrap')
   assert.equal(remote.snapshot.babies[0].name, '团团')
+})
+
+test('pregnancy starts with a blank date, previews the chosen week and only saves on confirmation', (t) => {
+  const h = runtime(t, { now: new Date(2026, 11, 23, 16).getTime() })
+  const home = h.show('home'), view = renderer(h)
+  const start = () => view.find(home, (n) => n.props.id === 'onboarding-pregnancy-btn').fire()
+  const save = () => view.find(home, (n) => n.text === '开始记录孕期')
+  start()
+  assert.equal(home.data.form.due, '')
+  assert.equal(home.data.duePreview, null)
+  assert.equal(save().props.disabled, true)
+  home.careSave()
+  assert.equal(home.data.formError, '请选择预产期')
+  view.find(home, (n) => n.props.class?.includes('date-trigger')).fire()
+  for (let i = 0; i < 3; i++) view.find(home, (n) => n.props.class?.includes('next-month')).fire()
+  view.find(home, (n) => n.props.id === 'day-2027-03-17').fire()
+  assert.equal(home.data.duePreview.label, '28 周 0 天')
+  assert.equal(home.data.duePreview.daysToDue, 84)
+  assert.equal(h.util('store').isOnboarding(), true)
+  home.closeSheet()
+  start()
+  assert.equal(home.data.form.due, '')
+  home.careField(change('2027-03-17', { field: 'due' }))
+  save().fire()
+  const next = h.reboot().show('home')
+  assert.equal(next.data.onboarding, false)
+  assert.equal(next.data.age.daysToDue, 84)
+})
+
+test('a newborn needs a real birth date and sex, can skip the name and reach the food diary', (t) => {
+  const h = runtime(t), store = h.util('store'), home = h.show('home'), view = renderer(h)
+  const start = () => view.find(home, (n) => n.props.id === 'onboarding-create-btn').fire()
+  const save = () => view.find(home, (n) => n.text === '开始记录宝宝成长')
+  start()
+  assert.equal(home.data.profileDraft.birth, '')
+  assert.equal(home.data.profileDraft.sex, '')
+  assert.equal(save().props.disabled, true)
+  assert.equal(view.render(home).some((n) => n.props.id === 'profile-delivery'), false)
+  home.closeSheet()
+  assert.ok(store.isOnboarding())
+  start()
+  view.find(home, (n) => n.props.class?.includes('date-trigger')).fire()
+  view.find(home, (n) => n.props.id === 'day-' + home.data.today).fire()
+  assert.equal(save().props.disabled, true)
+  home.saveProfile()
+  assert.ok(store.isOnboarding())
+  view.find(home, (n) => n.dataset.sex === 'girls').fire()
+  save().fire()
+  assert.equal(store.isOnboarding(), false)
+  assert.equal(store.baby().name, '宝宝')
+  const page = h.reboot().show('meals')
+  page.setData({ section: '饮食', logisticsTab: 'meals' })
+  page.refresh()
+  page.wellOpen(tap({ category: 'food' }))
+  page.wellFind()
+  page.wellSearchInput(change('米饭'))
+  page.wellPortion(tap({ find: 1, index: 0 }))
+  page.wellPortionField(tap({ ratio: 0.5 }))
+  page.wellApply(tap({}))
+  page.wellSave()
+  assert.equal(page.data.wellSummary.eaten, '98')
+})
+
+test('a mistyped code needs editing, an offline preview can retry and back invalidates pending work', async (t) => {
+  let paste, finish, requests = 0
+  const h = runtime(t, { setupWx(wx) { wx.getClipboardData = (o) => { paste = o.success } } })
+  const home = h.show('home'), view = renderer(h)
+  h.util('family').previewFamily = async (code) => {
+    requests++
+    if (requests === 1) throw Error('网络异常')
+    if (requests === 2) return { familyCode: code, familyName: '小满', memberCount: 2 }
+    return new Promise((resolve) => { finish = resolve })
+  }
+  home.showInvite()
+  home.codeInput(change('12345678'))
+  assert.equal(requests, 0)
+  assert.match(home.data.previewHint, /字母和数字/)
+  assert.equal(view.render(home).some((n) => n.text.includes('重试')), false)
+  home.codeInput(change('a8k3m9x2'))
+  await new Promise(setImmediate)
+  await view.find(home, (n) => n.text === '网络异常 · 重试').fire()
+  assert.equal(home.data.preview.familyCode, 'A8K3M9X2')
+  view.find(home, (n) => n.owner.data.field === 'role' && n.dataset.v === '爸爸').fire()
+  home.codeInput(change('B8K3M9X2'))
+  assert.equal(home.data.memberDraft.role, '')
+  assert.equal(home.data.preview, null)
+  const copying = home.pasteInviteCode()
+  await new Promise(setImmediate)
+  view.find(home, (n) => n.props.id === 'welcome-back').fire()
+  home.showInvite()
+  finish({ familyCode: 'B8K3M9X2', familyName: '小满', memberCount: 2 })
+  paste({ data: 'C8K3M9X2' })
+  await copying
+  await new Promise(setImmediate)
+  assert.equal(requests, 3)
+  assert.equal(home.data.inviteCode, '')
+  assert.equal(home.data.preview, null)
+  assert.equal(home.data.memberDraft.role, '')
+  assert.ok(h.util('store').isOnboarding())
 })
