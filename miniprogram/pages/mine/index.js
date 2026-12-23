@@ -8,10 +8,10 @@ const media = require('../../utils/media')
 const { getVersionInfo } = require('../../utils/version')
 
 const HIGHLIGHTS = [
-  '首页显示上次喂养间隔，点月亮即可切换夜间模式',
-  '孕周、产检和日常记录放在一起，快速记录可按类型或语音填写',
-  '饮食与运动支持拍照、改份量和看趋势，个人记录仅自己可见',
-  '芽芽可切换档案，新增 Kimi 和 MiniMax 图文模型'
+  '首页快记改用白色卡片，保留各类记录的彩色图标',
+  '夜间吸奶汇总、喂养预测和空相册提示更清晰',
+  '日历选中日的活动点自动变亮，趋势柱和生长曲线更醒目',
+  '底栏用实心底和反色图标标出当前页'
 ]
 
 const VOLUME_OPTIONS = ws.volumes.map((ml) => ({ ml, label: ml + ' ml' }))

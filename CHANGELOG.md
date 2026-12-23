@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.5.20] - 2026-12-24
+
 ### Changed
 
 - Use warm off-white pages, white cards and neutral text in daylight. Quick-log icons retain their category colors and the current tab has a filled marker in both themes.
