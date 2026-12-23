@@ -221,6 +221,7 @@ function prepare(b, d, old) {
       break
     case 'health':
       r.sub = d.sub
+      if (d.sub === '量体温' && d.tempSite) r.tempSite = d.tempSite
       if (d.sub === '量体温') {
         Object.assign(r, { rash: Boolean(d.rash), eczema: Boolean(d.eczema) })
         if (d.temp == null || d.temp === '') {
@@ -349,7 +350,7 @@ function describe(r) {
       break
     case 'health':
       value = r.sub === '量体温' ? (Number.isFinite(r.temp) ? r.temp + '℃' : [r.rash ? '皮疹' : '', r.eczema ? '湿疹' : ''].filter(Boolean).join(' · ') || '体温/皮肤记录') : r.sub === '喂补剂/药' ? r.med : r.vaccine
-      tags = [r.sub, r.site, ...(r.reaction || []), r.rash ? '皮疹' : '', r.eczema ? '湿疹' : '']
+      tags = [r.sub, r.tempSite, r.site, ...(r.reaction || []), r.rash ? '皮疹' : '', r.eczema ? '湿疹' : '']
       break
     case 'growth':
       [value = '', ...tags] = growthReadings(r)

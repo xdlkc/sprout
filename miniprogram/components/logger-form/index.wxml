@@ -243,6 +243,7 @@
       />
     </block>
     <block wx:elif="{{d.sub === '量体温'}}">
+      <choice-group field="tempSite" label="测量部位" choices="{{tempSites}}" value="{{d.tempSite}}" bind:choose="choose" />
       <number-control
         field="temp"
         label="体温"

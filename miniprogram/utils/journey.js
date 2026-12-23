@@ -1,6 +1,8 @@
 const care = require('./care')
 const family = require('./family')
 const { dateKey, timeKey, shift, days, prettyDay } = require('./date')
+const calendar = require('./care-calendar')
+const { addMonths, validDay } = require('./date')
 const media = require('./media')
 const { art, icon } = require('./icons')
 const { tones } = require('./catalog')
@@ -28,6 +30,7 @@ function view(page, b, day, tab) {
     .sort((a,b) => b.at-a.at)[0]
   const age = p ? care.gestation(p.due,day) : { label:'出生 ' + days(b.birth,day) + ' 天', countdown:last ? '上次喂养 ' + timeKey(last.at) : '记下宝宝的第一笔照护' }
   return {
+    ...(tab === 1 ? calendar.view(b,c,page.data,entries,section) : {}),
     section, sections, pregnant:Boolean(p), phase:p ? '孕期' : '育儿期', owner:c.owner, age, selectedDate:prettyDay(day,true),
     pregnancyProfiles:care.pregnancies(), due:p?.due || '', archived:p?.status === 'archived',
     grid, shortcuts:grid.filter(t => ['movement','contraction','weight','visit'].includes(t.kind)),
@@ -43,8 +46,11 @@ function origin(page) {
     filter:page.data.careFilter || '', scroll:page._scroll || 0, metric:page.data.metricName || '' }
 }
 function apply(page, dest) {
-  const data = { section:dest.section, source:dest.origin || null }
-  if (dest.day) data.selectedDay = dest.day
+  const data = { section:dest.section === '孕周' ? '日历' : dest.section, showWeeks:dest.section === '孕周', source:dest.origin || null }
+  if (dest.day) {
+    data.selectedDay = dest.day
+    if (dest.day <= dateKey() && (!page.data.birth || dest.day >= page.data.birth)) data.day = dest.day
+  }
   data.careFilter = dest.filter || ''
   if (dest.metric) data.metricName = dest.metric
   if (dest.page === 'meals') {
@@ -84,6 +90,53 @@ const methods = {
     this.goSection({ page:section === '相册' ? 'moments' : this.route.split('/')[1], section, filter:this.data.careFilter })
   },
   careBack() { if (this.data.source) this.goSection(this.data.source) },
+  calendarAction(e) {
+    const { action, date, label, by, name } = e.currentTarget.dataset
+    const d = this.data
+    const patch = {}
+    if (action === 'range') patch.monthly = !d.monthly
+    if (action === 'week') patch.weekMode = !d.weekMode
+    if (action === 'weeks') patch.showWeeks = !d.showWeeks
+    if (action === 'metric') patch.metricName = name
+    if (action === 'filter') patch.careFilter = d.careFilter === label ? '' : label
+    if (action === 'point') return this.goSection({ page:'trends', section:'日历', day:date,
+      filter:d.legends.some(t => t.label === label) ? label : '', origin:origin(this) })
+    if (date || by || action === 'today') {
+      const day = date || (action === 'today' ? dateKey() : (d.section === '趋势' ? !d.monthly : d.weekMode)
+        ? shift(d.selectedDay,7*Number(by)) : addMonths(d.selectedDay,Number(by)))
+      if (!validDay(day)) return
+      patch.selectedDay = day
+      if (day <= dateKey() && (!d.birth || day >= d.birth)) patch.day = day
+      if (d.showWeeks && date) Object.assign(patch,{ showWeeks:false, weekMode:true })
+      const list = calendar.index(require('./store').target(),care.rows())[day] || []
+      if (action === 'today' || !list.some(r => r.category === d.careFilter)) patch.careFilter = ''
+    }
+    this.setData(patch)
+    this.refresh()
+  },
+  editAgenda(e) {
+    const { kind, id, type, day, action } = e.currentTarget.dataset
+    if (kind === 'food') return this.careGo({ currentTarget:{ dataset:{ page:'meals', section:'饮食', day } } })
+    if (type) return this.recordAction({ detail:{ action:action || 'edit', id } })
+    this.careForm(e)
+  },
+  removeCare() {
+    const d = this.data.form
+    wx.showModal({ title:'删除这条记录？', confirmText:'删除', success:({confirm}) => {
+      if (confirm && d.key === care.current().key && this.run(() => care.remove(d.id,d.stamp))) this.closeSheet()
+    } })
+  },
+  track(e) {
+    const d = this.data.form
+    if (d.key !== care.current().key || (d.day !== dateKey() && !this.data.careTimer)) return media.toast('历史日期请手动补记')
+    try {
+      const timer = care.timer(d.kind,e.currentTarget.dataset.action)
+      const seconds = timer && Math.max(1, Math.round(((timer.end || Date.now()) - timer.start)/1000))
+      const form = timer ? { ...d, time:timeKey(timer.start), day:dateKey(timer.start), timed:true, seconds,
+        value:d.kind === 'movement' ? timer.count : seconds } : { ...d, timed:false, seconds:'', value:'' }
+      this.setData({ form, careTimer:timer || null, changed:true })
+    } catch (err) { media.toast(err.message) }
+  },
   careField(e) {
     const key = e.currentTarget.dataset.field || e.detail.field
     const value = e.currentTarget.dataset.value ?? e.detail.value
@@ -91,13 +144,27 @@ const methods = {
     if (key === 'due') this.setData({ duePreview:care.gestation(value) })
   },
   careForm(e) {
-    const { kind, id, day } = e.currentTarget.dataset
+    const { kind, id, day, edit } = e.currentTarget.dataset
     const c = care.current()
+    const logDay = day || this.data.day
+    if (kind === 'diaper') return this.openLog('pee',{ changeKind:'小便' },'',logDay)
+    if (!c.pregnancy && ['breast','bottle','sleep','pump','temp','growth','vaccine'].includes(kind)) {
+      if (kind === 'pump') return this.openLog('breast',{way:'吸奶器'},'',logDay)
+      if (kind === 'temp') return this.openLog('health',{sub:'量体温'},'',logDay)
+      if (kind !== 'vaccine') return this.openLog(kind,{},'',logDay)
+    }
     const row = id && care.rows().find(r => r.id === id)
     if (id && !row) return media.toast('记录已更新，请重新选择')
-    const form = { day:day || this.data.day, time:timeKey(), kind, due:c.pregnancy?.due || shift(dateKey(),140),
+    const timer = !id && c.prefs.timers?.[c.id+'/'+kind]
+    const form = { day:logDay, time:timeKey(), kind, unit:care.units[kind] || '', due:edit ? c.pregnancy.due : shift(dateKey(),140),
+      ...(edit ? { correct:true, nickname:c.pregnancy.name, stamp:c.pregnancy.stamp } : {}),
       ...row, key:c.key }
-    this.showSheet('care', labels[kind] || '记录', { form, changed:false, formError:'', duePreview:care.gestation(form.due) })
+    this.showSheet('care', labels[kind] || '记录', { form, careTimer:timer || null, changed:false, formError:'', duePreview:care.gestation(form.due) })
+    if (timer) {
+      const seconds = Math.max(1, Math.round(((timer.end || Date.now())-timer.start)/1000))
+      this.setData({ form:{ ...form, day:dateKey(timer.start), time:timeKey(timer.start), timed:true, seconds,
+        value:kind === 'movement' ? timer.count : seconds } })
+    }
   },
   dismissForm() {
     if (!this.data.changed || this.data.sheet !== 'care') return this.closeSheet()
@@ -108,8 +175,11 @@ const methods = {
     const d = this.data.form
     try {
       if (d.key !== care.current().key) throw Error('档案已切换，请重新填写')
-      if (d.kind === 'due') care.create(d)
+      if (this.data.careTimer && !this.data.careTimer.end) throw Error('请先结束计时')
+      if (d.correct) care.correct(d.due,d.nickname,d.stamp)
+      else if (d.kind === 'due') care.create(d)
       else care.save(d)
+      if (d.kind !== 'due') this.setData({ selectedDay:d.day, careFilter:'' })
       this.closeSheet()
       this.refresh()
       media.toast('已保存')

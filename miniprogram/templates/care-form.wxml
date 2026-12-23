@@ -6,6 +6,42 @@
     <view class="panel">今天 · {{duePreview.label}}，{{duePreview.countdown}}</view>
     <view class="muted">预产期与小名对家人可见。身体记录、问题和产检资料仅本人可见。</view>
   </block>
+  <block wx:else>
+    <view class="muted">{{babyName}} · {{form.kind === 'task' ? '安排' : '仅本人可见'}}</view>
+    <date-field label="日期" data-field="day" value="{{form.day}}" end="{{form.kind === 'task' || form.kind === 'visit' || form.kind === 'vaccine' ? careEnd : today}}" bind:change="careField"/>
+    <text class="field-label">时间（时:分）</text>
+    <input class="field" value="{{form.time}}" maxlength="5" data-field="time" bindinput="careField" adjust-position="{{false}}" />
+    <block wx:if="{{form.kind === 'movement' || form.kind === 'contraction'}}">
+      <view wx:if="{{!form.id && (form.day === today || careTimer)}}" class="actions group">
+        <button wx:if="{{!careTimer}}" class="secondary" data-action="start" bindtap="track">开始计时</button>
+        <button wx:if="{{careTimer && !careTimer.end && form.kind === 'movement'}}" class="primary" data-action="count" bindtap="track">胎动 +1</button>
+        <button wx:if="{{careTimer && !careTimer.end}}" class="secondary" data-action="finish" bindtap="track">结束计时</button>
+        <button wx:if="{{careTimer}}" class="tool" data-action="cancel" bindtap="track">重置</button>
+      </view>
+      <block wx:if="{{form.kind === 'movement'}}">
+        <text class="field-label">用时（秒）</text>
+        <input class="field" type="number" data-field="seconds" value="{{form.seconds}}" bindinput="careField" adjust-position="{{false}}"/>
+      </block>
+    </block>
+    <block wx:if="{{form.unit && form.kind !== 'pressure'}}">
+      <text class="field-label">{{sheetTitle}} · {{form.unit}}</text>
+      <input class="field" type="digit" data-field="value" value="{{form.value}}" bindinput="careField" adjust-position="{{false}}"/>
+      <view wx:if="{{form.kind === 'glucose'}}" class="segment">
+        <button class="{{form.unit === 'mmol/L' ? 'on' : ''}}" data-field="unit" data-value="mmol/L" bindtap="careField">mmol/L</button>
+        <button class="{{form.unit === 'mg/dL' ? 'on' : ''}}" data-field="unit" data-value="mg/dL" bindtap="careField">mg/dL</button>
+      </view>
+    </block>
+    <block wx:if="{{form.kind === 'pressure'}}">
+      <text class="field-label">高压 / 低压 · mmHg</text>
+      <view class="row">
+        <input class="field fill" type="number" placeholder="高压" value="{{form.high}}" data-field="high" bindinput="careField" adjust-position="{{false}}"/>
+        <input class="field fill" type="number" placeholder="低压" value="{{form.low}}" data-field="low" bindinput="careField" adjust-position="{{false}}"/>
+      </view>
+    </block>
+    <text class="field-label">{{form.kind === 'glucose' ? '测量场景与备注' : '内容与备注'}}</text>
+    <textarea class="field" auto-height value="{{form.text}}" data-field="text" maxlength="2000" bindinput="careField" adjust-position="{{false}}" />
+  </block>
+  <button wx:if="{{form.id && form.mine}}" class="danger" bindtap="removeCare">删除记录</button>
   <view wx:if="{{formError}}" role="alert" class="warn panel">{{formError}}</view>
   <view class="footer">
     <button class="secondary" bindtap="dismissForm">取消</button>

@@ -22,6 +22,7 @@
         <view class="between"><text class="h2">孕期档案</text><button class="tool" data-kind="due" bindtap="careForm">＋ 新增孕期</button></view>
         <button class="care-line" wx:for="{{pregnancyProfiles}}" wx:key="id" data-id="{{item.id}}" bindtap="switchProfile">{{item.name}} · {{item.due}} · {{item.status === 'archived' ? '已归档' : '孕期'}}</button>
       </view>
+      <button wx:if="{{section === '档案' && pregnant && owner}}" class="care-line" data-kind="due" data-edit="true" bindtap="careForm">校正预产期 · {{due}} ›</button>
       <view hidden="{{!isViewer && section !== '成员'}}" id="mine-family-section" class="card mine-card">
         <view class="between card-head">
           <view class="card-title-group">

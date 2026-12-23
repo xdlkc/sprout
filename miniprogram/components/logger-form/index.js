@@ -15,6 +15,7 @@ Component({
     o: options,
     colors,
     ui,
+    tempSites:['腋下','耳温','额温','其他'],
     sleepMinutes: [30, 60, 120, 180],
     vaccines: vaccines.names,
     metrics: records.growthKeys.map((key) => {

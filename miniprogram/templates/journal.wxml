@@ -1,5 +1,15 @@
 <include src="care-form.wxml" />
-<quick-entry wx:if="{{sheet === 'quick'}}" day="{{day}}" today="{{today}}" birth="{{birth}}" preferToday="{{quickPreferToday}}" bind:select="fromQuick" bind:agent="quickAgent" />
+<block wx:if="{{sheet === 'quick'}}">
+  <view class="muted">{{babyName}} · {{quickDay}}</view>
+  <view class="care-grid">
+    <button wx:for="{{grid}}" wx:key="kind" data-kind="{{item.kind}}" data-day="{{quickDay}}" bindtap="careForm">
+      <image src="{{item.image}}" style="background:{{item.tone}}"/>{{item.label}}
+    </button>
+  </view>
+  <button wx:if="{{canAsk}}" class="secondary full" bindtap="quickAgent">问芽芽 · 一句话记多件事</button>
+  <text wx:if="{{!pregnant}}" class="field-label">更多记录与语音</text>
+</block>
+<quick-entry wx:if="{{sheet === 'quick' && !pregnant}}" day="{{section === '日历' ? quickDay : day}}" today="{{today}}" birth="{{birth}}" preferToday="{{quickPreferToday}}" bind:select="fromQuick" bind:agent="quickAgent" />
 <calendar-picker wx:elif="{{sheet === 'calendar'}}" id="journal-calendar" value="{{day}}" start="{{birth}}" end="{{today}}" bind:select="dateChange" />
 <logger-form
   wx:elif="{{sheet === 'log'}}"

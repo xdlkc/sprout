@@ -277,3 +277,24 @@ canvas.plot-layer {
   display: block;
   margin-top: 12rpx;
 }
+.care-calendar, .week-lookup {
+  display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:6rpx;
+  padding:16rpx 4rpx; background:#fffef9; border-radius:24rpx; text-align:center;
+}
+.care-date { padding:6rpx 0; border:2rpx solid transparent; border-radius:18rpx; font-size:var(--small); }
+.care-date.is-now { border-color:#306650; }
+.care-date.faded { opacity:.42; }
+.care-date.chosen, .care-legend .chosen, .week-lookup .chosen { background:#306650; color:white; opacity:1; }
+.date-tag { display:block; height:28rpx; line-height:28rpx; font-size:20rpx; }
+.elder .date-tag { font-size:24rpx; }
+.care-dots, .care-legend, .care-legend button { display:flex; align-items:center; justify-content:center; gap:4rpx; }
+.care-dots { height:10rpx; }
+.care-dot { width:9rpx; height:9rpx; border-radius:50%; }
+.care-legend { flex-wrap:wrap; margin:12rpx 0; }
+.care-legend button { font-size:var(--tiny); padding:12rpx 10rpx; border-radius:20rpx; }
+.week-lookup .h3 { grid-column:1 / -1; text-align:left; margin:12rpx; }
+.week-lookup button { background:#e8f0e1; border-radius:12rpx; font-size:var(--small); padding:12rpx 0; }
+.care-chart { display:flex; align-items:flex-end; gap:6rpx; height:200rpx; margin:24rpx 0 0; }
+.care-chart button { flex:1; height:100%; display:flex; align-items:flex-end; justify-content:center; }
+.care-chart button view { background:#83ac87; width:80%; max-width:48rpx; border-radius:12rpx 12rpx 0 0; }
+.agenda-row { text-align:left; overflow-wrap:anywhere; }

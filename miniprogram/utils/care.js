@@ -46,6 +46,40 @@ function rows(kind) {
   return family.careState().rows.filter(r => r.target === id && r.kind !== 'pregnancy' && (!kind || r.kind === kind))
     .map(r => ({ ...r, mine:r.owner === actor }))
 }
+function correct(due, nickname, stamp) {
+  const { owner, pregnancy:p } = current()
+  if (!p || !owner || !validDay(due)) throw Error('请核对本人预产期')
+  if (p.stamp !== stamp) throw Error('预产期已更新，请核对后重试')
+  const name = (nickname || '').trim().slice(0,16) || p.name
+  family.changeCare({ edits:[{ ...p, due, name }] }, s => {
+    s.resources.find(r => r.id === p.id).name = name
+  })
+}
+function remove(id, stamp) {
+  const r = rows().find(r => r.id === id)
+  if (!r?.mine || r.stamp !== stamp) throw Error('记录已更新，请重新打开')
+  family.changeCare({ edits:[{ id, stamp, target:r.target, kind:r.kind, deleted:true }] })
+}
+const units = { weight:'kg', glucose:'mmol/L', water:'mL', movement:'次', contraction:'秒' }
+function positive(raw) {
+  const n = Number(raw)
+  if (!Number.isFinite(n) || n <= 0 || n > 999999) throw Error('请填写有效正数')
+  return n
+}
+function timer(kind, action, now = Date.now()) {
+  const c = current()
+  if (!c.owner || !c.pregnancy || !['movement','contraction'].includes(kind)) throw Error('请选择本人孕期档案')
+  const timers = { ...c.prefs.timers }
+  const key = c.id + '/' + kind
+  const t = timers[key]
+  if (action === 'cancel') delete timers[key]
+  else if (action === 'start') timers[key] = t || { start:now, count:0 }
+  else if (!t) throw Error('请先开始计时')
+  else if (action === 'count') timers[key] = { ...t, count:t.count + 1 }
+  else if (action === 'finish') timers[key] = { ...t, end:now }
+  family.changeCare({ prefs:{ timers } })
+  return timers[key]
+}
 function save(d) {
   const c = current()
   if (d.key && d.key !== c.key) throw Error('请重新选择档案')
@@ -54,8 +88,27 @@ function save(d) {
     throw Error('请核对日期和时间')
   const r = { id:d.id || uid(), stamp:d.stamp, kind:d.kind, target:c.id,
     day:d.day, time:d.time, at:epoch(d.day,d.time), text:String(d.text || '').trim().slice(0,2000) }
-  if (r.kind !== 'note' || !r.text) throw Error('请填写手记')
-  family.changeCare({ edits:[r] })
+  if (!c.pregnancy && !['note','recovery','water'].includes(r.kind)) throw Error('请选择孕期档案')
+  if (Object.prototype.hasOwnProperty.call(units,r.kind)) {
+    r.value = positive(d.value)
+    r.unit = d.unit || units[r.kind]
+    if (r.unit !== units[r.kind] && !(r.kind === 'glucose' && r.unit === 'mg/dL')) throw Error('请核对单位')
+    if (r.kind === 'movement') {
+      if (!Number.isInteger(r.value)) throw Error('请填写整数次数')
+      r.seconds = positive(d.seconds)
+    }
+    if (r.kind === 'contraction') { r.seconds = r.value; r.end = r.at + r.value * 1000 }
+    r.summary = r.value + ' ' + r.unit + (r.kind === 'movement' ? ' · ' + r.seconds + ' 秒' : '')
+  } else if (r.kind === 'pressure') {
+    r.high = positive(d.high)
+    r.low = positive(d.low)
+    if (r.high <= r.low || !Number.isInteger(r.high) || !Number.isInteger(r.low)) throw Error('请核对高压和低压')
+    r.unit = 'mmHg'
+    r.summary = r.high + '/' + r.low + ' mmHg'
+  } else if (!['note','question','mood','recovery'].includes(r.kind) || !r.text) throw Error('请填写内容')
+  const timers = { ...c.prefs.timers }
+  if (d.timed) delete timers[c.id + '/' + r.kind]
+  family.changeCare({ edits:[r], ...(d.timed ? { prefs:{timers} } : {}) })
   return r.id
 }
-module.exports = { current, pregnancies, select, gestation, create, rows, save }
+module.exports = { correct, remove, timer, units, current, pregnancies, select, gestation, create, rows, save }

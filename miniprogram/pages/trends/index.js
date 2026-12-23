@@ -96,7 +96,7 @@ Page(
     selectView(e) {
       const viewIndex = Number(e.currentTarget.dataset.index)
       if (viewIndex === this.data.viewIndex) return
-      this.setData({ viewIndex, canvasReady: false })
+      this.setData({ viewIndex, section:viewIndex > 1 ? '成长' : '趋势', canvasReady: false })
       this.refresh()
     },
     selectMetric(e) {

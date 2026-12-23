@@ -264,10 +264,13 @@ function create(tab, page) {
     },
     openQuick(opts = {}) {
       const preferToday = Boolean(opts && opts.preferToday === true)
-      this.showSheet('quick', '快速添加', { quickPreferToday: preferToday })
+      const quickDay = this.data.section === '日历' ? this.data.selectedDay : preferToday ? dateKey() : this.data.day
+      if (quickDay > dateKey() || quickDay < this.data.birth || (this.data.pregnant && !this.data.owner))
+        return this.careForm({ currentTarget:{ dataset:{ kind:'task', day:quickDay } } })
+      this.showSheet('quick', '快速记录', { quickDay, quickPreferToday: preferToday })
     },
     openVoice() {
-      this.showSheet('quick', '语音速记', { quickPreferToday: false })
+      this.showSheet('quick', '语音速记', { quickDay:this.data.day, quickPreferToday: false })
     },
     openAgent(e) {
       const ds = e?.currentTarget?.dataset || {}
@@ -343,6 +346,8 @@ function create(tab, page) {
       if (savedDay && savedDay !== this.data.day) {
         getApp().globalData.day = savedDay
         patch.day = savedDay
+        patch.selectedDay = savedDay
+        patch.careFilter = ''
       }
       if (tab === 0 && savedType && this.data.filter > 0 && !groups[this.data.filter]?.includes(savedType)) {
         patch.filter = 0
@@ -359,7 +364,7 @@ function create(tab, page) {
       const { action, id } = e.detail
       const r = store.baby().records.find((record) => record.id === id)
       if (!r) return
-      if (action === 'edit') this.openLog(r.type, {}, id)
+      if (action === 'edit') this.openLog(r.type, {}, id, dateKey(r.at))
       else if (action === 'privacy') {
         this.run(() => store.privacy(id))
         if (this.data.sheet === 'stat' && this.statRows) this.statRows()

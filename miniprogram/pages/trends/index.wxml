@@ -18,6 +18,8 @@
     />
     <view class="page-body">
       <include src="../../templates/sections.wxml" />
+      <include src="../../templates/care-calendar.wxml" />
+      <view hidden="{{pregnant || (section !== '趋势' && section !== '成长')}}">
       <view class="page-toolbar">
         <include src="../../templates/date-stepper.wxml" />
         <button class="tool agent-entry" data-scene="growth" bindtap="openAgent">芽芽解读</button>
@@ -296,6 +298,7 @@
         <image class="icon" src="/assets/sprout.svg" />
         生成儿科问诊卡
       </button>
+      </view>
     </view>
     <bottom-sheet visible="{{!!sheet}}" title="{{sheetTitle}}" large="{{large}}" bind:dismiss="dismissForm">
       <include src="../../templates/journal.wxml" />
