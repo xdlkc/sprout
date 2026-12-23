@@ -53,10 +53,11 @@
       <button class="{{form.archived ? 'on' : ''}}" data-field="archived" data-value="{{true}}" bindtap="careField">记录结果</button>
     </view>
     <view wx:if="{{!dailyForm || (careWhen && !careTimer)}}" class="well-when">
-      <date-field label="{{form.kind === 'visit' ? '就诊日期' : '日期'}}" data-field="day" value="{{form.day}}" end="{{form.kind === 'task' || (form.kind === 'visit' && !form.archived) || form.kind === 'vaccine' ? careEnd : today}}" bind:change="careField"/>
-      <picker mode="time" value="{{form.time}}" data-field="time" bindchange="careField" aria-label="修改时间">
-        <view class="time-chip"><image src="{{ui.clock}}"/>{{form.time}} ⌄</view>
-      </picker>
+      <date-field layout="clock" label="{{form.kind === 'visit' ? '就诊日期' : '日期'}}" data-field="day" value="{{form.day}}" end="{{form.kind === 'task' || (form.kind === 'visit' && !form.archived) || form.kind === 'vaccine' ? careEnd : today}}" bind:change="careField">
+        <picker mode="time" value="{{form.time}}" data-field="time" bindchange="careField" aria-label="修改时间">
+          <view class="time-chip"><image src="{{ui.clock}}"/>{{form.time}} ⌄</view>
+        </picker>
+      </date-field>
     </view>
     <block wx:if="{{form.kind === 'note'}}">
       <view wx:if="{{!pregnant && !form.id}}" class="segment">

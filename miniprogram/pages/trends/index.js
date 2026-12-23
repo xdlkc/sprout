@@ -6,11 +6,22 @@ const trends = require('../../utils/trends')
 const who = require('../../utils/who')
 const vaccines = require('../../utils/vaccines')
 const { measures } = require('../../utils/catalog')
-const { dateKey, shift } = require('../../utils/date')
+const { dateKey, shift, addMonths } = require('../../utils/date')
+const navigation = require('../../utils/month-navigation')
 const media = require('../../utils/media')
 const views = ['今日分布', '7日柱状图', 'WHO生长曲线', '疫苗接种本']
 Page(
   create(1, {
+    ...navigation.methods,
+    stepMonth(e) {
+      this.calendarAction(e)
+    },
+    jumpMonth(month) {
+      const day = this.data.selectedDay
+      const by = (Number(month.slice(0, 4)) - Number(day.slice(0, 4))) * 12
+        + Number(month.slice(5)) - Number(day.slice(5, 7))
+      this.calendarAction({ currentTarget: { dataset: { date: addMonths(day, by) } } })
+    },
     data: {
       views,
       viewIndex: 0,

@@ -54,8 +54,10 @@
     </view>
     <view wx:if="{{well.legacy}}" class="well-caption">只补充个人记录，不改家庭餐单。</view>
     <view wx:if="{{wellWhen}}" class="well-when">
-      <date-field wx:if="{{!well.legacy}}" label="日期" value="{{well.day}}" start="{{birth || '1970-01-01'}}" end="{{today}}" data-field="day" bind:change="wellField"/>
-      <picker mode="time" value="{{well.time}}" data-field="time" bindchange="wellField"><view class="time-chip">时间 {{well.time}} ⌄</view></picker>
+      <date-field layout="clock" wx:if="{{!well.legacy}}" label="日期" value="{{well.day}}" start="{{birth || '1970-01-01'}}" end="{{today}}" data-field="day" bind:change="wellField">
+        <picker mode="time" value="{{well.time}}" data-field="time" bindchange="wellField"><view class="time-chip">时间 {{well.time}} ⌄</view></picker>
+      </date-field>
+      <picker wx:else mode="time" value="{{well.time}}" data-field="time" bindchange="wellField"><view class="time-chip">时间 {{well.time}} ⌄</view></picker>
     </view>
     <block wx:if="{{well.category === 'steps'}}">
       <view class="well-field"><text>当天总计</text><input value="{{well.steps}}" type="number" placeholder="输入步数" data-field="steps" bindinput="wellField" disabled="{{!!wellBusy}}"/>步</view>

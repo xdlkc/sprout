@@ -80,7 +80,9 @@ The eight native pages keep the five registered tabs (`home`, `trends`, `moments
 
 ### Browse the journal calendar
 
-Tap the date in Daily Care, Trends or Meals, or tap the timeline’s entry count. The Apple Calendar-style month view shows active days, feeding totals, average sleep on days with sleep, and growth and meal counts. Dots mark feeding, diapers, sleep, and growth, care or meals. Tap a date to preview the baby’s age and that day’s entries. Tap the date again or choose **View this day** to open it. Forms use the same calendar inline.
+Month views reserve six rows so the controls stay put as you browse. Tap the month to choose from all twelve months. Tap the year to browse twelve years at a time, then select a month. On forms, only tapping a day or **Today** changes the field. **Back** cancels the year or month selection. The same shortcuts work in **Records → Calendar** and **Trends**.
+
+Tap the date in daily care or meals to open the journal calendar. Its monthly summary shows active days, feeding totals, average sleep on days with sleep, and growth and meal counts. Dots mark feeding, diapers, sleep, and growth, care or meals. Tap a date to preview the baby’s age and that day’s entries. Tap the date again or choose **View this day** to open it. Forms use the same calendar inline.
 
 An entry counts on its logged date. Each filled meal slot and each day with recorded water adds one entry. Overnight sleep contributes time to each day it spans, and paused intervals are excluded.
 

@@ -1,5 +1,6 @@
 const { dateKey, timeKey, epoch, days, shift, addMonths, round } = require('./date')
 const care = require('./care')
+const navigation = require('./month-navigation')
 const rec = require('./records')
 const { hasMeal } = require('./nutrition')
 const labels = {
@@ -156,7 +157,7 @@ function view(b, c, data, entries, section) {
   const legends = (p ? ['产检', '体重', '胎动', '其他', '安排'] : ['喂养', '尿布', '睡眠', '健康', '手记']).map(
     (label, i) => ({ label, color: colors[i] })
   )
-  const age = p && care.gestation(p.due, day)
+  const age = p ? care.gestation(p.due, day) : null
   const first = data.weekMode ? day : day.slice(0, 8) + '01'
   const offset = data.weekMode && p ? ((days(age.start, day) % 7) + 7) % 7 : new Date(epoch(first)).getDay()
   const start = shift(first, -offset)
@@ -227,8 +228,10 @@ function view(b, c, data, entries, section) {
           }
         })
       : []
+  const period = section === '日历' ? (data.weekMode ? '切到月' : '切到周') : (data.monthly ? '近 7 天' : '按月')
   return {
     selectedDay: day,
+    monthNav: navigation.header(day.slice(0, 7), { period }),
     month: day.slice(0, 7),
     cells,
     legends,
