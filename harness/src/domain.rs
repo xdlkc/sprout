@@ -2219,3 +2219,73 @@ mod tests {
         assert_eq!(ebf["forecast"]["poop"]["postFeedWithin45mPercent"], 50);
     }
 }
+
+/// Pregnancy cards carry only typed fields. Images stay on the originating client.
+pub fn pregnancy_action(args: &Value) -> Result<Value> {
+    let kind = field(args, "type")?;
+    let f = &args["fields"];
+    let mut fields = json!({});
+    for key in ["day", "followDay"] {
+        if let Some(s) = f[key].as_str().filter(|s| !s.is_empty()) {
+            NaiveDate::parse_from_str(s, "%Y-%m-%d").map_err(|_| Error::bad("Invalid date"))?;
+            if key == "day" || kind == "report" {
+                fields[key] = json!(s);
+            }
+        }
+    }
+    if let Some(s) = f["time"].as_str().filter(|s| !s.is_empty()) {
+        chrono::NaiveTime::parse_from_str(s, "%H:%M").map_err(|_| Error::bad("Invalid time"))?;
+        fields["time"] = json!(s);
+    }
+    let title = match kind {
+        "weight" if f["unit"] == "kg" && f["value"].as_f64().is_some_and(|v| v > 0.) => {
+            fields["value"] = f["value"].clone();
+            fields["unit"] = json!("kg");
+            "体重"
+        }
+        "pressure"
+            if f["unit"] == "mmHg"
+                && f["high"]
+                    .as_u64()
+                    .zip(f["low"].as_u64())
+                    .is_some_and(|(h, l)| h > l && l > 0) =>
+        {
+            fields["high"] = f["high"].clone();
+            fields["low"] = f["low"].clone();
+            fields["unit"] = json!("mmHg");
+            "血压"
+        }
+        "report" | "question" => {
+            let text = field(f, "text")?.trim();
+            if text.is_empty() || text.chars().count() > 2000 {
+                return Err(Error::bad("Check text length"));
+            }
+            fields["text"] = json!(text);
+            if kind == "report" {
+                "产检单草稿"
+            } else {
+                "就诊问题"
+            }
+        }
+        _ => {
+            return Err(Error::bad(
+                "Check measurement, units and pregnancy card type",
+            ));
+        }
+    };
+    Ok(json!({"type":kind,"title":title,"fields":fields,"requiresConfirmation":true}))
+}
+
+#[test]
+fn pregnancy_cards_are_typed_and_never_accept_media_or_writes() {
+    let card=pregnancy_action(&json!({"type":"pressure","fields":{"high":112,"low":72,"unit":"mmHg","photo":"ignored","audience":"all"}})).unwrap();
+    assert_eq!(card["fields"], json!({"high":112,"low":72,"unit":"mmHg"}));
+    assert!(pregnancy_action(&json!({"type":"weight","fields":{"value":12}})).is_err());
+    assert!(
+        pregnancy_action(
+            &json!({"type":"report","fields":{"text":"原文","followDay":"2026-02-29"}})
+        )
+        .is_err()
+    );
+    assert!(pregnancy_action(&json!({"type":"birth","fields":{}})).is_err());
+}

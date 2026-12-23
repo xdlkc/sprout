@@ -25,7 +25,8 @@ function save(d) {
   if (d.id && !prev) throw Error('预约已变更')
   if (!validDay(d.day) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(d.time)) throw Error('请核对检查时间')
   if (d.archived && d.day > dateKey()) throw Error('未来预约不能归档为已就诊')
-  const id = d.id || uid()
+  if (d.proposalId && family.hasCareReceipt(d.proposalId)) throw Error('这条产检单已处理')
+  const id = d.id || d.proposalId || uid()
   const assignee = d.assignee || 'all'
   const v = { id, stamp:d.stamp, target:c.id, kind:'visit', day:d.day, time:d.time, at:epoch(d.day,d.time),
     assignee, place:(d.place || '').trim().slice(0,100), text:(d.text || '').trim().slice(0,2000),

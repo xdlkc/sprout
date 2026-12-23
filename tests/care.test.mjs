@@ -316,3 +316,136 @@ test('Y01 Y02 opt-in measurement context, family gate and scoped private session
   assert.equal(care.rows('pressure').length,0)
   assert.deepEqual(sessions.history(ai.journalTarget()),[])
 })
+
+function careSample(t) {
+  const {h} = setup(t,c.today,c.comparisonEnd)
+  const s = personal(h,'小满',{birth:c.birth})
+  diapers(s,c.diaperStock.remainingBefore)
+  const {timeKey,epoch,shift} = h.util('date')
+  for (const [time,ml] of c.previousBottlesMl)
+    s.saveRecord({type:'bottle',day:shift(c.today,-1),time,ml,milk:'瓶喂母乳'})
+  for (const [time,kind,value] of c.events) {
+    const day = c.today, common = {day,time}
+    if (kind === 'sleepMin') s.saveRecord({...common,type:'sleep',startDay:day,startTime:time,endDay:day,endTime:timeKey(epoch(day,time)+value*60000)})
+    if (kind === 'breastMin') s.saveRecord({...common,type:'breast',way:'亲喂',side:'左侧',minutes:value})
+    if (kind === 'bottleMl') s.saveRecord({...common,type:'bottle',ml:value,milk:'瓶喂母乳'})
+    if (kind === 'diaper') s.saveRecord({...common,type:value==='wet' ? 'pee' : 'poop',both:value === 'both'})
+  }
+  s.saveItem({...s.baby().items[0],remaining:c.diaperStock.remainingBefore})
+  const ai = h.util('agent'), cal = h.util('care-calendar'), insights = h.util('care-review')
+  function check(expected) {
+    const stats = cal.stats(cal.index(s.baby(),[])[c.today])
+    const cmp = insights.insight(c.today,'compare')
+    assert.equal(cmp.until,c.comparisonEnd)
+    assert.deepEqual({...stats,stock:s.baby().items[0].remaining,previousMl:cmp.yesterday,deltaMl:cmp.delta},{...expected,pump:0})
+  }
+  return {h,s,ai,check,insights}
+}
+
+test('Y03 Y05 same cutoff, edit one, deselect sleep, confirm two and replay from stale history',t => {
+  const {h,s,ai,check,insights} = careSample(t)
+  check(c.before)
+  const page = h.show('agent')
+  const {actions} = ai.replyCards([],ai.journalTarget(),Date.now(),'reply-1',c.input)
+  assert.equal(actions.length,3)
+  page.setData({messages:[{text:c.input,role:'user',photos:[]},{role:'assistant',text:'请核对',state:'done',actions}]})
+  page.changeCard(tap({message:1,card:2,field:'select'}))
+  page.changeCard(change('85',{message:1,card:0,field:'ml'}))
+  check(c.before)
+  page.commitAll(tap({message:1}))
+  check(c.after)
+  assert.equal(page.data.messages[0].text,c.input)
+  assert.match(page.data.messages[1].actions[0].detail,/85/)
+  assert.equal(page.data.messages[1].actions[2].committed,false)
+  assert.deepEqual(s.baby().records.slice(-2).map(r => [r.type,h.util('date').timeKey(r.at)]),[['bottle','11:05'],['pee','11:10']])
+  for (const card of actions.slice(0,2)) ai.commitAction(card)
+  check(c.after)
+  assert.equal(insights.insight('2027-02-11','compare').delta,null)
+  page.insight(tap({mode:'compare'}))
+  page.inspect(tap({day:page.data.insight.previous}))
+  assert.equal(h.show('trends').data.selectedDay,'2027-02-11')
+})
+
+test('Y04 negative, missing time, duplicate review, partial retry and tombstone',t => {
+  const {h,s,ai} = careSample(t)
+  const proposed = {type:'bottle',fields:{ml:90,time:'07:30'}}
+  const make = (row,text,id) => ai.replyCards([row],ai.journalTarget(),Date.now(),id,text).actions
+  assert.equal(make(proposed,'没有喝奶','neg').length,0)
+  assert.throws(() => ai.commitAction(make(proposed,'','dup')[0]),/重复/)
+  assert.throws(() => ai.commitAction(make({type:'bottle',fields:{ml:50}},'','missing')[0]),/核对/)
+  const actions = ai.replyCards([],ai.journalTarget(),Date.now(),'part',c.input).actions.slice(0,2)
+  const page = h.show('agent')
+  page.setData({messages:[{role:'assistant',text:'确认',state:'done',actions}]})
+  const save = s.saveRecord
+  s.saveRecord = (...args) => { if (args[0].type === 'pee') throw Error('写入失败'); return save(...args) }
+  page.commitAll(tap({message:0}))
+  assert.equal(page.data.messages[0].remaining,1)
+  assert.match(page.data.messages[0].actions[1].error,/写入失败/)
+  s.saveRecord = save
+  page.commitAll(tap({message:0}))
+  assert.equal(s.baby().items[0].remaining,35)
+  s.deleteRecord(actions[1].id)
+  ai.commitAction(actions[1])
+  assert.equal(s.baby().items[0].remaining,36)
+  assert.equal(s.baby().records.filter(r => r.id === actions[0].id).length,1)
+})
+test('Y06 only confirmed handoff is published, no private notes or automatic sharing',t => {
+  const {h,insights} = careSample(t)
+  const care = h.util('care'), collab = h.util('collaboration')
+  care.save({kind:'recovery',day:c.today,time:'08:15',text:p.privateSentinel})
+  collab.handoff('原留言',null,true)
+  const agent = h.show('agent')
+  for (const mode of ['summary','handoff']) assert.ok(!insights.insight(c.today,mode).text.includes(p.privateSentinel))
+  for (const publish of [false,true]) {
+    agent.insight(tap({mode:'handoff'}))
+    agent.inspect(tap({mode:'handoff'}))
+    const page = h.show('meals')
+    assert.match(page.data.form.text,/250 mL/)
+    page.careField(change('已编辑',{field:'text'}))
+    if (publish) page.saveHandoff(tap({publish:true}))
+    else page.closeSheet()
+    assert.equal(care.rows('handoff')[0].text,publish ? '已编辑' : '原留言')
+  }
+})
+test('Y07 owner alone confirms typed pregnancy observations with two pressure values',t => {
+  const {h,care,family} = setup(t)
+  care.create(p)
+  family.changeCare({prefs:{personal:true}})
+  const ai = h.util('agent'), key = ai.journalTarget()
+  const actions = ai.replyCards([],key,Date.now(),'m',p.voice).actions
+  assert.equal(actions.length,2)
+  assert.equal(care.rows('weight').length,0)
+  for (const a of actions) ai.commitAction(a)
+  const bp = care.rows('pressure')[0]
+  assert.deepEqual([bp.high,bp.low,bp.owner],[112,72,key.actor])
+  assert.equal(care.rows('weight')[0].value,65.4)
+  care.remove(bp.id,bp.stamp)
+  ai.commitAction(actions[1])
+  assert.equal(care.rows('pressure').length,0)
+  family.changeCare({prefs:{personal:false}})
+  family.addLocalMember({role:'陪诊人'})
+  assert.equal(ai.replyCards([],ai.journalTarget(),Date.now(),'m2',p.voice).actions.length,0)
+  assert.throws(() => ai.commitAction(actions[0]))
+})
+test('P02 report requires an explicitly selected image, archive and separately corrected follow-up',t => {
+  const {h,care,family} = setup(t)
+  care.create(p)
+  family.changeCare({prefs:{personal:true}})
+  const ai = h.util('agent'), page = h.show('agent')
+  const proposed = [{type:'report',fields:{day:p.today,text:p.privateSentinel,followDay:p.visit.suggestedFollowUp}}]
+  const send = paths => ai.replyCards(proposed,ai.journalTarget(),Date.now(),'photo','整理产检单',paths).actions
+  assert.equal(send([]).length,0)
+  const actions = send(['/assets/report.jpg'])
+  page.setData({messages:[{actions,state:'done'}]})
+  page.inspect(tap({mode:'report',message:0,card:0}))
+  const editor = h.show('trends')
+  assert.equal(care.rows('visit').length,0)
+  assert.equal(editor.data.form.followDay,'2026-12-30')
+  editor.careSave()
+  const v = care.rows('visit')[0]
+  assert.equal(v.photo,'/assets/report.jpg')
+  assert.equal(editor.data.form.parent,v.id)
+  editor.careField(change(p.visit.confirmedFollowUp,{field:'day'}))
+  editor.careSave()
+  assert.deepEqual(care.rows('visit').filter(x => x.parent === v.id).map(x=>x.day),['2026-12-31'])
+})

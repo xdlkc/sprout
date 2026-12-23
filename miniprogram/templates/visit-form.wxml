@@ -13,3 +13,4 @@
 </view>
 <view class="between group"><text>已就诊，确认归档</text><switch checked="{{form.archived}}" color="#306650" data-field="archived" bindchange="careField" /></view>
 <text class="muted">归档后可单独安排复诊。</text>
+<view wx:if="{{form.followDay}}" class="panel">待核对复诊日期 · {{form.followDay}}，归档后可修改或取消。</view>

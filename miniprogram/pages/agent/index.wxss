@@ -141,3 +141,10 @@
 .history-meta, .empty-history { font-size:var(--small); color:var(--muted); }
 .delete-thread { flex:none; }
 .empty-history { padding:22rpx 0 48rpx; }
+.review { margin: 20rpx 0; padding: 12rpx; border-radius: 24rpx; background: #f2f6ed; }
+.review-tools { display: flex; gap: 10rpx; flex-wrap: wrap; align-items: center; }
+.review-tools button, .review-tools input, .review-tools textarea {
+  flex: 1; min-width: 106rpx; font-size: 26rpx; background: #fffef9; color: #306650;
+  border-radius: 16rpx; padding: 14rpx 10rpx; line-height: 1.5; text-align: center;
+}
+.review-detail { display: block; padding: 16rpx; line-height: 1.65; white-space: pre-line; overflow-wrap: anywhere; }

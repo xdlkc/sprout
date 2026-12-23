@@ -74,7 +74,16 @@ function consume(page, c) {
   if (!dest || dest.page !== page.route.split('/')[1]) return
   app.careIntent = null
   if (dest.key !== c.key) return media.toast('档案已切换，请重新选择')
+  if (dest.scope && (dest.scope !== (c.prefs.scope || 'base') || c.prefs.ai === false || !family.isAiEnabled())) return
   apply(page,dest)
+  const d = dest.draft
+  if (!d) return
+  const report = d.mode === 'report'
+  if (report && (!c.owner || !c.prefs.personal)) return
+  page.careForm({currentTarget:{dataset:{kind:report ? 'visit' : 'handoff',day:dest.day}}})
+  const fields = report ? {photo:d.photo,proposalId:d.proposalId,day:d.day,time:d.time,archived:true,share:false,followDay:d.followDay}
+    : {refs:d.refs}
+  page.setData({form:{...page.data.form,...fields,text:d.text},changed:true})
 }
 const methods = {
   ackConflict() {
@@ -271,7 +280,8 @@ const methods = {
         getApp().globalData.day = d.day
         return this.goSection({ page:'home', section:'宝宝', day:d.day })
       }
-      if (d.kind === 'visit') visits.save(d)
+      let visitId
+      if (d.kind === 'visit') visitId = visits.save(d)
       else if (d.kind === 'task') collab.task(d)
       else if (d.kind === 'vaccine') {
         if (!d.plan) return this.openLog('health',{sub:'打针疫苗'},'',d.day)
@@ -283,6 +293,10 @@ const methods = {
       if (d.kind !== 'due') this.setData({ selectedDay:d.day, careFilter:'' })
       this.closeSheet()
       this.refresh()
+      if (visitId && d.archived && d.followDay) {
+        this.followUp({currentTarget:{dataset:{id:visitId}}})
+        this.setData({'form.day':d.followDay,'form.share':false})
+      }
       media.toast(d.remind ? '安排已保存，未开启通知' : '已保存')
     } catch (e) { this.setData({ formError:e.message }) }
   }

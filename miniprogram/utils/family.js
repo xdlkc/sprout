@@ -174,6 +174,10 @@ function active() {
   const memberId = local && space.localMember ? space.localMember : dir.identity
   return { code, space, memberId, local, me: withNormalizedMember(space.profiles[memberId]) }
 }
+function hasCareReceipt(id) {
+  const {space,me} = active()
+  return space.care?.rows.some(r => r.owner === me.id && r.id === id)
+}
 function careState() {
   const { space, me } = active()
   return ledger.read(space, me.id)
@@ -908,7 +912,7 @@ module.exports = {
     return isWechatOpenid(dir.identity) ? dir.identity : ''
   },
   commit,
-  careState,
+  careState, hasCareReceipt,
   changeCare,
   addLocalMember,
   selectLocalMember,

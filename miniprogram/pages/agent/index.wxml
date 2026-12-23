@@ -54,6 +54,18 @@
         <view class="starter-list"><button wx:for="{{prompts}}" wx:key="*this" class="starter" data-prompt="{{item}}"
           catchtap="starter" disabled="{{picking || contextError}}">{{item}}</button></view>
       </view>
+      <view wx:if="{{familyCode && aiEnabled && !pregnant}}" class="review" id="insight">
+        <view class="review-tools"><button catchtap="insight" data-mode="compare">芽芽解读</button><button catchtap="insight" data-mode="handoff">整理交班</button><button catchtap="insight" data-mode="summary">儿保摘要</button></view>
+        <block wx:if="{{insight}}">
+          <text user-select class="review-detail">{{insight.text}}</text>
+          <view class="review-tools">
+            <button catchtap="inspect" data-day="{{insight.day}}">{{insight.previous ? '今天' : '查看记录'}} ›</button>
+            <button wx:if="{{insight.previous}}" catchtap="inspect" data-day="{{insight.previous}}">昨天 ›</button>
+            <button wx:if="{{insight.mode === 'handoff'}}" catchtap="inspect" data-mode="handoff">编辑交班草稿</button>
+            <button wx:if="{{insight.mode === 'summary'}}" catchtap="inspect" data-mode="copy">复制摘要</button>
+          </view>
+        </block>
+      </view>
       <view wx:for="{{messages}}" wx:key="id" wx:for-item="msg" wx:for-index="mi" id="{{msg.id}}" class="message {{msg.role}}">
         <block wx:if="{{msg.role === 'user'}}">
           <text wx:if="{{msg.text}}" class="user-text" user-select>{{msg.text}}</text>
@@ -100,8 +112,23 @@
             <view class="card-head"><image src="{{cardIcons[action.type]}}" mode="aspectFit" />
               <view><text class="card-title">{{action.title}}</text><text class="card-date">{{action.day}} · {{action.time}}</text></view></view>
             <text class="card-detail" user-select>{{action.detail}}</text>
-            <button class="save-card" disabled="{{action.committed}}" catchtap="commitCard" data-message="{{mi}}" data-card="{{ai}}">{{action.committed ? '已记入 ✓' : '一键记入手记'}}</button>
+            <button wx:if="{{action.type === 'report'}}" class="save-card" catchtap="inspect" data-mode="report" data-message="{{mi}}" data-card="{{ai}}">核对并归档 {{action.fields.followDay ? '· 建议复诊 '+action.fields.followDay : ''}}</button>
+            <view wx:elif="{{!action.committed}}" class="review-tools">
+              <button data-message="{{mi}}" data-card="{{ai}}" data-field="select" catchtap="changeCard">{{action.selected ? '✓ 已选' : '○ 未选'}}</button>
+              <input aria-label="记录时间" data-message="{{mi}}" data-card="{{ai}}" data-field="time" value="{{action.time}}" maxlength="5" bindinput="changeCard"/>
+              <input wx:if="{{action.type === 'bottle'}}" aria-label="毫升" data-message="{{mi}}" data-card="{{ai}}" data-field="ml" type="number" value="{{action.fields.ml}}" bindinput="changeCard"/>
+              <input wx:if="{{action.type === 'weight'}}" aria-label="公斤" data-message="{{mi}}" data-card="{{ai}}" data-field="value" type="digit" value="{{action.fields.value}}" bindblur="changeCard"/>
+              <input wx:if="{{action.type === 'pressure'}}" aria-label="高压" data-message="{{mi}}" data-card="{{ai}}" data-field="high" type="number" value="{{action.fields.high}}" bindinput="changeCard"/>
+              <input wx:if="{{action.type === 'pressure'}}" aria-label="低压" data-message="{{mi}}" data-card="{{ai}}" data-field="low" type="number" value="{{action.fields.low}}" bindinput="changeCard"/>
+              <input wx:if="{{action.fields.minutes}}" aria-label="分钟" data-message="{{mi}}" data-card="{{ai}}" data-field="minutes" type="number" value="{{action.fields.minutes}}" bindblur="changeCard"/>
+              <textarea wx:if="{{action.type === 'question'}}" auto-height data-message="{{mi}}" data-card="{{ai}}" data-field="text" value="{{action.fields.text}}" bindinput="changeCard"/>
+            </view>
+            <text wx:if="{{action.stock && action.selected && !action.committed}}" class="card-detail">{{action.stock}}</text>
+            <text wx:if="{{action.error && !action.committed}}" class="card-detail">{{action.error}}</text>
+            <button wx:if="{{action.warning && !action.reviewed && !action.committed}}" class="save-card" data-message="{{mi}}" data-card="{{ai}}" data-field="review" catchtap="changeCard">{{action.warning}} · 确认无误</button>
+            <button wx:elif="{{action.type !== 'report'}}" class="save-card" disabled="{{action.committed || !action.selected}}" catchtap="commitCard" data-message="{{mi}}" data-card="{{ai}}">{{action.committed ? '已记入 ✓' : '一键记入手记'}}</button>
           </view>
+          <text wx:if="{{msg.actions.length > 1}}" class="card-detail">已选 {{msg.remaining}} 项 · 只保存已核对的内容</text>
           <button wx:if="{{msg.remaining >= 2}}" class="batch" data-message="{{mi}}" catchtap="commitAll">全部记入手记</button>
           <view wx:if="{{mi === latestDone && msg.followUps.length && !sending && aiEnabled}}" class="next-prompts">
             <text class="section-label">继续问问</text>

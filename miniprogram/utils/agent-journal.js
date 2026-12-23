@@ -1,3 +1,4 @@
+const review = require('./care-review')
 const store = require('./store')
 const care = require('./care')
 const family = require('./family')
@@ -52,6 +53,8 @@ function requestContext(target, question) {
     context.tasks = care.rows('task').filter(r => r.audience && !r.done).slice(0,20)
       .map(r => pick(r,['title','day','time']))
   }
+  if (/待产包/.test(question)) context.tasks = [...(context.tasks || []),...require('./collaboration').pack()
+    .filter(r => !r.done).map(r => ({title:r.title}))]
   if (target.personal && /体重|血压|血糖|胎动|变化/.test(question)) {
     context.measurements = care.rows().filter(r => ['weight','pressure','glucose','movement'].includes(r.kind)
       && r.day >= shift(target.day,-6) && r.day <= target.day)
@@ -151,13 +154,49 @@ function journalCard(action, target, now = Date.now()) {
     detail: details(type, f).filter(Boolean).join(' · '), committed: false
   }
 }
-function replyCards(proposals, target, at, replyId) {
+function revise(card,key,value) {
+  const f = {...card.fields}
+  const next = {...card,reviewed:false}
+  if (key === 'time') {
+    next.time = value
+    if (card.type === 'sleep' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value)) {
+      const length = f.end-f.at
+      f.at = epoch(card.day,value)
+      f.end = f.at+length
+    }
+    f.time = value
+    delete f.at
+    if (card.type === 'sleep') f.at = epoch(card.day,value)
+  } else if (['ml','value','high','low','minutes','pumpedMl'].includes(key)) {
+    f[key] = Number(value)
+    if (card.type === 'sleep') f.end = f.at+f.minutes*60000
+  } else if (key === 'text') f.text = value
+  next.fields = f
+  if (card.type === 'weight') next.detail=f.value+' kg'
+  else if (card.type === 'pressure') next.detail=f.high+'/'+f.low+' mmHg'
+  else if (card.type === 'question') next.detail=f.text
+  else next.detail=details(card.type,f).filter(Boolean).join(' · ')
+  next.warning = review.warning(next)
+  return next
+}
+function replyCards(proposals, target, at, replyId, text='', photos=[]) {
   const actions = []
   let notice = ''
-  for (const proposal of Array.isArray(proposals) ? proposals : []) {
+  let candidates
+  try { candidates = review.proposals(proposals,target.stage,text) }
+  catch (e) { return {actions,notice:e.message} }
+  for (const proposal of candidates) {
     try {
-      const card = journalCard(proposal, target, at)
-      if (sameBaby(card, target)) actions.push({ ...card, id: replyId + '-' + actions.length })
+      if (proposal.babyId && proposal.babyId !== target.babyId) continue
+      const card = target.stage === 'pregnancy' ? review.maternal(proposal,target,at,photos) : journalCard(proposal, target, at)
+      if (!sameBaby(card,target)) continue
+      card.id = replyId + '-' + actions.length
+      card.selected = card.type !== 'report'
+      card.incomplete = !['meal','inventory','report','question'].includes(card.type) &&
+        (!proposal.fields.at && !proposal.fields.time || card.type === 'bottle' && /\d/.test(text) && !/毫升|ml/i.test(text))
+      card.warning = review.warning(card)
+      if (['pee','poop'].includes(card.type)) card.stock = store.diaperPreview(store.baby())
+      actions.push(card)
     } catch (_) { notice = '有一项记录信息不完整，可以补充细节后再记。' }
   }
   return { actions, notice }
@@ -166,6 +205,17 @@ function commitAction(card) {
   if (!sameBaby(card, journalTarget())) throw Error('宝宝档案已切换，请重新生成记录卡')
   if (!card.enabled || !journalTarget().enabled) throw Error('芽芽已关闭')
   const { type, fields: f, day, time } = card
+  if (card.selected === false) throw Error('请先勾选要保存的记录')
+  if (card.id && card.stage === 'pregnancy' && family.hasCareReceipt(card.id)) return card.id
+  if (card.id && card.stage === 'baby' && (store.baby().records.some(r => r.id === card.id) ||
+    store.load().revisions?.[card.babyId+'/record/'+card.id]?.deleted)) return card.id
+  const warning = card.id && review.warning(card)
+  if (warning && card.reviewed !== warning) throw Error(warning)
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw Error('请核对时间')
+  if (card.stage === 'pregnancy') {
+    if (!card.personal || !['weight','pressure','question'].includes(type)) throw Error('请由本人核对')
+    return care.save({...f,kind:type,day,time,id:card.id})
+  }
   if (card.stage !== 'baby') throw Error('请切换到宝宝档案')
   if (type === 'inventory') {
     const item = pick(f, fields.inventory)
@@ -198,4 +248,4 @@ function commitAction(card) {
   })
   return store.saveRecord(record, undefined, { proposalId: card.id, allowUnlinkedFormula: true })
 }
-module.exports = { requestContext, journalTarget, sameBaby, babyContext, journalCard, replyCards, commitAction }
+module.exports = { revise, requestContext, journalTarget, sameBaby, babyContext, journalCard, replyCards, commitAction }

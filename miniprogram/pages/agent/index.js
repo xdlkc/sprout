@@ -1,3 +1,4 @@
+const review = require('../../utils/care-review')
 const agent = require('../../utils/agent')
 const care = require('../../utils/care')
 const workbench = require('../../utils/agent-workbench')
@@ -13,7 +14,7 @@ const family = require('../../utils/family')
 const media = require('../../utils/media')
 const recorder = require('../../utils/recorder')
 
-const cardIcons = {}
+const cardIcons = {weight:icon('chart'),pressure:icon('heart'),report:icon('list'),question:icon('diary')}
 for (const key of ['meal', 'growth', 'moment', 'breast', 'bottle', 'sleep', 'poop', 'pee', 'care', 'health', 'inventory'])
   cardIcons[key] = art(key === 'inventory' ? 'pack' : key)
 const tools = {
@@ -47,7 +48,7 @@ function render(message) {
   return {
     ...message,
     blocks: markdown.blocks(message.text),
-    remaining: (message.actions || []).filter((a) => !a.committed).length
+    remaining: (message.actions || []).filter((a) => !a.committed && a.selected !== false).length
   }
 }
 Page({
@@ -167,6 +168,7 @@ Page({
         this.cancelVoice()
         this.stopSpeech()
         this._ttsFiles.clear()
+        this.setData({insight:null})
       }
       if (!agent.sameBaby(this._target, target)) {
         this.stop()
@@ -637,7 +639,7 @@ Page({
     }
     if (['pack','prepare'].includes(scenario.id)) return this.submit(scenario.prompt,[],scenario.title)
     if (scenario.id === 'routine') return this.submit(scenario.prompt, [], scenario.title, dateKey())
-    const paths = await this.pick(3)
+    const paths = await this.pick(scenario.id === 'report' ? 1 : 3)
     if (paths?.length) return this.submit(scenario.prompt, paths, scenario.title)
   },
   async pick(count) {
@@ -780,7 +782,8 @@ Page({
       this.stopThinkingPulse(turn)
       this.flushPendingText(turn)
       if (typeof reply?.message !== 'string') throw Error('芽芽暂时没能回复，请重试')
-      const { actions, notice } = agent.replyCards(reply.proposedActions, target, ask.sentAt || Date.now(), replyId)
+      const { actions, notice } = reply.triage && target.stage === 'pregnancy' ? {actions:[], notice:''} :
+        agent.replyCards(reply.proposedActions, target, ask.sentAt || Date.now(), replyId, ask.text, ask.photos)
       this._session.remoteId = reply.sessionId || this._session.remoteId
       const answered = workbench.models.find((m) => m.provider === reply.provider && m.model === reply.model)
       const badges = [answered?.label || reply.model || currentModel.label, target.stage === 'pregnancy' ? '孕期档案' : '已结合宝宝手记']
@@ -919,6 +922,45 @@ Page({
     const msg = this.data.messages[e.currentTarget.dataset.message]
     if (msg?.text) media.copy(markdown.plain(msg.text), '回复已复制')
   },
+  insight(e) {
+    const target = agent.journalTarget()
+    if (!target.enabled || target.stage !== 'baby' || !agent.sameBaby(target,this._target)) return
+    const insight = review.insight(target.day,e.currentTarget.dataset.mode)
+    this.setData({insight,scrollTo:'insight'})
+  },
+  inspect(e) {
+    const target = agent.journalTarget()
+    if (!target.enabled || !agent.sameBaby(target,this._target)) return
+    const {mode,day,message,card} = e.currentTarget.dataset
+    const value = this.data.insight
+    if (mode === 'copy') return media.copy(value.text,'摘要已复制')
+    const dest = {key:care.current().key,scope:target.scope,page:'trends',section:'日历',day,filter:value?.mode === 'compare' ? '喂养' : ''}
+    if (mode === 'handoff' && value?.mode === 'handoff') {
+      const fresh = review.insight(value.day,'handoff')
+      Object.assign(dest,{page:'meals',section:'任务',day:value.day,draft:fresh})
+    }
+    if (mode === 'report') {
+      const a = this.data.messages[message]?.actions[card]
+      if (!target.personal || !agent.sameBaby(a,target) || a.type !== 'report') return
+      if (family.hasCareReceipt(a.id)) return media.toast('这条产检单已处理')
+      Object.assign(dest,{section:'产检',draft:{...a.fields,mode,proposalId:a.id,time:a.time},day:a.day})
+    }
+    getApp().globalData.careIntent = dest
+    wx.switchTab({url:'/pages/'+dest.page+'/index'})
+  },
+  changeCard(e) {
+    const {message,card,field} = e.currentTarget.dataset
+    const msg = this.data.messages[message], a = msg?.actions[card]
+    if (msg?.state !== 'done' || !a || a.committed || !agent.sameBaby(a,agent.journalTarget())) return
+    let next = {...a,error:''}
+    if (field === 'select') next.selected = a.selected === false
+    else if (field === 'review') next.reviewed = a.warning
+    else next = agent.revise(next,field,e.detail.value)
+    const actions = msg.actions.slice()
+    actions[card] = next
+    this.setData({['messages['+message+']']:render({...msg,actions})})
+    this.persist()
+  },
   commitCard(e) { this.commit(e.currentTarget.dataset.message, [e.currentTarget.dataset.card]) },
   commitAll(e) {
     const i = e.currentTarget.dataset.message
@@ -931,16 +973,18 @@ Page({
     const actions = msg.actions.slice()
     for (const i of indices) {
       const action = actions[i]
-      if (!action || action.committed) continue
+      if (!action || action.committed || action.selected === false) continue
       try {
         agent.commitAction(action)
         actions[i] = { ...action, committed: true }
         count++
-      } catch (e) { error = e.message }
+      } catch (e) {
+        error = e.message
+        actions[i] = {...action,error,warning:agent.sameBaby(action,agent.journalTarget()) ? review.warning(action) : ''}
+      }
     }
     this.setData({
-      ['messages[' + index + '].actions']: actions,
-      ['messages[' + index + '].remaining']: actions.filter((a) => !a.committed).length
+      ['messages[' + index + ']']: render({...msg,actions}), insight:null
     })
     this.persist()
     this.refreshTarget()

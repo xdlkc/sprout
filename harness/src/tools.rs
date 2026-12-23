@@ -56,6 +56,14 @@ pub fn specs() -> Vec<Value> {
         ),
     ]
 }
+pub fn pregnancy_spec() -> Value {
+    spec(
+        "propose_journal_entry",
+        "仅提议本人核对。一次一项，多项分别调用。fields 可含明确 day (YYYY-MM-DD)、time (HH:mm)，不能猜时间、日期或单位，忽略否定。weight: value, unit kg。pressure: high, low, unit mmHg。question: text 待问医生。report: text 只摘录本次图片清晰原文，复诊日期清晰才附 followDay (YYYY-MM-DD)，模糊处留空。禁止诊断、发布或修改日程。",
+        json!({"type":{"type":"string","enum":["weight","pressure","question","report"]},"fields":{"type":"object"}}),
+        &["type", "fields"],
+    )
+}
 pub const MCP_READ: &[&str] = &[
     "baby_context_analyze",
     "skill_list",
@@ -75,7 +83,9 @@ pub async fn execute(
         return Err(Error::bad("Tool arguments must be an object"));
     }
     if (ctx["careScope"].is_object() && name.starts_with("memory_"))
-        || (ctx["pregnancy"].is_object() && name == "propose_journal_entry")
+        || (ctx["pregnancy"].is_object()
+            && ctx["personal"] != true
+            && name == "propose_journal_entry")
     {
         return Err(Error::forbidden());
     }
@@ -118,8 +128,12 @@ pub async fn execute(
         }
         "baby_context_analyze" => domain::analyze(ctx),
         "propose_journal_entry" => {
-            let mut card = domain::action(args)?;
-            if let Some(id) = domain::profile(ctx)?["id"].as_str() {
+            let (mut card, profile) = if let Some(p) = ctx.get("pregnancy") {
+                (domain::pregnancy_action(args)?, p)
+            } else {
+                (domain::action(args)?, domain::profile(ctx)?)
+            };
+            if let Some(id) = profile["id"].as_str() {
                 card["babyId"] = json!(id);
             }
 

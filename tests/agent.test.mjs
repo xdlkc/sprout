@@ -181,6 +181,7 @@ test('meal photo chat sends one baby and the selected day, renders context badge
   assert.equal(reply.props['user-select'], true)
   assert.equal(store.baby().records.length, 2)
   for (let i = 0; i < 3; i++) {
+    if (i > 0) ui.by(n => n.dataset.field === 'review' && n.dataset.card === i).fire()
     const button = ui.by((n) => n.dataset.card === i && n.text === '一键记入手记')
     button.fire()
     button.fire()

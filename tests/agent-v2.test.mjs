@@ -615,7 +615,8 @@ test('photo scenarios preserve cancellation and retry expired media, and batch s
   requests[0].finish({ message: '核对后记入。', proposedActions: [
     { type: 'bottle', fields: { ml: 120 } }, { type: 'pee', fields: { urine: '清亮' } }, { type: 'poop', fields: { color: '黄金色' } }] })
   await send
-  ui.find(p, (n) => n.dataset.card === 0).fire()
+  for (const i of [0,1,2]) ui.find(p, n => n.dataset.card === i && n.dataset.field === 'review').fire()
+  ui.find(p, (n) => n.dataset.card === 0 && n.text === '一键记入手记').fire()
   const all = ui.find(p, (n) => n.text === '全部记入手记')
   all.fire(); all.fire()
   assert.equal(store.baby().records.length, 3)
@@ -652,8 +653,8 @@ test('an interrupted batch or history quota error never duplicates records or co
   const send = p.send()
   await flush()
   requests[0].finish({ message: '请核对卡片。', proposedActions: [
-    { type: 'bottle', fields: { ml: 60, milk: '配方奶', itemId } },
-    { type: 'bottle', fields: { ml: 120, milk: '配方奶' } },
+    { type: 'bottle', fields: { time: '05:10', ml: 60, milk: '配方奶', itemId } },
+    { type: 'bottle', fields: { time: '08:10', ml: 120, milk: '配方奶' } },
     { type: 'inventory', fields: { cat: '纸尿裤', name: '小包', brand: '样品', qty: 1, size: 10, unit: '片' } }] })
   await send
   const saved = wx.setStorageSync

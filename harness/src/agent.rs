@@ -413,6 +413,12 @@ pub async fn chat(turn: Prepared, sink: Option<&Sink>) -> Result<Value> {
     if state["dialog"].is_object() {
         defs.retain(|d| !d["name"].as_str().is_some_and(|s| s.starts_with("memory_")));
     }
+    if req.baby_context["pregnancy"].is_object() {
+        defs.retain(|d| d["name"] != "propose_journal_entry");
+        if req.baby_context["personal"] == true && !triage.active() {
+            defs.push(tools::pregnancy_spec());
+        }
+    }
     defs.append(&mut pool.tools);
     let mut answer = String::new();
     let mut reasoning = String::new();
@@ -611,6 +617,9 @@ pub async fn chat(turn: Prepared, sink: Option<&Sink>) -> Result<Value> {
         };
         reflection
     };
+    if triage.active() && req.baby_context["pregnancy"].is_object() {
+        actions.clear();
+    }
     let follow_ups = prompts::follow_ups(&text, &answer, &actions);
     let mut response = json!({"followUps":follow_ups,"sessionId":sid,"provider":route.id,"model":route.model.id,"status":status,"message":answer,"proposedActions":actions,"trace":events,"reflection":reflection});
     if triage.active() {
