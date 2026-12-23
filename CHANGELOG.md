@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.5.21] - 2026-12-24
+
 ### Added
 
 - Browse an illustrated offline food library, add multiple foods in one visit, review portions and reuse recent servings.

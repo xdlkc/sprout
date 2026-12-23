@@ -8,10 +8,10 @@ const media = require('../../utils/media')
 const { getVersionInfo } = require('../../utils/version')
 
 const HIGHLIGHTS = [
-  '首页快记改用白色卡片，保留各类记录的彩色图标',
-  '夜间吸奶汇总、喂养预测和空相册提示更清晰',
-  '日历选中日的活动点自动变亮，趋势柱和生长曲线更醒目',
-  '底栏用实心底和反色图标标出当前页'
+  '记饮食时可从最近和常用食物里一键添加',
+  '按分类看图选食物，点加号可连续添加多种食物',
+  '点食物改份量，整餐热量随明细更新',
+  '在我的食物里保存常吃的菜、份量和照片，仅存本机'
 ]
 
 const VOLUME_OPTIONS = ws.volumes.map((ml) => ({ ml, label: ml + ' ml' }))
