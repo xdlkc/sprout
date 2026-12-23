@@ -150,6 +150,7 @@ function apply(page, dest) {
   if (dest.metric) data.metricName = dest.metric
   if (dest.page === 'meals') {
     data.logisticsTab = dest.section === '物品' ? 'inventory' : 'meals'
+    if (dest.section === '饮食') data.healthTab = '全部'
     getApp().globalData.lastLogisticsTab = data.logisticsTab
   }
   if (dest.section === '成长') data.viewIndex = 2

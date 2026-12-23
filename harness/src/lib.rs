@@ -20,6 +20,8 @@ pub mod selfhost;
 pub mod server;
 pub mod speech;
 pub mod tools;
+mod wellness;
+mod werun;
 pub mod wire;
 
 pub mod triage;

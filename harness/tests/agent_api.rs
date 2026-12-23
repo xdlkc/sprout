@@ -2574,3 +2574,61 @@ async fn chat_jobs_stream_events_enforce_owner_isolation_and_cancel_releases_loc
     assert_eq!(next_reply["message"], "取消后的新回复。");
     release.notify_one();
 }
+
+#[tokio::test]
+async fn wellness_uses_one_explicit_image_without_history_tools_or_journal_writes() {
+    let (up, proxy) = Mock::start(vec![
+        text(r#"{"items":[{"name":"苹果","amount":150,"unit":"克","rate":52}]}"#),
+        text(r#"{"name":"散步","minutes":20}"#),
+    ])
+    .await;
+    let (pg, a) = app(&proxy).await;
+    pg.snapshot(
+        A,
+        json!({"babies":[{"id":"a","name":"private-baby-name","records":[],"items":[],"days":{}}]}),
+    );
+    let chat = "/api/v1/chat";
+    let mut req = json!({"familyCode":A,"message":"整理餐盘","activeBabyId":"a","day":"2026-12-22",
+        "images":[{"dataUrl":"data:image/png;base64,AQID"}],
+        "babyContext":{"familyCode":A,"careScope":{"scope":"wellness","wellness":"food",
+            "history":false,"personal":false,"stage":"baby"}}});
+    let reply = api(&a, "POST", chat, Some(req.clone())).await;
+    assert_eq!(reply["proposedActions"][0]["babyId"], "a");
+    assert_eq!(
+        reply["proposedActions"][0]["fields"]["items"][0]["name"],
+        "苹果"
+    );
+    let sent = up.seen()[0].body.clone();
+    assert!(sent.to_string().contains("data:image/png;base64,AQID"));
+    assert!(sent.get("tools").is_none());
+    assert!(!sent.to_string().contains("prior-private-dialog"));
+    assert!(!sent.to_string().contains("private-baby-name"));
+    assert_eq!(
+        send(&a, "POST", chat, Some(req.clone()), "jwt-b").await.0,
+        StatusCode::FORBIDDEN
+    );
+    pg.snapshot(
+        A,
+        json!({"pregnancy":{"id":"p","name":"private-pregnancy","due":"2027-03-01"},"owner":true}),
+    );
+    req["activeBabyId"] = json!("p");
+    req["images"] = json!([]);
+    req["message"] = json!("散步20分钟");
+    req["babyContext"]["careScope"]["stage"] = json!("pregnancy");
+    req["babyContext"]["careScope"]["wellness"] = json!("sport");
+    assert_eq!(
+        request(&a, "POST", chat, Some(req.clone())).await.0,
+        StatusCode::FORBIDDEN
+    );
+    req["babyContext"]["careScope"]["personal"] = json!(true);
+    let reply = api(&a, "POST", chat, Some(req)).await;
+    assert_eq!(reply["proposedActions"][0]["type"], "sport");
+    assert_eq!(reply["proposedActions"][0]["babyId"], "p");
+    assert_eq!(up.seen().len(), 2);
+    assert!(!up.seen()[1].body.to_string().contains("private-pregnancy"));
+    assert!(
+        pg.family_actions()
+            .iter()
+            .all(|(_, _, op)| op == "loadDialog")
+    );
+}

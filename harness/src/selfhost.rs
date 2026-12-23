@@ -937,18 +937,13 @@ fn require_publishable<'a>(app: &'a App, headers: &HeaderMap) -> Result<&'a Self
     Ok(sh)
 }
 
-pub async fn auth_provider_token(
-    State(app): State<App>,
-    headers: HeaderMap,
-    Json(v): Json<Value>,
-) -> Result<Json<Value>> {
-    let sh = require_publishable(&app, &headers)?;
+async fn wechat_session(app: &App, sh: &SelfHost, headers: &HeaderMap, v: &Value) -> Result<Value> {
     let now_check = chrono::Utc::now().timestamp();
-    let auth_ip = format!("ip:{}", client_ip_key(&headers));
+    let auth_ip = format!("ip:{}", client_ip_key(headers));
     if !sh.wechat_auth_limiter.allow(&auth_ip, now_check) {
         return Err(Error::too_many("登录请求过于频繁，请稍后再试"));
     }
-    let code = field(&v, "provider_code")?;
+    let code = field(v, "provider_code")?;
     if !valid_provider_code(code) {
         return Err(Error::bad("Invalid provider_code"));
     }
@@ -992,6 +987,17 @@ pub async fn auth_provider_token(
         return Err(Error::wechat());
     }
 
+    Ok(wx)
+}
+
+pub async fn auth_provider_token(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Json(v): Json<Value>,
+) -> Result<Json<Value>> {
+    let sh = require_publishable(&app, &headers)?;
+    let wx = wechat_session(&app, sh, &headers, &v).await?;
+    let openid = wx["openid"].as_str().ok_or_else(Error::wechat)?.trim();
     let now = chrono::Utc::now().timestamp();
     let provider_token = sh.sign_jwt(&json!({
         "iss": "sprout-selfhost",
@@ -1092,6 +1098,15 @@ pub async fn rdb_anxinya_rpc(
             format!("sub:{sub}"),
         )
     };
+
+    if payload["action"] == "readWeRun" {
+        let subject = claims["sub"].as_str().ok_or_else(Error::wechat)?;
+        sh.verify_family_member(token, field(payload, "familyCode")?)
+            .await?;
+        let session = wechat_session(&app, sh, &headers, payload).await?;
+        let steps = crate::werun::read(&session, subject, &sh.wechat_appid, payload, now)?;
+        return Ok(Json(json!({"steps":steps})));
+    }
 
     if matches!(
         payload["action"].as_str(),

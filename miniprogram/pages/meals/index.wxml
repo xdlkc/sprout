@@ -27,8 +27,11 @@
       <block wx:if="{{logisticsTab === 'meals'}}">
         <view class="page-toolbar">
         <include src="../../templates/date-stepper.wxml" />
-        <button class="tool agent-entry" data-scene="meals" bindtap="openAgent">AI识餐</button>
+        <text class="h3">{{canWell ? '妈妈健康' : '家庭餐单'}}</text>
       </view>
+      <include src="../../templates/wellness.wxml" />
+      <view hidden="{{canWell && !showFamily}}">
+      <view class="between group"><text class="muted">以下餐单和饮水与家人共享</text><button class="tool agent-entry" data-scene="meals" bindtap="openAgent">AI识餐</button></view>
       <view wx:if="{{!pregnant}}" class="panel stage-panel">
         <view class="segment">
           <button
@@ -84,7 +87,7 @@
       </view>
       <view class="section">
         <view class="section-head">
-          <text class="h2">六餐手记</text>
+          <text class="h2">家庭六餐手记</text>
           <view class="actions">
             <text class="muted">{{dateLabel}}</text>
           </view>
@@ -149,13 +152,15 @@
         <image class="icon sm" src="{{ui.alert}}" />
         母乳敏源关联提示 ›
       </button>
+      </view>
       </block>
       <block wx:else>
         <include src="../../templates/inventory-body.wxml" />
       </block>
       </view>
     </view>
-    <bottom-sheet visible="{{!!sheet}}" title="{{sheetTitle}}" large="{{large}}" bind:dismiss="dismissForm">
+    <bottom-sheet visible="{{!!sheet}}" title="{{sheetTitle}}" large="{{large}}" bind:dismiss="dismissWell">
+      <include src="../../templates/wellness-form.wxml" />
       <include src="../../templates/journal.wxml" />
       <block wx:if="{{sheet === 'meal'}}">
         <view class="between meal-tools">

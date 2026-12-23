@@ -23,6 +23,18 @@ function index(b, entries) {
   const byDay = {}
   const add = (day, row) => (byDay[day] ||= []).push(row)
   for (const r of entries) {
+    if (r.kind === 'wellness' && r.mine && r.day) {
+      const activeSlot = r.legacy && b.days[r.day]?.meals?.[r.legacy.split('/')[1]]
+      if (!hasMeal(activeSlot)) {
+        const label = r.category === 'steps' ? '当天步数' : r.category === 'sport' ? '运动' : '饮食'
+        // Use the existing meal deep link. Keep photos and notes out of the agenda.
+        add(r.day, {
+          id: r.id, day: r.day, time: r.time, at: r.at, kind: 'food', category: b.resource ? '其他' : '健康',
+          title: label, value: '仅本人可见'
+        })
+      }
+      continue
+    }
     if (!r.day || !labels[r.kind] || (r.kind === 'appointment' && r.mine) || r.source) continue
     const type = labels[r.kind]
     const category = b.resource

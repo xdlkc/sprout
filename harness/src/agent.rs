@@ -304,6 +304,37 @@ pub async fn chat(turn: Prepared, sink: Option<&Sink>) -> Result<Value> {
         None
     };
     let triage = crate::triage::evaluate(&text, analysis.as_ref(), &req.baby_context);
+    if let Some(mode) = req.baby_context["careScope"]["wellness"].as_str() {
+        let scope = &req.baby_context["careScope"];
+        let target = req.active_baby_id.as_deref().ok_or_else(Error::forbidden)?;
+        if !state["dialog"].is_object()
+            || scope["history"] != false
+            || (scope["stage"] == "pregnancy" && req.baby_context["personal"] != true)
+            || req.images.len() > 1
+        {
+            return Err(Error::forbidden());
+        }
+        if triage.active() {
+            return Ok(json!({"message":triage.action_line(),"proposedActions":[]}));
+        }
+        let system = crate::wellness::prompt(mode)?;
+        let route = if !req.images.is_empty() && !route.model.vision {
+            cfg.vision()?
+        } else {
+            route
+        };
+        let messages = [user_message(route.protocol, &text, &req.images, &keys)?];
+        let input = Completion {
+            system: &system,
+            messages: &messages,
+            tools: &[],
+            max_tokens: 2048,
+            effort: Some(effort),
+        };
+        let reply = wire::complete(app, &route, &input, None).await?;
+        let card = crate::wellness::proposal(mode, &secrets::redact(&reply.text, &keys), target)?;
+        return Ok(json!({"message":"请核对后保存","proposedActions":[card]}));
+    }
     let mut triage_fallback = false;
     if triage.active() {
         wire::Stage::Writing.emit(sink).await?;

@@ -7,6 +7,12 @@ All notable changes to this project will be documented in this file.
 ### Added
 
 - Yaya can select Kimi K3.2 Flash or MiniMax M4 for image and text conversations. Stock catalogs gain both models without changing saved defaults or custom provider lists.
+- Record private meals at any time with photos, manual calories, portions, an offline food reference and daily nutrient totals. Yaya can prepare editable drafts from meal photos, package labels, workout screenshots, text or transcribed speech.
+- Track workouts and daily steps alongside intake and shared water totals. Review 7- and 30-day trends. The self-hosted gateway supports optional WeRun import with explicit confirmation.
+
+### Changed
+
+- Family → Meals opens the personal diary for eligible members. The shared six-meal planner remains available below it. Apply `20261223230000_private_wellness.sql` after the earlier care migrations, then update the harness before rolling out the client. Existing family records need no conversion.
 
 ### Fixed
 

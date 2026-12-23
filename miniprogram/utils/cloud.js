@@ -650,7 +650,7 @@ async function pgRpc(action, payload = {}, openid) {
         clientToken: clientToken()
       }
     }
-  }, openid, undefined, httpRequest, Boolean(payload.careOps?.length || action.endsWith('Original')))
+  }, openid, undefined, httpRequest, Boolean(payload.careOps?.length || action.endsWith('Original') || action === 'readWeRun'))
   if (res.statusCode === 403) throw Object.assign(Error('无权访问该家庭或档案'), { reason:'FAMILY_FORBIDDEN' })
   if (res.statusCode < 200 || res.statusCode >= 300 || !res.data || typeof res.data !== 'object') {
     throw Error('云服务暂未连接')

@@ -5,6 +5,7 @@ const food = require('../../utils/nutrition')
 const catalog = require('../../utils/food-catalog')
 const media = require('../../utils/media')
 const inventoryPage = require('../../utils/inventory-page')
+const wellness = require('../../utils/wellness-page')
 const { svgURI } = require('../../utils/icons')
 const { dateKey, timeKey, clamp, shift } = require('../../utils/date')
 
@@ -69,6 +70,7 @@ Page(
       foodIcons: catalog.foods.map((preset) => preset.icon).concat(catalog.iconFor('')),
       foodQuery: '',
       mealCombos: [],
+      ...wellness.data,
       ...inventoryPage.data
     },
     shown() {
@@ -106,6 +108,7 @@ Page(
         }
       })
       return {
+        ...wellness.view.call(this, b, day),
         ...inventoryPage.viewInventory.call(this, b),
         delivery: b.delivery,
         stage: b.stage,
@@ -122,6 +125,15 @@ Page(
       }
     },
     ...inventoryPage.methods,
+    ...wellness.methods,
+    closed: wellness.closed,
+    hidden() {
+      if (this._wellRec) {
+        this._wellRec.cancel()
+        this._wellRec = null
+        this.setData({ wellBusy: '' })
+      }
+    },
     preference(e) {
       const { field, value } = e.currentTarget.dataset
       this.run(() => store.transact((b) => { b[field] = value }), '', false)

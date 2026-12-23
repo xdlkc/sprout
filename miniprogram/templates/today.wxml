@@ -33,7 +33,7 @@
         <image src="{{item.image}}" style="background:{{item.tone}}"/>{{item.label}}
       </button>
     </view>
-    <button class="care-line" data-page="meals" data-section="饮食" bindtap="careGo">今天的餐单 ›</button>
+    <button class="care-line" data-page="meals" data-section="饮食" bindtap="careGo">妈妈健康 · 饮食与运动 ›</button>
     <button class="care-line" wx:for="{{dayNotes}}" wx:key="id" data-kind="{{item.kind}}" data-id="{{item.id}}" bindtap="careForm">{{item.time}} · {{item.summary || item.text}}</button>
   </block>
 </block>
