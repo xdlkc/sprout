@@ -7,6 +7,8 @@
 首次检出时，手记保存在本机。可配置单台自托管 Linux 服务器（[`deploy/selfhost/`](./deploy/selfhost)）或腾讯云 CloudBase 环境，通过 PostgreSQL 17 和私有媒体存储同步，并运行 Rust 助手（`anxinya-harness`）。数据库验证调用者身份与家庭成员关系，每个家庭均有一个同时包含大写字母和数字的八位邀请码。
 
 > [设计与交互原型](./docs/pregnancy-care/README.md) · [孕期、育儿与芽芽分项验收记录](./docs/pregnancy-care/verification.md)
+>
+> [妈妈的饮食手记调研与离线原型](./docs/meal-diary/README.md)（待评审，拍照识别为模拟，暂未接入小程序）
 
 ## 快速开始
 

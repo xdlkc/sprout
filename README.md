@@ -7,6 +7,8 @@ Sprout is a native WeChat journal from pregnancy through a baby’s first year. 
 A fresh checkout keeps the journal on the device. Configure either a single self-hosted Linux server ([`deploy/selfhost/`](./deploy/selfhost)) or a Tencent CloudBase environment to sync through PostgreSQL 17 and private media storage and to run the Rust assistant (`anxinya-harness`). PostgreSQL verifies the caller and family membership. Each family has an eight-character invitation code containing both uppercase letters and digits.
 
 > [Design and interactive prototype](./docs/pregnancy-care/README.md) · [Pregnancy, care and Yaya acceptance results](./docs/pregnancy-care/verification.md) (Chinese)
+>
+> [Mother’s meal diary design and offline prototype](./docs/meal-diary/README.md) (Chinese, simulated photo recognition, pending review)
 
 ## Quick Start
 
