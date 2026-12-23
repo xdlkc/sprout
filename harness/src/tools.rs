@@ -74,6 +74,11 @@ pub async fn execute(
     if !args.is_object() {
         return Err(Error::bad("Tool arguments must be an object"));
     }
+    if (ctx["careScope"].is_object() && name.starts_with("memory_"))
+        || (ctx["pregnancy"].is_object() && name == "propose_journal_entry")
+    {
+        return Err(Error::forbidden());
+    }
     match name {
         "skill_list" => Ok(json!(platform.index()?)),
         "skill_view" => {

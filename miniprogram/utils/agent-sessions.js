@@ -4,9 +4,11 @@ const { dateKey, timeKey, shift } = require('./date')
 const maxThreads = 20, maxMessages = 32, byteBudget = 256 * 1024
 function key(target) {
   if (!target?.family || !target.babyId) throw Error('请选择宝宝手记')
-  return 'anxinya.agent.v2.' + encodeURIComponent(target.family) + '/' + encodeURIComponent(target.babyId)
+  if (!target.actor || !target.stage) throw Error('请确认会话归属')
+  return 'anxinya.agent.v2.scoped.' + [target.family,target.actor,target.stage,target.babyId,target.scope].map(encodeURIComponent).join('/')
 }
 function read(target) {
+  if (!target.history || !target.enabled) return { active:'',threads:[] }
   const value = wx.getStorageSync(key(target))
   return Array.isArray(value?.threads) ? value : { active: '', threads: [] }
 }
@@ -30,6 +32,7 @@ function size(v) {
   return JSON.stringify(v).length * 3
 }
 function save(target, thread) {
+  if (!target.history || !target.enabled) return
   const book = read(target)
   const latest = { ...thread, draft: thread.draft.slice(0, 8000), photos: localPhotos(thread.photos), messages: thread.messages.slice(-maxMessages).map(compact) }
   while (latest.messages.length > 2 && size(latest) > byteBudget) latest.messages.splice(0, 2)

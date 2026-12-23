@@ -213,7 +213,25 @@ pub async fn prepare(family: Family, mut request: Playground) -> Result<Prepared
     }
     let sid = session_id(req.session_id.as_deref())?;
     let guard = family.app.lock(&format!("family:{}", family.code)).await?;
-    let mut state = family.context(&sid).await?;
+    let mut state = if family.is_consumer() && req.baby_context["careScope"].is_object() {
+        let scope = &req.baby_context["careScope"];
+        let dialog = json!({"targetId":req.active_baby_id,"stage":scope["stage"],"personal":scope["personal"],
+            "sessionId":sid,"scope":scope["scope"]});
+        let mut state = family.rpc("loadDialog", dialog.clone()).await?;
+        if state["familyCode"] != family.code
+            || state["openid"].as_str().is_none_or(str::is_empty)
+            || state["aiEnabled"] != true
+        {
+            return Err(Error::forbidden());
+        }
+        if scope["history"] != true {
+            state["messages"] = json!([]);
+        }
+        state["dialog"] = dialog;
+        state
+    } else {
+        family.context(&sid).await?
+    };
     if !request.history.is_empty() {
         if request.history.len() > 24
             || request.history.iter().any(|m| {
@@ -231,7 +249,11 @@ pub async fn prepare(family: Family, mut request: Playground) -> Result<Prepared
                 .collect::<Vec<_>>()
         );
     }
+    let scope = req.baby_context["careScope"].clone();
     req.baby_context = scoped_context(req, &family.code, &state["snapshot"])?;
+    if state["dialog"].is_object() {
+        req.baby_context["careScope"] = scope;
+    }
     for img in &req.images {
         img.source()?;
     }
@@ -388,6 +410,9 @@ pub async fn chat(turn: Prepared, sink: Option<&Sink>) -> Result<Value> {
         triage.system_context()
     );
     let mut defs = tools::specs();
+    if state["dialog"].is_object() {
+        defs.retain(|d| !d["name"].as_str().is_some_and(|s| s.starts_with("memory_")));
+    }
     defs.append(&mut pool.tools);
     let mut answer = String::new();
     let mut reasoning = String::new();
@@ -538,43 +563,53 @@ pub async fn chat(turn: Prepared, sink: Option<&Sink>) -> Result<Value> {
         json!({"role":"assistant","content":clipped(&answer,4000)}),
     ]);
     history.drain(..history.len().saturating_sub(24));
-    let saved = family
-        .rpc(
-            "saveTurn",
-            json!({
-                "sessionId": sid,
-                "messages": history,
-                "turns": turns,
-                "recallRows": [
-                    {"role": "user", "summary": clipped(&user, 2000), "tags": tools},
-                    {"role": "assistant", "summary": clipped(&answer, 2000), "tags": tools}
-                ]
-            }),
-        )
-        .await?;
-    let pending = saved["pendingTurns"]
-        .as_u64()
-        .unwrap_or_else(|| state["pendingTurns"].as_u64().unwrap_or(0) + 1);
-    let reflection = if memory::correction(&user) || pending >= cfg.reflect_every as u64 {
-        let rows = saved["reflectionTurns"]
-            .as_array()
-            .map(Vec::as_slice)
-            .unwrap_or(&turns[turns.len().saturating_sub(cfg.reflect_every)..]);
-        match evolution::reflect(
-            &family,
-            &sid,
-            rows,
-            &route,
-            &keys,
-            saved["throughId"].as_i64(),
-        )
-        .await
-        {
-            Ok(v) => v,
-            Err(_) => json!({"status":"deferred"}),
+    let reflection = if state["dialog"].is_object() {
+        if req.baby_context["careScope"]["history"] == true {
+            let mut dialog = state["dialog"].clone();
+            dialog["messages"] = json!(history);
+            family.rpc("saveDialog", dialog).await?;
         }
+        json!({"status":"private"})
     } else {
-        json!({"status":"pending"})
+        let saved = family
+            .rpc(
+                "saveTurn",
+                json!({
+                    "sessionId": sid,
+                    "messages": history,
+                    "turns": turns,
+                    "recallRows": [
+                        {"role": "user", "summary": clipped(&user, 2000), "tags": tools},
+                        {"role": "assistant", "summary": clipped(&answer, 2000), "tags": tools}
+                    ]
+                }),
+            )
+            .await?;
+        let pending = saved["pendingTurns"]
+            .as_u64()
+            .unwrap_or_else(|| state["pendingTurns"].as_u64().unwrap_or(0) + 1);
+        let reflection = if memory::correction(&user) || pending >= cfg.reflect_every as u64 {
+            let rows = saved["reflectionTurns"]
+                .as_array()
+                .map(Vec::as_slice)
+                .unwrap_or(&turns[turns.len().saturating_sub(cfg.reflect_every)..]);
+            match evolution::reflect(
+                &family,
+                &sid,
+                rows,
+                &route,
+                &keys,
+                saved["throughId"].as_i64(),
+            )
+            .await
+            {
+                Ok(v) => v,
+                Err(_) => json!({"status":"deferred"}),
+            }
+        } else {
+            json!({"status":"pending"})
+        };
+        reflection
     };
     let follow_ups = prompts::follow_ups(&text, &answer, &actions);
     let mut response = json!({"followUps":follow_ups,"sessionId":sid,"provider":route.id,"model":route.model.id,"status":status,"message":answer,"proposedActions":actions,"trace":events,"reflection":reflection});
@@ -600,6 +635,20 @@ fn scoped_context(req: &Chat, code: &str, snapshot: &Value) -> Result<Value> {
     let draft = &req.baby_context;
     if draft.get("familyCode").is_some_and(|v| v != code) || draft.get("babies").is_some() {
         return Err(Error::forbidden());
+    }
+    if let Some(p) = snapshot.get("pregnancy") {
+        if draft["careScope"]["stage"] != "pregnancy"
+            || req.active_baby_id.as_deref() != p["id"].as_str()
+        {
+            return Err(Error::forbidden());
+        }
+        let personal = snapshot["owner"] == true && draft["careScope"]["personal"] == true;
+        let mut ctx = json!({"pregnancy":p, "day":req.day, "personal":personal,
+            "utcOffsetMinutes":draft["utcOffsetMinutes"], "tasks":draft["tasks"]});
+        if personal {
+            ctx["measurements"] = draft["measurements"].clone();
+        }
+        return Ok(ctx);
     }
     let draft_id = draft["baby"]["id"].as_str();
     let active = req

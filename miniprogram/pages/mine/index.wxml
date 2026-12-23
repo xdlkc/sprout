@@ -145,6 +145,10 @@
           </view>
         </view>
         <view wx:if="{{pregnant && owner}}" class="between group"><text>共享孕期日程</text><switch checked="{{carePrefs.share}}" bindchange="shareSchedule" color="#306650" /></view>
+        <view class="between group"><text>使用芽芽</text><switch disabled="{{!space.aiEnabled}}" checked="{{canAsk}}" data-field="ai" bindchange="aiPreference" color="#306650"/></view>
+        <view class="muted">家庭开通后才可用。会话按本人和档案隔离，原件须每次主动选择。修改授权后使用新会话。</view>
+        <view wx:if="{{owner && pregnant}}" class="between group"><text>允许引用本人近期测量</text><switch checked="{{carePrefs.personal}}" data-field="personal" bindchange="aiPreference" color="#306650"/></view>
+        <view class="between group"><text>保留会话历史</text><switch checked="{{carePrefs.history !== false}}" data-field="history" bindchange="aiPreference" color="#306650"/></view>
         <view id="mine-view-mode-group" class="pref-item">
           <view class="between pref-head">
             <text class="pref-title">使用视角</text>

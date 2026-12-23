@@ -54,7 +54,16 @@ function savePreferences(modelId, effortOrThinking, autoSpeak) {
   wx.setStorageSync(prefsKey, payload)
 }
 
+const pregnancyScenarios = [
+  { id:'report', title:'整理产检单', hint:'主动选图，逐项核对', art:icon('list'), prompt:'请整理本次产检单的可辨认原文，复诊日期不清楚就留空，不作诊断。' },
+  { id:'prepare', title:'产检准备', hint:'查看分工与待问问题', art:icon('cal'), prompt:'请根据共享任务整理产检准备，并拟一个待问医生的问题。' },
+  { id:'log', title:'一句话速记', hint:'体重和血压分开核对', art:icon('diary'), prompt:'' },
+  { id:'pack', title:'核对待产包', hint:'清单由你勾选', art:icon('box'), prompt:'帮我看看待产包还有什么准备事项。' }
+]
 const scenes = {
+  pregnancy:['产检前还要准备什么？','近期体重有哪些已记录的变化？'],
+  handoff:['请整理家庭交班草稿。','今天的照护记录有哪些？'],
+  compare:['今天和昨天同期的瓶喂量差多少？','哪些日期没记录？'],
   home: ['今天宝宝吃得好、睡得安稳吗？', '这一阵吃奶和小睡还顺吗？'],
   meals: ['月子里和哺乳期今天吃点啥好？', '看看今天的几顿饭搭配得全不全'],
   growth: ['帮我用大白话看看最近的身高体重', '下次去儿保检查要带些什么？'],
@@ -109,6 +118,7 @@ module.exports = {
   savePreferences,
   scenes,
   scenarios,
+  pregnancyScenarios,
   age,
   context,
   followUps

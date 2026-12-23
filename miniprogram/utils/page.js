@@ -273,6 +273,7 @@ function create(tab, page) {
       this.showSheet('quick', '语音速记', { quickDay:this.data.day, quickPreferToday: false })
     },
     openAgent(e) {
+      if (care.current().prefs.ai === false) return media.toast('芽芽已关闭，可在我的偏好中开启')
       const ds = e?.currentTarget?.dataset || {}
       const query = []
       if (ds.scene) query.push('scene=' + ds.scene)

@@ -40,4 +40,23 @@ BEGIN
   r := public.anxinya_rpc(f || '{"action":"getFamilyState"}');
   ASSERT r#>>'{error,code}'='FAMILY_FORBIDDEN', r::text;
 END $$;
+RESET ROLE;
+UPDATE public.anxinya_families SET ai_enabled=true WHERE family_code='ABCD2345';
+SET LOCAL ROLE anxinya_app;
+DO $$
+DECLARE
+  req jsonb := '{"familyCode":"ABCD2345","stage":"pregnancy","scope":"scope1","sessionId":"shared-id","targetId":"p1","personal":true}';
+  r jsonb;
+BEGIN
+  PERFORM set_config('request.jwt.claims','{"role":"authenticated","sub":"m1"}',true);
+  r := public.anxinya_family_agent_rpc(req || '{"action":"saveDialog","messages":[{"role":"user","content":"privateSentinel"}]}');
+  ASSERT r->>'ok'='true', r::text;
+  r := public.anxinya_family_agent_rpc(req || '{"action":"loadDialog"}');
+  ASSERT r->>'messages' LIKE '%privateSentinel%',r::text;
+  PERFORM set_config('request.jwt.claims','{"role":"authenticated","sub":"m2"}',true);
+  r := public.anxinya_family_agent_rpc(req || '{"action":"loadDialog"}');
+  ASSERT r#>>'{error,code}'='FAMILY_FORBIDDEN',r::text;
+  r := public.anxinya_family_agent_rpc(req || '{"action":"loadDialog","personal":false}');
+  ASSERT r->'messages'='[]'::jsonb AND r::text NOT LIKE '%privateSentinel%',r::text;
+END $$;
 ROLLBACK;

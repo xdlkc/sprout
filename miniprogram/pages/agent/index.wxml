@@ -8,7 +8,7 @@
     <view class="session-bar">
       <text class="context-label">今日手记</text>
       <view class="head-actions">
-        <button class="history-button" bindtap="openHistory"><image src="{{tools.history}}" />历史</button>
+        <button wx:if="{{keepHistory && aiEnabled}}" class="history-button" bindtap="openHistory"><image src="{{tools.history}}" />历史</button>
         <button class="new-chat" bindtap="resetChat"><image src="{{tools.newChat}}" />新对话</button>
       </view>
     </view>

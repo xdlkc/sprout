@@ -247,6 +247,7 @@ async function prepareHarnessCall(operation) {
   // family.js also uses the journal gateway; resolve it after module initialization.
   const family = require('./family'), config = pgConfig
   const initial = family.info()
+  const target = require('./care').current()
   if (!initial.connected) {
     const knownSubject = family.wechatSubject()
     await family.sync()
@@ -257,8 +258,11 @@ async function prepareHarnessCall(operation) {
   if (selected.familyCode !== initial.familyCode) throw Error('家庭已切换，请重新发送')
   const checkFamily = () => {
     if (operation?.stopped) throw Error('已停止回复')
-    checkPgEnvironment(config)
     if (family.wechatSubject() !== subject || family.info().familyCode !== selected.familyCode) throw Error('家庭已切换，请重新发送')
+    const current = require('./care').current()
+    if (target.id !== current.id || target.stage !== current.stage || target.prefs.scope !== current.prefs.scope ||
+      current.prefs.ai === false || (current.actor !== target.actor && !target.actor.startsWith('local-'))) throw Error('档案或授权已更改')
+    checkPgEnvironment(config)
   }
   return { family, config, selected, subject, checkFamily }
 }

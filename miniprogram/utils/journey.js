@@ -128,6 +128,13 @@ const methods = {
       if (d.key === care.current().key && this.data.sheet === 'care') wx.previewImage({ urls:[path],current:path })
     } catch (_) { media.toast('原件暂时无法打开，请同步后重试') }
   },
+  aiPreference(e) {
+    const field = e.currentTarget.dataset.field
+    const on = Boolean(e.detail.value)
+    if (field === 'ai' && on && !family.isAiEnabled()) return media.toast('家庭尚未开通芽芽')
+    if (field === 'personal' && !care.current().owner) return
+    this.run(() => family.changeCare({ prefs:{ [field]:on, scope:require('./seed').uid() } }))
+  },
   shareSchedule(e) {
     const on = e.detail.value
     if (on) return this.run(() => visits.setSharing(true))

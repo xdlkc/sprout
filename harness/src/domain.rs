@@ -1024,6 +1024,20 @@ pub(crate) fn journal_date(ctx: &Value) -> Result<(FixedOffset, NaiveDate)> {
     Ok((zone, day))
 }
 pub fn analyze(ctx: &Value) -> Result<Value> {
+    if let Some(p) = ctx.get("pregnancy") {
+        let (_, day) = journal_date(ctx)?;
+        let due = p["due"]
+            .as_str()
+            .and_then(date)
+            .ok_or_else(|| Error::bad("Missing due date"))?;
+        let remaining = (due - day).num_days();
+        let gestation = (280 - remaining).max(0);
+        return Ok(
+            json!({"day":day.to_string(), "target":"pregnancy", "weeks":gestation/7,
+            "days":gestation%7, "remaining":remaining.max(0), "measurements":ctx["measurements"],
+            "tasks":ctx["tasks"]}),
+        );
+    }
     if !ctx.is_object() {
         return Err(Error::bad("babyContext must be a JSON object"));
     }

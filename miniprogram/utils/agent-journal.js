@@ -1,4 +1,5 @@
 const store = require('./store')
+const care = require('./care')
 const family = require('./family')
 const { growthReadings } = require('./records')
 const { slots, times } = require('./nutrition')
@@ -28,15 +29,35 @@ const fields = {
 }
 const timestamps = ['day', 'time', 'at']
 function journalTarget() {
-  const b = store.baby()
+  const b = store.target()
+  const c = care.current()
   const day = getApp().globalData.day
   return {
-    family: family.info().familyCode, babyId: b.id, name: b.name,
-    day: validDay(day) && day >= b.birth && day <= dateKey() ? day : dateKey()
+    family:family.info().familyCode, actor:c.actor, stage:c.stage, babyId:b.id, name:b.name,
+    personal:c.owner && c.prefs.personal === true, scope:c.prefs.scope || 'base',
+    history:c.prefs.history !== false, enabled:c.prefs.ai !== false && family.isAiEnabled(),
+    day: validDay(day) && (!b.birth || day >= b.birth) && day <= dateKey() ? day : dateKey()
   }
 }
 function sameBaby(a, b) {
-  return Boolean(a && b && a.babyId === b.babyId && a.family === b.family)
+  return Boolean(a && b && a.babyId === b.babyId && a.family === b.family &&
+    a.actor === b.actor && a.stage === b.stage && a.scope === b.scope && a.personal === b.personal)
+}
+function requestContext(target, question) {
+  if (!target.enabled || !sameBaby(target,journalTarget())) throw Error('授权或档案已变更')
+  const careScope = pick(target,['stage','scope','personal','history'])
+  const context = { familyCode:target.family, careScope, day:target.day }
+  if (target.stage !== 'pregnancy') return { ...babyContext(store.baby(),target.day), ...context }
+  if (/产检|安排|待产|准备|陪诊/.test(question)) {
+    context.tasks = care.rows('task').filter(r => r.audience && !r.done).slice(0,20)
+      .map(r => pick(r,['title','day','time']))
+  }
+  if (target.personal && /体重|血压|血糖|胎动|变化/.test(question)) {
+    context.measurements = care.rows().filter(r => ['weight','pressure','glucose','movement'].includes(r.kind)
+      && r.day >= shift(target.day,-6) && r.day <= target.day)
+      .map(r => pick(r,['kind','day','time','value','high','low','unit'])).slice(-50)
+  }
+  return context
 }
 function babyContext(b, day) {
   const first = shift(day, -6), start = epoch(first), end = epoch(shift(day, 1))
@@ -124,6 +145,7 @@ function journalCard(action, target, now = Date.now()) {
     time = timeKey(f.at)
   }
   return {
+    ...pick(target,['actor','stage','scope','personal','enabled']),
     type, fields: f, day, time, family: target.family, babyId: action.babyId ?? target.babyId,
     title: action.title && action.title !== type ? action.title : ({ meal: '餐食', inventory: '物品', breast: f.way || '亲喂' }[type] || labels[type]),
     detail: details(type, f).filter(Boolean).join(' · '), committed: false
@@ -142,7 +164,9 @@ function replyCards(proposals, target, at, replyId) {
 }
 function commitAction(card) {
   if (!sameBaby(card, journalTarget())) throw Error('宝宝档案已切换，请重新生成记录卡')
+  if (!card.enabled || !journalTarget().enabled) throw Error('芽芽已关闭')
   const { type, fields: f, day, time } = card
+  if (card.stage !== 'baby') throw Error('请切换到宝宝档案')
   if (type === 'inventory') {
     const item = pick(f, fields.inventory)
     if (!item.clothSize && item.clothingSize) item.clothSize = item.clothingSize
@@ -174,4 +198,4 @@ function commitAction(card) {
   })
   return store.saveRecord(record, undefined, { proposalId: card.id, allowUnlinkedFormula: true })
 }
-module.exports = { journalTarget, sameBaby, babyContext, journalCard, replyCards, commitAction }
+module.exports = { requestContext, journalTarget, sameBaby, babyContext, journalCard, replyCards, commitAction }

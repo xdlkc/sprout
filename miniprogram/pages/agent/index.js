@@ -1,4 +1,5 @@
 const agent = require('../../utils/agent')
+const care = require('../../utils/care')
 const workbench = require('../../utils/agent-workbench')
 const sessions = require('../../utils/agent-sessions')
 const markdown = require('../../utils/markdown')
@@ -130,7 +131,7 @@ Page({
     this._session = null
   },
   persist() {
-    if (!this._session || !this._target) return
+    if (!this._session || !this._target || !this._target.enabled || !this._target.history) return
     const { messages, draft, photos } = this.data
     try { sessions.save(this._target, { ...this._session, messages, draft, photos }) }
     catch (_) { this.setData({ chatError: '本机空间不足，对话暂未保存' }) }
@@ -152,9 +153,21 @@ Page({
   },
   refreshTarget() {
     try {
-      const target = agent.journalTarget(), state = store.load(), baby = store.baby(state)
+      const target = agent.journalTarget(), state = store.load(), baby = store.target(state)
       const familyCode = target.family || family.code()
-      const aiEnabled = Boolean(familyCode) && family.isAiEnabled(familyCode)
+      const aiEnabled = Boolean(familyCode) && target.enabled
+      const c = care.current()
+      const options = [...state.babies,...care.pregnancies()]
+      if (this._target?.actor?.startsWith('local-') && family.info().wechatAuth && this._target.family === target.family &&
+          this._target.babyId === target.babyId && this._target.scope === target.scope) {
+        this._target.actor = target.actor
+        if (this._turn) this._turn.target.actor = target.actor
+      }
+      if (this._target && !agent.sameBaby(this._target,target)) {
+        this.cancelVoice()
+        this.stopSpeech()
+        this._ttsFiles.clear()
+      }
       if (!agent.sameBaby(this._target, target)) {
         this.stop()
         this.persist()
@@ -172,11 +185,14 @@ Page({
         familyCode,
         aiEnabled,
         babyName: target.name,
-        babies: state.babies.map((b) => ({ id: b.id, name: b.name })),
-        babyIndex: state.babies.findIndex((b) => b.id === target.babyId),
+        babies: options.map((b) => ({ id: b.id, name: b.name })),
+        babyIndex: options.findIndex((b) => b.id === target.babyId),
         large: state.large,
         contextError: '',
-        ...workbench.context(baby, this.data.scene)
+        pregnant:Boolean(c.pregnancy), keepHistory:target.history,
+        scenarios:c.pregnancy ? workbench.pregnancyScenarios.filter(s => target.personal || ['pack','prepare'].includes(s.id)) : availableScenarios,
+        ...(c.pregnancy ? { ageLabel:care.gestation(c.pregnancy.due).label, summary:[target.personal ? '本人授权测量' : '仅共享安排'],
+          prompts:target.personal ? workbench.scenes.pregnancy : ['产检前还要准备什么？','请核对待产包'] } : workbench.context(baby, this.data.scene))
       })
       return target
     } catch (_) {
@@ -224,7 +240,7 @@ Page({
       media.toast('请先前往「我的」页创建或加入家庭空间')
       return false
     }
-    if (!this.data.aiEnabled) {
+    if (!this.data.aiEnabled || !agent.journalTarget().enabled) {
       this.setData({ scrollTo: 'ai-gate-card' })
       media.toast('当前家庭尚未开启芽芽 AI 助手')
       return false
@@ -236,7 +252,7 @@ Page({
     if (baby && baby.id !== this._target?.babyId) {
       this.cancelVoice()
       this.stopSpeech()
-      store.switchBaby(baby.id)
+      care.select(baby.id)
       this.refreshTarget()
     }
   },
@@ -250,7 +266,7 @@ Page({
     this.persist()
   },
   openHistory() {
-    if (!this._target) return
+    if (!this._target?.history || !this.guardAiAccess()) return
     this.persist()
     this.setData({ sheet: 'history', history: sessions.history(this._target) })
   },
@@ -409,7 +425,7 @@ Page({
         this.setData({ chatError: '未听清说话内容，请靠近麦克风再试一次' })
         return
       }
-      if (action === 'draft') {
+      if (action === 'draft' || target.stage === 'pregnancy' || /[，,、].*(奶|睡|尿布|血压)/.test(text)) {
         const nextDraft = this.data.draft ? this.data.draft + ' ' + text : text
         this.setData({ draft: nextDraft, voiceMode: false, focusDraft: true, inputFocused: true })
         this.persist()
@@ -612,13 +628,14 @@ Page({
   async scenario(e) {
     if (this.data.sending || this.data.picking) return
     if (!this.guardAiAccess()) return
-    const scenario = workbench.scenarios.find((s) => s.id === e.currentTarget.dataset.id)
+    const scenario = (this.data.pregnant ? this.data.scenarios : workbench.scenarios).find((s) => s.id === e.currentTarget.dataset.id)
     if (!scenario) return
     if (scenario.id === 'log') {
       this.cancelVoice()
       this.setData({ voiceMode: false, draft: this.data.draft || scenario.prompt, focusDraft: true, inputFocused: true })
       return
     }
+    if (['pack','prepare'].includes(scenario.id)) return this.submit(scenario.prompt,[],scenario.title)
     if (scenario.id === 'routine') return this.submit(scenario.prompt, [], scenario.title, dateKey())
     const paths = await this.pick(3)
     if (paths?.length) return this.submit(scenario.prompt, paths, scenario.title)
@@ -718,7 +735,7 @@ Page({
       if (!current()) return
       const images = ask.photos.length ? await agent.imagePayload(ask.photos) : []
       if (!current()) return
-      const babyContext = { ...agent.babyContext(store.baby(), target.day), familyCode: target.family }
+      const babyContext = agent.requestContext(target,ask.text)
       const request = agent.startChat({
         sessionId: this._session.remoteId || this._session.id,
         activeBabyId: target.babyId,
@@ -759,14 +776,14 @@ Page({
       })
       turn.abort = request.abort
       const reply = await request.promise
-      if (!current()) return
+      if (!current() || !agent.journalTarget().enabled) return
       this.stopThinkingPulse(turn)
       this.flushPendingText(turn)
       if (typeof reply?.message !== 'string') throw Error('芽芽暂时没能回复，请重试')
       const { actions, notice } = agent.replyCards(reply.proposedActions, target, ask.sentAt || Date.now(), replyId)
       this._session.remoteId = reply.sessionId || this._session.remoteId
       const answered = workbench.models.find((m) => m.provider === reply.provider && m.model === reply.model)
-      const badges = [answered?.label || reply.model || currentModel.label, '已结合宝宝手记']
+      const badges = [answered?.label || reply.model || currentModel.label, target.stage === 'pregnancy' ? '孕期档案' : '已结合宝宝手记']
       if (images.length) badges.push('已识别附图')
       const reasoning = thinking ? (turn.reasoning || (typeof reply.reasoning === 'string' ? reply.reasoning : '')) : ''
       this.setData({

@@ -40,7 +40,10 @@ fn topic_questions(question: &str, actions: &[Value]) -> Option<[&'static str; 2
             &["奶", "睡", "作息", "喂养"],
             &["bottle", "breast", "sleep"],
         ) {
-            ["下一觉前留意哪些犯困信号？", "今天一共喝了多少奶、睡了几觉？"]
+            [
+                "下一觉前留意哪些犯困信号？",
+                "今天一共喝了多少奶、睡了几觉？",
+            ]
         } else if has(&["成长", "里程碑", "第一次"], &["moment"]) {
             ["帮我记下今天最可爱的一刻", "这段小进步还可以补记点啥？"]
         } else {
@@ -121,6 +124,11 @@ pub fn compose(
             }
         }
         snapshot = json!({"analysis":compact(&analysis,6),"recent":extras});
+    }
+    if ctx["pregnancy"].is_object() {
+        snapshot["stage"] = json!(
+            "孕期，尚未确认出生。只根据已提供的日程和测量点整理，不能推断胎儿健康、诊断或给药。不得生成婴儿喂养预测。"
+        );
     }
     let mut layers = json!({"operator":platform.config.operator_prompt,"USER.md":family["userMd"],"MEMORY.md":family["memoryMd"],"skills":platform.index()?,"mcpTemplates":mcp,"babyContext":snapshot});
     crate::secrets::scrub(&mut layers, keys);
