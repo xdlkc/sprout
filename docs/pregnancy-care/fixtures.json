@@ -1,0 +1,158 @@
+{
+  "purpose": "设计验收专用的虚构数据。这里的字段描述界面语义，不能直接导入生产存储。",
+  "timezone": "Asia/Shanghai",
+  "actors": {
+    "owner": {
+      "id": "m1",
+      "family": "f1",
+      "display": "妈妈"
+    },
+    "partner": {
+      "id": "m2",
+      "family": "f1",
+      "display": "爸爸"
+    },
+    "viewer": {
+      "id": "m3",
+      "family": "f1",
+      "display": "长辈",
+      "viewMode": "viewer"
+    },
+    "outsider": {
+      "id": "m4",
+      "family": "f2"
+    }
+  },
+  "pregnancy": {
+    "id": "pregA",
+    "family": "f1",
+    "owner": "m1",
+    "nickname": "小满",
+    "today": "2026-12-23",
+    "due": "2027-01-16",
+    "expected": {
+      "weeks": 36,
+      "days": 4,
+      "daysToDue": 24
+    },
+    "correctDue": {
+      "due": "2027-01-17",
+      "weeks": 36,
+      "days": 3,
+      "daysToDue": 25
+    },
+    "weightKg": [
+      ["2026-12-21", "07:30", 65],
+      ["2026-12-23", "07:30", 65.2]
+    ],
+    "backfill": {
+      "day": "2026-12-22",
+      "at": "07:30",
+      "kg": 65.1,
+      "editedKg": 65.3
+    },
+    "visit": {
+      "id": "v1",
+      "day": "2026-12-23",
+      "at": "14:30",
+      "title": "产科门诊",
+      "companion": "m2",
+      "suggestedFollowUp": "2026-12-30",
+      "confirmedFollowUp": "2026-12-31"
+    },
+    "privateSentinel": "测试用本人备注-橡树71",
+    "voice": "11:05 体重 65.4 公斤，11:10 血压 112/72",
+    "birth": {
+      "today": "2027-01-12",
+      "day": "2027-01-12",
+      "grams": 3280,
+      "expectedAgeDays": 0,
+      "expectedNewRecords": 0
+    }
+  },
+  "care": {
+    "id": "babyA",
+    "family": "f1",
+    "birth": "2027-01-12",
+    "today": "2027-02-12",
+    "ageDays": 31,
+    "comparisonEnd": "11:15",
+    "previousBottlesMl": [
+      ["01:30", 75],
+      ["04:25", 80],
+      ["10:40", 75],
+      ["13:45", 80]
+    ],
+    "events": [
+      ["01:30", "bottleMl", 80],
+      ["01:55", "sleepMin", 136],
+      ["04:23", "breastMin", 14],
+      ["05:00", "diaper", "wet"],
+      ["05:25", "sleepMin", 102],
+      ["07:30", "bottleMl", 90],
+      ["07:58", "diaper", "both"],
+      ["08:10", "sleepMin", 59],
+      ["09:35", "breastMin", 12],
+      ["10:21", "diaper", "wet"],
+      ["10:40", "bottleMl", 80]
+    ],
+    "diaperStock": {
+      "item": "sample-diaper",
+      "linked": true,
+      "remainingBefore": 36
+    },
+    "input": "11:05 瓶喂母乳 80 毫升，11:10 换了湿尿布，11:20 睡了 45 分钟",
+    "proposals": [
+      {
+        "id": "p1",
+        "time": "11:05",
+        "kind": "bottleMl",
+        "value": 80,
+        "editedValue": 85,
+        "selected": true
+      },
+      {
+        "id": "p2",
+        "time": "11:10",
+        "kind": "diaper",
+        "value": "wet",
+        "selected": true
+      },
+      {
+        "id": "p3",
+        "time": "11:20",
+        "kind": "sleepMin",
+        "value": 45,
+        "selected": false
+      }
+    ],
+    "before": {
+      "events": 11,
+      "bottleMl": 250,
+      "breastMin": 26,
+      "diapers": 3,
+      "sleepMin": 297,
+      "stock": 36,
+      "previousMl": 230,
+      "deltaMl": 20
+    },
+    "after": {
+      "events": 13,
+      "bottleMl": 335,
+      "breastMin": 26,
+      "diapers": 4,
+      "sleepMin": 297,
+      "stock": 35,
+      "previousMl": 230,
+      "deltaMl": 105
+    }
+  },
+  "midnight": {
+    "start": "2027-02-11T23:40:00+08:00",
+    "end": "2027-02-12T00:30:00+08:00",
+    "expectedMinutes": [
+      20,
+      30
+    ]
+  }
+}

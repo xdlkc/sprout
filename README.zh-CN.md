@@ -6,6 +6,8 @@
 
 首次检出时，手记保存在本机。可配置单台自托管 Linux 服务器（[`deploy/selfhost/`](./deploy/selfhost)）或腾讯云 CloudBase 环境，通过 PostgreSQL 17 和私有媒体存储同步，并运行 Rust 助手（`anxinya-harness`）。数据库验证调用者身份与家庭成员关系，每个家庭均有一个同时包含大写字母和数字的八位邀请码。
 
+> **设计提案** · [孕期、育儿期与芽芽 AI](./docs/pregnancy-care/README.md) 包含离线交互原型、六张流程图、开发任务和验收用例。下文介绍当前已发布版本。
+
 ## 快速开始
 
 ### 1. 打开手记
