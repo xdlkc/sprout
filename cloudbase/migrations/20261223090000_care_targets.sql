@@ -1,0 +1,160 @@
+-- The legacy snapshot contains only family-readable material. Never merge a
+-- personal projection into it, including on a version conflict or bootstrap.
+BEGIN;
+CREATE TABLE public.anxinya_care (
+  family_code text NOT NULL REFERENCES public.anxinya_families ON DELETE CASCADE,
+  id text NOT NULL CHECK (id ~ '^[a-zA-Z0-9:_-]{1,128}$'),
+  owner_id text NOT NULL,
+  target text NOT NULL,
+  kind text NOT NULL,
+  audience text NOT NULL DEFAULT '',
+  revision bigint NOT NULL,
+  body jsonb NOT NULL,
+  PRIMARY KEY (family_code,id)
+);
+ALTER TABLE public.anxinya_care ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.anxinya_care FORCE ROW LEVEL SECURITY;
+REVOKE ALL ON public.anxinya_care FROM PUBLIC, anon, authenticated, service_role;
+CREATE POLICY care_member ON public.anxinya_care FOR ALL
+USING (auth.role()='authenticated' AND EXISTS (
+  SELECT FROM public.anxinya_members m WHERE m.family_code=anxinya_care.family_code AND m.openid=auth.uid()
+  AND (m.member_id=owner_id OR audience IN ('all',m.member_id))))
+WITH CHECK (auth.role()='authenticated' AND EXISTS (
+  SELECT FROM public.anxinya_members m WHERE m.family_code=anxinya_care.family_code AND m.openid=auth.uid()
+  AND (m.member_id=owner_id OR (kind IN ('task','pack','handoff') AND audience IN ('all',m.member_id)))));
+
+-- Keep all previously deployed onboarding, invitation, media and CAS checks.
+-- Relax only the minimum baby count for journals with a pregnancy resource.
+DO $$
+DECLARE src text := pg_get_functiondef('public.anxinya_rpc(jsonb)'::regprocedure);
+BEGIN
+  IF position('OR jsonb_array_length(v_snapshot->''babies'') = 0' in src)=0 THEN
+    RAISE EXCEPTION 'unexpected journal RPC version';
+  END IF;
+  src := replace(src, 'public.anxinya_rpc(', 'anxinya_agent_private.journal_v1(');
+  src := replace(src, 'OR jsonb_array_length(v_snapshot->''babies'') = 0',
+    'OR (jsonb_array_length(v_snapshot->''babies'') = 0 AND coalesce(jsonb_array_length(v_snapshot->''resources''),0)=0)');
+  EXECUTE src;
+END $$;
+REVOKE ALL ON FUNCTION anxinya_agent_private.journal_v1(jsonb) FROM PUBLIC, anon, authenticated, service_role;
+
+CREATE FUNCTION anxinya_agent_private.apply_care(code text, actor text, snap jsonb, ops jsonb)
+RETURNS void LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
+DECLARE
+  op jsonb; prior public.anxinya_care%ROWTYPE; subject public.anxinya_care%ROWTYPE;
+  typ text; dest text; who text; scope text; ver bigint; child jsonb; member text;
+BEGIN
+  FOR op IN SELECT value FROM jsonb_array_elements(ops) ORDER BY (value->>'kind'='pregnancy') DESC LOOP
+    typ := op->>'kind'; dest := op->>'target';
+    SELECT * INTO prior FROM public.anxinya_care r WHERE r.family_code=code AND r.id=op->>'id' FOR UPDATE;
+    IF prior.id IS NOT NULL AND (prior.kind<>typ OR prior.target<>dest OR
+      (prior.owner_id<>actor AND (typ NOT IN ('task','pack','handoff') OR prior.audience NOT IN ('all',actor)))) THEN
+      RAISE insufficient_privilege;
+    END IF;
+    IF coalesce(op->>'stamp','')='' OR typ NOT IN ('pregnancy','task','appointment','handoff','draft','pack','visit',
+      'note','weight','pressure','glucose','movement','contraction','mood','water','timer','recovery','question') THEN
+      RAISE insufficient_privilege;
+    END IF;
+    IF prior.body->>'stamp'=op->>'stamp' THEN CONTINUE; END IF;
+    IF prior.id IS NULL AND coalesce((op->>'rev')::bigint,0)<>0 THEN RAISE insufficient_privilege; END IF;
+    ver := coalesce(prior.revision,0);
+    IF coalesce((op->>'rev')::bigint,0)<>ver OR coalesce((prior.body->>'deleted')::boolean,false) THEN
+      RAISE EXCEPTION USING ERRCODE='P4001', MESSAGE=op->>'id';
+    END IF;
+    who := coalesce(prior.owner_id,actor);
+    scope := CASE WHEN typ IN ('pregnancy','task','pack','handoff','appointment') THEN coalesce(op->>'audience','') ELSE '' END;
+    IF prior.owner_id<>actor AND typ IN ('task','pack') THEN
+      op := prior.body || jsonb_build_object('done', (op->>'done')::boolean, 'stamp',op->>'stamp','updated',op->'updated');
+      scope := prior.audience;
+    END IF;
+    FOREACH member IN ARRAY ARRAY[scope,coalesce(op->>'assignee','')] LOOP
+      IF member NOT IN ('','all') AND NOT EXISTS (SELECT FROM public.anxinya_members m WHERE m.family_code=code AND m.member_id=member)
+      THEN RAISE insufficient_privilege; END IF;
+    END LOOP;
+    SELECT value INTO child FROM jsonb_array_elements(snap->'babies') WHERE value->>'id'=dest;
+    SELECT * INTO subject FROM public.anxinya_care r WHERE r.family_code=code AND r.id=dest AND r.kind='pregnancy';
+    IF typ='pregnancy' THEN
+      IF dest IS DISTINCT FROM op->>'id' OR NOT EXISTS(SELECT FROM jsonb_array_elements(snap->'resources') WHERE value->>'id'=dest)
+        OR scope<>'all' OR op ? 'deleted' OR op->>'status' NOT IN ('active','archived')
+        OR (prior.body->>'status'='archived' AND (prior.body->>'babyId' IS DISTINCT FROM op->>'babyId' OR op->>'status'<>'archived'))
+      THEN RAISE insufficient_privilege; END IF;
+      IF op->>'status'='archived' AND NOT EXISTS(SELECT FROM jsonb_array_elements(snap->'babies')
+        WHERE value->>'id'=op->>'babyId' AND value->>'pregnancyId'=dest AND value->>'birth' <= (now() AT TIME ZONE 'Asia/Shanghai')::date::text)
+      THEN RAISE insufficient_privilege; END IF;
+    ELSIF child IS NULL AND (subject.id IS NULL OR (typ NOT IN ('task','pack') AND subject.owner_id<>actor)) THEN
+      RAISE insufficient_privilege;
+    ELSIF child IS NOT NULL AND typ IN ('appointment','visit','question','movement','contraction') THEN
+      RAISE insufficient_privilege;
+    END IF;
+    IF typ='appointment' THEN
+      op := jsonb_build_object('id',op->'id','kind',typ,'target',dest,'day',op->'day','time',op->'time',
+        'place',op->'place','assignee',op->'assignee','stamp',op->'stamp','updated',op->'updated','deleted',coalesce(op->'deleted','false'));
+    END IF;
+    op := op || jsonb_build_object('owner',who,'audience',scope,'rev',ver+1);
+    INSERT INTO public.anxinya_care VALUES(code,op->>'id',who,dest,typ,scope,ver+1,op)
+    ON CONFLICT (family_code,id) DO UPDATE SET audience=excluded.audience,revision=excluded.revision,body=excluded.body;
+  END LOOP;
+END $$;
+REVOKE ALL ON FUNCTION anxinya_agent_private.apply_care(text,text,jsonb,jsonb) FROM PUBLIC, anon, authenticated, service_role;
+
+CREATE OR REPLACE FUNCTION public.anxinya_rpc(payload jsonb DEFAULT '{}'::jsonb)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp AS $$
+DECLARE
+  req jsonb := payload; act text := payload->>'action'; code text := public.anxinya_valid_code(payload->>'familyCode');
+  reply jsonb; actor text; snap jsonb := payload->'snapshot'; old_snap jsonb; resources jsonb; conflict_id text;
+  enabled boolean := coalesce(payload->>'careVersion'='1',false) AND coalesce(auth.role()='authenticated',false)
+    AND coalesce(auth.uid(),'') NOT IN ('','anon');
+BEGIN
+  IF act IN ('saveFamilySnapshot','getFamilyState') AND auth.role()='authenticated' AND
+    NOT EXISTS (SELECT FROM public.anxinya_members m WHERE m.family_code=code AND m.openid=auth.uid()) THEN
+    RAISE insufficient_privilege;
+  END IF;
+  IF act='saveFamilySnapshot' AND snap IS NOT NULL THEN
+    SELECT f.snapshot INTO old_snap FROM public.anxinya_families f WHERE f.family_code=code FOR UPDATE;
+    IF old_snap ? 'resources' AND (NOT enabled OR NOT snap ? 'resources') THEN
+      snap := snap || jsonb_build_object('resources',old_snap->'resources');
+      req := jsonb_set(req,'{snapshot}',snap);
+    END IF;
+    IF EXISTS (SELECT FROM jsonb_array_elements(old_snap->'resources') old
+      WHERE NOT EXISTS (SELECT FROM jsonb_array_elements(snap->'resources') r WHERE r->>'id'=old->>'id'))
+    THEN RAISE insufficient_privilege; END IF;
+  END IF;
+  IF act IN ('saveFamilySnapshot','createFamily') AND snap ? 'resources' THEN
+    IF NOT public.anxinya_validate_media(code,jsonb_build_object('babies',snap->'resources')) THEN RAISE insufficient_privilege; END IF;
+  END IF;
+  BEGIN
+    reply := anxinya_agent_private.journal_v1(req);
+    IF reply ? 'error' OR coalesce((reply->>'conflict')::boolean,false) OR NOT enabled OR reply->>'activeFamilyCode' IS NULL THEN
+      RETURN reply;
+    END IF;
+    code := reply->>'activeFamilyCode';
+    actor := reply#>>'{member,id}';
+    IF NOT EXISTS (SELECT FROM public.anxinya_members m WHERE m.family_code=code AND m.openid=auth.uid() AND m.member_id=actor)
+    THEN RAISE insufficient_privilege; END IF;
+    IF act IN ('saveFamilySnapshot','createFamily') THEN
+      PERFORM anxinya_agent_private.apply_care(code,actor,reply->'snapshot',payload->'careOps');
+    END IF;
+  EXCEPTION WHEN SQLSTATE 'P4001' THEN
+    GET STACKED DIAGNOSTICS conflict_id=MESSAGE_TEXT;
+    reply := public.anxinya_build_result(code,auth.uid()) || jsonb_build_object('careConflict',conflict_id);
+  END;
+  resources := reply#>'{snapshot,resources}';
+  IF resources IS NOT NULL THEN
+    reply := jsonb_set(reply,'{mediaFiles}',coalesce(reply->'mediaFiles','[]') ||
+      public.anxinya_extract_media(code,jsonb_build_object('babies',resources)));
+  END IF;
+  RETURN reply || jsonb_build_object('care',coalesce((SELECT jsonb_agg(r.body) FROM public.anxinya_care r
+    WHERE r.family_code=code AND (r.owner_id=actor OR r.audience IN ('all',actor))), '[]'));
+EXCEPTION WHEN insufficient_privilege OR unique_violation THEN
+  PERFORM set_config('response.status','403',true);
+  RETURN '{"error":{"code":"FAMILY_FORBIDDEN","message":"无权访问该档案"}}'::jsonb;
+END $$;
+DO $$
+BEGIN
+  IF EXISTS (SELECT FROM pg_roles WHERE rolname='anxinya_owner') THEN
+    ALTER TABLE public.anxinya_care OWNER TO anxinya_owner;
+    ALTER FUNCTION anxinya_agent_private.apply_care(text,text,jsonb,jsonb) OWNER TO anxinya_owner;
+    ALTER FUNCTION anxinya_agent_private.journal_v1(jsonb) OWNER TO anxinya_owner;
+  END IF;
+END $$;
+COMMIT;

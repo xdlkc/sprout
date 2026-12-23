@@ -72,7 +72,7 @@ function entries(snapshot = {}) {
   for (const [key, rev] of Object.entries(revisions)) {
     if (rev.deleted) out.set(key, { updatedAt: rev.updatedAt, deleted: true })
   }
-  for (const b of snapshot.babies || []) {
+  for (const b of [...(snapshot.babies || []), ...(snapshot.resources || [])]) {
     if (!safeKey(b.id)) throw Error('宝宝标识无效')
     function add(kind, id, value, updatedAt = 0) {
       if (!safeKey(id)) throw Error('手记标识无效')
@@ -166,7 +166,9 @@ function snapshotOf(rows) {
     const used = usedStock(b.records)
     for (const i of b.items) i.remaining = cents(i.remaining - (used.get(i.id) || 0))
   }
-  return { version: 1, babies: Array.from(babies.values()), revisions, clock }
+  const all = Array.from(babies.values())
+  const resources = all.filter(b => b.resource === true)
+  return { version: 1, babies: all.filter(b => !b.resource), ...(resources.length ? { resources } : {}), revisions, clock }
 }
 function stamp(before, after, by) {
   const old = entries(before),

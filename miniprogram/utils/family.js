@@ -1,6 +1,7 @@
 const storage = require('./storage')
 const cloud = require('./cloud')
 const ws = require('./workspace')
+const ledger = require('./care-state')
 const { uid, initial, profile } = require('./seed')
 const SETTINGS = 'anxinya.family.settings.v1'
 let settings,
@@ -173,9 +174,24 @@ function active() {
   const memberId = local && space.localMember ? space.localMember : dir.identity
   return { code, space, memberId, local, me: withNormalizedMember(space.profiles[memberId]) }
 }
+function careState() {
+  const { space, me } = active()
+  return ledger.read(space, me.id)
+}
+function changeCare(changes, mutate) {
+  const { code, space, me } = active()
+  if (space.linked && !isWechatOpenid(dir.identity)) throw Error('请先通过微信确认本人身份')
+  const care = ledger.change(space, me.id, changes)
+  const next = clone(space.snapshot)
+  if (mutate) mutate(next)
+  const snapshot = mutate ? ws.stamp(space.snapshot, next, me.nickname) : space.snapshot
+  const dirty = Boolean(space.dirty || mutate || changes.edits?.length)
+  write(code, { ...space, care, snapshot, dirty, pristine: false, generation: space.generation + 1 })
+  if (dirty) schedule()
+}
 function load() {
   const { space, me } = active()
-  return { ...space.snapshot, active: space.activeBaby, large: me.prefs.large, viewMode: normalizeViewMode(me) }
+  return { ...space.snapshot, active: ledger.read(space, me.id).id, large: me.prefs.large, viewMode: normalizeViewMode(me) }
 }
 // Only fixed messages and codes leave this boundary; transport errors can contain credentials.
 function classifySyncError(err) {
@@ -258,7 +274,8 @@ function commit(before, after) {
     snapshot,
     files: referencedFiles(snapshot, space.files),
     mediaUrls: referencedFiles(snapshot, space.mediaUrls),
-    activeBaby: after.active,
+    activeBaby: after.babies.some(b => b.id === after.active) ? after.active : space.activeBaby,
+    ...(space.care ? { care: ledger.change(space, me.id, { target: after.active }) } : {}),
     dirty: true,
     pristine: false,
     generation: space.generation + 1
@@ -362,6 +379,7 @@ function accept(reply, localCode, sent, acknowledged) {
       : Boolean(space.joinLocked)
   const cloudEnv = cloud.defaultEnv()
   write(code, {
+    ...ledger.receive(space, reply, sent, mine?.id),
     files: referencedFiles(snapshot, { ...space.files, ...sent?.files }),
     mediaUrls: keptMediaUrls,
     ...(typeof aiEnabled === 'boolean' ? { aiEnabled } : {}),
@@ -372,10 +390,10 @@ function accept(reply, localCode, sent, acknowledged) {
     generation: space.generation || 1,
     linked: true,
     pristine: false,
-    dirty: Boolean(space.dirty && (!sent || sent.incomplete || sent.generation !== space.generation)),
+    dirty: Boolean(space.dirty && (!sent || sent.incomplete || reply.careConflict || sent.generation !== space.generation)),
     activeBaby: snapshot.babies.some((b) => b.id === space.activeBaby)
       ? space.activeBaby
-      : snapshot.babies[0].id,
+      : snapshot.babies[0]?.id || '',
     creationId: space.creationId || '',
     profiles: { ...space.profiles, [id]: member },
     members: reply.members
@@ -401,7 +419,7 @@ function samePrefs(a, b) {
   )
 }
 function visitMedia(snapshot, visit) {
-  for (const b of snapshot.babies) {
+  for (const b of [...snapshot.babies, ...(snapshot.resources || [])]) {
     for (const r of b.records) {
       if (r.photo) visit(r, 'photo')
       if (r.audio) visit(r, 'audio')
@@ -590,9 +608,11 @@ async function synchronize() {
       reply = await memberCall('createFamily', {
         familyCode: code,
         creationId: s.creationId,
+        ...(s.care ? { careOps: ledger.outgoing(s, me.id).filter(r => r.kind === 'pregnancy') } : {}),
         member: me,
         ...(s.joinLocked ? { joinLocked: true } : {}),
         snapshot: {
+          ...(s.snapshot.resources?.length ? { resources: s.snapshot.resources.map(({ id, name }) => ({ id, name, resource: true })) } : {}),
           babies: s.snapshot.babies.map(({ id, name, birth, gest, sex, stage, delivery }) => ({
             id,
             name,
@@ -626,14 +646,15 @@ async function synchronize() {
     }
     let sent = null
     if (s.dirty) {
-      sent = { generation: s.generation, ...(await cloud.uploadMedia(target, s.snapshot, boot.openid, s.files)) }
+      sent = { generation: s.generation, careOps: ledger.outgoing(s, s.profiles[dir.identity].id), ...(await cloud.uploadMedia(target, s.snapshot, boot.openid, s.files)) }
     }
     if (ctx !== context()) return false
     reply = await memberCall('syncFamily', {
       familyCode: target,
-      ...(sent ? { snapshot: sent.snapshot } : {})
+      ...(sent ? { snapshot: sent.snapshot, ...(sent.careOps.length ? { careOps: sent.careOps } : {}) } : {})
     })
     if (ctx !== context()) return false
+    if (sent?.careOps.length && !Array.isArray(reply.care)) throw Error('云端尚未支持孕期同步')
     accept(reply, target, sent, acknowledged)
   }
   return true
@@ -877,6 +898,8 @@ module.exports = {
     return isWechatOpenid(dir.identity) ? dir.identity : ''
   },
   commit,
+  careState,
+  changeCare,
   addLocalMember,
   selectLocalMember,
   createFamily,

@@ -11,10 +11,15 @@ const load = () => family.load()
 function baby(s = load()) {
   return s.babies.find((b) => b.id === s.active)
 }
+function target(s = load()) {
+  const b = baby(s) || s.resources?.find(r => r.id === s.active)
+  if (!b) throw Error('请重新选择档案')
+  return b
+}
 function transact(update) {
   const before = load()
   const next = JSON.parse(JSON.stringify(before))
-  const result = update(baby(next), next)
+  const result = update(target(next), next)
   family.commit(before, next)
   return result
 }
@@ -131,7 +136,8 @@ function formulaStock(b, r, old, allowUnlinkedFormula = false) {
   }
 }
 function saveRecord(d, id, { proposalId, allowUnlinkedFormula = false } = {}) {
-  const current = baby()
+  const current = target()
+  if (current.resource && d.type !== 'moment') throw Error('请先选择已出生的宝宝')
   if (proposalId && current.records.some((r) => r.id === proposalId)) return proposalId
   const old = id ? find(current.records, id) : null
   return media.commitMedia(records.prepare(current, d, old), old, (row) => transact((b) => {
@@ -268,6 +274,7 @@ function timer(type, action, d = {}, now = Date.now()) {
   if (type === 'breast' && action === 'switch' && d.side && baby().timers.breast?.side === d.side)
     return null
   return transact((b) => {
+    if (b.resource) throw Error('请选择已出生的宝宝')
     if (!['breast', 'sleep'].includes(type)) throw Error('未知计时项目')
     const t = b.timers[type]
     if (t && type === 'breast' && d.way && d.way !== (t.way || '亲喂'))
@@ -374,6 +381,7 @@ function checkVaccine(id, date, forceDate = false) {
 module.exports = {
   load,
   baby,
+  target,
   isOnboardingBaby,
   isOnboarding,
   transact,

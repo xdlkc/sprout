@@ -642,10 +642,12 @@ async function pgRpc(action, payload = {}, openid) {
       payload: {
         ...payload,
         action,
+        careVersion: 1,
         clientToken: clientToken()
       }
     }
-  }, openid)
+  }, openid, undefined, httpRequest, Boolean(payload.careOps?.length))
+  if (res.statusCode === 403) throw Object.assign(Error('无权访问该家庭或档案'), { reason:'FAMILY_FORBIDDEN' })
   if (res.statusCode < 200 || res.statusCode >= 300 || !res.data || typeof res.data !== 'object') {
     throw Error('云服务暂未连接')
   }
@@ -688,7 +690,7 @@ async function callPg(action, data = {}, openid) {
   }
 
   if (action === 'createFamily') {
-    const snapshot = ws.merge({}, data.snapshot && data.snapshot.babies?.length ? data.snapshot : defaultSnapshot())
+    const snapshot = ws.merge({}, (data.snapshot?.babies?.length || data.snapshot?.resources?.length) ? data.snapshot : defaultSnapshot())
     const created = await pgRpc('createFamily', { ...data, snapshot }, openid)
     return withMediaUrls(created)
   }
@@ -704,6 +706,7 @@ async function callPg(action, data = {}, openid) {
       const saved = await pgRpc('saveFamilySnapshot', {
         familyCode: data.familyCode,
         expectedRevision: state.revision,
+        ...(data.careOps?.length ? { careOps: data.careOps } : {}),
         snapshot: merged
       }, openid)
       if (!saved.conflict) return withMediaUrls(saved)
@@ -803,7 +806,7 @@ async function uploadMedia(code, snapshot, openid, localFiles) {
     }
     return uploaded.get(path)
   }
-  for (const b of copy.babies) {
+  for (const b of [...copy.babies, ...(copy.resources || [])]) {
     const ready = []
     for (const r of b.records) {
       if (r.photo) r.photo = await upload(r.photo)

@@ -1110,7 +1110,11 @@ pub async fn rdb_anxinya_rpc(
         }
     }
 
-    Ok(Json(sh.journal_rpc(&claims, payload).await?))
+    let result = sh.journal_rpc(&claims, payload).await?;
+    if result["error"]["code"] == "FAMILY_FORBIDDEN" {
+        return Err(Error::forbidden());
+    }
+    Ok(Json(result))
 }
 
 pub async fn storage_upload(
