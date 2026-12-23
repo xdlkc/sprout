@@ -352,31 +352,6 @@ function trends(b, day, rows, span, metric, bodyRows = []) {
     average: known.length ? Math.round(known.reduce((s, d) => s + d.value, 0) / known.length) : '—'
   }
 }
-function search(query, rows, limit = 30) {
-  const recent = new Map()
-  for (const r of rows.slice().sort((a, b) => b.at - a.at)) {
-    for (const f of r.items || []) if (!recent.has(f.name)) recent.set(f.name, f)
-  }
-  const q = query.trim().toLowerCase()
-  const options = new Set([...recent.keys(), ...names])
-  const matches = [...options].filter(
-    (n) => !q || n.toLowerCase().includes(q) || catalog.getFood(n)?.keywords.includes(q)
-  )
-  if (q) matches.sort((a, b) => Number(b === q) - Number(a === q))
-  return {
-    count: matches.length,
-    results: matches.slice(0, limit).map((name) => {
-      const prior = recent.get(name)
-      const rate = prior?.rate ?? foods.get(name)?.[2]
-      return {
-        name,
-        recent: !!prior,
-        desc: present(rate) ? rate + ' 千卡 / 100 ' + (prior?.unit || '克') : '手动填写',
-        prior: prior || null
-      }
-    })
-  }
-}
 module.exports = {
   personalWater,
   foods,
@@ -398,7 +373,6 @@ module.exports = {
   display,
   summary,
   trends,
-  search,
   rounded,
   present
 }

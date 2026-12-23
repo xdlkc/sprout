@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Browse an illustrated offline food library, add multiple foods in one visit, review portions and reuse recent servings.
+- Save personal food templates with optional photos and calories, scoped to the current family, member and profile on this device. Editing or deleting a template keeps existing meals intact.
+
+### Changed
+
+- Show common foods in the meal editor and use the same food images for matching entries in the personal diary and shared meal picker. Keep template photos private.
+
 ## [1.5.20] - 2026-12-24
 
 ### Changed

@@ -1,0 +1,3 @@
+<view class="food-picture {{item.art.personal ? 'food-personal' : ''}}" aria-hidden="true">
+  <image mode="{{item.art.style ? 'scaleToFill' : 'aspectFill'}}" src="{{item.art.src}}" style="{{item.art.style}}"/>
+</view>

@@ -226,7 +226,10 @@
               class="food-tile {{selectedFoods[':' + item.name] ? 'selected' : ''}}"
               aria-role="checkbox" aria-checked="{{!!selectedFoods[':' + item.name]}}"
               aria-label="{{item.name}}{{item.caution ? '，' + item.caution : ''}}{{item.allergen ? '，敏源' : ''}}">
-              <image class="food-art" src="{{foodIcons[item.art]}}" mode="aspectFit" />
+              <view wx:if="{{item.picture}}" class="food-art food-picture">
+                <image src="{{item.picture.src}}" style="{{item.picture.style}}"/>
+              </view>
+              <image wx:else class="food-art" src="{{foodIcons[item.art]}}" mode="aspectFit" />
               <text class="food-name">{{item.name}}</text>
               <view wx:if="{{item.caution || item.tag || item.allergen}}" class="food-badges">
                 <text wx:if="{{item.caution}}" class="food-badge caution">{{item.caution}}</text>

@@ -1,4 +1,5 @@
 const model = require('./wellness')
+const library = require('./food-book')
 const care = require('./care')
 const family = require('./family')
 const store = require('./store')
@@ -26,7 +27,13 @@ const diary = {
   wellTrend: {},
   wellSummary: {}
 }
+const emptyBook = {
+  wellGroup: '常用', bookEntry: {}, bookDirty: false, bookShortcuts: [], portionArt: {}, bookTop: 0,
+  wellSearch: {}, wellQuery: '', portionBrowse: false
+}
 const editor = {
+  ...emptyBook,
+  bookGroups: library.groups,
   activities: model.activities.map((a) => a[0]),
   durations: [10, 20, 30, 45],
   mealNames: ['早餐', '午餐', '晚餐', '加餐'],
@@ -35,11 +42,9 @@ const editor = {
   well: {},
   portion: {},
   wellParts: [],
-  wellQuery: '',
   wellStep: '',
   wellPhoto: '',
   wellVoice: '',
-  wellSearch: {},
   wellInfo: '',
   wellPreview: {},
   wellBusy: ''
@@ -76,7 +81,11 @@ function view(b, day) {
       steps: display(daily.steps)
     },
     wellTrend: trend,
-    wellRows: list.map((r) => model.display(r, b))
+    wellRows: list.map((r) => {
+      const row = model.display(r, b)
+      if (!row.photo && r.items?.length) row.picture = library.artwork(r.items[0].name) || null
+      return row
+    })
   }
 }
 function cancel() {
@@ -98,12 +107,11 @@ function closed() {
       portion: {},
       wellBusy: '',
       wellVoice: '',
-      wellSearch: {},
+      ...emptyBook,
       wellPhoto: '',
       wellParts: [],
       wellPreview: {},
       wellInfo: '',
-      wellQuery: '',
       wellStep: ''
     })
 }
@@ -115,10 +123,39 @@ function live(page, op) {
     return false
   }
 }
-function preview(d) {
+function loadBook(page, d, personal) {
+  const book = library.index(model.personal(), personal || library.read(d))
+  page._wellOp.book = book
+  return library.search(book, '', '常用', 4).results
+}
+function selection(search, parts) {
+  return { ...search, results: search.results.map((item) => {
+    // Older meals can have repeated names. Edit and remove the first matching serving.
+    const f = parts.find((part) => part.name === item.name)
+    return { ...item, selected: f ? { quantity: f.quantity, energy: f.energy } : null }
+  }) }
+}
+function browse(page, group = '常用', query = '', start = 0, offset = 0) {
+  const op = page._wellOp
+  if (!live(page, op)) return
+  // scroll-top must change even when the list was scrolled by hand.
+  if (!offset && op.scroll) page.setData({ bookTop: op.scroll })
+  op.scroll = offset
+  const wellSearch = selection(library.search(op.book, query, group, 24, start), page.data.wellParts)
+  page.setData({
+    wellStep: 'search', sheetTitle: '选择食物', wellGroup: group, wellQuery: query, wellSearch,
+    bookGroupId: 'book-group-' + library.groups.indexOf(group),
+    wellInfo: '', bookTop: offset, bookEntry: {}, bookDirty: false
+  })
+}
+function backToMeal(page) {
+  page.setData({ sheetTitle: '记饮食', wellStep: '', wellInfo: '', portion: {}, bookEntry: {}, bookDirty: false })
+}
+function preview(d, book) {
   const wellParts = d.items.map((f, index) => ({
     index,
     name: f.name,
+    art: library.picture(f.name, book?.mine.get(f.name)?.photo),
     quantity: model.amountText(f),
     energy: display(model.kcal(f)),
     origin: f.origin
@@ -145,16 +182,19 @@ function preview(d) {
 function update(page, patch, extra = {}) {
   if (page._wellOp) page._wellOp.version++
   const well = { ...page.data.well, ...patch }
-  page.setData({ well, changed: true, wellInfo: '', ...preview(well), ...extra })
+  const next = preview(well, page._wellOp?.book)
+  if (page.data.wellStep === 'search') next.wellSearch = selection(page.data.wellSearch, next.wellParts)
+  page.setData({ well, changed: true, wellInfo: '', ...next, ...extra })
 }
-function portionView(f, index) {
+function portionView(f, index, own) {
   const [unit, weight] = model.size(f.name)
-  const base = f.initial || weight
+  const base = f.initial || (own?.unit === f.unit && own.amount) || weight
   let energy = null
   try {
     energy = model.kcal(model.item(f))
   } catch (_) {}
   return {
+    sheetTitle: '调整份量',
     portion: f,
     portionIndex: index,
     portionBase: base,
@@ -172,7 +212,18 @@ function start(page, row) {
   const op = { key: d.key, version: 0 }
   page._wellOp = op
   const title = d.category === 'steps' ? '当天步数' : d.category === 'sport' ? '记运动' : '记饮食'
+  let bookShortcuts = [], error = ''
+  if (d.category === 'food') {
+    try {
+      bookShortcuts = loadBook(page, d)
+    } catch (_) {
+      bookShortcuts = loadBook(page, d, [])
+      error = '我的食物暂时无法读取，仍可使用内置食物库。'
+    }
+  }
   page.showSheet('wellness', title, {
+    ...emptyBook,
+    bookShortcuts,
     well: d,
     wellWhen: false,
     wellExtra: Boolean(d.text || (d.name && d.category === 'food') || d.kg),
@@ -180,11 +231,11 @@ function start(page, row) {
     wellReviewed: false,
     wellStep: '',
     wellPhoto: d.photo && !d.photo.startsWith('cloud://') ? d.photo : '',
-    wellInfo: '',
+    wellInfo: error,
     wellBusy: '',
     wellVoice: '',
     changed: false,
-    ...preview(d)
+    ...preview(d, op.book)
   })
 }
 function allowedAI(page, op) {
@@ -224,7 +275,8 @@ function applySuggestion(page, mode, fields) {
     const added = fields.items.map((f) => parseFood(f, mode))
     if (mode === 'label') {
       const value = { ...added[0], amount: '' }
-      page.setData({ ...portionView(value, -1), wellInfo: '核对每 100 克或毫升热量，填入实际吃下的量。' })
+      page._wellOp.fromList = false
+      page.setData({ ...portionView(value, -1), portionBrowse: false, portionArt: library.picture(value.name), wellInfo: '核对每 100 克或毫升热量，填入实际吃下的量。' })
       return
     }
     // Keep manual additions; re-running recognition replaces prior suggestions only.
@@ -299,38 +351,63 @@ const methods = {
     if (field === 'steps') patch.fromWechat = false
     update(this, patch)
   },
-  wellFind() {
-    this.setData({
-      wellStep: 'search',
-      wellQuery: '',
-      wellInfo: '',
-      wellSearch: model.search('', model.personal())
-    })
+  wellFind(e) {
+    if (this.data.wellBusy || !this._wellOp?.book) return
+    const { wellQuery, wellSearch, wellGroup } = this.data
+    if (e?.currentTarget.dataset.resume && wellSearch.results)
+      return browse(this, wellGroup, wellQuery, wellSearch.start, this._wellOp.scroll)
+    browse(this, e?.currentTarget.dataset.group || '常用')
   },
   wellSearchInput(e) {
-    const wellQuery = e.detail.value
-    this.setData({ wellQuery, wellSearch: model.search(wellQuery, model.personal()) })
+    browse(this, this.data.wellGroup, e.detail.value || '')
   },
-  wellMore() {
-    this.setData({
-      wellSearch: model.search(this.data.wellQuery, model.personal(), this.data.wellSearch.results.length + 40)
-    })
+  wellScroll(e) {
+    if (this._wellOp) this._wellOp.scroll = e.detail.scrollTop
+  },
+  wellMore(e) {
+    const { wellGroup, wellQuery, wellSearch } = this.data
+    browse(this, wellGroup, wellQuery, Math.max(0, wellSearch.start + Number(input(e).delta)))
+  },
+  wellPickFood(e) {
+    const op = this._wellOp
+    if (!live(this, op) || this.data.wellBusy) return
+    const { name } = input(e)
+    const items = this.data.well.items.slice()
+    const selected = items.findIndex((f) => f.name === name)
+    try {
+      if (selected >= 0) items.splice(selected, 1)
+      else {
+        if (items.length >= 50) throw Error('每笔最多 50 项食物')
+        const f = library.entry(op.book, name)
+        if (!model.present(f.amount) && !model.present(f.fixed)) return this.wellPortion(e)
+        items.push(model.item(f))
+      }
+      update(this, { items })
+      media.tactile()
+    } catch (err) {
+      this.setData({ wellInfo: err.message })
+    }
   },
   wellPortion(e) {
-    const { index, find, custom } = input(e)
-    let f,
-      at = -1
+    const op = this._wellOp
+    if (!live(this, op) || this.data.wellBusy) return
+    const { index, find, custom, name } = input(e)
+    let f, at = -1
+    op.fromList = this.data.wellStep === 'search'
     if (custom) f = model.food(this.data.wellQuery.trim())
-    else if (find) {
-      const { name, prior } = this.data.wellSearch.results[index]
-      f = prior
-        ? { ...prior, origin: '', initial: '' }
-        : model.food(name, model.foods.has(name) ? model.size(name)[1] : '')
+    else if (find || name) {
+      const target = name || this.data.wellSearch.results[index].name
+      at = this.data.well.items.findIndex((row) => row.name === target)
+      f = at < 0 ? library.entry(op.book, target) : { ...this.data.well.items[at] }
     } else {
       at = Number(index)
       f = { ...this.data.well.items[at] }
     }
-    this.setData(portionView(f, at))
+    const own = op.book.mine.get(f.name)
+    this.setData({
+      ...portionView(f, at, own),
+      portionBrowse: op.fromList, portionArt: library.picture(f.name, own?.photo)
+    })
   },
   wellPortionField(e) {
     const { field, value, ratio } = input(e),
@@ -351,7 +428,11 @@ const methods = {
       f.origin = '手填'
     }
     if (field !== 'fixed' && field !== 'name') f.fixed = ''
-    this.setData({ ...portionView(f, index), portionDetails: this.data.portionDetails || !f.ref })
+    this.setData({
+      ...portionView(f, index, this._wellOp.book.mine.get(f.name)),
+      ...(field === 'name' ? { portionArt: library.picture(f.name) } : {}),
+      portionDetails: this.data.portionDetails || !f.ref
+    })
   },
   wellApply(e) {
     const items = this.data.well.items.slice(),
@@ -361,18 +442,90 @@ const methods = {
       else {
         const f = model.item(this.data.portion)
         f.origin = f.origin === '芽芽估算' ? '已核对' : f.origin
+        if (i < 0 && items.length >= 50) throw Error('每笔最多 50 项食物')
         if (i < 0) items.push(f)
         else items[i] = f
       }
-      update(this, { items }, { wellStep: '', portion: {} })
+      if (input(e).more && this._wellOp.fromList) {
+        update(this, { items }, { portion: {} })
+        this.wellBack()
+      } else update(this, { items }, { sheetTitle: '记饮食', wellStep: '', portion: {} })
     } catch (err) {
       this.setData({ wellInfo: err.message })
     }
   },
+  wellNewFood(e) {
+    const op = this._wellOp
+    if (!live(this, op) || this.data.wellBusy) return
+    const { name } = input(e)
+    const current = op.book.mine.get(name)
+    op.fromList = this.data.wellStep === 'search'
+    const value = op.fromList ? this.data.wellQuery.trim() : ''
+    this.setData({
+      bookEntry: current || { name: value, unit: '克', amount: '', rate: '', photo: '' },
+      wellStep: 'book', bookDirty: false, wellInfo: '', sheetTitle: current ? '编辑我的食物' : '新建食物'
+    })
+  },
+  wellBookField(e) {
+    const { field, value } = input(e)
+    const f = { ...this.data.bookEntry, [field]: value ?? e.detail.value }
+    if (field === 'unit' && f.unit !== this.data.bookEntry.unit) f.rate = ''
+    this.setData({ bookEntry: f, bookDirty: true, wellInfo: '' })
+  },
+  async wellBookPhoto(e) {
+    const op = this._wellOp, entry = this.data.bookEntry
+    try {
+      const photo = input(e).remove ? '' : await media.choosePhoto()
+      if (live(this, op) && entry === this.data.bookEntry && this.data.wellStep === 'book' && photo != null)
+        this.setData({ bookEntry: { ...entry, photo }, bookDirty: true })
+    } catch (err) {
+      if (live(this, op)) media.photoError(err)
+    }
+  },
+  wellBookSave(e) {
+    const op = this._wellOp
+    if (!live(this, op) || this.data.wellStep !== 'book') return
+    const { add, remove } = input(e)
+    const { well, bookEntry } = this.data
+    const commit = () => {
+      if (!live(this, op) || this.data.bookEntry !== bookEntry) return
+      try {
+        if (add && well.items.length >= 50) throw Error('每笔最多 50 项食物')
+        const rows = library.change(well, bookEntry, !!remove)
+        const bookShortcuts = loadBook(this, well, rows)
+        if (add) {
+          const items = well.items.concat(library.entry(op.book, rows[0].name))
+          update(this, { items }, { bookShortcuts })
+          backToMeal(this)
+        } else {
+          this.setData({ bookShortcuts, ...preview(well, op.book) })
+          browse(this, '我的食物')
+        }
+        media.toast(remove ? '已从我的食物移除' : add ? '已存入食物库并加入这餐' : '已存入我的食物')
+      } catch (err) {
+        this.setData({ wellInfo: err.message })
+      }
+    }
+    if (!remove) return commit()
+    wx.showModal({
+      title: '从我的食物移除？', content: '已记录的饮食和当前这餐都会保留。', confirmText: '移除',
+      success: ({ confirm }) => { if (confirm) commit() }
+    })
+  },
   wellBack() {
-    if (this.data.wellStep === 'portion' && this.data.portionIndex < 0 && this.data.portion.origin !== '包装')
-      return this.wellFind()
-    this.setData({ wellStep: '', wellInfo: '' })
+    const op = this._wellOp
+    const { wellStep, wellGroup, wellQuery, wellSearch, bookDirty } = this.data
+    const back = () => {
+      if (!live(this, op)) return
+      if (wellStep !== 'search' && op.fromList)
+        return browse(this, wellGroup, wellQuery, wellSearch.start, op.scroll)
+      backToMeal(this)
+    }
+    if (wellStep !== 'book' || !bookDirty) return back()
+    wx.showModal({
+      title: '放弃未保存的食物？', confirmText: '放弃', cancelText: '继续编辑',
+      success: ({ confirm }) => { if (confirm) back() }
+    })
   },
   wellFraction(e) {
     const ratio = Number(input(e).ratio)

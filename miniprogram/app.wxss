@@ -1,5 +1,6 @@
 @import "./templates/palette.wxss";
 @import "./templates/wellness.wxss";
+@import "./templates/food-book.wxss";
 page {
   background: var(--paper);
   color: var(--ink);

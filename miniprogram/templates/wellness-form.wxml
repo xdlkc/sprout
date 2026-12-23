@@ -1,24 +1,23 @@
 <view wx:if="{{sheet === 'wellness'}}" class="well-form">
   <block wx:if="{{wellStep === 'search'}}">
-    <view class="between">
-      <button class="well-link" bindtap="wellBack">‹ 回到这餐</button>
-      <text class="muted">食物库 · 最近吃过优先</text>
-    </view>
-    <input class="well-search" placeholder="查食物，如鸡蛋、米饭" value="{{wellQuery}}" maxlength="32" bindinput="wellSearchInput"/>
-    <button class="well-link" data-custom="1" bindtap="wellPortion">＋ 自己填写{{wellQuery ? '「'+wellQuery+'」' : '食物'}}</button>
-    <button wx:for="{{wellSearch.results}}" wx:key="name" class="well-item" data-find="1" data-index="{{index}}" bindtap="wellPortion">
-      <view class="fill">{{item.name}}<text wx:if="{{item.recent}}" class="well-caption"> · 最近</text></view>
-      <text class="muted">{{item.desc}}</text> ＋
-    </button>
-    <button wx:if="{{wellSearch.results.length < wellSearch.count}}" class="well-link" bindtap="wellMore">查看更多 · 共 {{wellSearch.count}} 项</button>
-    <view class="well-caption">食物参考值来自 USDA FoodData Central 与衛生福利部食品藥物管理署「食品營養成分資料集」（政府資料開放授權條款第1版，已整理为简体中文）。</view>
+    <include src="food-book.wxml"/>
+  </block>
+  <block wx:elif="{{wellStep === 'book'}}">
+    <include src="food-custom.wxml"/>
   </block>
   <block wx:elif="{{wellStep === 'portion'}}">
-    <button class="well-link" bindtap="wellBack">‹ 返回</button>
-    <view class="well-field"><text>食物名</text><input value="{{portion.name}}" placeholder="输入名称" maxlength="32" data-field="name" bindinput="wellPortionField"/></view>
+    <view class="book-cover-row">
+      <view class="food-picture {{portionArt.personal ? 'food-personal' : ''}}" aria-hidden="true">
+        <image src="{{portionArt.src}}" mode="{{portionArt.style ? 'scaleToFill' : 'aspectFill'}}" style="{{portionArt.style}}"/>
+      </view>
+      <view class="fill">
+        <input class="book-title" value="{{portion.name}}" aria-label="食物名称" placeholder="输入食物名称" maxlength="32" data-field="name" bindinput="wellPortionField" adjust-position="{{false}}"/>
+        <view class="book-kcal">{{portionEnergy === '—' ? '热量待补' : portionEnergy + ' 千卡'}}</view>
+      </view>
+    </view>
     <view class="well-field">
       <text>实际吃了</text>
-      <input type="digit" value="{{portion.amount}}" placeholder="选填" data-field="amount" bindinput="wellPortionField"/>
+      <input type="digit" value="{{portion.amount}}" placeholder="选填" data-field="amount" bindinput="wellPortionField" adjust-position="{{false}}"/>
       <button class="pill {{portion.unit === '克' ? 'on' : ''}}" data-field="unit" data-value="克" bindtap="wellPortionField">克</button>
       <button class="pill {{portion.unit === 'ml' ? 'on' : ''}}" data-field="unit" data-value="ml" bindtap="wellPortionField">ml</button>
     </view>
@@ -31,17 +30,17 @@
     </button>
     <block wx:if="{{portionDetails}}">
       <view class="well-field">
-        <text>每 100 {{portion.unit}}</text><input type="digit" value="{{portion.rate}}" placeholder="参考值" data-field="rate" bindinput="wellPortionField"/>千卡
+        <text>每 100 {{portion.unit}}</text><input type="digit" value="{{portion.rate}}" placeholder="参考值" data-field="rate" bindinput="wellPortionField" adjust-position="{{false}}"/>千卡
       </view>
       <view class="well-field">
-        <text>本份热量</text><input type="digit" value="{{portion.fixed}}" placeholder="{{portionEnergy === '—' ? '可稍后补' : portionEnergy}}" data-field="fixed" bindinput="wellPortionField"/>千卡
+        <text>本份热量</text><input type="digit" value="{{portion.fixed}}" placeholder="{{portionEnergy === '—' ? '可稍后补' : portionEnergy}}" data-field="fixed" bindinput="wellPortionField" adjust-position="{{false}}"/>千卡
       </view>
       <view class="well-caption">{{portion.ref ? '食物库参考值' : portion.origin || '自定义食物'}} · 直接填写本份热量可覆盖估算，改份量后重新计算。</view>
     </block>
     <view class="well-note" wx:if="{{wellInfo}}">{{wellInfo}}</view>
     <view class="footer">
       <button wx:if="{{portionIndex >= 0}}" class="danger" data-remove="1" bindtap="wellApply">移除</button>
-      <button class="primary" bindtap="wellApply">{{portionIndex >= 0 ? '完成修改' : '加入这餐'}}</button>
+      <button class="primary" data-more="{{portionBrowse}}" bindtap="wellApply">{{portionIndex >= 0 ? '完成修改' : portionBrowse ? '加入并继续选' : '加入这餐'}}</button>
     </view>
   </block>
   <block wx:else>
@@ -66,7 +65,29 @@
     </block>
     <block wx:else>
       <block wx:if="{{well.category === 'food'}}">
-        <view class="meal-energy">
+        <view class="book-search-row meal-search">
+          <button class="book-search" data-panel="food" data-resume="{{!!wellParts.length}}" bindtap="wellFind" disabled="{{!!wellBusy}}">
+            <image class="icon" src="{{ui.find}}"/><text>{{wellParts.length ? '继续添加食物' : '搜索或浏览食物库'}}</text>
+          </button>
+          <button class="book-new" bindtap="wellNewFood" disabled="{{!!wellBusy}}">＋ 自建</button>
+        </view>
+        <view wx:if="{{!well.photo && !wellAssist && !wellParts.length && !wellPreview.manual}}" class="book-quick">
+          <view class="between"><text class="h3">{{bookShortcuts[0].recent ? '最近和常用' : '常用食物'}}</text><button class="well-link" data-group="我的食物" bindtap="wellFind">我的食物 ›</button></view>
+          <view class="book-grid">
+            <button wx:for="{{bookShortcuts}}" wx:key="name" class="book-tile" data-name="{{item.name}}" bindtap="wellPickFood" disabled="{{!!wellBusy}}" aria-label="添加{{item.name}} {{item.quantity}}">
+              <include src="food-picture.wxml"/>
+              <view class="book-mini-plus"><image src="{{ui.plus}}"/></view>
+              <view class="book-tile-name">{{item.name}}</view>
+              <view class="book-caption">{{item.quantity}}</view>
+            </button>
+          </view>
+        </view>
+        <button wx:for="{{wellParts}}" wx:key="index" class="well-item book-part" data-index="{{index}}" bindtap="wellPortion">
+          <include src="food-picture.wxml"/>
+          <view class="fill">{{item.name}}<view class="book-caption">{{item.quantity}} {{item.origin}}</view></view>
+          <text>{{item.energy === '—' ? '待补' : item.energy+' 千卡'}} ›</text>
+        </button>
+        <view class="meal-energy book-total">
           <text>整餐热量</text>
           <input id="meal-total" type="digit" value="{{well.total}}" placeholder="{{wellPreview.energy === '—' ? '直接填' : wellPreview.energy}}"
             aria-label="整餐热量，千卡" maxlength="8" data-field="total" bindinput="wellField" adjust-position="{{false}}"/>
@@ -78,10 +99,6 @@
           <button class="pill" data-ratio="1" bindtap="wellFraction">照片整份</button>
           <button class="pill" data-ratio="0.5" bindtap="wellFraction">吃了一半</button>
         </view>
-        <button wx:for="{{wellParts}}" wx:key="index" class="well-item" data-index="{{index}}" bindtap="wellPortion">
-          <view class="fill">{{item.name}}<view class="muted">{{item.quantity}} {{item.origin}}</view></view>
-          <text>{{item.energy === '—' ? '待补' : item.energy+' 千卡'}} ›</text>
-        </button>
       </block>
       <block wx:else>
         <view class="well-field"><text>运动</text><input value="{{well.name}}" maxlength="32" data-field="name" placeholder="选择或输入名称" bindinput="wellField" adjust-position="{{false}}"/></view>
@@ -98,9 +115,8 @@
         <view class="well-field"><text>活动消耗</text><input type="digit" value="{{well.total}}" placeholder="{{wellPreview.energy === '—' ? '选填' : '估算 ' + wellPreview.energy}}" data-field="total" bindinput="wellField" adjust-position="{{false}}"/>千卡</view>
       </block>
 
-      <view class="entry-tools">
+      <view class="entry-tools {{well.category === 'food' ? 'book-tools' : ''}}" wx:if="{{!well.photo || canAsk}}">
         <button wx:if="{{!well.photo}}" data-camera="1" bindtap="wellPickPhoto" disabled="{{!!wellBusy}}"><image src="{{ui.photo}}"/>{{well.category === 'food' ? '拍照 / 相册' : '运动截图'}}</button>
-        <button wx:if="{{well.category === 'food'}}" data-panel="food" bindtap="wellFind" disabled="{{!!wellBusy}}"><image src="{{ui.find}}"/>{{wellParts.length ? '再添食物' : '查食物'}}</button>
         <button wx:if="{{canAsk}}" data-panel="wellAssist" bindtap="wellToggle" aria-expanded="{{wellAssist}}" disabled="{{!!wellBusy}}"><image src="{{ui.mic}}"/>{{wellAssist ? '收起描述' : wellReviewed ? '重新识别' : '说给芽芽'}}</button>
       </view>
 

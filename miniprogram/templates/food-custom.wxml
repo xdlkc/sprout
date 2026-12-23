@@ -1,0 +1,33 @@
+<view class="book-custom">
+  <view class="book-cover-row">
+    <button class="book-cover" bindtap="wellBookPhoto" aria-label="选择食物照片">
+      <image wx:if="{{bookEntry.photo}}" mode="aspectFill" src="{{bookEntry.photo}}"/>
+      <block wx:else><image class="icon" src="{{ui.photo}}"/>添加照片</block>
+    </button>
+    <view class="fill">
+      <view class="book-label">食物名称</view>
+      <input class="book-title" value="{{bookEntry.name}}" maxlength="32" placeholder="如 妈妈的红豆奶" data-field="name" bindinput="wellBookField" adjust-position="{{false}}"/>
+      <button wx:if="{{bookEntry.photo}}" class="well-link" data-remove="1" bindtap="wellBookPhoto">移除照片</button>
+    </view>
+  </view>
+  <view class="book-field">
+    <text class="book-label">一份</text>
+    <input type="digit" value="{{bookEntry.amount}}" maxlength="8" placeholder="输入份量" aria-label="一份的重量或容量" data-field="amount" bindinput="wellBookField" adjust-position="{{false}}"/>
+    <view class="book-units">
+      <button class="{{bookEntry.unit === '克' ? 'active' : ''}}" data-field="unit" data-value="克" bindtap="wellBookField">克</button>
+      <button class="{{bookEntry.unit === 'ml' ? 'active' : ''}}" data-field="unit" data-value="ml" bindtap="wellBookField">ml</button>
+    </view>
+  </view>
+  <view class="book-field">
+    <text class="book-label">每 100 {{bookEntry.unit}}热量</text>
+    <input type="digit" value="{{bookEntry.rate}}" maxlength="7" placeholder="选填" aria-label="每100{{bookEntry.unit}}热量" data-field="rate" bindinput="wellBookField" adjust-position="{{false}}"/>千卡
+  </view>
+  <view class="well-caption book-hint">食物和照片只存于本机当前档案。{{bookEntry.id ? '修改不影响已记录的饮食。' : '仅存入库不会记入这餐。'}}</view>
+  <button wx:if="{{bookEntry.id}}" class="well-link well-red" data-remove="1" bindtap="wellBookSave">从我的食物移除</button>
+  <view class="well-note" wx:if="{{wellInfo}}" role="alert">{{wellInfo}}</view>
+  <view class="footer">
+    <button wx:if="{{!bookEntry.id}}" class="secondary" bindtap="wellBookSave">仅存入库</button>
+    <button wx:if="{{!bookEntry.id}}" class="primary" data-add="1" bindtap="wellBookSave">保存并加入这餐</button>
+    <button wx:else class="primary" bindtap="wellBookSave">保存修改</button>
+  </view>
+</view>

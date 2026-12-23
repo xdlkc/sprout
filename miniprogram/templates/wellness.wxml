@@ -50,6 +50,9 @@
     <button class="well-row" wx:for="{{wellRows}}" wx:key="key" data-key="{{item.key}}" bindtap="wellOpen">
       <text class="well-time digit">{{item.time}}</text>
       <image wx:if="{{item.photo}}" class="well-thumb" mode="aspectFill" src="{{item.photo}}"/>
+      <view wx:elif="{{item.picture}}" class="food-picture well-thumb">
+        <image src="{{item.picture.src}}" style="{{item.picture.style}}"/>
+      </view>
       <image wx:else class="well-thumb {{item.category}}" mode="aspectFit" src="{{item.art === -1 ? running : foodIcons[item.art]}}"/>
       <view class="fill"><view class="well-name">{{item.title}}</view><view class="well-caption">{{item.sub}}</view></view>
       <view class="well-value {{item.category}}">{{item.energy}}<view>{{item.unit}}</view></view>

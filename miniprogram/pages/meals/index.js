@@ -6,6 +6,7 @@ const catalog = require('../../utils/food-catalog')
 const media = require('../../utils/media')
 const inventoryPage = require('../../utils/inventory-page')
 const wellness = require('../../utils/wellness-page')
+const { artwork } = require('../../utils/food-book')
 const { svgURI } = require('../../utils/icons')
 const { dateKey, timeKey, clamp, shift } = require('../../utils/date')
 
@@ -210,7 +211,7 @@ Page(
         queryName: query.trim(),
         foodCategory: category,
         activeFoodTab: term ? 'all' : category,
-        foodTiles: names.map(foodTile),
+        foodTiles: names.map((name) => ({ ...foodTile(name), picture: artwork(name) || null })),
         // A new scroll target brings the first result back into view after changing the filter.
         foodListStart: this.data.foodListStart === 'food-top-a' ? 'food-top-b' : 'food-top-a',
         canQuickAdd: Boolean(term) && !names.some((name) => name.toLowerCase() === term)

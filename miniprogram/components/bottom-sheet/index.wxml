@@ -4,7 +4,7 @@
     class="drawer {{large ? 'elder' : ''}} {{keyboard > 0 ? 'keyboard' : ''}}"
     aria-role="dialog"
     aria-label="{{title}}"
-    style="bottom:{{keyboard}}px;max-height:calc(90vh - {{keyboard}}px)"
+    style="--keyboard-height:{{keyboard}}px;bottom:{{keyboard}}px;max-height:calc(90vh - {{keyboard}}px)"
   >
     <view class="grab-zone" bindtouchstart="touchStart" bindtouchend="touchEnd">
       <view class="grab"></view>

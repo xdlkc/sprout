@@ -1,0 +1,56 @@
+<view class="book-search-row">
+  <view class="book-search">
+    <image class="icon" src="{{ui.find}}"/>
+    <input aria-label="搜索食物名称" value="{{wellQuery}}" class="fill" maxlength="32" placeholder="搜索食物名称" confirm-type="search" adjust-position="{{false}}" bindinput="wellSearchInput"/>
+    <button wx:if="{{wellQuery}}" class="book-clear" aria-label="清空搜索" bindtap="wellSearchInput">×</button>
+  </view>
+  <button class="book-new" bindtap="wellNewFood">＋ 自建</button>
+</view>
+<scroll-view wx:if="{{!wellQuery}}" class="book-groups" scroll-into-view="{{bookGroupId}}" scroll-x show-scrollbar="{{false}}">
+  <button wx:for="{{bookGroups}}" wx:key="*this" id="book-group-{{index}}" class="{{wellGroup === item ? 'book-active' : ''}}" aria-pressed="{{wellGroup === item}}" data-group="{{item}}" bindtap="wellFind">{{item}}</button>
+</scroll-view>
+<view wx:else class="between book-matches">
+  <text>全部食物 · {{wellSearch.count}} 项</text>
+  <button class="well-link" data-custom="1" bindtap="wellPortion">仅记这一次</button>
+</view>
+<scroll-view class="book-list" scroll-y scroll-top="{{bookTop}}" bindscroll="wellScroll" show-scrollbar="{{false}}">
+  <view class="well-caption book-hint" wx:if="{{wellSearch.count && !wellQuery && wellGroup === '我的食物'}}">仅保存在本机当前档案，点铅笔可编辑。</view>
+  <view class="book-row" wx:for="{{wellSearch.results}}" wx:key="name">
+    <button class="book-main" data-name="{{item.name}}" bindtap="wellPortion" aria-label="{{item.name}}，调整份量">
+      <include src="food-picture.wxml"/>
+      <view class="fill">
+        <view class="book-name">{{item.name}}<text class="book-source" wx:if="{{item.custom && wellGroup !== '我的食物'}}">自建</text><text class="book-source" wx:elif="{{item.recent && wellGroup === '常用'}}">最近</text></view>
+        <view class="book-caption">{{item.selected ? item.selected.quantity : item.quantity}}</view>
+      </view>
+      <view class="book-energy">
+        <block wx:if="{{item.selected ? item.selected.energy !== '—' : item.kcal != null}}"><text class="digit">{{item.selected ? item.selected.energy : item.kcal}}</text> 千卡</block>
+        <block wx:else>待补</block>
+      </view>
+    </button>
+    <button class="book-edit" wx:if="{{item.custom}}" aria-label="编辑{{item.name}}" data-name="{{item.name}}" bindtap="wellNewFood"><image class="icon" src="{{ui.pencil}}"/></button>
+    <button class="book-pick {{item.selected ? 'book-picked' : ''}}" data-name="{{item.name}}" bindtap="wellPickFood" aria-label="{{item.selected ? '移除' : '添加'}}{{item.name}}">
+      <view><image src="{{item.selected ? ui.check : ui.plus}}"/></view>
+    </button>
+  </view>
+  <view wx:if="{{!wellSearch.count}}" class="book-empty">
+    <image src="/assets/well-bowl.svg" mode="aspectFit"/>
+    <view class="h3">{{wellQuery ? '没找到这种食物' : '记下自己的拿手菜'}}</view>
+    <view class="well-caption">{{wellQuery ? '换个关键词试试，或把它存进我的食物。' : '常吃的菜和饮料存一次，以后就能直接选。'}}</view>
+    <button class="secondary" bindtap="wellNewFood">＋ 新建食物</button>
+  </view>
+  <view class="book-pages" wx:if="{{wellSearch.count > 24}}">
+    <button class="well-link" disabled="{{!wellSearch.start}}" data-delta="-24" bindtap="wellMore">上一页</button>
+    <text>{{wellSearch.start + 1}}–{{wellSearch.start + wellSearch.results.length}} / {{wellSearch.count}}</text>
+    <button class="well-link" disabled="{{wellSearch.start + 24 >= wellSearch.count}}" data-delta="24" bindtap="wellMore">下一页</button>
+  </view>
+  <view class="book-credit" wx:if="{{wellSearch.count && (wellQuery || wellGroup !== '我的食物')}}">图片仅供辨认。参考值来自 USDA FoodData Central 与衛生福利部食品藥物管理署「食品營養成分資料集」（政府資料開放授權條款第1版，已整理为简体中文）。</view>
+</scroll-view>
+<view class="well-note" wx:if="{{wellInfo}}">{{wellInfo}}</view>
+<view class="footer book-bottom">
+  <view class="fill">
+    <view class="book-count">{{wellParts.length ? '已选 ' + wellParts.length + ' 项' : '点 ＋ 加入这餐'}}</view>
+    <view class="book-caption" wx:if="{{wellParts.length}}">{{wellPreview.manual ? '手填整餐 ' : ''}}{{wellPreview.energy === '—' ? '热量待补' : wellPreview.energy + ' 千卡'}}{{wellPreview.missing ? ' · ' + wellPreview.missing + ' 项待补' : ''}}</view>
+    <view class="book-caption" wx:else>点食物可调整份量</view>
+  </view>
+  <button class="primary" bindtap="wellBack">{{wellParts.length ? '核对这餐' : '回到这餐'}}</button>
+</view>

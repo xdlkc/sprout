@@ -67,7 +67,7 @@
 }
 .well-when { justify-content: space-between; }
 .well-when date-field { min-width: 0; width: 100%; }
-.well-field, .well-search {
+.well-field {
   border-radius: 22rpx;
   min-height: 88rpx;
   padding: 8rpx 20rpx;

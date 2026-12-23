@@ -1,0 +1,104 @@
+/* A full-width food row edits a portion. The separate 44px control adds or removes it. */
+.book-search-row, .book-search, .book-main, .book-row, .book-cover-row, .book-field, .book-pages {
+  display:flex; align-items:center; min-width:0;
+}
+.book-search-row { gap:16rpx; margin:6rpx 0; }
+.book-search {
+  flex:1; min-height:46px; gap:14rpx; padding:0 0 0 24rpx; text-align:left;
+  background:var(--wash); border-radius:26rpx; color:var(--muted); font-size:var(--text); font-weight:450;
+}
+.book-search input { color:var(--ink); min-width:0; }
+.book-search .icon { width:38rpx; height:38rpx; flex:none; }
+.book-new, .book-clear { display:flex; align-items:center; justify-content:center; min-height:44px; font-size:var(--text); color:var(--green); }
+.book-new { padding:0 6rpx; }
+.book-clear { width:44px; font-size:40rpx; }
+.book-groups {
+  white-space:nowrap; width:100%; margin:7rpx 0 0;
+  border-bottom:1px solid var(--line);
+}
+.book-groups button {
+  display:inline-flex; min-height:46px; align-items:center; color:var(--muted); font-weight:450;
+  margin-right:38rpx; overflow:visible; font-size:var(--text); border-bottom:5rpx solid transparent;
+}
+.book-groups .book-active { border-color:var(--green); color:var(--green); font-weight:700; }
+.book-matches { font-size:var(--small); color:var(--muted); min-height:46px; }
+.book-list {
+  display:block; width:100%;
+  height:calc(88vh - 224px - env(safe-area-inset-bottom) - var(--keyboard-height, 0px));
+  min-height:150px;
+}
+.elder .book-list { height:calc(87vh - 238px - env(safe-area-inset-bottom) - var(--keyboard-height, 0px)); }
+.book-row { border-bottom:1px solid var(--line); }
+.book-main { text-align:left; flex:1; padding:20rpx 0; min-height:138rpx; gap:18rpx; }
+.book-main:active, .book-tile:active { background:var(--wash); }
+.food-picture {
+  display:block; position:relative; width:100rpx; height:100rpx; flex:none;
+  overflow:hidden; border-radius:22rpx; background:#fff;
+}
+.food-picture image { position:absolute; left:0; top:0; width:100%; height:100%; }
+.night .food-picture { background:var(--wash); }
+.night .food-picture image { filter:brightness(.77); }
+.night .food-personal image { filter:none; }
+.book-name, .book-count { font-weight:600; font-size:var(--text); }
+.book-source { font-size:var(--tiny); font-weight:450; color:var(--green); margin-left:10rpx; }
+.book-caption, .book-credit, .book-pages {
+  font-size:var(--small); color:var(--muted); font-weight:400; margin-top:5rpx; line-height:1.5;
+}
+.book-energy { color:var(--muted); text-align:right; font-size:var(--tiny); flex:none; font-weight:400; }
+.book-energy .digit { color:var(--ink); font-size:var(--text); font-weight:600; }
+.well-form .well-fractions button { display:flex; align-items:center; justify-content:center; min-height:44px; }
+.book-edit, .book-pick {
+  width:44px; min-height:52px; display:flex; justify-content:center; align-items:center; flex:none;
+}
+.book-pick view, .book-mini-plus {
+  border-radius:50%; width:60rpx; height:60rpx; display:flex; justify-content:center; align-items:center;
+  background:var(--sage);
+}
+.book-pick image { width:39rpx; height:39rpx; }
+.book-picked view { background:var(--action); }
+.book-pick image, .book-mini-plus image { filter:brightness(.8); }
+.night .book-pick image, .night .book-mini-plus image { filter:brightness(2.3); }
+.book-picked view image, .night .book-picked view image { filter:brightness(0) invert(1); }
+.book-pick:active view { transform:scale(.93); }
+.book-credit { padding:18rpx 0 32rpx; font-size:var(--tiny); }
+.book-pages { justify-content:space-between; }
+.book-empty { margin:42rpx auto; text-align:center; max-width:520rpx; }
+.book-empty image { width:178rpx; height:132rpx; margin-bottom:20rpx; }
+.book-empty button { margin:32rpx auto 0; padding:0 40rpx; }
+.book-bottom { align-items:center; }
+.book-bottom .primary { flex:0 0 43%; }
+.book-bottom .book-caption { margin:0; }
+.book-cover-row { gap:26rpx; margin:12rpx 0 32rpx; }
+.book-cover, .book-cover-row .food-picture { width:158rpx; height:158rpx; border-radius:32rpx; }
+.book-cover {
+  flex:none; display:flex; flex-direction:column; align-items:center; justify-content:center;
+  background:var(--sage); color:var(--green); font-size:var(--small); gap:8rpx;
+}
+.book-cover image { width:100%; height:100%; }
+.book-cover .icon { width:48rpx; height:48rpx; }
+.book-cover-row .book-title { border-bottom:1px solid var(--line); font-weight:600; font-size:var(--title); width:100%; height:90rpx; }
+.book-kcal { margin-top:10rpx; font-size:var(--text); color:var(--green); font-weight:550; }
+.book-field { min-height:116rpx; gap:12rpx; border-bottom:1px solid var(--line); }
+.book-field input { flex:1; min-width:0; text-align:right; }
+.book-label { color:var(--ink); font-weight:550; }
+.book-units { display:flex; background:var(--wash); padding:5rpx; border-radius:20rpx; }
+.book-units button { display:flex; align-items:center; justify-content:center; color:var(--muted); min-width:44px; min-height:44px; font-size:var(--small); }
+.book-units .active { color:var(--green); background:var(--card); border-radius:17rpx; }
+.book-hint { margin:22rpx 0; }
+.book-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12rpx; }
+.book-tile { position:relative; padding:8rpx 0; border-radius:22rpx; }
+.book-tile .food-picture { margin:auto; width:108rpx; height:108rpx; }
+.book-mini-plus { position:absolute; right:4rpx; top:72rpx; width:48rpx; height:48rpx; border:4rpx solid var(--card); }
+.book-mini-plus image { width:32rpx; height:32rpx; }
+.book-tile-name, .book-tile .book-caption { text-overflow:ellipsis; white-space:nowrap; overflow:hidden; }
+.book-tile-name { font-size:var(--small); margin-top:12rpx; }
+.book-tile .book-caption { font-size:var(--tiny); }
+.book-part { font-size:var(--text); }
+.book-part .food-picture { width:82rpx; height:82rpx; }
+.book-tools button { flex-direction:row; min-height:44px; padding:16rpx 4rpx; }
+.book-tools image { width:36rpx; height:36rpx; }
+.night .book-tools image { filter:brightness(2.3); }
+.meal-search { margin:18rpx 0 4rpx; }
+.meal-search button.book-search { color:var(--green); background:var(--sage); font-weight:550; }
+.well-form .book-total { padding:4rpx 0; background:transparent; color:var(--ink); border-radius:0; gap:18rpx; }
+.well-form .book-total input { font-size:34rpx; }
