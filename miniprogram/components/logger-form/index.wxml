@@ -3,6 +3,10 @@
     <text class="muted">当前补记 · {{otherDayLabel}}</text>
     <button class="tool switch-today" bindtap="switchToToday">改记今天</button>
   </view>
+  <block wx:if="{{d.type === 'pee' || d.type === 'poop'}}">
+    <choice-group field="changeKind" label="换尿布" choices="{{changes}}" value="{{d.type === 'pee' ? '小便' : d.both ? '都有' : '大便'}}" segmented bind:choose="choose"/>
+    <text class="muted">{{diaperHint}}</text>
+  </block>
   <block wx:if="{{d.type === 'sleep'}}">
     <view wx:if="{{liveAvailable}}">
       <choice-group

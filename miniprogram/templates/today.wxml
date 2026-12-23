@@ -15,6 +15,12 @@
     </button>
   </view>
 </block>
+<block wx:if="{{section === '爸爸' || (pregnant && section === '宝宝')}}">
+  <button wx:if="{{!isViewer}}" class="care-line" data-page="meals" data-section="物品" bindtap="careGo">待产包 · {{packed}} / {{bag.length}} ›</button>
+  <view class="between group"><text class="h2">一起完成</text><button wx:if="{{!isViewer}}" class="tool" data-page="meals" data-section="任务" bindtap="careGo">家庭分工 ›</button></view>
+  <button class="care-line" wx:for="{{related}}" wx:key="id" disabled="{{isViewer}}" data-id="{{item.id}}" bindtap="toggleTask">{{item.done ? '✓' : '○'}} {{item.title}} · {{item.day}}</button>
+  <button wx:if="{{!pregnant}}" class="care-line" data-kind="handoff" bindtap="careForm">{{published.text || '写交班留言'}} ›</button>
+</block>
 <block wx:if="{{section === '妈妈'}}">
   <view wx:if="{{pregnant && !owner}}" class="panel">身体记录和就诊问题仅本人可见。可在家庭查看已共享的安排。</view>
   <block wx:else>

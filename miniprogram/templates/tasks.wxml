@@ -1,0 +1,21 @@
+<view class="between group wrap">
+  <text class="h2">家庭分工 · {{taskDone}}/{{taskTotal}}</text>
+  <button class="tool" data-kind="task" bindtap="careForm">＋ 新增安排</button>
+</view>
+<view class="segment">
+  <button wx:for="{{taskFilters}}" wx:key="*this" class="{{(taskFilter || '全部') === item ? 'on' : ''}}" data-value="{{item}}" bindtap="taskFilterTap">{{item}}</button>
+</view>
+<view wx:for="{{tasks}}" wx:key="id" class="care-line">
+  <button class="tool" data-id="{{item.id}}" bindtap="toggleTask" aria-label="{{item.done ? '撤销完成' : '完成'}}">{{item.done ? '✓' : '○'}}</button>
+  <button class="fill" data-kind="task" data-id="{{item.id}}" bindtap="careForm" disabled="{{!item.mine}}">
+    <view>{{item.title}}</view>
+    <text class="muted">{{item.categoryName}} · {{item.day}} {{item.time}} · {{item.person}}</text>
+    <view class="muted" wx:if="{{item.remind}}">仅记录提醒意愿，未开启通知</view>
+  </button>
+</view>
+<view wx:if="{{!tasks.length}}" class="panel muted">还没有安排，和家人商量好分工再添加。</view>
+<block wx:if="{{!pregnant}}">
+  <view class="between group"><text class="h2">家人交班</text><button class="tool" data-kind="handoff" bindtap="careForm">编辑留言</button></view>
+  <view class="panel">{{published.text || '还没有发布交班留言'}}</view>
+  <button wx:if="{{draftHandoff}}" class="care-line" data-kind="handoff" data-draft="true" bindtap="careForm">继续编辑我的草稿 ›</button>
+</block>

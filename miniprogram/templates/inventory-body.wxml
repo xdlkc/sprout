@@ -1,3 +1,8 @@
+<view wx:if="{{diaperItems.length && !pregnant}}" class="panel">
+  <text class="h3">换片自动扣减</text>
+  <text class="muted">选中后每次换片扣 1 片，再点取消关联</text>
+  <button wx:for="{{diaperItems}}" wx:key="id" class="care-line" data-id="{{item.id}}" bindtap="linkDiaper">{{diaperItem === item.id ? '✓ ' : ''}}{{item.brand}} · {{item.name}} · 余 {{item.remaining}} 片</button>
+</view>
 <view class="page-toolbar">
   <view class="search">
     <image class="icon sm" src="{{ui.find}}" />

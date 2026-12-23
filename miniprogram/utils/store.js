@@ -135,15 +135,39 @@ function formulaStock(b, r, old, allowUnlinkedFormula = false) {
     item.remaining = remaining
   }
 }
+function bindDiaper(id) {
+  return transact(b => {
+    if (id && !b.items.some(i => i.id === id && !i.deleted && i.cat === '纸尿裤')) throw Error('请先登记纸尿裤')
+    b.diaperItem = id || ''
+  })
+}
+function diaperPreview(b, old) {
+  if (old?.diaperId) return old.used ? '已扣 1 片，编辑不重复扣减' : '原记录未扣减'
+  const item = b.items.find(i => i.id === b.diaperItem && i.cat === '纸尿裤' && !i.deleted)
+  return !item ? '未关联纸尿裤，不扣库存' : item.remaining >= 1
+    ? item.name + ' · 将扣 1 片，余 ' + (item.remaining-1) + ' 片' : '库存不足，本次不扣减'
+}
+function diaperStock(b, row, old) {
+  row.diaperId = old?.diaperId || row.id
+  const item = b.items.find(i => i.id === b.diaperItem && i.cat === '纸尿裤' && !i.deleted)
+  // An edit keeps its original receipt, even after a recount, relink or restock.
+  row.itemId = old ? old.itemId || '' : item?.id || ''
+  row.used = old ? old.used || 0 : Number(Boolean(item && item.remaining >= 1))
+  if (!old && row.used) item.remaining--
+}
 function saveRecord(d, id, { proposalId, allowUnlinkedFormula = false } = {}) {
   const current = target()
   if (current.resource && d.type !== 'moment') throw Error('请先选择已出生的宝宝')
-  if (proposalId && current.records.some((r) => r.id === proposalId)) return proposalId
+  if (proposalId && (current.records.some((r) => r.id === proposalId) ||
+    load().revisions?.[current.id + '/record/' + proposalId]?.deleted)) return proposalId
   const old = id ? find(current.records, id) : null
   return media.commitMedia(records.prepare(current, d, old), old, (row) => transact((b) => {
-    formulaStock(b, row, old, allowUnlinkedFormula || (old?.milk === '配方奶' && !old.itemId))
+    if (old && old.type !== row.type && ![old.type,row.type].every(type => ['pee','poop'].includes(type)))
+      throw Error('请重新选择记录类型')
+    if (row.type === 'bottle') formulaStock(b, row, old, allowUnlinkedFormula || (old?.milk === '配方奶' && !old.itemId))
     if (row.dose) delete b.checked[row.dose]
     row.id = old ? old.id : proposalId || uid()
+    if (['pee','poop'].includes(row.type)) diaperStock(b,row,old)
     if (!old && row.type === 'moment') row.byId = family.info().member.id
     else if (old && old.byId) row.byId = old.byId
     if (old) b.records[b.records.findIndex((r) => r.id === id)] = row
@@ -166,7 +190,8 @@ function pruneRecordChildren(b, key, recordId) {
 function deleteRecord(id) {
   const removed = transact((b) => {
     const row = find(b.records, id)
-    formulaStock(b, {}, row)
+    if (row.type === 'bottle') formulaStock(b, {}, row)
+    if (row.diaperId && row.used) find(b.items,row.itemId).remaining += row.used
     b.records.splice(b.records.indexOf(row), 1)
     const files = media.localAttachments(row)
     if (row.type === 'moment') {
@@ -324,7 +349,9 @@ function saveItem(d, proposalId) {
     const old = d.id ? find(b.items, d.id) : null
     const i = inventory.normalize(d, old)
     if (old) {
-      if (b.records.some((r) => r.used && r.itemId === i.id) && i.cat !== '奶粉')
+      if (d.updatedAt && d.updatedAt !== old.updatedAt) throw Error('余量已更新为 ' + old.remaining + old.unit + '，请重新核对')
+      if (b.records.some(r => r.diaperId && r.itemId === i.id) && i.cat !== '纸尿裤') throw Error('已关联换片，请保留纸尿裤品类')
+      if (b.records.some((r) => r.type === 'bottle' && r.used && r.itemId === i.id) && i.cat !== '奶粉')
         throw Error('已关联喂奶记录，请保留奶粉品类')
       Object.assign(old, i)
     } else {
@@ -390,6 +417,8 @@ module.exports = {
   switchBaby,
   large,
   viewMode,
+  bindDiaper,
+  diaperPreview,
   saveRecord,
   deleteRecord,
   removeRecord: deleteRecord,

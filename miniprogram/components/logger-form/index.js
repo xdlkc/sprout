@@ -15,6 +15,7 @@ Component({
     o: options,
     colors,
     ui,
+    changes:['小便','大便','都有'],
     tempSites:['腋下','耳温','额温','其他'],
     sleepMinutes: [30, 60, 120, 180],
     vaccines: vaccines.names,
@@ -104,6 +105,7 @@ Component({
             }
           })
         }),
+        diaperHint:['pee','poop'].includes(d.type) ? store.diaperPreview(store.baby(),this._original) : '',
         sleepPreview,
         photoSrc: family.mediaSource(d.photo),
         formulas: list.map((x) => ({
@@ -160,6 +162,11 @@ Component({
       } else {
         d[field] = value
         if (d.type === 'bottle' && field === 'milk' && value !== '瓶喂母乳') d.side = ''
+      }
+      if (field === 'changeKind') {
+        const type = value === '小便' ? 'pee' : 'poop'
+        Object.assign(d, { type, both:value === '都有' })
+        if (type === 'poop' && !d.texture) Object.assign(d,{ texture:[], color:'', amount:'', private:true })
       }
       if (field === 'vaccine') d.dose = ''
       if (field === 'method' && d.mode === '实时计时' && store.baby().timers.sleep) {

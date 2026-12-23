@@ -1,6 +1,7 @@
 const care = require('./care')
 const family = require('./family')
 const { dateKey, timeKey, shift, days, prettyDay } = require('./date')
+const collab = require('./collaboration')
 const calendar = require('./care-calendar')
 const { addMonths, validDay } = require('./date')
 const media = require('./media')
@@ -9,7 +10,7 @@ const { tones } = require('./catalog')
 
 const pregnancy = { movement:'数胎动', contraction:'记宫缩', weight:'体重', pressure:'血压', glucose:'血糖', mood:'感受', visit:'产检单', note:'手记', task:'新安排' }
 const parenting = { breast:'亲喂', bottle:'瓶喂', diaper:'换尿布', sleep:'睡眠', pump:'吸奶', temp:'体温', growth:'身高体重', vaccine:'接种', note:'手记' }
-const labels = { ...pregnancy, ...parenting, due:'孕期档案', water:'饮水', question:'就诊问题', recovery:'恢复感受' }
+const labels = { ...pregnancy, ...parenting, handoff:'家庭交班留言', due:'孕期档案', water:'饮水', question:'就诊问题', recovery:'恢复感受' }
 const icons = { movement:'baby', contraction:'clock', weight:'chart', pressure:'heart', glucose:'drop', mood:'sun', visit:'list', task:'cal', note:'diary' }
 const drawings = { pump:'breast', temp:'health', vaccine:'health', diaper:'pee' }
 function tiles(types) {
@@ -31,6 +32,8 @@ function view(page, b, day, tab) {
   const age = p ? care.gestation(p.due,day) : { label:'出生 ' + days(b.birth,day) + ' 天', countdown:last ? '上次喂养 ' + timeKey(last.at) : '记下宝宝的第一笔照护' }
   return {
     ...(tab === 1 ? calendar.view(b,c,page.data,entries,section) : {}),
+    ...collab.summary(c,page.data.taskFilter), hasBag:Boolean(b.pregnancyId),
+    diaperItems:b.items.filter(i => i.cat === '纸尿裤' && !i.deleted), diaperItem:b.diaperItem || '',
     section, sections, pregnant:Boolean(p), phase:p ? '孕期' : '育儿期', owner:c.owner, age, selectedDate:prettyDay(day,true),
     pregnancyProfiles:care.pregnancies(), due:p?.due || '', archived:p?.status === 'archived',
     grid, shortcuts:grid.filter(t => ['movement','contraction','weight','visit'].includes(t.kind)),
@@ -90,6 +93,23 @@ const methods = {
     this.goSection({ page:section === '相册' ? 'moments' : this.route.split('/')[1], section, filter:this.data.careFilter })
   },
   careBack() { if (this.data.source) this.goSection(this.data.source) },
+  linkDiaper(e) {
+    const id = e.currentTarget.dataset.id
+    this.run(() => require('./store').bindDiaper(this.data.diaperItem === id ? '' : id))
+  },
+  toggleTask(e) {
+    this.run(() => collab.toggle(e.currentTarget.dataset.id))
+  },
+  taskFilterTap(e) {
+    this.setData({ taskFilter:e.currentTarget.dataset.value })
+    this.refresh()
+  },
+  saveHandoff(e) {
+    const d = this.data.form
+    const publish = Boolean(e.currentTarget.dataset.publish)
+    if (d.key !== care.current().key) return media.toast('档案已切换')
+    if (this.run(() => collab.handoff(d.text,d.stamp,publish,d.day,d.refs),publish ? '交班已更新' : '已保存草稿')) this.closeSheet()
+  },
   calendarAction(e) {
     const { action, date, label, by, name } = e.currentTarget.dataset
     const d = this.data
@@ -153,10 +173,15 @@ const methods = {
       if (kind === 'temp') return this.openLog('health',{sub:'量体温'},'',logDay)
       if (kind !== 'vaccine') return this.openLog(kind,{},'',logDay)
     }
-    const row = id && care.rows().find(r => r.id === id)
+    const row = id && (kind === 'task' ? collab.targetRows('task') : care.rows()).find(r => r.id === id)
+    if (kind === 'handoff') {
+      const text = e.currentTarget.dataset.draft ? this.data.draftHandoff?.text : this.data.published?.text
+      return this.showSheet('care',labels.handoff,{ form:{ kind, day:logDay, key:c.key, text:text || '', stamp:this.data.published?.stamp }, changed:false,formError:'' })
+    }
+    if (kind === 'task' && row && row.owner !== c.actor) return media.toast('请由创建人更改，家人可勾选完成')
     if (id && !row) return media.toast('记录已更新，请重新选择')
     const timer = !id && c.prefs.timers?.[c.id+'/'+kind]
-    const form = { day:logDay, time:timeKey(), kind, unit:care.units[kind] || '', due:edit ? c.pregnancy.due : shift(dateKey(),140),
+    const form = { assignee:'all', categoryName:'家庭安排', text:row?.title || '', day:logDay, time:timeKey(), kind, unit:care.units[kind] || '', due:edit ? c.pregnancy.due : shift(dateKey(),140),
       ...(edit ? { correct:true, nickname:c.pregnancy.name, stamp:c.pregnancy.stamp } : {}),
       ...row, key:c.key }
     this.showSheet('care', labels[kind] || '记录', { form, careTimer:timer || null, changed:false, formError:'', duePreview:care.gestation(form.due) })
@@ -176,13 +201,18 @@ const methods = {
     try {
       if (d.key !== care.current().key) throw Error('档案已切换，请重新填写')
       if (this.data.careTimer && !this.data.careTimer.end) throw Error('请先结束计时')
-      if (d.correct) care.correct(d.due,d.nickname,d.stamp)
+      if (d.kind === 'task') collab.task(d)
+      else if (d.kind === 'vaccine') {
+        if (!d.plan) return this.openLog('health',{sub:'打针疫苗'},'',d.day)
+        collab.task({ ...d, categoryName:'接种预约' })
+      }
+      else if (d.correct) care.correct(d.due,d.nickname,d.stamp)
       else if (d.kind === 'due') care.create(d)
       else care.save(d)
       if (d.kind !== 'due') this.setData({ selectedDay:d.day, careFilter:'' })
       this.closeSheet()
       this.refresh()
-      media.toast('已保存')
+      media.toast(d.remind ? '安排已保存，未开启通知' : '已保存')
     } catch (e) { this.setData({ formError:e.message }) }
   }
 }

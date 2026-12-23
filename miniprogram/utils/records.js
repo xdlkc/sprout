@@ -201,6 +201,7 @@ function prepare(b, d, old) {
     }
     case 'poop':
       Object.assign(r, {
+        ...(d.both ? { both:true } : {}),
         color: d.color || '',
         texture: d.texture || [],
         amount: d.amount || '',
@@ -287,7 +288,7 @@ function stats(b, day) {
     pumpedDuration: pumpedMs > 0 ? nursingDuration(pumpedMs) : '',
     sleep: round(sleep / 3600000),
     poop: count('poop'),
-    pee: count('pee'),
+    pee: count('pee') + rows.filter(r => r.type === 'poop' && r.both).length,
     count: rows.length,
     d3: rows.some((r) => r.sub === '喂补剂/药' && r.med === '维生素D3')
   }
@@ -333,7 +334,7 @@ function describe(r) {
       tags = [r.milk, r.milk === '瓶喂母乳' ? r.side : '', ...(r.flags || [])]
       break
     case 'poop':
-      value = r.color || (r.texture?.length || r.amount ? '便便' : '便便（未填性状）')
+      value = (r.both ? '都有 · ' : '') + (r.color || (r.texture?.length || r.amount ? '便便' : '便便（未填性状）'))
       tags = [...(r.texture || []), r.amount]
       break
     case 'pee':

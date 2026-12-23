@@ -18,6 +18,11 @@
     />
     <view class="page-body">
       <include src="../../templates/sections.wxml" />
+      <block wx:if="{{section === '任务'}}"><include src="../../templates/tasks.wxml" /></block>
+      <view wx:if="{{section === '物品' && (pregnant || hasBag)}}" class="panel">
+        <text class="h2">待产包 · {{packed}} / {{bag.length}}</text>
+        <button wx:for="{{bag}}" wx:key="id" class="care-line" data-id="{{item.id}}" bindtap="toggleTask">{{item.done ? '✓' : '○'}} {{item.title}}</button>
+      </view>
       <view hidden="{{section !== '饮食' && section !== '物品'}}">
       <block wx:if="{{logisticsTab === 'meals'}}">
         <view class="page-toolbar">

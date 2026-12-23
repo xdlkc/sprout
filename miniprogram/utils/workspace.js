@@ -163,6 +163,14 @@ function snapshotOf(rows) {
     }
   }
   for (const b of babies.values()) {
+    // Resolve offline competition for a last diaper deterministically. An
+    // unsuccessful debit stays at zero and can never credit stock on deletion.
+    const remaining = new Map(b.items.map(i => [i.id, i.remaining]))
+    for (const r of b.records.filter(r => r.diaperId && r.used).sort((a,b) => a.at-b.at || a.id.localeCompare(b.id))) {
+      const left = remaining.get(r.itemId) || 0
+      if (left < 1) r.used = 0
+      else remaining.set(r.itemId, left-1)
+    }
     const used = usedStock(b.records)
     for (const i of b.items) i.remaining = cents(i.remaining - (used.get(i.id) || 0))
   }
