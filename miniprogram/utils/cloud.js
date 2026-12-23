@@ -646,7 +646,7 @@ async function pgRpc(action, payload = {}, openid) {
         clientToken: clientToken()
       }
     }
-  }, openid, undefined, httpRequest, Boolean(payload.careOps?.length))
+  }, openid, undefined, httpRequest, Boolean(payload.careOps?.length || action.endsWith('Original')))
   if (res.statusCode === 403) throw Object.assign(Error('无权访问该家庭或档案'), { reason:'FAMILY_FORBIDDEN' })
   if (res.statusCode < 200 || res.statusCode >= 300 || !res.data || typeof res.data !== 'object') {
     throw Error('云服务暂未连接')
@@ -684,6 +684,34 @@ async function withMediaUrls(result) {
   return out
 }
 
+async function originals(familyCode, rows, openid) {
+  const result = []
+  for (const r of rows) {
+    if (!r.photo || r.photo.startsWith('cloud://')) { result.push(r); continue }
+    const path = 'cloud://private/anxinya/' + familyCode + '/' + r.photo.split('/').pop()
+    const bytes = wx.getFileSystemManager().readFileSync(r.photo,'base64')
+    if (!bytes || bytes.length > 6990508) throw Error('请重新选择 5 MiB 以内的原件')
+    const reply = await pgRpc('uploadOriginal',{ familyCode,path,bytes },openid)
+    if (!reply.ok) throw Error('原件待上传')
+    result.push({ ...r, photo:path })
+  }
+  return result
+}
+async function readOriginal(id,path) {
+  const family = require('./family')
+  const who = family.wechatSubject()
+  if (!who) throw Error('需要本人的微信身份')
+  const data = { familyCode:family.code(),id,path }
+  const { ticket } = await pgRpc('signOriginal',data,who)
+  const { bytes } = await pgRpc('readOriginal',{ ...data,ticket },who)
+  if (!bytes || who !== family.wechatSubject() || data.familyCode !== family.code()) throw Error('请重新打开')
+  const local = wx.env.USER_DATA_PATH + '/private-' + uid() + '.' + path.split('.').pop()
+  const fs = wx.getFileSystemManager()
+  fs.writeFileSync(local,bytes,'base64')
+  setTimeout(() => { try { fs.unlinkSync(local) } catch (_) {} },60000)
+  return local
+}
+
 async function callPg(action, data = {}, openid) {
   if (action === 'resolveJdProduct') {
     return jd.resolve(data.url, (url) => callHarness('/api/v1/inventory/jd-page', { data: { url } }))
@@ -700,13 +728,14 @@ async function callPg(action, data = {}, openid) {
       const state = await pgRpc('getFamilyState', { familyCode: data.familyCode }, openid)
       return withMediaUrls(state)
     }
+    const careOps = await originals(data.familyCode,data.careOps || [],openid)
     let state = await pgRpc('getFamilyState', { familyCode: data.familyCode }, openid)
     for (let attempt = 0; attempt < 8; attempt++) {
       const merged = ws.mergeFamily(state.snapshot, data.snapshot)
       const saved = await pgRpc('saveFamilySnapshot', {
         familyCode: data.familyCode,
         expectedRevision: state.revision,
-        ...(data.careOps?.length ? { careOps: data.careOps } : {}),
+        ...(careOps.length ? { careOps } : {}),
         snapshot: merged
       }, openid)
       if (!saved.conflict) return withMediaUrls(saved)
@@ -863,5 +892,6 @@ module.exports = {
   askFamilyAgentStream,
   warmHarness,
   resolveJdProduct,
+  readOriginal,
   uploadMedia
 }

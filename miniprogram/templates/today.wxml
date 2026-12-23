@@ -7,6 +7,10 @@
   </view>
   <image class="journey-art" mode="aspectFit" src="{{pregnant ? '/assets/sprout.svg' : '/assets/cradle.svg'}}" />
 </view>
+<block wx:if="{{pregnant && !isViewer}}">
+  <button class="care-line" wx:for="{{todayVisits}}" wx:key="id" data-kind="visit" data-id="{{item.id}}" bindtap="careForm">{{item.time}} · {{item.title}} · {{item.person}} ›</button>
+  <button wx:if="{{owner && !todayVisits.length}}" class="care-line" data-page="trends" data-section="产检" bindtap="careGo">安排产检 ›</button>
+</block>
 <block wx:if="{{section === '宝宝' && pregnant && owner && !isViewer}}">
   <view class="section-head"><text class="h2">快速记录</text><button class="tool" bindtap="openQuick">全部 ›</button></view>
   <view class="care-grid four">

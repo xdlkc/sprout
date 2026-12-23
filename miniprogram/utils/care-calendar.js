@@ -10,7 +10,7 @@ function index(b, entries) {
   const byDay = {}
   const add = (day,row) => (byDay[day] ||= []).push(row)
   for (const r of entries) {
-    if (!r.day || !labels[r.kind]) continue
+    if (!r.day || !labels[r.kind] || (r.kind === 'appointment' && r.mine) || r.source) continue
     const type = labels[r.kind]
     const category = b.resource ? (['体重','胎动','产检','安排'].includes(type) ? type : '其他') : (type === '手记' ? type : '健康')
     add(r.day,{ ...r, category, title:r.title || type, detail:r.summary || r.place || r.text || '' })

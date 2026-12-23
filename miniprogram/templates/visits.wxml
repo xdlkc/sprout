@@ -1,0 +1,13 @@
+<view class="between group">
+  <text class="h2">产检与复诊</text>
+  <button wx:if="{{owner}}" class="tool" data-kind="visit" data-day="{{selectedDay}}" bindtap="careForm">＋ 新建预约</button>
+</view>
+<text class="muted">{{owner ? '问题和检查资料仅自己可见' : '仅展示家人分享的安排和准备事项'}}</text>
+<view wx:if="{{!visits.length}}" class="panel">还没有预约安排</view>
+<block wx:for="{{visits}}" wx:key="id">
+  <button class="care-line" data-kind="visit" data-id="{{item.id}}" bindtap="careForm">
+    <view class="fill">{{item.title}} · {{item.place}}<view class="muted">{{item.day}} {{item.time}} · {{item.person}}</view></view>
+    <text>{{item.archived ? '已归档' : '去准备'}} ›</text>
+  </button>
+  <button class="tool" wx:if="{{item.archived && owner}}" data-id="{{item.id}}" bindtap="followUp">安排或更改复诊 ›</button>
+</block>

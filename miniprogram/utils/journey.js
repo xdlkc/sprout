@@ -1,6 +1,7 @@
 const care = require('./care')
 const family = require('./family')
 const { dateKey, timeKey, shift, days, prettyDay } = require('./date')
+const visits = require('./visits')
 const collab = require('./collaboration')
 const calendar = require('./care-calendar')
 const { addMonths, validDay } = require('./date')
@@ -32,6 +33,7 @@ function view(page, b, day, tab) {
   const age = p ? care.gestation(p.due,day) : { label:'出生 ' + days(b.birth,day) + ' 天', countdown:last ? '上次喂养 ' + timeKey(last.at) : '记下宝宝的第一笔照护' }
   return {
     ...(tab === 1 ? calendar.view(b,c,page.data,entries,section) : {}),
+    visits:p ? visits.list() : [], todayVisits:p ? visits.list().filter(v => v.day === day) : [],
     ...collab.summary(c,page.data.taskFilter), hasBag:Boolean(b.pregnancyId),
     diaperItems:b.items.filter(i => i.cat === '纸尿裤' && !i.deleted), diaperItem:b.diaperItem || '',
     section, sections, pregnant:Boolean(p), phase:p ? '孕期' : '育儿期', owner:c.owner, age, selectedDate:prettyDay(day,true),
@@ -93,12 +95,43 @@ const methods = {
     this.goSection({ page:section === '相册' ? 'moments' : this.route.split('/')[1], section, filter:this.data.careFilter })
   },
   careBack() { if (this.data.source) this.goSection(this.data.source) },
+  familyStory() {
+    if (this.data.changed) return media.toast('请先保存或放弃私人草稿')
+    this.openLog('moment',{},'',this.data.form.day)
+  },
+  async chooseOriginal() {
+    const key = this.data.form.key
+    try {
+      const photo = await media.choosePhoto()
+      if (photo && key === care.current().key && this.data.sheet === 'care') this.setData({ 'form.photo':photo, changed:true })
+    } catch (err) { media.photoError(err) }
+  },
+  async viewOriginal() {
+    const d = this.data.form
+    try {
+      const path = d.photo.startsWith('cloud://') ? await require('./cloud').readOriginal(d.id,d.photo) : d.photo
+      if (d.key === care.current().key && this.data.sheet === 'care') wx.previewImage({ urls:[path],current:path })
+    } catch (_) { media.toast('原件暂时无法打开，请同步后重试') }
+  },
+  shareSchedule(e) {
+    const on = e.detail.value
+    if (on) return this.run(() => visits.setSharing(true))
+    wx.showModal({ title:'撤回已共享的孕期日程？',content:'同步后家人将看不到预约和关联清单，已读内容无法收回。',
+      success:({confirm}) => { if (confirm) this.run(() => visits.setSharing(false)); else this.refresh() } })
+  },
+  followUp(e) {
+    const parent = e.currentTarget.dataset.id
+    const follow = care.rows('visit').find(r => r.parent === parent)
+    this.careForm({ currentTarget:{ dataset:{ kind:'visit',id:follow?.id } } })
+    if (!follow) this.setData({ 'form.parent':parent, 'form.day':'', sheetTitle:'核对复诊日期' })
+  },
   linkDiaper(e) {
     const id = e.currentTarget.dataset.id
     this.run(() => require('./store').bindDiaper(this.data.diaperItem === id ? '' : id))
   },
   toggleTask(e) {
-    this.run(() => collab.toggle(e.currentTarget.dataset.id))
+    if (this.run(() => collab.toggle(e.currentTarget.dataset.id)) && this.data.prep)
+      this.setData({ prep:care.rows('task').filter(r => r.source && r.source === this.data.form.visitId) })
   },
   taskFilterTap(e) {
     this.setData({ taskFilter:e.currentTarget.dataset.value })
@@ -143,7 +176,7 @@ const methods = {
   removeCare() {
     const d = this.data.form
     wx.showModal({ title:'删除这条记录？', confirmText:'删除', success:({confirm}) => {
-      if (confirm && d.key === care.current().key && this.run(() => care.remove(d.id,d.stamp))) this.closeSheet()
+      if (confirm && d.key === care.current().key && this.run(() => d.kind === 'visit' ? visits.save({ ...d, deleted:true }) : care.remove(d.id,d.stamp))) this.closeSheet()
     } })
   },
   track(e) {
@@ -174,6 +207,14 @@ const methods = {
       if (kind !== 'vaccine') return this.openLog(kind,{},'',logDay)
     }
     const row = id && (kind === 'task' ? collab.targetRows('task') : care.rows()).find(r => r.id === id)
+    if (kind === 'visit' || kind === 'appointment') {
+      const visitId = row?.kind === 'appointment' ? id.slice('appointment-'.length) : id
+      this.setData({ prep:visitId ? care.rows('task').filter(r => r.source === visitId) : [] })
+      if (!c.owner) {
+        if (!row) return media.toast('仅本人可创建预约')
+        return this.showSheet('care','陪诊准备',{ form:{...row, visitId, key:c.key}, changed:false })
+      }
+    }
     if (kind === 'handoff') {
       const text = e.currentTarget.dataset.draft ? this.data.draftHandoff?.text : this.data.published?.text
       return this.showSheet('care',labels.handoff,{ form:{ kind, day:logDay, key:c.key, text:text || '', stamp:this.data.published?.stamp }, changed:false,formError:'' })
@@ -181,7 +222,7 @@ const methods = {
     if (kind === 'task' && row && row.owner !== c.actor) return media.toast('请由创建人更改，家人可勾选完成')
     if (id && !row) return media.toast('记录已更新，请重新选择')
     const timer = !id && c.prefs.timers?.[c.id+'/'+kind]
-    const form = { assignee:'all', categoryName:'家庭安排', text:row?.title || '', day:logDay, time:timeKey(), kind, unit:care.units[kind] || '', due:edit ? c.pregnancy.due : shift(dateKey(),140),
+    const form = { visitId:id || '', share:Boolean(c.prefs.share), assignee:'all', categoryName:'家庭安排', text:row?.title || '', day:logDay, time:timeKey(), kind, unit:care.units[kind] || '', due:edit ? c.pregnancy.due : shift(dateKey(),140),
       ...(edit ? { correct:true, nickname:c.pregnancy.name, stamp:c.pregnancy.stamp } : {}),
       ...row, key:c.key }
     this.showSheet('care', labels[kind] || '记录', { form, careTimer:timer || null, changed:false, formError:'', duePreview:care.gestation(form.due) })
@@ -201,7 +242,8 @@ const methods = {
     try {
       if (d.key !== care.current().key) throw Error('档案已切换，请重新填写')
       if (this.data.careTimer && !this.data.careTimer.end) throw Error('请先结束计时')
-      if (d.kind === 'task') collab.task(d)
+      if (d.kind === 'visit') visits.save(d)
+      else if (d.kind === 'task') collab.task(d)
       else if (d.kind === 'vaccine') {
         if (!d.plan) return this.openLog('health',{sub:'打针疫苗'},'',d.day)
         collab.task({ ...d, categoryName:'接种预约' })

@@ -142,6 +142,7 @@
             <text class="h2">个性化偏好</text>
           </view>
         </view>
+        <view wx:if="{{pregnant && owner}}" class="between group"><text>共享孕期日程</text><switch checked="{{carePrefs.share}}" bindchange="shareSchedule" color="#306650" /></view>
         <view id="mine-view-mode-group" class="pref-item">
           <view class="between pref-head">
             <text class="pref-title">使用视角</text>

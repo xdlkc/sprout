@@ -90,12 +90,62 @@ BEGIN
       op := jsonb_build_object('id',op->'id','kind',typ,'target',dest,'day',op->'day','time',op->'time',
         'place',op->'place','assignee',op->'assignee','stamp',op->'stamp','updated',op->'updated','deleted',coalesce(op->'deleted','false'));
     END IF;
+    IF coalesce(op->>'photo','')<>'' AND (typ NOT IN ('visit','note') OR NOT EXISTS (
+      SELECT FROM public.anxinya_originals o WHERE o.family_code=code AND o.owner_id=actor AND o.path=op->>'photo'))
+    THEN RAISE insufficient_privilege; END IF;
     op := op || jsonb_build_object('owner',who,'audience',scope,'rev',ver+1);
     INSERT INTO public.anxinya_care VALUES(code,op->>'id',who,dest,typ,scope,ver+1,op)
     ON CONFLICT (family_code,id) DO UPDATE SET audience=excluded.audience,revision=excluded.revision,body=excluded.body;
   END LOOP;
 END $$;
 REVOKE ALL ON FUNCTION anxinya_agent_private.apply_care(text,text,jsonb,jsonb) FROM PUBLIC, anon, authenticated, service_role;
+
+-- Medical originals are never put in the family-signable object store. The
+-- logical media name is validated as usual. A short-lived, subject-bound grant
+-- permits reading only an original still attached to a visible personal row.
+CREATE TABLE public.anxinya_originals (
+  family_code text REFERENCES public.anxinya_families ON DELETE CASCADE,
+  owner_id text NOT NULL, path text NOT NULL, bytes bytea NOT NULL,
+  ticket uuid, expires timestamptz, created_at timestamptz DEFAULT now(),
+  PRIMARY KEY(family_code,owner_id,path)
+);
+ALTER TABLE public.anxinya_originals ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.anxinya_originals FORCE ROW LEVEL SECURITY;
+REVOKE ALL ON public.anxinya_originals FROM PUBLIC, anon, authenticated, service_role;
+CREATE POLICY original_owner ON public.anxinya_originals FOR ALL USING (
+  auth.role()='authenticated' AND EXISTS(SELECT FROM public.anxinya_members m
+    WHERE m.family_code=anxinya_originals.family_code AND m.openid=auth.uid() AND m.member_id=owner_id));
+
+CREATE FUNCTION anxinya_agent_private.original(req jsonb,code text,actor text)
+RETURNS jsonb LANGUAGE plpgsql SET search_path=public,pg_temp AS $$
+DECLARE
+  ref text:=req->>'path'; grant_id uuid; data bytea;
+BEGIN
+  IF actor IS NULL OR ref IS NULL OR ref NOT LIKE 'cloud://private/anxinya/%' OR NOT public.anxinya_validate_media(code,
+    jsonb_build_object('babies',jsonb_build_array(jsonb_build_object('records',jsonb_build_array(jsonb_build_object('photo',ref))))))
+    THEN RAISE insufficient_privilege; END IF;
+  IF req->>'action'='uploadOriginal' THEN
+    data := decode(req->>'bytes','base64');
+    IF length(data) NOT BETWEEN 1 AND 5242880 THEN RAISE insufficient_privilege; END IF;
+    INSERT INTO public.anxinya_originals(family_code,owner_id,path,bytes) VALUES(code,actor,ref,data)
+      ON CONFLICT DO NOTHING;
+    RETURN '{"ok":true}';
+  END IF;
+  IF NOT EXISTS(SELECT FROM public.anxinya_care r WHERE r.family_code=code AND r.id=req->>'id' AND
+    r.owner_id=actor AND r.kind IN ('visit','note') AND r.body->>'photo'=ref AND NOT coalesce((r.body->>'deleted')::boolean,false))
+    THEN RAISE insufficient_privilege; END IF;
+  IF req->>'action'='signOriginal' THEN
+    UPDATE public.anxinya_originals SET ticket=gen_random_uuid(),expires=now()+interval '60 seconds'
+     WHERE family_code=code AND owner_id=actor AND path=ref RETURNING ticket INTO grant_id;
+    IF NOT FOUND THEN RAISE insufficient_privilege; END IF;
+    RETURN jsonb_build_object('ticket',grant_id);
+  END IF;
+  UPDATE public.anxinya_originals SET ticket=NULL,expires=NULL WHERE family_code=code AND owner_id=actor AND path=ref
+    AND ticket::text=req->>'ticket' AND expires>now() RETURNING bytes INTO data;
+  IF NOT FOUND THEN RAISE insufficient_privilege; END IF;
+  RETURN jsonb_build_object('bytes',replace(encode(data,'base64'),E'\n',''));
+END $$;
+REVOKE ALL ON FUNCTION anxinya_agent_private.original(jsonb,text,text) FROM PUBLIC, anon, authenticated, service_role;
 
 CREATE OR REPLACE FUNCTION public.anxinya_rpc(payload jsonb DEFAULT '{}'::jsonb)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp AS $$
@@ -105,6 +155,11 @@ DECLARE
   enabled boolean := coalesce(payload->>'careVersion'='1',false) AND coalesce(auth.role()='authenticated',false)
     AND coalesce(auth.uid(),'') NOT IN ('','anon');
 BEGIN
+  IF act IN ('uploadOriginal','signOriginal','readOriginal') THEN
+    IF NOT enabled THEN RAISE insufficient_privilege; END IF;
+    SELECT m.member_id INTO actor FROM public.anxinya_members m WHERE m.family_code=code AND m.openid=auth.uid();
+    RETURN anxinya_agent_private.original(req,code,actor);
+  END IF;
   IF act IN ('saveFamilySnapshot','getFamilyState') AND auth.role()='authenticated' AND
     NOT EXISTS (SELECT FROM public.anxinya_members m WHERE m.family_code=code AND m.openid=auth.uid()) THEN
     RAISE insufficient_privilege;
@@ -152,6 +207,8 @@ END $$;
 DO $$
 BEGIN
   IF EXISTS (SELECT FROM pg_roles WHERE rolname='anxinya_owner') THEN
+    ALTER TABLE public.anxinya_originals OWNER TO anxinya_owner;
+    ALTER FUNCTION anxinya_agent_private.original(jsonb,text,text) OWNER TO anxinya_owner;
     ALTER TABLE public.anxinya_care OWNER TO anxinya_owner;
     ALTER FUNCTION anxinya_agent_private.apply_care(text,text,jsonb,jsonb) OWNER TO anxinya_owner;
     ALTER FUNCTION anxinya_agent_private.journal_v1(jsonb) OWNER TO anxinya_owner;

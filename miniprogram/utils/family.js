@@ -356,7 +356,7 @@ function accept(reply, localCode, sent, acknowledged) {
     ? { ...mine, id: reply.member.id, localJoin: false }
     : { ...reply.member, pending: false }
   let local = mine ? space.snapshot : null
-  if (sent && !sent.incomplete && space.generation === sent.generation) local = null
+  if (sent && !sent.incomplete && !reply.careConflict && space.generation === sent.generation) local = null
   // Upload paths in unchanged rows have the same version as their local file. Prefer the cloud copy.
   if (sent && local) local = withUploadedPaths(local, sent.files)
   const snapshot = local ? ws.mergeFamily(reply.snapshot, local) : reply.snapshot

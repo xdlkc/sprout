@@ -105,10 +105,14 @@ function save(d) {
     if (r.high <= r.low || !Number.isInteger(r.high) || !Number.isInteger(r.low)) throw Error('请核对高压和低压')
     r.unit = 'mmHg'
     r.summary = r.high + '/' + r.low + ' mmHg'
-  } else if (!['note','question','mood','recovery'].includes(r.kind) || !r.text) throw Error('请填写内容')
+  } else if (!['note','question','mood','recovery'].includes(r.kind) || (!r.text && !(r.kind === 'note' && d.photo))) throw Error('请填写内容')
   const timers = { ...c.prefs.timers }
   if (d.timed) delete timers[c.id + '/' + r.kind]
-  family.changeCare({ edits:[r], ...(d.timed ? { prefs:{timers} } : {}) })
+  const commit = row => family.changeCare({ edits:[row], ...(d.timed ? { prefs:{timers} } : {}) })
+  if (r.kind === 'note') {
+    const old = rows('note').find(v => v.id === r.id)
+    require('./media').commitMedia({ ...r, photo:d.photo || '' },old,commit)
+  } else commit(r)
   return r.id
 }
 module.exports = { correct, remove, timer, units, current, pregnancies, select, gestation, create, rows, save }

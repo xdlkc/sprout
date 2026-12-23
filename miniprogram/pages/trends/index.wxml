@@ -19,6 +19,7 @@
     <view class="page-body">
       <include src="../../templates/sections.wxml" />
       <include src="../../templates/care-calendar.wxml" />
+      <block wx:if="{{section === '产检'}}"><include src="../../templates/visits.wxml" /></block>
       <view hidden="{{pregnant || (section !== '趋势' && section !== '成长')}}">
       <view class="page-toolbar">
         <include src="../../templates/date-stepper.wxml" />

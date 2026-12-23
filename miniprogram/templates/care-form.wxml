@@ -6,6 +6,10 @@
     <view class="panel">今天 · {{duePreview.label}}，{{duePreview.countdown}}</view>
     <view class="muted">预产期与小名对家人可见。身体记录、问题和产检资料仅本人可见。</view>
   </block>
+  <block wx:elif="{{form.kind === 'appointment'}}">
+    <view class="panel">{{form.day}} {{form.time}} · {{form.place}}</view>
+    <include src="./prep.wxml" />
+  </block>
   <block wx:elif="{{form.kind === 'handoff'}}">
     <text class="muted">仅确认发布的文字对家人可见。请先核对内容。</text>
     <textarea class="field" auto-height value="{{form.text}}" data-field="text" maxlength="1500" bindinput="careField" adjust-position="{{false}}"/>
@@ -21,6 +25,16 @@
     <date-field label="日期" data-field="day" value="{{form.day}}" end="{{form.kind === 'task' || form.kind === 'visit' || form.kind === 'vaccine' ? careEnd : today}}" bind:change="careField"/>
     <text class="field-label">时间（时:分）</text>
     <input class="field" value="{{form.time}}" maxlength="5" data-field="time" bindinput="careField" adjust-position="{{false}}" />
+    <block wx:if="{{form.kind === 'note'}}">
+      <view wx:if="{{!pregnant && !form.id}}" class="segment">
+        <button class="on">仅自己</button><button bindtap="familyStory">写给家人 ›</button>
+      </view>
+      <view class="actions group">
+        <button class="tool" bindtap="chooseOriginal">选择私人照片</button>
+        <button class="tool" wx:if="{{form.photo}}" bindtap="viewOriginal">查看</button>
+      </view>
+    </block>
+    <block wx:if="{{form.kind === 'visit'}}"><include src="./visit-form.wxml" /></block>
     <block wx:if="{{form.kind === 'movement' || form.kind === 'contraction'}}">
       <view wx:if="{{!form.id && (form.day === today || careTimer)}}" class="actions group">
         <button wx:if="{{!careTimer}}" class="secondary" data-action="start" bindtap="track">开始计时</button>
@@ -28,7 +42,17 @@
         <button wx:if="{{careTimer && !careTimer.end}}" class="secondary" data-action="finish" bindtap="track">结束计时</button>
         <button wx:if="{{careTimer}}" class="tool" data-action="cancel" bindtap="track">重置</button>
       </view>
-      <block wx:if="{{form.kind === 'movement'}}">
+      <block wx:if="{{form.kind === 'note'}}">
+      <view wx:if="{{!pregnant && !form.id}}" class="segment">
+        <button class="on">仅自己</button><button bindtap="familyStory">写给家人 ›</button>
+      </view>
+      <view class="actions group">
+        <button class="tool" bindtap="chooseOriginal">选择私人照片</button>
+        <button class="tool" wx:if="{{form.photo}}" bindtap="viewOriginal">查看</button>
+      </view>
+    </block>
+    <block wx:if="{{form.kind === 'visit'}}"><include src="./visit-form.wxml" /></block>
+    <block wx:if="{{form.kind === 'movement'}}">
         <text class="field-label">用时（秒）</text>
         <input class="field" type="number" data-field="seconds" value="{{form.seconds}}" bindinput="careField" adjust-position="{{false}}"/>
       </block>
@@ -60,7 +84,7 @@
   </block>
   <button wx:if="{{form.id && form.mine}}" class="danger" bindtap="removeCare">删除记录</button>
   <view wx:if="{{formError}}" role="alert" class="warn panel">{{formError}}</view>
-  <view wx:if="{{form.kind !== 'handoff'}}" class="footer">
+  <view wx:if="{{form.kind !== 'handoff' && form.kind !== 'appointment'}}" class="footer">
     <button class="secondary" bindtap="dismissForm">取消</button>
     <button class="primary" bindtap="careSave">确认保存</button>
   </view>

@@ -1,0 +1,15 @@
+<text class="field-label">地点 · {{form.share ? '陪诊人可见' : '仅本人'}}</text>
+<input class="field" value="{{form.place}}" data-field="place" bindinput="careField" maxlength="100" placeholder="医院、科室或楼层" adjust-position="{{false}}"/>
+<include src="./assignment.wxml"/>
+<view class="between group"><text>共享日程与准备事项</text><switch checked="{{form.share}}" data-field="share" bindchange="careField" color="#306650"/></view>
+<view class="muted" wx:if="{{form.share}}">共享预览 · {{form.day}} {{form.time}} {{form.place}} · 仅含安排与准备清单</view>
+<include src="./prep.wxml"/>
+<text class="field-label">想问医生 · 仅本人</text>
+<textarea class="field" auto-height maxlength="2000" data-field="questions" value="{{form.questions}}" bindinput="careField" adjust-position="{{false}}"/>
+<view class="actions group">
+  <button class="tool" bindtap="chooseOriginal">选择产检单</button>
+  <button class="tool" wx:if="{{form.photo}}" bindtap="viewOriginal">查看原件</button>
+  <button class="tool" wx:if="{{form.photo}}" data-field="photo" data-value="" bindtap="careField">移除</button>
+</view>
+<view class="between group"><text>已就诊，确认归档</text><switch checked="{{form.archived}}" color="#306650" data-field="archived" bindchange="careField" /></view>
+<text class="muted">归档后可单独安排复诊。</text>

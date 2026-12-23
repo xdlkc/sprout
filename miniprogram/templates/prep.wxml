@@ -1,0 +1,1 @@
+<button wx:for="{{prep}}" wx:key="id" class="care-line" data-id="{{item.id}}" bindtap="toggleTask">{{item.done ? '✓' : '○'}} {{item.title}}</button>
