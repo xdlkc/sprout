@@ -8,6 +8,8 @@ const models = [
   { id: 'glm-5.4', provider: 'glm', model: 'glm-5.4', label: 'GLM-5.4', tag: '旗舰推理', desc: '复杂作息复盘与综合推理更细致' },
   { id: 'kimi-k3', provider: 'kimi', model: 'kimi-k3', label: 'Kimi K3', tag: '自然对话', desc: '表达温和清晰，适合育儿答疑' },
   { id: 'kimi-k3.1-pro', provider: 'kimi', model: 'kimi-k3.1-pro', label: 'Kimi K3.1 Pro', tag: '深度视觉', desc: '擅长多图观察与长文深度分析' },
+  { id: 'kimi-k3.2-flash', provider: 'kimi', model: 'k3.2-flash', label: 'Kimi K3.2 Flash', tag: '快速识图', desc: '适合看图提取细节、整理多项记录' },
+  { id: 'minimax-m4', provider: 'minimax', model: 'MiniMax-M4', label: 'MiniMax M4', tag: '图文分析', desc: '支持照片、长文和多轮追问' },
   { id: 'minimax-m3.1-flash', provider: 'minimax', model: 'MiniMax-M3.1-Flash', label: 'MiniMax M3.1 Flash', tag: '敏捷快答', desc: '轻量快答与日常记录整理' }
 ]
 const thinkingEfforts = [

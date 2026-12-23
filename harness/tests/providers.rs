@@ -28,7 +28,7 @@ fn offline_cli_lists_official_https_presets_and_bare_models() {
             "kimi",
             "https://api.kimi.com/coding/v1",
             "https://api.kimi.com/coding",
-            8,
+            9,
         ),
         (
             "glm",
@@ -40,7 +40,7 @@ fn offline_cli_lists_official_https_presets_and_bare_models() {
             "minimax",
             "https://api.minimax.cn/v1",
             "https://api.minimax.cn/anthropic",
-            1,
+            2,
         ),
         (
             "deepseek",
@@ -76,6 +76,7 @@ fn offline_cli_lists_official_https_presets_and_bare_models() {
         non_kimi_vision,
         BTreeSet::from([
             ("minimax", "MiniMax-M3.1-Flash"),
+            ("minimax", "MiniMax-M4"),
             ("deepseek", "deepseek-flash"),
             ("deepseek", "deepseek-v4.1-flash"),
             ("deepseek", "deepseek-v4-flash"),

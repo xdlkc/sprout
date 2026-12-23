@@ -438,8 +438,10 @@ async fn consumer_model_selection_uses_enabled_profiles_and_their_wire_ids() {
         ("deepseek", "deepseek-v4.1-flash", "deepseek-v4-flash"),
         ("glm", "glm-5.3-flash", "glm-5.3-flash"),
         ("glm", "glm-5.4", "glm-5.4"),
-        ("kimi", "kimi-k3", "kimi-k3"),
-        ("kimi", "kimi-k3.1-pro", "kimi-k3.1-pro"),
+        ("kimi", "kimi-k3", "k3"),
+        ("kimi", "kimi-k3.1-pro", "k3.1-pro"),
+        ("kimi", "k3.2-flash", "k3.2-flash"),
+        ("minimax", "MiniMax-M4", "MiniMax-M4"),
         ("minimax", "minimax-m3.1-flash", "MiniMax-M3.1-Flash"),
     ];
     let (up, base) = Mock::start((0..=models.len()).map(|_| text("已收到")).collect()).await;

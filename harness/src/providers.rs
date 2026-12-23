@@ -113,6 +113,7 @@ fn preset(id: &str, name: &str, base: &str, anthropic: &str, models: &[&str]) ->
                     || matches!(
                         *m,
                         "MiniMax-M3.1-Flash"
+                            | "MiniMax-M4"
                             | "deepseek-v4.1-flash"
                             | "deepseek-v4-flash"
                             | "deepseek-flash"
@@ -196,7 +197,7 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             revision: 0,
-            preset_version: 1,
+            preset_version: 2,
             default_provider: "kimi".into(),
             default_model: "k3.1-pro".into(),
             vision_provider: "kimi".into(),
@@ -219,6 +220,7 @@ impl Default for Config {
                     &[
                         "k3.1-pro",
                         "k3.1-pro-highspeed",
+                        "k3.2-flash",
                         "k3",
                         "kimi-k3",
                         "kimi-k3.1-pro",
@@ -252,7 +254,7 @@ impl Default for Config {
                     "MiniMax · 官方直连",
                     "https://api.minimax.cn/v1",
                     "https://api.minimax.cn/anthropic",
-                    &["MiniMax-M3.1-Flash"],
+                    &["MiniMax-M3.1-Flash", "MiniMax-M4"],
                 ),
                 preset(
                     "deepseek",
@@ -439,7 +441,8 @@ impl SpeechRoute {
 impl Config {
     pub(crate) fn from_stored(value: Value) -> Result<Self> {
         let mut config: Self = serde_json::from_value(value)?;
-        if config.preset_version == 0 {
+        let version = config.preset_version;
+        if version < 2 {
             // Saving a key on older installs also saved a copy of the factory catalog.
             // Only extend a stock list on its original endpoints. Keep explicit allowlists.
             for stock in Self::default().providers {
@@ -453,14 +456,16 @@ impl Config {
                     continue;
                 }
                 let (added, previous): (Vec<_>, Vec<_>) = stock.models.into_iter().partition(|m| {
-                    matches!(
-                        m.id.as_str(),
+                    let introduced = match m.id.as_str() {
                         "deepseek-v4.1-flash"
-                            | "deepseek-v4-flash"
-                            | "glm-5.4"
-                            | "kimi-k3"
-                            | "kimi-k3.1-pro"
-                    )
+                        | "deepseek-v4-flash"
+                        | "glm-5.4"
+                        | "kimi-k3"
+                        | "kimi-k3.1-pro" => 1,
+                        "k3.2-flash" | "MiniMax-M4" => 2,
+                        _ => 0,
+                    };
+                    introduced > version
                 });
                 if profile.models.len() == previous.len()
                     && previous.iter().all(|m| profile.models.contains(m))
@@ -468,7 +473,7 @@ impl Config {
                     profile.models.extend(added);
                 }
             }
-            config.preset_version = 1;
+            config.preset_version = 2;
         }
         Ok(config)
     }
@@ -519,16 +524,23 @@ impl Config {
             Protocol::Anthropic => "v1/messages",
         };
         let base_url = upstream(base)?;
+        let kimi_code = base_url.host_str() == Some("api.kimi.com")
+            && (base_url.path() == "/coding" || base_url.path().starts_with("/coding/"));
         let wire_model = if base_url.host_str() == Some("api.deepseek.com")
             && model.id == "deepseek-v4.1-flash"
         {
             "deepseek-v4-flash"
+        } else if kimi_code {
+            // Kimi Code silently falls back when given an unknown model name.
+            match model.id.as_str() {
+                "kimi-k3" => "k3",
+                "kimi-k3.1-pro" => "k3.1-pro",
+                other => other,
+            }
         } else {
             &model.id
         };
-        let agent = if base_url.host_str() == Some("api.kimi.com")
-            && (base_url.path() == "/coding" || base_url.path().starts_with("/coding/"))
-        {
+        let agent = if kimi_code {
             "claude-code/1.0"
         } else {
             &p.user_agent
@@ -830,6 +842,48 @@ pub async fn ping(app: &App, provider: Option<&str>, model: Option<&str>) -> Res
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stock_vision_upgrade_preserves_defaults_and_respects_operator_edits() {
+        for prior in [0, 1] {
+            let mut config = Config::default();
+            config.preset_version = prior;
+            for provider in &mut config.providers {
+                provider.models.retain(|m| {
+                    !matches!(m.id.as_str(), "k3.2-flash" | "MiniMax-M4")
+                        && !(prior == 0 && matches!(m.id.as_str(), "kimi-k3" | "kimi-k3.1-pro"))
+                });
+            }
+            let mut upgraded = Config::from_stored(json!(&config)).unwrap();
+            assert_eq!(upgraded.default_model, "k3.1-pro");
+            assert_eq!(upgraded.vision_model, "k3.1-pro");
+            for (id, model) in [("kimi", "k3.2-flash"), ("minimax", "MiniMax-M4")] {
+                let route = upgraded.route(Some(id), Some(model)).unwrap();
+                assert!(route.model.vision);
+                assert_eq!(route.wire_model, model);
+            }
+            for p in &mut upgraded.providers {
+                p.models.retain(|m| m.id != "MiniMax-M4");
+            }
+            assert!(
+                Config::from_stored(json!(upgraded))
+                    .unwrap()
+                    .route(Some("minimax"), Some("MiniMax-M4"))
+                    .is_err()
+            );
+            for p in &mut config.providers {
+                if p.id == "minimax" {
+                    p.enabled = false;
+                }
+                if p.id == "kimi" {
+                    p.models.truncate(1);
+                }
+            }
+            let restricted = Config::from_stored(json!(config)).unwrap();
+            assert!(restricted.route(Some("kimi"), Some("k3.2-flash")).is_err());
+            assert_eq!(restricted.provider("minimax").unwrap().models.len(), 1);
+        }
+    }
 
     #[test]
     fn saved_factory_catalog_upgrades_once_and_operator_lists_stay_restricted() {

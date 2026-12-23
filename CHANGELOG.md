@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Yaya can select Kimi K3.2 Flash or MiniMax M4 for image and text conversations. Stock catalogs gain both models without changing saved defaults or custom provider lists.
+
+### Fixed
+
+- Map existing Kimi K3 and K3.1 Pro choices to the official Kimi Code IDs so the upstream service selects the intended model.
+
 ## [1.5.18] - 2026-12-23
 
 ### Added
