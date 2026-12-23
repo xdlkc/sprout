@@ -2,6 +2,7 @@ const store = require('./store')
 const family = require('./family')
 const journey = require('./journey')
 const care = require('./care')
+const wellness = require('./wellness-page')
 const familyPage = require('./family-page')
 const { filters, labels, groups } = require('./catalog')
 const records = require('./records')
@@ -13,6 +14,7 @@ const route = (name) => '/pages/' + name + '/index'
 function create(tab, page) {
   return {
     ...journey.methods,
+    ...wellness.methods,
     ...page,
     ...familyPage.methods,
     data: {
@@ -34,6 +36,7 @@ function create(tab, page) {
       deliveries: ['顺产', '剖宫产'],
       startupError: '',
       ...familyPage.familyFields,
+      ...wellness.editor,
       ...page.data
     },
     onShow() {
@@ -71,15 +74,20 @@ function create(tab, page) {
         global.invite = ''
         this.prefillInvite(code)
       }
+      this.syncCareClock()
       if (page.shown) page.shown.call(this)
     },
     onHide() {
+      this.stopCareClock()
+      wellness.hidden.call(this)
       if (this._unsubscribe) this._unsubscribe()
       this._unsubscribe = null
       if (page.hidden) page.hidden.call(this)
       media.stop(this)
     },
     onUnload() {
+      this.stopCareClock()
+      wellness.closed.call(this)
       if (this._unsubscribe) this._unsubscribe()
       this._unsubscribe = null
       if (page.hidden) page.hidden.call(this)
@@ -97,12 +105,14 @@ function create(tab, page) {
       const memberKey = space.familyCode + '/' + space.member.id
       const context = care.current()
       if (this._context && this._context !== context.key) {
+        this.stopCareClock()
+        wellness.closed.call(this)
         this._returnLog = null
         getApp().globalData.pending = null
         const promoted = this._context.startsWith(space.familyCode + '/local-') && b.id === this._profileId
         const resetDay = promoted ? this.data.day : dateKey()
         getApp().globalData.day = resetDay
-        this.setData({ sheet:'', request:{}, form:{}, section:'', viewIndex:0, metricName:'', source:null,
+        this.setData({ sheet:'', request:{}, form:{}, careTimer:null, prep:[], careElapsed:'', section:'', viewIndex:0, metricName:'', source:null,
           day:resetDay, selectedDay:resetDay, careFilter:'', filter:0, detailRows:[], point:'', weekMode:false })
       }
       this._context = context.key
@@ -141,7 +151,7 @@ function create(tab, page) {
         today,
         dateLabel: prettyDay(day),
         ...(b.resource && (tab === 0 || tab === 1) ? { forecast:{ isToday:false }, timers:[], rows:[], previewRows:[], viewerSummary:null } : page.view.call(this, b, day)),
-        ...journey.view(this, b, day, tab)
+        ...journey.view(this, b, day, tab, isViewer)
       })
       this.syncBar()
       if (!b.resource && page.afterRefresh) page.afterRefresh.call(this)
@@ -163,7 +173,9 @@ function create(tab, page) {
       this.syncBar()
     },
     closeSheet() {
-      this.setData({ sheet: '', request: {}, form:{}, changed:false })
+      this.stopCareClock()
+      if (this.data.sheet === 'wellness') wellness.closed.call(this)
+      this.setData({ sheet: '', request: {}, form:{}, changed:false, careTimer:null, careElapsed:'', prep:[] })
       this.syncBar()
       if (page.closed) page.closed.call(this)
       if (this._refreshOnClose) this.refresh()

@@ -328,15 +328,19 @@ function summary(b, day, rows) {
   }))
   return result
 }
-function trends(b, day, rows, span, metric) {
+function personalWater(entries, day) {
+  return entries.reduce((sum, row) =>
+    row.mine && row.kind === 'water' && row.day === day ? sum + Number(row.value) : sum, 0)
+}
+function trends(b, day, rows, span, metric, bodyRows = []) {
   const days = Array.from({ length: span }, (_, i) => {
     const d = summary(b, shift(day, i + 1 - span), rows)
-    const value = d[metric]
+    const value = metric === 'personalWater' ? personalWater(bodyRows, d.day) : d[metric]
     return {
       date: d.date,
       day: d.day,
       value,
-      label: value == null || (!value && ['water', 'minutes'].includes(metric)) ? '—' : String(value),
+      label: value == null || (!value && ['water', 'personalWater', 'minutes'].includes(metric)) ? '—' : String(value),
       partial: metric === 'eaten' ? d.missing : metric === 'burned' ? d.burnMissing : 0
     }
   })
@@ -374,6 +378,7 @@ function search(query, rows, limit = 30) {
   }
 }
 module.exports = {
+  personalWater,
   foods,
   names,
   activities,

@@ -103,7 +103,7 @@
       </view>
     </block>
   </view>
-  <bottom-sheet visible="{{!!sheet}}" title="{{sheetTitle || (sheet === 'delete' ? '删除这条成长记录？' : sheet === 'detail' ? '成长记录详情' : editId ? '编辑成长记录' : '写成长记录')}}" large="{{large}}" bind:dismiss="closeSheet">
+  <bottom-sheet visible="{{!!sheet}}" title="{{sheetTitle || (sheet === 'delete' ? '删除这条成长记录？' : sheet === 'detail' ? '成长记录详情' : editId ? '编辑成长记录' : '写成长记录')}}" large="{{large}}" bind:dismiss="dismissAlbum">
     <include src="../../templates/journal.wxml" />
     <block wx:if="{{sheet === 'detail' && detailMoment}}">
       <view class="moment-detail {{!detailMoment.canManage ? 'sheet-end' : ''}}">

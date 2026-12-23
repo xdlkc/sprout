@@ -11,7 +11,8 @@
     <view class="well-stats">
       <button data-tab="运动" bindtap="wellTab"><text>运动消耗</text><view><text class="digit">{{wellSummary.burned}}</text> 千卡</view></button>
       <button data-category="steps" bindtap="wellOpen"><text>当天步数 ›</text><view><text class="digit">{{wellSummary.steps}}</text> 步</view></button>
-      <button bindtap="waterEdit"><text>家庭饮水 ›</text><view><text class="digit">{{water}}</text> ml</view></button>
+      <button wx:if="{{pregnant}}" data-kind="water" bindtap="careForm"><text>我的饮水 ›</text><view><text class="digit">{{personalWater}}</text> mL</view></button>
+      <button wx:else bindtap="waterEdit"><text>家庭饮水 ›</text><view><text class="digit">{{water}}</text> ml</view></button>
     </view>
   </view>
   <view class="well-actions">
@@ -27,8 +28,8 @@
       <view class="between wrap"><text class="h3">近 {{span}} 天</text>
         <view class="actions"><button class="pill {{span === 7 ? 'on' : ''}}" data-span="7" bindtap="wellChart">7 天</button><button class="pill {{span === 30 ? 'on' : ''}}" data-span="30" bindtap="wellChart">30 天</button></view>
       </view>
-      <view class="actions group"><button wx:for="{{chartFields}}" wx:key="key" class="pill {{item.key === metric ? 'on' : ''}}" data-metric="{{item.key}}" bindtap="wellChart">{{item.title}}</button></view>
-      <view class="well-average">日均 {{wellTrend.average}} {{metric === 'minutes' ? '分钟' : metric === 'steps' ? '步' : metric === 'water' ? 'ml' : '千卡'}}</view>
+      <view class="actions group"><button wx:for="{{chartFields}}" wx:key="key" class="pill {{item.key === metric ? 'on' : ''}}" data-metric="{{item.key}}" bindtap="wellChart">{{pregnant && item.key === 'water' ? '家庭饮水' : item.title}}</button><button wx:if="{{pregnant}}" class="pill {{metric === 'personalWater' ? 'on' : ''}}" data-metric="personalWater" bindtap="wellChart">我的饮水</button></view>
+      <view class="well-average">日均 {{wellTrend.average}} {{metric === 'minutes' ? '分钟' : metric === 'steps' ? '步' : metric === 'water' || metric === 'personalWater' ? 'ml' : '千卡'}}</view>
       <view class="muted">按 {{wellTrend.count}} 个已记录日计算，待补日不计入均值</view>
       <view class="well-bars">
         <button wx:for="{{wellTrend.days}}" wx:key="day" disabled="{{birth && item.day < birth}}" data-day="{{item.day}}" bindtap="wellJump" aria-label="{{item.date}} {{item.label}}">

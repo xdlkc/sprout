@@ -1,0 +1,21 @@
+<view wx:if="{{!form.id && !careTimer && form.day === today}}" class="segment visit-type">
+  <button class="{{!timerManual ? 'on' : ''}}" data-panel="timerManual" data-manual="{{false}}" bindtap="toggleCarePanel">计时记录</button>
+  <button class="{{timerManual ? 'on' : ''}}" data-panel="timerManual" data-manual="{{true}}" bindtap="toggleCarePanel">手动补记</button>
+</view>
+<view wx:if="{{!timerManual && (form.day === today || careTimer)}}" class="preg-counter">
+  <view class="counter-main digit">{{form.kind === 'movement' ? (careTimer.count || 0) + ' 次' : (careElapsed || '00:00')}}</view>
+  <view class="muted">{{careTimer ? (careTimer.end ? '计时结束' : '计时中') : '尚未开始'}}{{form.kind === 'movement' ? ' · ' + (careElapsed || '00:00') : ''}}</view>
+  <button wx:if="{{!careTimer}}" class="primary full group" data-action="start" bindtap="track">开始计时</button>
+  <block wx:elif="{{!careTimer.end}}">
+    <button wx:if="{{form.kind === 'movement'}}" class="primary full group count-up" data-action="count" bindtap="track">胎动 +1</button>
+    <view class="timer-controls">
+      <button class="secondary" bindtap="dismissForm">稍后继续</button>
+      <button class="{{form.kind === 'movement' ? 'secondary' : 'primary'}}" data-action="finish" bindtap="track">结束计时</button>
+    </view>
+  </block>
+  <button wx:if="{{careTimer}}" class="well-link" data-action="cancel" bindtap="track">重置计时</button>
+</view>
+<block wx:if="{{form.kind === 'movement' && (careTimer ? careTimer.end : timerManual || form.day !== today)}}">
+  <text class="field-label">用时（秒）</text>
+  <input class="field" type="number" data-field="seconds" value="{{form.seconds}}" bindinput="careField" adjust-position="{{false}}"/>
+</block>

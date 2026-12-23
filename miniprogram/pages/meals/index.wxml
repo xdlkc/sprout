@@ -27,7 +27,7 @@
       <block wx:if="{{logisticsTab === 'meals'}}">
         <view class="page-toolbar">
         <include src="../../templates/date-stepper.wxml" />
-        <text class="h3">{{canWell ? '妈妈健康' : '家庭餐单'}}</text>
+        <text class="h3">{{canWell ? '饮食与运动' : '家庭餐单'}}</text>
       </view>
       <include src="../../templates/wellness.wxml" />
       <view hidden="{{canWell && !showFamily}}">
@@ -160,7 +160,6 @@
       </view>
     </view>
     <bottom-sheet visible="{{!!sheet}}" title="{{sheetTitle}}" large="{{large}}" bind:dismiss="dismissWell">
-      <include src="../../templates/wellness-form.wxml" />
       <include src="../../templates/journal.wxml" />
       <block wx:if="{{sheet === 'meal'}}">
         <view class="between meal-tools">

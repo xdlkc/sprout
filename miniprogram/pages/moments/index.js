@@ -108,6 +108,7 @@ function buildPhotoWall(cards) {
   return { photoMonths, allAlbumPhotos }
 }
 
+const wellness = require('../../utils/wellness-page')
 const shared = require('../../utils/page').create(2, { view:() => ({}) })
 Page({
   ...shared,
@@ -137,17 +138,21 @@ Page({
     this.setData({ top: headerTop() })
   },
   onShow() {
+    this.syncCareClock()
     this.refresh()
     if (family.needsMediaSync()) family.sync()
     if (!this._unsubscribe) this._unsubscribe = family.subscribe(() => this.refresh())
   },
   onHide() {
+    this.stopCareClock()
+    wellness.hidden.call(this)
     this._unsubscribe?.()
     this._unsubscribe = null
     this.cancelVoiceComment()
     this.stopCommentAudio()
   },
   onUnload() {
+    wellness.closed.call(this)
     this.onHide()
     this._form = null
   },
@@ -294,12 +299,19 @@ Page({
     this.setPhotos(d.photos)
     this.syncBar()
   },
+  dismissAlbum() {
+    if (this.data.sheet === 'wellness') return this.dismissWell()
+    if (this.data.sheet === 'care') return this.dismissForm()
+    this.closeSheet()
+  },
   closeSheet() {
+    this.stopCareClock()
+    if (this.data.sheet === 'wellness') wellness.closed.call(this)
     this._form = null
     this.cancelVoiceComment()
     this.stopCommentAudio()
     this.setData({
-      sheet: '', form:{}, request:{}, changed:false, editId: '', detailId: '', detailMoment: null, commentDraft: '',
+      sheet: '', form:{}, request:{}, changed:false, careTimer:null, careElapsed:'', prep:[], editId: '', detailId: '', detailMoment: null, commentDraft: '',
       draft: null, picked: [], picking: false
     })
     this.syncBar()

@@ -14,22 +14,26 @@ const chartFields = { eaten: '摄入', burned: '消耗', minutes: '分钟', step
 const running = svgURI(
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none" stroke="#ad682e" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="25" cy="7" r="3"/><path d="M9 15l8-4 5 2 5 6h7M22 13l-6 10 8 4-1 9M15 24l-4 6H4"/></svg>'
 )
-const data = {
+const diary = {
   healthTab: '全部',
   healthTabs: ['全部', '饮食', '运动', '趋势'],
   chartFields: Object.keys(chartFields).map((key) => ({ key, title: chartFields[key] })),
   metric: 'eaten',
   span: 7,
   showFamily: false,
+  personalWater: 0,
+  wellRows: [],
+  wellTrend: {},
+  wellSummary: {}
+}
+const editor = {
   activities: model.activities.map((a) => a[0]),
+  durations: [10, 20, 30, 45],
   mealNames: ['早餐', '午餐', '晚餐', '加餐'],
   fractions: [0.5, 1, 1.5, 2],
   running,
   well: {},
   portion: {},
-  wellRows: [],
-  wellTrend: {},
-  wellSummary: {},
   wellParts: [],
   wellQuery: '',
   wellStep: '',
@@ -40,6 +44,7 @@ const data = {
   wellPreview: {},
   wellBusy: ''
 }
+const data = { ...diary, ...editor }
 const input = (e) => e.currentTarget.dataset
 const display = (n) => (n == null ? '—' : String(n))
 function view(b, day) {
@@ -58,10 +63,12 @@ function view(b, day) {
     (r) =>
       tab === '全部' || (tab === '饮食' && r.category === 'food') || (tab === '运动' && r.category === 'sport')
   )
-  const trend = tab === '趋势' ? model.trends(b, day, rows, this.data.span, this.data.metric) : {}
+  const bodyRows = c.pregnancy ? care.rows('water') : []
+  const trend = tab === '趋势' ? model.trends(b, day, rows, this.data.span, this.data.metric, bodyRows) : {}
   return {
     ...(reset ? data : {}),
     canWell: true,
+    personalWater: model.personalWater(bodyRows, day),
     wellSummary: {
       ...daily,
       eaten: display(daily.eaten),
@@ -77,6 +84,12 @@ function cancel() {
   this._wellRec?.cancel()
   this._wellRec = null
 }
+function hidden() {
+  if (!this._wellRec) return
+  this._wellRec.cancel()
+  this._wellRec = null
+  this.setData({ wellBusy: '' })
+}
 function closed() {
   cancel.call(this)
   if (this.data.well.key)
@@ -90,6 +103,7 @@ function closed() {
       wellParts: [],
       wellPreview: {},
       wellInfo: '',
+      wellQuery: '',
       wellStep: ''
     })
 }
@@ -116,6 +130,9 @@ function preview(d) {
   } catch (_) {}
   return {
     wellParts,
+    wellReady: d.category === 'steps' ? model.present(d.steps)
+      : d.category === 'sport' ? Boolean(d.name.trim() && Number(d.minutes) > 0)
+        : Boolean(d.photo || d.items.length || d.legacy || model.present(d.total)),
     wellPreview: {
       energy: display(d.category === 'sport' ? sport.kcal : totals.kcal),
       missing: totals.missing,
@@ -144,6 +161,7 @@ function portionView(f, index) {
     portionUnit: f.unit === 'ml' || base !== weight ? '份' : unit,
     portionEnergy: display(energy),
     wellStep: 'portion',
+    portionDetails: !f.ref || model.present(f.fixed) || f.origin === '包装',
     wellInfo: ''
   }
 }
@@ -153,9 +171,13 @@ function start(page, row) {
   model.check(d)
   const op = { key: d.key, version: 0 }
   page._wellOp = op
-  const title = d.category === 'steps' ? '当天步数' : d.category === 'sport' ? '记录运动' : '记录饮食'
+  const title = d.category === 'steps' ? '当天步数' : d.category === 'sport' ? '记运动' : '记饮食'
   page.showSheet('wellness', title, {
     well: d,
+    wellWhen: false,
+    wellExtra: Boolean(d.text || (d.name && d.category === 'food') || d.kg),
+    wellAssist: false,
+    wellReviewed: false,
     wellStep: '',
     wellPhoto: d.photo && !d.photo.startsWith('cloud://') ? d.photo : '',
     wellInfo: '',
@@ -210,7 +232,7 @@ function applySuggestion(page, mode, fields) {
     const confirmed = new Set(kept.filter((f) => model.present(f.initial)).map((f) => f.name))
     patch.items = kept.concat(added.filter((f) => !confirmed.has(f.name)))
   }
-  update(page, patch, { wellInfo: '芽芽给出了草稿，请核对时间、份量和热量后保存。' })
+  update(page, patch, { wellReviewed: true, wellAssist: false, wellInfo: '芽芽已整理，请核对后保存。' })
 }
 const methods = {
   wellTab(e) {
@@ -230,8 +252,7 @@ const methods = {
     this.setData({ showFamily: !this.data.showFamily })
   },
   wellOpen(e) {
-    const { category, key, camera } = input(e),
-      day = this.data.day
+    const { category, key, camera, day = this.data.day } = input(e)
     try {
       if (key) {
         const row = model.ledger(store.target(), day, model.personal()).find((r) => (r.id || r.legacy) === key)
@@ -244,12 +265,18 @@ const methods = {
             .personal()
             .filter((r) => r.category === 'steps' && r.day === day)
             .sort((a, b) => b.updated - a.updated)[0]
-        start(this, steps || { category })
+        start(this, steps || { category, day })
         if (camera) return this.wellPickPhoto()
       }
     } catch (err) {
       media.toast(err.message)
     }
+  },
+  wellToggle(e) {
+    const { panel } = input(e)
+    if (panel === 'wellAssist') return this.setData({ wellAssist: !this.data.wellAssist, wellReviewed: false })
+    if (['wellWhen', 'wellExtra', 'portionDetails'].includes(panel))
+      this.setData({ [panel]: !this.data[panel] })
   },
   wellCopy() {
     const d = this.data.well
@@ -324,7 +351,7 @@ const methods = {
       f.origin = '手填'
     }
     if (field !== 'fixed' && field !== 'name') f.fixed = ''
-    this.setData(portionView(f, index))
+    this.setData({ ...portionView(f, index), portionDetails: this.data.portionDetails || !f.ref })
   },
   wellApply(e) {
     const items = this.data.well.items.slice(),
@@ -358,13 +385,13 @@ const methods = {
     const op = this._wellOp
     try {
       const [photo] = await agent.choosePhotos(1)
-      if (live(this, op) && photo) update(this, { photo }, { wellPhoto: photo })
+      if (live(this, op) && photo) update(this, { photo }, { wellPhoto: photo, wellReviewed: false })
     } catch (err) {
       if (live(this, op)) media.photoError(err)
     }
   },
   wellClearPhoto() {
-    update(this, { photo: '' }, { wellPhoto: '' })
+    update(this, { photo: '' }, { wellPhoto: '', wellReviewed: false })
   },
   async wellLook() {
     const op = this._wellOp
@@ -410,7 +437,8 @@ const methods = {
     }
   },
   wellText(e) {
-    this.setData({ wellVoice: e.detail.value, changed: true })
+    if (this._wellOp) this._wellOp.version++
+    this.setData({ wellVoice: e.detail.value, changed: true, wellInfo: '' })
   },
   async wellRecognize(e) {
     if (this.data.wellBusy) return
@@ -489,7 +517,11 @@ const methods = {
       this.closeSheet()
       const tab = this.data.healthTab
       const relevant = d.category === 'food' ? '饮食' : '运动'
-      this.setData({ healthTab: tab === relevant ? tab : '全部' })
+      this.setData({
+        ...(tab ? { healthTab: tab === relevant ? tab : '全部' } : {}),
+        selectedDay: d.day,
+        careFilter: ''
+      })
       this.selectDay(d.day)
       media.toast('已保存 · 仅本人可见')
     } catch (err) {
@@ -522,4 +554,4 @@ const methods = {
     })
   }
 }
-module.exports = { data, view, methods, closed, cancel }
+module.exports = { data, editor, view, methods, closed, hidden }

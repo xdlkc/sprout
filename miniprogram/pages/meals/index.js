@@ -125,15 +125,6 @@ Page(
       }
     },
     ...inventoryPage.methods,
-    ...wellness.methods,
-    closed: wellness.closed,
-    hidden() {
-      if (this._wellRec) {
-        this._wellRec.cancel()
-        this._wellRec = null
-        this.setData({ wellBusy: '' })
-      }
-    },
     preference(e) {
       const { field, value } = e.currentTarget.dataset
       this.run(() => store.transact((b) => { b[field] = value }), '', false)

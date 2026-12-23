@@ -52,7 +52,7 @@
 <block wx:if="{{section === '日历' || section === '手记'}}">
   <view wx:if="{{!agenda.length}}" class="muted panel">还没有记录，可从上方添加。</view>
   <view wx:for="{{agenda}}" wx:key="id" class="care-line">
-    <button class="fill agenda-row" data-id="{{item.id}}" data-kind="{{item.kind}}" data-day="{{item.day}}" data-type="{{item.type}}" bindtap="editAgenda">
+    <button class="fill agenda-row" data-id="{{item.id}}" data-kind="{{item.kind}}" data-day="{{item.day}}" data-type="{{item.type}}" data-wellness="{{item.wellness}}" bindtap="editAgenda">
       <text class="muted">{{section === '手记' ? item.day : item.time}}</text>
       <view>{{item.title}} · {{item.value}}</view>
     </button>

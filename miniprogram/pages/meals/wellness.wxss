@@ -1,7 +1,3 @@
-.well, .well-form {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
 .well-hero {
   background: linear-gradient(110deg,#e0efe0,#eef2df);
   border-radius: 36rpx;
@@ -14,12 +10,6 @@
   height: 160rpx;
   flex-shrink: 0;
 }
-.well-caption, .well-note {
-  color: var(--muted);
-  font-size: var(--small);
-  font-weight: 400;
-  line-height: 1.52;
-}
 .well-hero .well-caption { color: #496c55; }
 .well-total {
   font-size: 70rpx;
@@ -27,11 +17,6 @@
   font-weight: 650;
   letter-spacing: -2rpx;
   color: var(--green);
-}
-.well-stats, .well-actions, .well-nutrients {
-  display: grid;
-  grid-template-columns: repeat(3,minmax(0,1fr));
-  text-align: center;
 }
 .well-stats {
   margin-top: 18rpx;
@@ -47,48 +32,6 @@
 }
 .well-stats button view { margin-top: 6rpx; }
 .well-stats .digit { font-size: var(--text); font-weight: 650; color: #234732; }
-.well-actions { gap: 14rpx; margin: 20rpx 0; }
-.well-actions button, .well-link {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 9rpx;
-  min-height: 84rpx;
-  color: var(--green);
-}
-.well-actions button { background: #e9f0e5; border-radius: 24rpx; }
-.well-actions button:last-child { color: #925420; background: #faebd7; }
-.well-actions button.well-photo { color: #fffef9; background: var(--green); }
-.well-actions image, .well-link image { height: 38rpx; width: 38rpx; flex-shrink: 0; }
-.well-photo image { filter: brightness(0) invert(1); }
-.well-tabs, .well-fractions {
-  display: grid;
-  grid-template-columns: repeat(4,minmax(0,1fr));
-  border-radius: 20rpx;
-  background: #edf0e6;
-  padding: 6rpx;
-  margin-bottom: 12rpx;
-}
-.well-tabs button, .well-fractions button {
-  color: var(--muted);
-  border-radius: 16rpx;
-  min-height: 62rpx;
-}
-.well-tabs .active, .well-fractions .active {
-  color: var(--green);
-  background: var(--card);
-  box-shadow: 0 2rpx 6rpx #203d3314;
-}
-.well-row, .well-item {
-  width: 100%;
-  text-align: left;
-  display: flex;
-  align-items: center;
-  padding: 21rpx 0;
-  border-bottom: 1px solid #e7eadd;
-  gap: 16rpx;
-}
-.well-row:active, .well-item:active { background: #eef2e3; }
 .well-time { color: var(--muted); font-size: var(--small); }
 .well-thumb { width: 86rpx; height: 86rpx; border-radius: 23rpx; flex-shrink: 0; }
 .well-thumb.sport { padding: 12rpx; background: #faebd7; }
@@ -100,8 +43,6 @@
 }
 .well-value { text-align: right; color: var(--green); font-size: calc(var(--text) + 5rpx); }
 .well-value view { font-size: var(--tiny); color: var(--muted); font-weight: 400; }
-.well-value.sport, .well-red { color: #a55928; }
-.well-note { background: #f6eedf; border-radius: 18rpx; padding: 16rpx 20rpx; margin: 12rpx 0; color: #825622; }
 .well-nutrients { gap: 18rpx 8rpx; font-size: var(--small); padding: 18rpx 0; color: var(--muted); }
 .well-nutrients view view { color: var(--ink); font-weight: 600; margin-top: 4rpx; }
 .well-nutrients text { grid-column: 1/-1; }
@@ -112,34 +53,7 @@
 .well-bar-label { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); color: #425f50; font-size: 23rpx; font-weight: 500; white-space: nowrap; }
 .well-bar.partial { background: #d8b47b; }
 .well-privacy { text-align: center; margin: 20rpx 0; }
-.well-form { padding-bottom: 24rpx; }
-.well-when, .well-field, .well-photo-box {
-  display: flex;
-  align-items: center;
-  gap: 15rpx;
-  flex-wrap: wrap;
-  margin: 16rpx 0;
-}
-.well-when { justify-content: space-between; }
-.well-when date-field { flex: 1; min-width: 0; }
-.well-field, .well-search {
-  border-radius: 22rpx;
-  min-height: 88rpx;
-  padding: 8rpx 20rpx;
-  background: #f2f4eb;
-}
-.well-field input { flex: 1; min-width: 88rpx; text-align: right; color: var(--green); }
-.well-form input { font-size: var(--text); height: 74rpx; }
-.well-assist { border-radius: 23rpx; background: #eaf2e6; padding: 6rpx 20rpx 20rpx; }
-.well-assist .actions { margin-bottom: 15rpx; }
-.well-photo-box { background: var(--card); border: 1px dashed #c1d3bf; border-radius: 24rpx; padding: 8rpx 20rpx 13rpx; }
-.well-cover, .well-cover image { width: 154rpx; height: 132rpx; border-radius: 18rpx; }
-.well-cover { display: flex; align-items: center; background: #eef1e7; justify-content: center; }
-.well-link { display: inline-flex; padding: 0 10rpx; font-size: var(--text); }
-.well-amount { color: var(--green); font-size: calc(var(--text) + 5rpx); font-weight: 600; }
 .elder .well-bowl { width: 178rpx; }
-.elder .well-actions button { flex-direction: column; padding: 15rpx 0; }
 .elder .well-row { gap: 12rpx; }
 .elder .well-name { white-space: normal; }
 .elder .well-thumb { width: 74rpx; height: 74rpx; }
-.elder .well-when date-field { flex-basis: 100%; }

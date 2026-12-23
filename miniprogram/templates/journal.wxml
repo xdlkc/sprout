@@ -1,9 +1,15 @@
 <include src="care-form.wxml" />
+<include src="wellness-form.wxml" />
 <block wx:if="{{sheet === 'quick'}}">
   <view class="muted">{{babyName}} · {{quickDay}}</view>
+  <view wx:if="{{pregnant && owner && !isViewer}}" class="well-actions quick-well">
+    <button class="well-photo" data-category="food" data-day="{{quickDay}}" bindtap="wellOpen"><image src="{{ui.bowl}}"/>记饮食</button>
+    <button data-category="sport" data-day="{{quickDay}}" bindtap="wellOpen"><image src="{{running}}"/>记运动</button>
+    <button data-kind="water" data-day="{{quickDay}}" bindtap="careForm"><image src="{{ui.water}}"/>记饮水</button>
+  </view>
   <view class="care-grid">
     <button wx:for="{{grid}}" wx:key="kind" data-kind="{{item.kind}}" data-day="{{quickDay}}" bindtap="careForm">
-      <image src="{{item.image}}" style="background:{{item.tone}}"/>{{item.label}}
+      <image src="{{item.image}}" style="background:{{item.tone}}"/>{{item.kind === 'visit' ? '产检' : item.label}}
     </button>
   </view>
   <button wx:if="{{canAsk}}" class="secondary full" bindtap="quickAgent">问芽芽 · 一句话记多件事</button>

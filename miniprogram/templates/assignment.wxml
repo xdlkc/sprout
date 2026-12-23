@@ -1,7 +1,9 @@
-<text class="field-label">负责人和可见范围</text>
-<view class="actions group">
-  <button disabled="{{form.categoryName === '个人提醒' && item.id !== space.member.id}}" class="pill {{form.assignee === item.id ? 'on' : ''}}" wx:for="{{people}}" wx:key="id" data-field="assignee" data-value="{{item.id}}" bindtap="careField">{{item.name}}</button>
-</view>
-<view class="muted">{{form.kind === 'visit' && !form.share ? '仅本人可见' : form.assignee === 'all' ? '全家可见' : form.assignee === space.member.id ? '仅本人可见' : '仅自己和指定成员可见'}}</view>
+<block wx:if="{{form.kind !== 'visit' || form.share}}">
+  <text class="field-label">负责人和可见范围</text>
+  <view class="actions group">
+    <button disabled="{{form.categoryName === '个人提醒' && item.id !== space.member.id}}" class="pill {{form.assignee === item.id ? 'on' : ''}}" wx:for="{{people}}" wx:key="id" data-field="assignee" data-value="{{item.id}}" bindtap="careField">{{item.name}}</button>
+  </view>
+  <view class="muted">{{form.assignee === 'all' ? '全家可见' : form.assignee === space.member.id ? '仅本人可见' : '仅自己和指定成员可见'}}</view>
+</block>
 <view class="between group"><text>希望收到提醒</text><switch checked="{{form.remind}}" data-field="remind" bindchange="careField" color="#306650"/></view>
 <text wx:if="{{form.remind}}" class="muted">安排会保留在日历，当前未开启微信通知。</text>

@@ -27,9 +27,9 @@ function index(b, entries) {
       const activeSlot = r.legacy && b.days[r.day]?.meals?.[r.legacy.split('/')[1]]
       if (!hasMeal(activeSlot)) {
         const label = r.category === 'steps' ? '当天步数' : r.category === 'sport' ? '运动' : '饮食'
-        // Use the existing meal deep link. Keep photos and notes out of the agenda.
+        // Keep photos and notes out of the agenda. Only pass the type and identifier to the editor.
         add(r.day, {
-          id: r.id, day: r.day, time: r.time, at: r.at, kind: 'food', category: b.resource ? '其他' : '健康',
+          id: r.id, day: r.day, time: r.time, at: r.at, kind: 'food', wellness: r.category, category: b.resource ? '其他' : '健康',
           title: label, value: '仅本人可见'
         })
       }

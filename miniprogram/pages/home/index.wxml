@@ -19,13 +19,16 @@
       bind:home="goHome"
     />
     <view class="page-body">
-      <include src="../../templates/sections.wxml" />
+      <block wx:if="{{!pregnancyDay || isViewer}}"><include src="../../templates/sections.wxml" /></block>
       <view wx:if="{{demo}}" class="between demo-banner">
         <text>当前为示例数据</text>
         <button class="primary demo-start" data-id="{{babyId}}" bindtap="editProfile">录入我的宝宝</button>
       </view>
       <block wx:if="{{isViewer && !pregnant}}">
         <include src="../../templates/home-viewer.wxml" />
+      </block>
+      <block wx:elif="{{pregnancyDay && !isViewer}}">
+        <include src="../../templates/pregnancy-day.wxml" />
       </block>
       <block wx:else>
         <include src="../../templates/today.wxml" />
@@ -181,7 +184,7 @@
       </block>
     </view>
     </block>
-    <bottom-sheet visible="{{!!sheet}}" title="{{sheetTitle}}" large="{{large}}" bind:dismiss="dismissForm">
+    <bottom-sheet visible="{{!!sheet}}" title="{{sheetTitle}}" large="{{large}}" bind:dismiss="dismissWell">
       <include src="../../templates/journal.wxml" />
       <block wx:if="{{sheet === 'diaper'}}">
         <view class="diaper-choices">

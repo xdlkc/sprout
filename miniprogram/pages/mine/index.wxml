@@ -282,7 +282,7 @@
         </view>
       </view>
     </view>
-    <bottom-sheet visible="{{!!sheet}}" title="{{sheetTitle}}" large="{{large}}" bind:dismiss="dismissForm">
+    <bottom-sheet visible="{{!!sheet}}" title="{{sheetTitle}}" large="{{large}}" bind:dismiss="dismissWell">
       <include src="../../templates/journal.wxml" />
     </bottom-sheet>
   </block>
