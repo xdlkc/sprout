@@ -68,7 +68,8 @@
             class="secondary full onboarding-create-btn"
             data-id="{{babyId}}"
             bindtap="editProfile"
-          >我是新家庭，录入我的宝宝</button>
+          >宝宝已出生，录入我的宝宝</button>
+          <button class="primary full" data-kind="due" bindtap="careForm">怀孕中，登记预产期</button>
         </view>
       </view>
     </view>
@@ -84,14 +85,18 @@
       bind:home="goHome"
     />
     <view class="page-body">
+      <include src="../../templates/sections.wxml" />
       <view wx:if="{{demo}}" class="between demo-banner">
         <text>当前为示例数据</text>
         <button class="primary demo-start" data-id="{{babyId}}" bindtap="editProfile">录入我的宝宝</button>
       </view>
-      <block wx:if="{{isViewer}}">
+      <block wx:if="{{isViewer && !pregnant}}">
         <include src="../../templates/home-viewer.wxml" />
       </block>
       <block wx:else>
+        <include src="../../templates/today.wxml" />
+      </block>
+      <block wx:if="{{!isViewer && !pregnant && section === '宝宝'}}">
         <view id="home-today-card" class="today-card card">
           <view class="today-head">
             <include src="../../templates/date-stepper.wxml" />
@@ -242,7 +247,7 @@
       </block>
     </view>
     </block>
-    <bottom-sheet visible="{{!!sheet}}" title="{{sheetTitle}}" large="{{large}}" bind:dismiss="closeSheet">
+    <bottom-sheet visible="{{!!sheet}}" title="{{sheetTitle}}" large="{{large}}" bind:dismiss="dismissForm">
       <include src="../../templates/journal.wxml" />
       <block wx:if="{{sheet === 'diaper'}}">
         <view class="diaper-choices">

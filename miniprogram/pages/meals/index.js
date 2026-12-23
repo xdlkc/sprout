@@ -88,7 +88,7 @@ Page(
       if (!tab || tab === this.data.logisticsTab) return
       const app = typeof getApp === 'function' && getApp()
       if (app?.globalData) app.globalData.lastLogisticsTab = tab
-      this.setData({ logisticsTab: tab })
+      this.setData({ logisticsTab: tab, section: tab === 'inventory' ? '物品' : '饮食' })
       this.refresh()
     },
     view(b, day) {
@@ -156,7 +156,7 @@ Page(
     mealEdit(e) {
       const i = Number(e.currentTarget.dataset.index)
       this._mealKey = {}
-      const baby = store.baby()
+      const baby = store.target()
       const meal = store.dayData(baby, this.data.day).meals[i]
       const recent = catalog.recentFoods(baby.days)
       this._recent = new Set(recent)
@@ -178,7 +178,7 @@ Page(
     },
     repeatYesterday(e) {
       const index = Number(e.currentTarget.dataset.index)
-      const day = this.data.day, baby = store.baby()
+      const day = this.data.day, baby = store.target()
       const previous = store.dayData(baby, shift(day, -1)).meals[index]
       if (!previous.foods.length || food.hasMeal(store.dayData(baby, day).meals[index])) return this.refresh()
       this.run(() => store.updateDay(day, (journal) => {
@@ -284,7 +284,7 @@ Page(
     },
     saveMeal() {
       const { slot, day, mealDraft } = this.data
-      const old = store.dayData(store.baby(), day).meals[slot]
+      const old = store.dayData(store.target(), day).meals[slot]
       if (
         this.run(
           () =>

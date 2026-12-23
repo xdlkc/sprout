@@ -222,7 +222,7 @@ function addMomentVoiceComment(recordId, path, durationMs) {
   const ms = Number(durationMs)
   if (!(ms >= 1000)) throw Error('说话时间太短，请按住多说一会儿')
   const duration = Math.min(VOICE_COMMENT_MAX_SECONDS, Math.max(1, Math.round(ms / 1000)))
-  assertMoment(baby(), recordId)
+  assertMoment(target(), recordId)
   return media.commitMedia({ audio: path }, null, (row) => transact((b) => {
     assertMoment(b, recordId)
     const me = family.info().member

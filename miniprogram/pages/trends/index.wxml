@@ -17,6 +17,7 @@
       bind:home="goHome"
     />
     <view class="page-body">
+      <include src="../../templates/sections.wxml" />
       <view class="page-toolbar">
         <include src="../../templates/date-stepper.wxml" />
         <button class="tool agent-entry" data-scene="growth" bindtap="openAgent">芽芽解读</button>
@@ -296,7 +297,7 @@
         生成儿科问诊卡
       </button>
     </view>
-    <bottom-sheet visible="{{!!sheet}}" title="{{sheetTitle}}" large="{{large}}" bind:dismiss="closeSheet">
+    <bottom-sheet visible="{{!!sheet}}" title="{{sheetTitle}}" large="{{large}}" bind:dismiss="dismissForm">
       <include src="../../templates/journal.wxml" />
       <block wx:if="{{sheet === 'visit'}}">
         <view class="visit-card">

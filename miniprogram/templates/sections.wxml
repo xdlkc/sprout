@@ -1,0 +1,9 @@
+<view class="journey-top">
+  <button wx:if="{{source}}" class="tool" bindtap="careBack">‹ 返回</button>
+  <button wx:else class="journey-phase" bindtap="openProfiles">{{phase}}⌄</button>
+  <button class="journey-date" data-page="trends" data-section="日历" data-today="true" bindtap="careGo">{{selectedDate}}</button>
+  <button wx:if="{{canAsk}}" class="journey-ask" bindtap="openAgent"><image src="/assets/sprout.svg" />问芽芽</button>
+</view>
+<view wx:if="{{!isViewer}}" class="journey-sections">
+  <button wx:for="{{sections}}" wx:key="*this" data-tab="{{item === '物品' ? 'inventory' : item === '饮食' ? 'meals' : ''}}" data-section="{{item}}" aria-pressed="{{section === item}}" class="{{section === item ? 'chosen' : ''}}" bindtap="sectionTap">{{item}}</button>
+</view>

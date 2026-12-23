@@ -41,7 +41,7 @@
           <view class="moment-date">
             <text class="date digit">{{item.day}}</text>
             <text class="muted digit">{{item.time}}</text>
-            <text class="age-badge">出生第 {{item.age}} 天</text>
+            <text class="age-badge">{{item.age ? '出生第 ' + item.age + ' 天' : '孕期'}}</text>
           </view>
           <text wx:if="{{item.text}}" class="moment-text">{{item.text}}</text>
           <view wx:if="{{item.photos.length}}" class="photo-grid cols-{{item.columns}}">
@@ -103,13 +103,14 @@
       </view>
     </block>
   </view>
-  <bottom-sheet visible="{{!!sheet}}" title="{{sheet === 'delete' ? '删除这条成长记录？' : sheet === 'detail' ? '成长记录详情' : editId ? '编辑成长记录' : '写成长记录'}}" large="{{large}}" bind:dismiss="closeSheet">
+  <bottom-sheet visible="{{!!sheet}}" title="{{sheetTitle || (sheet === 'delete' ? '删除这条成长记录？' : sheet === 'detail' ? '成长记录详情' : editId ? '编辑成长记录' : '写成长记录')}}" large="{{large}}" bind:dismiss="closeSheet">
+    <include src="../../templates/journal.wxml" />
     <block wx:if="{{sheet === 'detail' && detailMoment}}">
       <view class="moment-detail {{!detailMoment.canManage ? 'sheet-end' : ''}}">
         <view class="moment-date">
           <text class="date digit">{{detailMoment.day}}</text>
           <text class="muted digit">{{detailMoment.time}}</text>
-          <text class="age-badge">出生第 {{detailMoment.age}} 天</text>
+          <text class="age-badge">{{detailMoment.age ? '出生第 ' + detailMoment.age + ' 天' : '孕期'}}</text>
           <text wx:if="{{detailMoment.by}}" class="caregiver">{{detailMoment.by}}</text>
         </view>
         <text wx:if="{{detailMoment.text}}" class="moment-detail-text" user-select>{{detailMoment.text}}</text>

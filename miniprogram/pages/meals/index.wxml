@@ -17,13 +17,14 @@
       bind:home="goHome"
     />
     <view class="page-body">
-      <include src="../../templates/logistics-switch.wxml" />
+      <include src="../../templates/sections.wxml" />
+      <view hidden="{{section !== '饮食' && section !== '物品'}}">
       <block wx:if="{{logisticsTab === 'meals'}}">
         <view class="page-toolbar">
         <include src="../../templates/date-stepper.wxml" />
         <button class="tool agent-entry" data-scene="meals" bindtap="openAgent">AI识餐</button>
       </view>
-      <view class="panel stage-panel">
+      <view wx:if="{{!pregnant}}" class="panel stage-panel">
         <view class="segment">
           <button
             wx:for="{{deliveries}}"
@@ -147,8 +148,9 @@
       <block wx:else>
         <include src="../../templates/inventory-body.wxml" />
       </block>
+      </view>
     </view>
-    <bottom-sheet visible="{{!!sheet}}" title="{{sheetTitle}}" large="{{large}}" bind:dismiss="closeSheet">
+    <bottom-sheet visible="{{!!sheet}}" title="{{sheetTitle}}" large="{{large}}" bind:dismiss="dismissForm">
       <include src="../../templates/journal.wxml" />
       <block wx:if="{{sheet === 'meal'}}">
         <view class="between meal-tools">

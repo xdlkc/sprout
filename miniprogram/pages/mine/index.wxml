@@ -17,7 +17,12 @@
       bind:home="goHome"
     />
     <view class="page-body mine-body">
-      <view id="mine-family-section" class="card mine-card">
+      <include src="../../templates/sections.wxml" />
+      <view wx:if="{{section === '档案' && !isViewer}}" class="card mine-card">
+        <view class="between"><text class="h2">孕期档案</text><button class="tool" data-kind="due" bindtap="careForm">＋ 新增孕期</button></view>
+        <button class="care-line" wx:for="{{pregnancyProfiles}}" wx:key="id" data-id="{{item.id}}" bindtap="switchProfile">{{item.name}} · {{item.due}} · {{item.status === 'archived' ? '已归档' : '孕期'}}</button>
+      </view>
+      <view hidden="{{!isViewer && section !== '成员'}}" id="mine-family-section" class="card mine-card">
         <view class="between card-head">
           <view class="card-title-group">
             <view class="card-icon-badge"><image class="icon sm" src="{{ui.heart}}" mode="aspectFit" /></view>
@@ -103,7 +108,7 @@
         </view>
       </view>
 
-      <view id="mine-babies-section" class="card mine-card">
+      <view hidden="{{!isViewer && section !== '档案'}}" id="mine-babies-section" class="card mine-card">
         <view class="between card-head">
           <view class="card-title-group">
             <view class="card-icon-badge"><image class="icon sm" src="{{ui.baby}}" mode="aspectFit" /></view>
@@ -129,7 +134,7 @@
         </view>
       </view>
 
-      <view id="mine-prefs-section" class="card mine-card">
+      <view hidden="{{!isViewer && section !== '偏好'}}" id="mine-prefs-section" class="card mine-card">
         <view class="between card-head">
           <view class="card-title-group">
             <view class="card-icon-badge"><image class="icon sm" src="{{ui.sun}}" mode="aspectFit" /></view>
@@ -237,7 +242,7 @@
         </view>
       </view>
 
-      <view id="mine-about-section" class="card mine-card">
+      <view hidden="{{!isViewer && section !== '偏好'}}" id="mine-about-section" class="card mine-card">
         <view class="between about-head">
           <view class="about-brand">
             <view class="about-logo"><image src="/assets/sprout.svg" mode="aspectFit" /></view>
@@ -269,7 +274,7 @@
         </view>
       </view>
     </view>
-    <bottom-sheet visible="{{!!sheet}}" title="{{sheetTitle}}" large="{{large}}" bind:dismiss="closeSheet">
+    <bottom-sheet visible="{{!!sheet}}" title="{{sheetTitle}}" large="{{large}}" bind:dismiss="dismissForm">
       <include src="../../templates/journal.wxml" />
     </bottom-sheet>
   </block>

@@ -15,10 +15,10 @@ test('five-slot custom-tab-bar remembers lastLogisticsTab and switches in-place 
   assert.deepEqual(
     bar.data.tabs.map((item) => [item.page, item.label]),
     [
-      ['home', '日常'],
-      ['trends', '趋势'],
+      ['home', '今天'],
+      ['trends', '记录'],
       ['quick', '快速添加'],
-      ['logistics', '后勤'],
+      ['logistics', '家庭'],
       ['mine', '我的']
     ]
   )

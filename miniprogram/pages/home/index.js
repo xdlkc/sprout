@@ -130,6 +130,10 @@ Page(
       this._forecastAt = Date.now()
       this._interval = setInterval(() => {
         const now = dateKey()
+        if (this.data.pregnant) {
+          if (now !== this.data.today && !this.data.sheet) { this.setData({ day:now }); this.refresh() }
+          return
+        }
         if (now !== this.data.today) {
           this._forecastAt = Date.now()
           if (!this.data.sheet) {

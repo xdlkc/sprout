@@ -1,0 +1,14 @@
+<block wx:if="{{sheet === 'care'}}">
+  <block wx:if="{{form.kind === 'due'}}">
+    <text class="field-label">小名（可稍后填写）</text>
+    <input class="field" value="{{form.nickname}}" maxlength="16" data-field="nickname" bindinput="careField" />
+    <date-field label="预产期" value="{{form.due}}" end="{{careEnd}}" data-field="due" bind:change="careField"/>
+    <view class="panel">今天 · {{duePreview.label}}，{{duePreview.countdown}}</view>
+    <view class="muted">预产期与小名对家人可见。身体记录、问题和产检资料仅本人可见。</view>
+  </block>
+  <view wx:if="{{formError}}" role="alert" class="warn panel">{{formError}}</view>
+  <view class="footer">
+    <button class="secondary" bindtap="dismissForm">取消</button>
+    <button class="primary" bindtap="careSave">确认保存</button>
+  </view>
+</block>

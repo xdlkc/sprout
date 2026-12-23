@@ -1,0 +1,29 @@
+<view class="journey-hero">
+  <view class="fill">
+    <text class="muted">{{babyName}} · {{archived ? '孕期档案' : phase}}</text>
+    <view class="journey-number">{{age.label}}</view>
+    <view class="muted">{{age.countdown}}</view>
+    <button wx:if="{{!isViewer}}" class="journey-link" data-page="trends" data-section="{{pregnant ? '孕周' : '趋势'}}" data-metric="{{pregnant ? '体重' : '瓶喂'}}" bindtap="careGo">{{pregnant ? '孕周总览' : '照护趋势'}} ›</button>
+  </view>
+  <image class="journey-art" mode="aspectFit" src="{{pregnant ? '/assets/sprout.svg' : '/assets/cradle.svg'}}" />
+</view>
+<block wx:if="{{section === '宝宝' && pregnant && owner && !isViewer}}">
+  <view class="section-head"><text class="h2">快速记录</text><button class="tool" bindtap="openQuick">全部 ›</button></view>
+  <view class="care-grid four">
+    <button wx:for="{{shortcuts}}" wx:key="kind" data-kind="{{item.kind}}" bindtap="careForm">
+      <image src="{{item.image}}" style="background:{{item.tone}}"/>{{item.label}}
+    </button>
+  </view>
+</block>
+<block wx:if="{{section === '妈妈'}}">
+  <view wx:if="{{pregnant && !owner}}" class="panel">身体记录和就诊问题仅本人可见。可在家庭查看已共享的安排。</view>
+  <block wx:else>
+    <view class="care-grid">
+      <button wx:for="{{momTiles}}" wx:key="kind" data-kind="{{item.kind}}" bindtap="careForm">
+        <image src="{{item.image}}" style="background:{{item.tone}}"/>{{item.label}}
+      </button>
+    </view>
+    <button class="care-line" data-page="meals" data-section="饮食" bindtap="careGo">今天的餐单 ›</button>
+    <button class="care-line" wx:for="{{dayNotes}}" wx:key="id" data-kind="{{item.kind}}" data-id="{{item.id}}" bindtap="careForm">{{item.time}} · {{item.summary || item.text}}</button>
+  </block>
+</block>

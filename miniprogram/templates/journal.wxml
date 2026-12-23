@@ -1,3 +1,4 @@
+<include src="care-form.wxml" />
 <quick-entry wx:if="{{sheet === 'quick'}}" day="{{day}}" today="{{today}}" birth="{{birth}}" preferToday="{{quickPreferToday}}" bind:select="fromQuick" bind:agent="quickAgent" />
 <calendar-picker wx:elif="{{sheet === 'calendar'}}" id="journal-calendar" value="{{day}}" start="{{birth}}" end="{{today}}" bind:select="dateChange" />
 <logger-form
@@ -8,6 +9,8 @@
   bind:newformula="newFormula"
 />
 <block wx:elif="{{sheet === 'profiles'}}">
+  <button class="care-line" wx:for="{{pregnancyProfiles}}" wx:key="id" data-id="{{item.id}}" bindtap="switchProfile">{{item.name}} · {{item.status === 'archived' ? '孕期档案' : '孕期'}} · {{item.due}}</button>
+  <button class="tool" data-kind="due" bindtap="careForm">＋ 新增孕期档案</button>
   <view wx:for="{{profiles}}" wx:key="id" class="between panel">
     <button class="fill" style="text-align: left" data-id="{{item.id}}" bindtap="switchProfile">
       <view class="row wrap">

@@ -2,10 +2,10 @@ const store = require('../utils/store')
 const { icon } = require('../utils/icons')
 
 const caregiverTabs = [
-  ['home', '日常', 'diary'],
-  ['trends', '趋势', 'chart'],
+  ['home', '今天', 'diary'],
+  ['trends', '记录', 'chart'],
   ['quick', '快速添加', 'plus'],
-  ['logistics', '后勤', 'basket'],
+  ['logistics', '家庭', 'basket'],
   ['mine', '我的', 'mine']
 ]
 
@@ -35,7 +35,7 @@ function slotForRoute(route, viewMode) {
   }
   if (route === 'pages/home/index') return 0
   if (route === 'pages/trends/index') return 1
-  if (route === 'pages/meals/index' || route === 'pages/inventory/index') return 3
+  if (route === 'pages/meals/index' || route === 'pages/inventory/index' || route === 'pages/moments/index') return 3
   if (route === 'pages/mine/index') return 4
   return -1
 }
@@ -93,7 +93,7 @@ Component({
       const stack = getCurrentPages(),
         current = stack[stack.length - 1]
       if (page === 'quick') {
-        if (current) current.openQuick({ preferToday: true })
+        if (current && this.data.viewMode !== 'viewer') current.openQuick({ preferToday: current.data.section !== '日历' })
         return
       }
       if (page === 'logistics') {

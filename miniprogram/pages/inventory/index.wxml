@@ -20,7 +20,7 @@
       <include src="../../templates/logistics-switch.wxml" />
       <include src="../../templates/inventory-body.wxml" />
     </view>
-    <bottom-sheet visible="{{!!sheet}}" title="{{sheetTitle}}" large="{{large}}" bind:dismiss="closeSheet">
+    <bottom-sheet visible="{{!!sheet}}" title="{{sheetTitle}}" large="{{large}}" bind:dismiss="dismissForm">
       <include src="../../templates/journal.wxml" />
       <include src="../../templates/inventory-sheets.wxml" />
     </bottom-sheet>

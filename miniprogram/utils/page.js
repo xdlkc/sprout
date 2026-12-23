@@ -1,5 +1,7 @@
 const store = require('./store')
 const family = require('./family')
+const journey = require('./journey')
+const care = require('./care')
 const familyPage = require('./family-page')
 const { filters, labels, groups } = require('./catalog')
 const records = require('./records')
@@ -10,6 +12,7 @@ const { openNursing } = require('./timer-page')
 const route = (name) => '/pages/' + name + '/index'
 function create(tab, page) {
   return {
+    ...journey.methods,
     ...page,
     ...familyPage.methods,
     data: {
@@ -41,7 +44,7 @@ function create(tab, page) {
       const global = getApp().globalData
       let b
       try {
-        b = store.baby()
+        b = store.target()
       } catch (e) {
         this.setData({ startupError: e.message, sheet: '' })
         return
@@ -51,6 +54,10 @@ function create(tab, page) {
       global.day = day
       this.setData({ day, startupError: '' })
       this.refresh()
+      if (global.careIntent) {
+        journey.consume(this, care.current())
+        this.refresh()
+      }
       const pending = global.pending
       if (pending && this.route === 'pages/' + pending.page + '/index') {
         global.pending = null
@@ -85,14 +92,19 @@ function create(tab, page) {
       if (bar?.sync) bar.sync()
     },
     refresh(fromSync) {
-      const b = store.baby(), space = family.info()
+      const b = store.target(), space = family.info()
       const memberKey = space.familyCode + '/' + space.member.id
-      if (this._familyCode && (this._familyCode !== space.familyCode || this._profileId !== b.id)) {
+      const context = care.current()
+      if (this._context && this._context !== context.key) {
         this._returnLog = null
         getApp().globalData.pending = null
-        getApp().globalData.day = dateKey()
-        this.setData({ sheet: '', request: {}, day: dateKey() })
+        const promoted = this._context.startsWith(space.familyCode + '/local-') && b.id === this._profileId
+        const resetDay = promoted ? this.data.day : dateKey()
+        getApp().globalData.day = resetDay
+        this.setData({ sheet:'', request:{}, form:{}, section:'', viewIndex:0, metricName:'', source:null,
+          day:resetDay, selectedDay:resetDay, careFilter:'', filter:0, detailRows:[], point:'', weekMode:false })
       }
+      this._context = context.key
       this._familyCode = space.familyCode
       if (fromSync === true && this.data.sheet && this.data.sheet !== 'family') {
         this._refreshOnClose = true
@@ -121,16 +133,17 @@ function create(tab, page) {
         babyName: b.name,
         demo: Boolean(b.demo),
         onboarding,
-        birth: b.birth,
+        birth: b.birth || '',
         large: state.large,
         viewMode,
         isViewer,
         today,
         dateLabel: prettyDay(day),
-        ...page.view.call(this, b, day)
+        ...(b.resource && (tab === 0 || tab === 1) ? { forecast:{ isToday:false }, timers:[], rows:[], previewRows:[], viewerSummary:null } : page.view.call(this, b, day)),
+        ...journey.view(this, b, day, tab)
       })
       this.syncBar()
-      if (page.afterRefresh) page.afterRefresh.call(this)
+      if (!b.resource && page.afterRefresh) page.afterRefresh.call(this)
     },
     run(fn, msg, haptic = true) {
       try {
@@ -149,7 +162,7 @@ function create(tab, page) {
       this.syncBar()
     },
     closeSheet() {
-      this.setData({ sheet: '', request: {} })
+      this.setData({ sheet: '', request: {}, form:{}, changed:false })
       this.syncBar()
       if (page.closed) page.closed.call(this)
       if (this._refreshOnClose) this.refresh()
@@ -189,14 +202,14 @@ function create(tab, page) {
       const profiles = state.babies.map((b) => ({
         id: b.id,
         name: b.name,
-        birth: b.birth,
+        birth: b.birth || '',
         demo: Boolean(b.demo),
         active: state.active === b.id
       }))
       this.showSheet('profiles', '宝宝档案', { profiles })
     },
     switchProfile(e) {
-      if (!this.run(() => store.switchBaby(e.currentTarget.dataset.id), '', false)) return
+      if (!this.run(() => care.select(e.currentTarget.dataset.id), '', false)) return
       getApp().globalData.day = dateKey()
       this.setData({ day: dateKey() })
       this.closeSheet()

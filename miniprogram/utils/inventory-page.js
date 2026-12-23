@@ -149,7 +149,7 @@ const methods = {
   },
   itemEdit(e) {
     const id = e.currentTarget.dataset.id
-    const i = id ? store.baby().items.find((v) => v.id === id) : null
+    const i = id ? store.target().items.find((v) => v.id === id) : null
     const base = inv.blank()
     const defaultCat = !i && this.data.category !== '全部' && !this._returnLog ? this.data.category : base.cat
     if (!i && defaultCat !== base.cat) applySpec(base, defaultCat, 0)
@@ -464,7 +464,7 @@ const methods = {
   },
   action(e) {
     const { id, action } = e.currentTarget.dataset
-    const i = store.baby().items.find((v) => v.id === id)
+    const i = store.target().items.find((v) => v.id === id)
     if (!i) return
     const consumable = inv.isConsumable(i)
     if (action === 'buy') {

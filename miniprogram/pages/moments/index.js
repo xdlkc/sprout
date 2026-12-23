@@ -53,7 +53,7 @@ function card(r, birth, b, me, isViewer) {
     id: r.id,
     day,
     time,
-    age: days(birth, day) + 1,
+    age: birth && day >= birth ? days(birth, day) + 1 : 0,
     by: r.by || '',
     text: momentText,
     tags: r.tags || [],
@@ -108,7 +108,9 @@ function buildPhotoWall(cards) {
   return { photoMonths, allAlbumPhotos }
 }
 
+const shared = require('../../utils/page').create(2, { view:() => ({}) })
 Page({
+  ...shared,
   data: {
     top: 0, babyName: '', birth: '', today: '', large: false, isViewer: false,
     momentArt: art('moment'),
@@ -163,10 +165,10 @@ Page({
   },
   refresh() {
     try {
-      const state = store.load(), b = store.baby(state), space = family.info(), me = space.member
+      const state = store.load(), b = store.target(state), space = family.info(), me = space.member
       const viewMode = state.viewMode || 'caregiver'
       const isViewer = viewMode === 'viewer'
-      const scope = space.familyCode + '/' + b.id
+      const scope = space.familyCode + '/' + me.id + '/' + b.id
       if (this._scope && this._scope !== scope) {
         this.closeSheet()
         this.setData({ filter: '' })
@@ -179,6 +181,7 @@ Page({
       const rows = filteredRows.map((r) => card(r, b.birth, b, me, isViewer))
       const { photoMonths, allAlbumPhotos } = buildPhotoWall(rows)
       const patch = {
+        ...require('../../utils/journey').view(this,b,dateKey(),2), day:dateKey(), babyId:b.id,
         babyName: b.name, birth: b.birth, today: dateKey(), large: state.large, isViewer, error: '',
         ...records.momentCounts(all), tags, filter, rows, photoMonths, allAlbumPhotos
       }
@@ -219,7 +222,7 @@ Page({
   },
   assertCanManage(id) {
     if (!id) return true
-    const state = store.load(), b = store.baby(state), space = family.info()
+    const state = store.load(), b = store.target(state), space = family.info()
     const isViewer = (state.viewMode || 'caregiver') === 'viewer'
     const row = b.records.find((r) => r.id === id && r.type === 'moment')
     if (row && !canManageMoment(row, space.member, isViewer)) {
@@ -237,7 +240,7 @@ Page({
   openDetail(idOrEvent) {
     const id = typeof idOrEvent === 'string' ? idOrEvent : idOrEvent?.currentTarget?.dataset?.id
     if (!id) return
-    const state = store.load(), b = store.baby(state), me = family.info().member
+    const state = store.load(), b = store.target(state), me = family.info().member
     const isViewer = (state.viewMode || 'caregiver') === 'viewer'
     const row = b.records.find((r) => r.id === id && r.type === 'moment')
     if (!row) return media.toast('这条成长记录已不存在')
@@ -271,14 +274,14 @@ Page({
     this.syncBar()
   },
   openForm(id = '') {
-    const state = store.load(), b = store.baby(state), me = family.info().member
+    const state = store.load(), b = store.target(state), me = family.info().member
     const isViewer = (state.viewMode || 'caregiver') === 'viewer'
     const row = b.records.find((r) => r.id === id && r.type === 'moment')
     if (id && !row) return media.toast('这条成长记录已不存在')
     if (id && !canManageMoment(row, me, isViewer)) return media.toast('仅可编辑自己发布的照片记录')
     const day = getApp().globalData.day, today = dateKey()
     const d = row ? records.editable(b, row) :
-      records.draft(b, 'moment', day >= b.birth && day <= today ? day : today)
+      records.draft(b, 'moment', (!b.birth || day >= b.birth) && day <= today ? day : today)
     this.cancelVoiceComment()
     this.stopCommentAudio()
     this._form = {}
@@ -506,7 +509,7 @@ Page({
     const cid = e.currentTarget.dataset.cid
     if (!cid) return
     if (this.data.playingComment === cid) return this.stopCommentAudio()
-    const comment = store.baby()?.comments?.[cid]
+    const comment = store.target()?.comments?.[cid]
     if (!comment?.audio) return media.toast('这条留言已不存在')
     if (family.mediaSource(comment.audio).startsWith('cloud://')) {
       if (family.needsMediaSync()) family.sync()
@@ -529,7 +532,7 @@ Page({
     } catch (err) { media.toast(err.message) }
   },
   checkTarget() {
-    if (this._scope === family.info().familyCode + '/' + store.baby().id) return true
+    if (this._scope === family.info().familyCode + '/' + family.info().member.id + '/' + store.target().id) return true
     this.refresh()
     media.toast('宝宝档案已切换，请重新打开记录')
     return false

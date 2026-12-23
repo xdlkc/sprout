@@ -587,3 +587,38 @@ button[disabled] {
   font-size: var(--tiny);
   background: #f5efe4;
 }
+
+/* Shared stage navigation and compact journal controls. */
+.journey-top, .journey-sections, .journey-hero, .care-line {
+  display:flex; align-items:center; gap:16rpx; min-width:0; justify-content:space-between;
+}
+.journey-top { padding:0 0 16rpx; font-size:var(--small); }
+.journey-phase, .journey-link { color:var(--green); font-weight:700; }
+.journey-date { flex:1; font-weight:500; }
+.journey-ask, .journey-link {
+  display:inline-flex; align-items:center; gap:8rpx; background:#e8f0e1; color:var(--green);
+  border-radius:40rpx; padding:10rpx 20rpx; font-size:var(--small);
+}
+.journey-ask image { width:28rpx; height:28rpx; }
+.journey-sections { justify-content:flex-start; gap:32rpx; margin-bottom:24rpx; }
+.journey-sections button { color:var(--muted); padding:8rpx 0; border-bottom:6rpx solid transparent; }
+.journey-sections .chosen { color:var(--ink); font-weight:800; border-color:var(--green); }
+.journey-hero {
+  border-radius:32rpx; padding:32rpx; background:linear-gradient(115deg,#e5efda,#f7f3df);
+  margin-bottom:24rpx; overflow-wrap:anywhere;
+}
+.journey-number { color:var(--green); font-size:calc(var(--title) + 10rpx); font-weight:750; margin:8rpx 0; }
+.journey-art { width:160rpx; height:176rpx; flex-shrink:0; }
+.journey-link { margin-top:16rpx; background:var(--card); }
+.care-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12rpx; margin:16rpx 0 24rpx; }
+.care-grid.four { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.care-grid button {
+  background:var(--card); border:1rpx solid #eaece2; border-radius:24rpx; padding:24rpx 4rpx;
+  display:flex; flex-direction:column; gap:16rpx; align-items:center; font-size:var(--small);
+}
+.care-grid image { width:76rpx; height:76rpx; padding:14rpx; border-radius:26rpx; }
+.care-line {
+  width:100%; background:var(--card); border-radius:20rpx; padding:24rpx; text-align:left;
+  margin:8rpx 0; overflow-wrap:anywhere; font-size:var(--text);
+}
+.care-line > view, .care-line > text { min-width:0; }
