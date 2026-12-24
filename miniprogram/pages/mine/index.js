@@ -8,10 +8,10 @@ const media = require('../../utils/media')
 const { getVersionInfo } = require('../../utils/version')
 
 const HIGHLIGHTS = [
-  '今天快记瓶喂后，6 秒内可撤销',
-  '补记瓶喂时，先核对时间和奶量',
-  '亲喂换侧会保存，重计和放弃先确认',
-  '回看往日也能打开正在进行的睡眠计时'
+  '打开今天就能看照护记录，无需切换角色',
+  '日期和问芽芽并排放在档案下方',
+  '点＋给自己记恢复感受和饮水',
+  '孕期首页可直接记就诊问题、看家庭分工'
 ]
 
 const VOLUME_OPTIONS = ws.volumes.map((ml) => ({ ml, label: ml + ' ml' }))

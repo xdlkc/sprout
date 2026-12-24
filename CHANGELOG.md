@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.5.31] - 2026-12-24
+
 ### Changed
 
 - Today opens directly on the active profile. The date and Yaya stay together. Use quick entry for personal recovery and water, Family for tasks and handoffs, and Calendar to revisit entries.
