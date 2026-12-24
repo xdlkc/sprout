@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.5.24] - 2026-12-24
+
 ### Fixed
 
 - Address blank food thumbnails on phones by rendering standalone, embedded JPEGs in the picker, portion editor and family meals. A failed thumbnail switches to its own fallback without affecting other images or the current selection.

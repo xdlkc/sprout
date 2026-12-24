@@ -8,10 +8,10 @@ const media = require('../../utils/media')
 const { getVersionInfo } = require('../../utils/version')
 
 const HIGHLIGHTS = [
-  '修复部分手机选择食物时图片空白的问题',
-  '常用食物和搜索结果都能离线看图',
-  '家庭餐单与个人饮食使用同一套食物图',
-  '图片加载失败时显示备用插画或餐碗，仍可继续选餐'
+  '食物小图随小程序一起加载，离线也能看',
+  '常用和搜索列表直接显示每张小图',
+  '单张图片加载失败时，只替换这张图',
+  '调整份量和添加家庭餐食时也能看图核对'
 ]
 
 const VOLUME_OPTIONS = ws.volumes.map((ml) => ({ ml, label: ml + ' ml' }))
