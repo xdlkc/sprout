@@ -1,8 +1,26 @@
 <block wx:if="{{sheet === 'care'}}">
   <block wx:if="{{form.kind === 'due'}}">
-    <date-field label="预产期" value="{{form.due}}" end="{{careEnd}}" data-field="due" bind:change="careField"/>
-    <view wx:if="{{duePreview}}" class="panel">今天 · {{duePreview.label}}，{{duePreview.countdown}}</view>
-    <view wx:else class="muted group">选好日期就能看到当前孕周，之后可以修改。</view>
+    <button class="row due-method" aria-role="checkbox" aria-checked="{{form.byLmp}}" bindtap="toggleLmp">
+      <view class="due-box {{form.byLmp ? 'checked' : ''}}" aria-hidden="true"><image wx:if="{{form.byLmp}}" src="{{ui.check}}"/></view>
+      按末次月经推算预产期
+    </button>
+    <block wx:if="{{form.byLmp}}">
+      <block wx:if="{{!form.lmp}}">
+        <text class="field-label">请选择末次月经的第一天</text>
+        <calendar-picker compact journal="{{false}}" end="{{today}}" data-field="lmp" bind:change="careField"/>
+      </block>
+      <date-field wx:else label="末次月经第一天" value="{{form.lmp}}" end="{{today}}" data-field="lmp" bind:change="careField"/>
+    </block>
+    <date-field wx:else label="预产期" value="{{form.due}}" end="{{careEnd}}" data-field="due" bind:change="careField"/>
+    <view wx:if="{{duePreview}}" class="due-result" aria-live="polite">
+      <view wx:if="{{form.byLmp}}" class="between wrap">推算预产期<text class="digit">{{form.due}}</text></view>
+      <view>孕 {{duePreview.label}} · {{duePreview.countdown}}</view>
+    </view>
+    <view wx:if="{{form.byLmp}}" class="muted group">
+      <view wx:if="{{form.correct && due !== form.due}}">原预产期 {{due}}</view>
+      按 28 天周期估算，以医生核定日期为准。
+    </view>
+    <view wx:elif="{{!duePreview}}" class="muted group">选好日期就能看到当前孕周，之后可以修改。</view>
     <text class="field-label">小名（选填）</text>
     <input class="field" value="{{form.nickname}}" placeholder="可以先叫「宝宝」" maxlength="16" data-field="nickname" bindinput="careField" />
     <view class="muted group">预产期与小名对家人可见。身体记录、问题和产检资料仅本人可见。</view>
@@ -110,7 +128,7 @@
   <view wx:if="{{form.kind !== 'handoff' && form.kind !== 'appointment' && (!timing || (careTimer ? careTimer.end : timerManual || form.day !== today))}}" class="footer">
     <button wx:if="{{!dailyForm}}" class="secondary" bindtap="dismissForm">取消</button>
     <button wx:if="{{form.kind === 'visit'}}" class="primary" bindtap="careSave">{{form.archived ? '确认归档' : form.id ? '保存修改' : '保存预约'}}</button>
-    <button wx:elif="{{onboarding && form.kind === 'due'}}" class="primary" disabled="{{!form.due}}" bindtap="careSave">开始记录孕期</button>
+    <button wx:elif="{{form.kind === 'due'}}" class="primary" disabled="{{!form.due}}" bindtap="careSave">{{onboarding ? '开始记录孕期' : '确认保存'}}</button>
     <button wx:else class="primary" bindtap="careSave">{{form.kind === 'birth' ? '确认出生，开启育儿记录' : '确认保存'}}</button>
   </view>
 </block>

@@ -222,6 +222,11 @@ function consume(page, c) {
     : { refs: d.refs }
   page.setData({ form: { ...page.data.form, ...fields, text: d.text }, changed: true })
 }
+// Only the active date can be confirmed. Keep the other input in this sheet's draft.
+function dueDraft(form) {
+  const due = form.byLmp ? care.dueFromLmp(form.lmp) : form.manualDue
+  return { form: { ...form, due }, duePreview: due ? care.gestation(due) : null, formError: '' }
+}
 const methods = {
   ackConflict() {
     const rows = family.careState().rows
@@ -476,12 +481,25 @@ const methods = {
       media.toast(err.message)
     }
   },
+  toggleLmp() {
+    const form = this.data.form
+    this.setData(dueDraft({ ...form, byLmp: !form.byLmp }))
+  },
   careField(e) {
     const key = e.currentTarget.dataset.field || e.detail.field
     const value = e.currentTarget.dataset.value ?? e.detail.value
+    const form = this.data.form
+    if (key === 'lmp' || key === 'due') {
+      if (form.kind !== 'due' || form.byLmp !== (key === 'lmp')) return
+      const draft = dueDraft({ ...form, [form.byLmp ? 'lmp' : 'manualDue']: validDay(value) ? value : '' })
+      if (!draft.form.due && form.byLmp) {
+        draft.form.lmp = ''
+        draft.formError = '请选择今天或之前的末次月经第一天'
+      }
+      return this.setData({ ...draft, changed: true })
+    }
     this.setData({ ['form.' + key]: value, changed: true, formError: '' })
     if (key === 'categoryName' && value === '个人提醒') this.setData({ 'form.assignee': care.current().actor })
-    if (key === 'due') this.setData({ duePreview: care.gestation(value) })
   },
   careForm(e) {
     const { kind, id, day, edit, result } = e.currentTarget.dataset
@@ -531,7 +549,7 @@ const methods = {
       time: timeKey(),
       kind,
       unit: care.units[kind] || '',
-      due: edit ? c.pregnancy.due : firstDue ? '' : shift(dateKey(), 140),
+      ...(kind === 'due' ? { byLmp: false, lmp: '', manualDue: edit ? c.pregnancy.due : '' } : {}),
       ...(edit ? { correct: true, nickname: c.pregnancy.name, stamp: c.pregnancy.stamp } : {}),
       ...row,
       ...(kind === 'visit' ? { archived: !!(result || row?.archived) } : {}),
@@ -546,11 +564,9 @@ const methods = {
       visitDetails: Boolean(row?.questions || row?.remind || (!row?.archived && (row?.text || row?.photo))),
       timerManual: Boolean(timing && (id || logDay !== dateKey())),
       timing,
-      form,
       careTimer: timer || null,
       changed: false,
-      formError: '',
-      duePreview: form.due ? care.gestation(form.due) : null
+      ...(kind === 'due' ? dueDraft(form) : { form, formError: '', duePreview: null })
     })
     if (timer) {
       const seconds = Math.max(1, Math.round(((timer.end || Date.now()) - timer.start) / 1000))
@@ -596,9 +612,12 @@ const methods = {
       else if (d.kind === 'vaccine') {
         if (!d.plan) return this.openLog('health', { sub: '打针疫苗' }, '', d.day)
         collab.task({ ...d, categoryName: '接种预约' })
-      } else if (d.correct) care.correct(d.due, d.nickname, d.stamp)
-      else if (d.kind === 'due') care.create(d)
-      else care.save(d)
+      } else if (d.kind === 'due') {
+        const due = d.byLmp ? care.dueFromLmp(d.lmp) : d.due
+        if (d.byLmp && !due) throw Error('请选择末次月经第一天')
+        if (d.correct) care.correct(due, d.nickname, d.stamp)
+        else care.create({ due, nickname: d.nickname })
+      } else care.save(d)
       if (d.kind !== 'due') {
         const log = dailyTypes.has(d.kind) && this.data.pregnant && d.day <= dateKey()
         this.setData({ selectedDay: d.day, careFilter: '', ...(log ? { day: d.day } : {}) })

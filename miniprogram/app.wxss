@@ -627,6 +627,19 @@ button[disabled] {
   display:flex; flex-direction:column; gap:16rpx; align-items:center; font-size:var(--small);
 }
 .care-grid image { width:76rpx; height:76rpx; padding:14rpx; border-radius:26rpx; }
+.due-method { min-height:44px; width:100%; margin-bottom:14rpx; text-align:left; }
+.due-box {
+  display:flex; align-items:center; justify-content:center; flex:none;
+  width:21px; height:21px; border:1px solid var(--muted); border-radius:6px;
+}
+.due-box.checked { background:var(--action); border-color:var(--action); }
+.due-box image { width:17px; height:17px; filter:brightness(0) invert(1); }
+.due-result {
+  margin:20rpx 0; padding:20rpx 24rpx; border-radius:20rpx;
+  color:var(--green); background:var(--sage); font-size:var(--small);
+}
+.due-result .between { margin-bottom:8rpx; font-size:var(--text); font-weight:600; }
+.due-result .digit { font-size:var(--title); }
 .care-line {
   width:100%; border-bottom:1px solid var(--line); padding:22rpx 4rpx; text-align:left;
   margin:0; overflow-wrap:anywhere; font-size:var(--text);

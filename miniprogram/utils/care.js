@@ -29,8 +29,12 @@ function select(id) {
     throw Error('档案已变更，请重新选择')
   family.changeCare({ target: id })
 }
+const gestationDays = 280
+function dueFromLmp(firstDay, today = dateKey()) {
+  return validDay(firstDay) && firstDay <= today ? shift(firstDay, gestationDays) : ''
+}
 function gestation(due, day = dateKey()) {
-  const start = shift(due, -280)
+  const start = shift(due, -gestationDays)
   const n = Math.max(0, days(start, day))
   const weeks = Math.floor(n / 7)
   const remaining = days(day, due)
@@ -115,9 +119,9 @@ function correct(due, nickname, stamp) {
   const { owner, pregnancy: p } = current()
   if (!p || !owner || !validDay(due)) throw Error('请核对本人预产期')
   if (p.stamp !== stamp) throw Error('预产期已更新，请核对后重试')
-  const start = shift(due, -280)
+  const start = shift(due, -gestationDays)
   if (
-    start > shift(p.due, -280) &&
+    start > shift(p.due, -gestationDays) &&
     rows().some((r) => r.day && r.day < start && !['task', 'appointment', 'visit'].includes(r.kind))
   )
     throw Error('新孕周起点晚于已有记录，请核对日期')
@@ -213,6 +217,7 @@ module.exports = {
   current,
   pregnancies,
   select,
+  dueFromLmp,
   gestation,
   create,
   rows,

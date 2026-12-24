@@ -116,7 +116,7 @@ function create(tab, page) {
         const promoted = this._context.startsWith(space.familyCode + '/local-') && b.id === this._profileId
         const resetDay = promoted ? this.data.day : dateKey()
         getApp().globalData.day = resetDay
-        this.setData({ sheet:'', request:{}, form:{}, careTimer:null, prep:[], careElapsed:'', section:'', viewIndex:0, metricName:'', source:null,
+        this.setData({ sheet:'', request:{}, form:{}, duePreview:null, careTimer:null, prep:[], careElapsed:'', section:'', viewIndex:0, metricName:'', source:null,
           day:resetDay, selectedDay:resetDay, careFilter:'', filter:0, detailRows:[], point:'', weekMode:false })
       }
       this._context = context.key
@@ -179,7 +179,7 @@ function create(tab, page) {
     closeSheet() {
       this.stopCareClock()
       if (this.data.sheet === 'wellness') wellness.closed.call(this)
-      this.setData({ sheet: '', request: {}, form:{}, changed:false, careTimer:null, careElapsed:'', prep:[] })
+      this.setData({ sheet: '', request: {}, form:{}, duePreview:null, changed:false, careTimer:null, careElapsed:'', prep:[] })
       this.syncBar()
       if (page.closed) page.closed.call(this)
       if (this._refreshOnClose) this.refresh()

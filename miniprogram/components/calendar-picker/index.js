@@ -48,6 +48,10 @@ Component({
       this._baby = journalFor(this.data)
       const today = dateKey()
       const calendar = buildCalendar(this._baby, month, day, start || this._baby?.birth, end || today, today)
+      // An empty date field opens on today's month without implying a selection.
+      if (this.data.compact && !this.data.value) {
+        for (const cell of calendar.grid) if (cell.isSelected) cell.isSelected = false
+      }
       this.setData({
         calendar,
         monthNav: navigation.header(calendar.month, calendar),

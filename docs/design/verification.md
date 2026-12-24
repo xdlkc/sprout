@@ -4,6 +4,14 @@
 
 ## 已检查的页面
 
+### 预产期复测
+
+[直接填写](screens/due.jpg) · [勾选展开日历](screens/due-calendar.jpg) · [推算结果](screens/due-lmp.jpg) · [夜间](screens/due-lmp-night.jpg) · [320 像素夜间大字校正](screens/due-correction-night-big320.jpg)
+
+用虚构档案检查首次建档、新增孕期、校正和夜间预览等 11 个场景。WCC/WCSC 编译结果在无头 Chrome 的 320、390 像素宽度各用标准和大字渲染，共 44 组，未发现图片缺失或横向溢出。浏览器点击「怀孕中」和推算选项，选择 2026 年 12 月 3 日，确认前档案为空，确认后预产期为 2027 年 9 月 9 日。
+
+[建档交互测试](../../tests/onboarding.test.mjs)覆盖跨月点选、重新选日、保存及重启后不保留末次月经输入。[孕期测试](../../tests/care.test.mjs)覆盖闰日、无效日期、未来日期、两种方式切换、校正冲突与已记日期。微信真机仍需检查滚动、键盘和安全区。
+
 ### 食物库复测
 
 [三屏概览](screens/food-overview.jpg) · [水果、玉米与月子汤饮](screens/food-photos.jpg) · [食物库测试](../../tests/food-book.test.mjs)
