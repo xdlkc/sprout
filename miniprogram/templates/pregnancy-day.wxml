@@ -17,9 +17,16 @@
       </view>
       <image class="preg-nest" src="/assets/nest.png" mode="aspectFit" aria-hidden="true"/>
     </button>
-    <view class="preg-next">
+    <button wx:if="{{checkHint}}" class="check-hint between" data-page="trends" data-section="产检" data-today="true" bindtap="careGo">
+      <view class="fill">
+        <view class="preg-caption">{{checkHint.visitId ? checkHint.action : checkHint.future ? '提前准备' : '产检提醒'}} · {{checkHint.weeks}}</view>
+        <view>{{checkHint.name}}</view>
+      </view>
+      <text class="preg-caption">看计划 ›</text>
+    </button>
+    <view class="preg-next {{checkHint ? 'with-hint' : ''}}">
       <button class="fill" data-page="trends" data-section="产检" bindtap="careGo">
-        <view>产检安排</view>
+        <view>{{pregnancyDay.next ? '下次产检' : '产检安排'}}{{pregnancyDay.next.check ? ' · ' + pregnancyDay.next.check : ''}}</view>
         <view class="muted" wx:if="{{pregnancyDay.next}}">{{pregnancyDay.next.date}} {{pregnancyDay.next.time}} {{pregnancyDay.next.place}}</view>
       </button>
       <button class="day-action" data-kind="visit" data-day="{{today}}" data-id="{{pregnancyDay.next.id}}" bindtap="careForm">

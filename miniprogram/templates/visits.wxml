@@ -1,3 +1,28 @@
+<block wx:if="{{checkPlan}}">
+  <view class="between wrap plan-head">
+    <text class="h2">孕周产检提醒</text>
+    <button class="tool" data-panel="fullPlan" aria-expanded="{{!!fullPlan}}" bindtap="toggleCarePanel">{{fullPlan ? '收起' : '查看全孕期'}} {{fullPlan ? '⌃' : '⌄'}}</button>
+  </view>
+  <view class="muted">孕 {{checkPlan.label}} · {{checkPlan.frequency}}</view>
+  <view class="check-list">
+    <view wx:for="{{fullPlan ? checkPlan.rows : checkPlan.focus}}" wx:key="id" class="check-row {{!item.past && !item.future ? 'check-now' : ''}}">
+      <view class="check-when">{{item.past ? '已过参考期' : item.future ? '提前准备' : '本阶段'}} · {{item.weeks}}</view>
+      <view class="between">
+        <view class="fill">
+          <view class="h3">{{item.name}}</view>
+          <view class="muted">{{item.dates}}</view>
+        </view>
+        <button class="tool" data-kind="visit" data-check="{{item.id}}" data-day="{{item.day}}" data-id="{{item.visitId}}" data-result="{{item.result}}" bindtap="careForm"
+          aria-label="{{item.name}}，{{item.action}}">{{item.action}} ›</button>
+      </view>
+      <view class="check-note">{{item.detail}}</view>
+      <view wx:if="{{item.id === 'book'}}" class="check-note">医院建档另有流程，请向医院确认时间、名额和所需材料。</view>
+      <view wx:if="{{item.visitId}}" class="check-when">已记就诊日期 · {{item.day}}</view>
+    </view>
+  </view>
+  <view class="muted">以上时间仅供参考，请按医嘱产检。如有腹痛、阴道出血、流液或胎动异常，请立即就医。</view>
+  <view wx:if="{{fullPlan}}" class="muted group">参考国家卫健委及北京、辽宁卫健委公开资料。仅在小程序内提示，不代挂号。</view>
+</block>
 <view class="between group">
   <text class="h2">产检与复诊</text>
   <button wx:if="{{owner}}" class="tool" data-kind="visit" data-day="{{selectedDay}}" bindtap="careForm">＋ 新建预约</button>

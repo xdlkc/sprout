@@ -1,4 +1,14 @@
 @import "../../templates/month-navigation.wxss";
+.plan-head { margin:26rpx 0 8rpx; }
+.plan-head .tool, .check-row .tool { min-height:44px; color:var(--green); }
+.check-list { margin:20rpx 0; border:1px solid var(--line); border-radius:var(--radius); overflow:hidden; }
+.check-row { padding:22rpx 26rpx; background:var(--card); }
+.check-row + .check-row { border-top:1px solid var(--line); }
+.check-now { background:var(--sage); }
+.check-now .tool { background:var(--card); }
+.check-when, .check-note { font-size:var(--small); margin-top:10rpx; }
+.check-when { color:var(--green); font-weight:600; }
+.check-row > .check-when:first-child { margin:0 0 10rpx; }
 .views button,
 .bar-metrics button {
   font-size: var(--tiny);

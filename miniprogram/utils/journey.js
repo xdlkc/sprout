@@ -2,6 +2,7 @@ const care = require('./care')
 const family = require('./family')
 const { dateKey, timeKey, shift, days, prettyDay, addMonths, validDay, clock } = require('./date')
 const visits = require('./visits')
+const prenatal = require('./prenatal')
 const collab = require('./collaboration')
 const calendar = require('./care-calendar')
 const pregnancyDay = require('./pregnancy-day')
@@ -108,6 +109,10 @@ function view(page, b, day, tab, isViewer) {
   const appointments = p ? visits.list() : []
   const today = dateKey()
   const dailyHome = tab === 0 && p && c.owner && section === '宝宝' && !isViewer
+  const guideVisible = p && p.status !== 'archived' && c.owner && !isViewer
+  const schedule = tab === 1 ? calendar.view(b, c, page.data, entries, section) : {}
+  const plan = guideVisible && ((dailyHome && day === today) || (tab === 1 && section === '产检'))
+    ? prenatal.guide(p.due, today, appointments) : null
   const feed = !p && tab === 0 ? feedSummary(b.records, day) : null
   const age = p
     ? care.gestation(p.due, day)
@@ -116,7 +121,9 @@ function view(page, b, day, tab, isViewer) {
         countdown: feed ? '上次喂养 ' + feed.prefix + feed.stamp : '记下宝宝的第一笔照护'
       }
   return {
-    ...(tab === 1 ? calendar.view(b, c, page.data, entries, section) : {}),
+    ...schedule,
+    checkReference: guideVisible && tab === 1 && section === '日历'
+      ? prenatal.forDay(schedule.selectedDay, schedule.ageSelected) : '',
     todayBottle:
       !p && tab === 0
         ? b.records
@@ -127,6 +134,8 @@ function view(page, b, day, tab, isViewer) {
     birthGrams: b.birthGrams || '',
     birthTime: b.birthTime || '',
     visits: appointments,
+    checkHint: dailyHome ? plan?.primary || null : null,
+    checkPlan: tab === 1 ? plan : null,
     ...(tab === 1 ? {
       plannedVisits: appointments.filter((v) => !v.archived && v.day >= today),
       pastVisits: appointments.filter((v) => v.archived || v.day < today).reverse()
@@ -176,6 +185,7 @@ function apply(page, dest) {
   const data = {
     section: dest.section === '孕周' ? '日历' : dest.section,
     showWeeks: dest.section === '孕周',
+    fullPlan: false,
     source: dest.origin || null
   }
   if (dest.day) {
@@ -455,6 +465,7 @@ const methods = {
   },
   toggleCarePanel(e) {
     const { panel } = e.currentTarget.dataset
+    if (panel === 'fullPlan') return this.setData({ fullPlan: !this.data.fullPlan })
     if (panel === 'timerManual') return this.setData({ timerManual: e.currentTarget.dataset.manual })
     if (['careWhen', 'careMore', 'visitDetails'].includes(panel))
       this.setData({ [panel]: !this.data[panel] })
@@ -513,7 +524,7 @@ const methods = {
     if (key === 'categoryName' && value === '个人提醒') this.setData({ 'form.assignee': care.current().actor })
   },
   careForm(e) {
-    const { kind, id, day, edit, result } = e.currentTarget.dataset
+    const { kind, id, day, edit, result, check } = e.currentTarget.dataset
     const c = care.current()
     const logDay = day || this.data.day
     if (kind === 'diaper') return this.openLog('pee', { changeKind: '小便' }, '', logDay)
@@ -547,6 +558,10 @@ const methods = {
     }
     if (kind === 'task' && row && row.owner !== c.actor) return media.toast('请由创建人更改，家人可勾选完成')
     if (id && !row) return media.toast('记录已更新，请重新选择')
+    const checkId = kind === 'visit' && (row ? row.checkId : check)
+    const checkTitle = checkId && prenatal.title(checkId)
+    if (checkTitle && !row && (!c.pregnancy || c.pregnancy.status === 'archived'))
+      return media.toast('请选择当前孕期档案')
     const timing = kind === 'movement' || kind === 'contraction'
     const timer = timing && !id && logDay === dateKey() && c.prefs.timers?.[c.id + '/' + kind]
     const firstDue = kind === 'due' && this.data.onboarding && !edit
@@ -563,10 +578,11 @@ const methods = {
       ...(kind === 'due' ? { byLmp: false, lmp: '', cycleDays: care.cycle.standard, manualDue: edit ? c.pregnancy.due : '' } : {}),
       ...(edit ? { correct: true, nickname: c.pregnancy.name, stamp: c.pregnancy.stamp } : {}),
       ...row,
+      ...(checkTitle ? { checkId } : {}),
       ...(kind === 'visit' ? { archived: !!(result || row?.archived) } : {}),
       key: c.key
     }
-    const title = kind === 'visit' ? '产检' : firstDue ? '宝宝的预产期' : labels[kind] || '记录'
+    const title = kind === 'visit' ? checkTitle || '产检' : firstDue ? '宝宝的预产期' : labels[kind] || '记录'
     this.showSheet('care', title, {
       dailyForm: Boolean(c.pregnancy && dailyTypes.has(kind)),
       careWhen: false,

@@ -1,6 +1,7 @@
 const care = require('./care')
 const family = require('./family')
 const media = require('./media')
+const prenatal = require('./prenatal')
 const { uid } = require('./seed')
 const { dateKey, epoch, validDay } = require('./date')
 const checklist = ['确认去医院的路线', '带好证件与就诊卡', '确认陪诊时间']
@@ -53,6 +54,10 @@ function save(d) {
   if (d.archived && d.day > dateKey()) throw Error('未来预约不能归档为已就诊')
   if (d.proposalId && family.hasCareReceipt(d.proposalId)) throw Error('这条产检单已处理')
   const id = d.id || d.proposalId || uid()
+  const checkId = prev ? prev.checkId : d.checkId
+  const checkTitle = checkId && prenatal.title(checkId)
+  if (!prev && checkTitle && care.rows('visit').some(r => r.checkId === checkId))
+    throw Error('已有这项产检，请打开原记录核对')
   const assignee = d.assignee || 'all'
   const v = {
     id,
@@ -71,7 +76,8 @@ function save(d) {
     remind: Boolean(d.remind),
     parent: d.parent || '',
     deleted: Boolean(d.deleted),
-    title: d.parent ? '产科复诊' : '产科门诊'
+    ...(checkTitle ? { checkId } : {}),
+    title: checkTitle || (d.parent ? '产科复诊' : '产科门诊')
   }
   if (d.parent) {
     const original = care.rows('visit').find((r) => r.id === d.parent)

@@ -47,7 +47,7 @@ function overview(c, b, day, entries, appointments) {
     count: totals.mealCount, minutes: totals.minutes,
     energy: totals.eaten == null ? '' : totals.eaten + ' 千卡' + (totals.missing ? '（部分）' : ''),
     next: upcoming ? {
-      id: upcoming.id, time: upcoming.time, place: upcoming.place,
+      id: upcoming.id, time: upcoming.time, place: upcoming.place, check: upcoming.checkId ? upcoming.title : '',
       date: upcoming.day === today ? '今天' : days(today, upcoming.day) === 1 ? '明天' : prettyDay(upcoming.day, true)
     } : null,
     dueLabel: prettyDay(c.pregnancy.due)

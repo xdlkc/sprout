@@ -4,6 +4,16 @@
 
 ## 已检查的页面
 
+### 孕周产检提醒复测
+
+[首页](screens/prenatal-home.jpg) · [建册](screens/prenatal-register.jpg) · [计划](screens/prenatal-plan.jpg) · [NT](screens/prenatal-nt.jpg) · [孕中期](screens/prenatal-mid.jpg) · [孕晚期](screens/prenatal-term.jpg) · [预产期后](screens/prenatal-past.jpg) · [夜间](screens/prenatal-night.jpg) · [小屏大字](screens/prenatal-plan-big320.jpg)
+
+[记录预约](screens/prenatal-booking.jpg) · [已安排](screens/prenatal-booked.jpg) · [下次产检](screens/prenatal-next.jpg) · [日历参考](screens/prenatal-calendar.jpg)
+
+用虚构档案和独立 WCC/WCSC 编译产物，在无头 Chrome 检查 23 个场景，覆盖 320、390 像素及两档字号，共 92 组。检查横向溢出、图片和按钮尺寸。点击首页提醒、展开 11 项、收起、记录早孕 B 超、再次打开并归档。确认前记录数为零，保存后为一，归档后仍为一。
+
+[自动测试](../../tests/prenatal.test.mjs)检查跨年、闰日、窗口重叠、校正预产期、已有预约不移动、删除、重启、家人权限和孕期归档。微信真机仍需复测滑动与安全区。未对接医院挂号或微信消息。
+
 ### 预产期复测
 
 [直接填写](screens/due.jpg) · [勾选展开日历](screens/due-calendar.jpg) · [26 天](screens/due-short.jpg) · [28 天](screens/due-lmp.jpg) · [30 天](screens/due-long.jpg) · [夜间](screens/due-lmp-night.jpg) · [320 像素夜间大字校正](screens/due-correction-night-big320.jpg)

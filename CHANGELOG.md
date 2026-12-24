@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Show in-app prenatal reminders by pregnancy week, with dates calculated from the confirmed due date. Browse 11 topics, check the selected calendar day and record an existing appointment or result without moving previously saved visits.
+
 ## [1.5.26] - 2026-12-24
 
 ### Added

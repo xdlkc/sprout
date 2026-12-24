@@ -16,6 +16,7 @@
     </button>
   </view>
   <button wx:if="{{pregnant}}" class="care-line" data-action="weeks" bindtap="calendarAction">{{ageSelected.label}} · 孕周总览 {{showWeeks ? '⌃' : '⌄'}}</button>
+  <view wx:if="{{checkReference && !isViewer}}" class="muted">产检参考 · {{checkReference}}</view>
   <view wx:if="{{showWeeks}}" class="panel">
     <text class="muted">点孕周查看七天 · ● 有产检</text>
     <view class="week-lookup">
