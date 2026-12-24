@@ -8,10 +8,10 @@ const media = require('../../utils/media')
 const { getVersionInfo } = require('../../utils/version')
 
 const HIGHLIGHTS = [
-  '在产检详情里直接让芽芽帮你看报告',
-  '按日期查找，最多对比三次产检结果',
-  '发送前核对所选记录，可选择是否附上原图',
-  '点开回答下方的日期，核对原件或继续问'
+  '孕期首页回看其他日期也能问芽芽',
+  '切换档案时看清阶段和日期，方便区分同名档案',
+  '新增孕期和添加宝宝并排放在列表下方',
+  '调整快速记录、表单和聊天按钮的大小与间距'
 ]
 
 const VOLUME_OPTIONS = ws.volumes.map((ml) => ({ ml, label: ml + ' ml' }))

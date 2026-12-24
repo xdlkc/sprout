@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.5.29] - 2026-12-24
+
 ### Fixed
 
 - Keep Ask Yaya available on pregnancy home when reviewing another date and in eligible Viewer sessions. Preserve the selected day and keep drafts and permissions separate by profile. Show distinct actions for family activation and personal preferences.
