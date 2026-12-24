@@ -8,10 +8,10 @@ const media = require('../../utils/media')
 const { getVersionInfo } = require('../../utils/version')
 
 const HIGHLIGHTS = [
-  '孕期首页回看其他日期也能问芽芽',
-  '切换档案时看清阶段和日期，方便区分同名档案',
-  '新增孕期和添加宝宝并排放在列表下方',
-  '调整快速记录、表单和聊天按钮的大小与间距'
+  '今天快记瓶喂后，6 秒内可撤销',
+  '补记瓶喂时，先核对时间和奶量',
+  '亲喂换侧会保存，重计和放弃先确认',
+  '回看往日也能打开正在进行的睡眠计时'
 ]
 
 const VOLUME_OPTIONS = ws.volumes.map((ml) => ({ ml, label: ml + ' ml' }))

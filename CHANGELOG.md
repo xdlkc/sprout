@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.5.30] - 2026-12-24
+
 ### Added
 
 - Undo a quick bottle entry within six seconds on Today, including any formula deduction. The shortcut shows milk type and volume and ignores repeated taps during that interval.
