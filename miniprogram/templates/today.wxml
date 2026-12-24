@@ -1,3 +1,8 @@
+<view wx:if="{{pregnant && isViewer}}" class="between day-nav">
+  <text class="muted">{{day === today ? '今天 · ' : ''}}{{selectedDate}}</text>
+  <button wx:if="{{day !== today}}" class="day-action" bindtap="goToday">回今天</button>
+  <include src="./home-ask.wxml"/>
+</view>
 <view wx:if="{{pregnant || section !== '宝宝'}}" class="journey-hero">
   <view class="fill">
     <text class="muted">{{babyName}} · {{archived ? '孕期档案' : phase}}</text>

@@ -220,15 +220,14 @@ function create(tab, page) {
         id: b.id,
         name: b.name,
         birth: b.birth || '',
-        demo: Boolean(b.demo),
-        active: state.active === b.id
+        demo: Boolean(b.demo)
       }))
-      this.showSheet('profiles', '宝宝档案', { profiles })
+      this.showSheet('profiles', '切换档案', { profiles })
     },
     switchProfile(e) {
       if (!this.run(() => care.select(e.currentTarget.dataset.id), '', false)) return
       getApp().globalData.day = dateKey()
-      this.setData({ day: dateKey() })
+      this.setData({ day: dateKey(), ...(tab === 0 ? { section: '宝宝', source: null } : {}) })
       this.closeSheet()
       this.refresh()
     },
@@ -311,7 +310,10 @@ function create(tab, page) {
       this.showSheet('quick', '语音速记', { quickDay:this.data.day, quickPreferToday: false, quickVoice: true })
     },
     openAgent(e) {
-      if (care.current().prefs.ai === false) return media.toast('芽芽已关闭，可在我的偏好中开启')
+      if (care.current().prefs.ai === false) {
+        if (tab === 0 && !this.data.isViewer) return this.goSection({ page: 'mine', section: '偏好' })
+        return media.toast('芽芽已关闭，可在我的偏好中开启')
+      }
       const ds = e?.currentTarget?.dataset || {}
       const query = []
       if (ds.scene) query.push('scene=' + ds.scene)

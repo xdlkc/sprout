@@ -12,16 +12,7 @@
       </view>
       <view wx:if="{{viewerSummary.status.detail}}" class="viewer-status-detail">{{viewerSummary.status.detail}}</view>
     </view>
-    <button
-      wx:if="{{askReady}}"
-      class="ask-yaya-pill"
-      data-ask="{{askHint}}"
-      bindtap="openAgent"
-      aria-label="问芽芽：{{askHint}}"
-    >
-      <image class="ask-yaya-pill-mark" src="{{ui.sprout}}" mode="aspectFit" />
-      <text>问芽芽</text>
-    </button>
+    <include src="./home-ask.wxml"/>
   </view>
   <view wx:if="{{day !== today}}" class="viewer-day-note">
     <text class="viewer-day-label">正在看 {{dateFull}}</text>

@@ -13,7 +13,7 @@
   width: 100%;
   max-width: 960rpx;
   margin: 0 auto;
-  padding-left: 30rpx;
+  padding-left: var(--gutter);
   padding-bottom: 12rpx;
   box-sizing: border-box;
 }
@@ -22,7 +22,7 @@
 .mode-pill {
   display: inline-flex;
   align-items: center;
-  height: 72rpx;
+  height: var(--compact);
   box-sizing: border-box;
   transition: background-color 0.12s ease, opacity 0.12s ease, transform 0.12s ease;
 }
@@ -35,8 +35,8 @@
 .brand {
   flex: none;
   justify-content: center;
-  width: 62rpx;
-  height: 62rpx;
+  width: 32px;
+  height: 32px;
   padding: 0;
   border-radius: 18rpx;
 }
@@ -60,7 +60,7 @@
   gap: 6rpx;
   padding: 0 6rpx;
   color: var(--ink);
-  font-size: 28rpx;
+  font-size: 14px;
   font-weight: 650;
   overflow: hidden;
 }
@@ -71,6 +71,13 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   line-height: 1.2;
+}
+.baby-mini { display:none; }
+@media (max-width:359px) {
+  .baby-label { display:none; }
+  .baby-mini { display:block; min-width:0; text-align:left; line-height:1.25; }
+  .baby-mini view { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .baby-age { font-weight:500; font-size:12px; color:var(--muted); }
 }
 .baby-demo {
   flex: none;
@@ -91,13 +98,13 @@
 .mode-pill {
   flex: none;
   justify-content: center;
-  min-width: 80rpx;
+  min-width: 42px;
   padding: 0 12rpx;
   border-radius: 30rpx;
   background: var(--sage);
   border: 1px solid var(--line);
   color: var(--muted);
-  font-size: 24rpx;
+  font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -106,17 +113,12 @@
   border-color: var(--green);
   color: #fffef5;
 }
-.big .brand,
 .big .baby,
 .big .mode-pill {
-  height: 62rpx;
-}
-.big .brand {
-  width: 62rpx;
+  height: 38px;
 }
 .big .baby {
-  padding: 0 12rpx;
-  font-size: 28rpx;
+  font-size: 15px;
 }
 .big .baby-demo {
   font-size: 22rpx;
@@ -127,5 +129,5 @@
 }
 .big .mode-pill {
   padding: 0 11rpx;
-  font-size: 28rpx;
+  font-size: 14px;
 }

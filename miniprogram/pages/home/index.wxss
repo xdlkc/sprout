@@ -400,8 +400,8 @@
   display: inline-flex;
   align-items: center;
   gap: 6rpx;
-  min-height: 72rpx;
-  padding: 0 18rpx 0 12rpx;
+  min-height: var(--control);
+  padding: 0 11px;
   border-radius: 999rpx;
   border: 1px solid var(--line);
   background: var(--sage);
@@ -518,7 +518,7 @@
 .care-tile .tile-main {
   display:grid; grid-template-columns:76rpx auto; align-content:center; align-items:center;
   justify-content:start; flex:1; column-gap:12rpx; row-gap:0; padding:12rpx 0 12rpx 16rpx;
-  font-size:var(--text); text-align:left; min-height:144rpx;
+  font-size:var(--text); text-align:left; min-height:68px;
 }
 .care-tile .tile-art { width:76rpx; height:76rpx; padding:7rpx; border-radius:50%; }
 .care-diaper .tile-art { padding:12rpx; }
@@ -533,7 +533,7 @@
 .care-tile:active { opacity:.8; }
 .tile-more { position:absolute; top:-12rpx; right:0; }
 .tile-more .tile-main { min-height:44px; font-size:var(--small); color:var(--green); padding:0 8rpx; }
-.elder .primary-tiles .tile-main { min-height:150rpx; }
+.elder .primary-tiles .tile-main { min-height:72px; }
 .elder .tile-more .tile-main { min-height:44px; }
 .elder .care-tile .tile-main { grid-template-columns:60rpx auto; }
 .elder .care-tile .tile-art { width:60rpx; height:60rpx; }
@@ -620,8 +620,13 @@
   font-size: var(--text);
   font-weight: 700;
 }
-.elder .ask-yaya-pill { min-height: 68rpx; padding: 0 16rpx 0 10rpx; }
+.elder .ask-yaya-pill { padding: 0 9px; }
 .elder .today-head .date-cal-icon { display: none; }
+@media (max-width:359px) {
+  .today-head .date-cal-icon, .locked .ask-yaya-pill-mark { display:none; }
+  .today-head .date-center { gap:2px; }
+  .today-head .date-stepper { gap:2px; }
+}
 
 .elder .moments-write { width: 76rpx; height: 76rpx; }
 .elder .timeline-expand-btn { min-height: 92rpx; }

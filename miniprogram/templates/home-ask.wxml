@@ -1,0 +1,6 @@
+<button wx:if="{{!isViewer || canAsk}}" class="{{canAsk ? 'ask-yaya-pill' : 'ask-yaya-pill locked'}}"
+  data-ask="{{canAsk && !pregnant ? askHint : ''}}" bindtap="openAgent"
+  aria-label="{{!askEnabled ? '芽芽已关闭，查看偏好' : !askReady ? '芽芽待开通，查看开通方式' : pregnant ? '问芽芽' : '问芽芽，' + askHint}}">
+  <image class="ask-yaya-pill-mark" src="{{ui.sprout}}" mode="aspectFit" />
+  {{!askEnabled ? '芽芽已关闭' : askReady ? '问芽芽' : '芽芽待开通'}}
+</button>

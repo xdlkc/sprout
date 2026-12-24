@@ -4,6 +4,23 @@
 
 ## 已检查的页面
 
+### 首页和档案复测
+
+使用 Product Design 的界面审查流程，从录入一条记录、切换同名档案和回看历史日期三个任务检查布局。保留现有微信原生组件和日夜配色，改动集中在共享模板和样式，无需引入额外组件库。下面的截图使用虚构家庭。
+
+| 观察与决策 | 修改前 | 修改后 |
+| --- | --- | --- |
+| 1. 回看历史日期时「回今天」挤掉了提问入口。日期和提问各自保留位置 | ![回看时只有回今天](screens/layout-previous-before.png) | ![回今天和问芽芽并存](screens/layout-previous.png) |
+| 2. 孕期和宝宝行格式不同，新增操作散在两处。用阶段、日期、当前标记区分同名档案，底部并排新增 | ![分散的档案操作](screens/layout-switcher-before.png) | ![统一的档案行和并排按钮](screens/layout-switcher.png) |
+| 3. 快速记录的图标和留白占用过多高度。缩小图标和间隔，保留整格可点区域和底部留白 | ![原快速记录](screens/layout-preg-quick-before.png) | ![调整后的快速记录](screens/layout-preg-quick.png) |
+
+[孕期今天](screens/layout-pregnancy.png) · [打开芽芽](screens/layout-preg-chat.png) · [关爱视角](screens/layout-preg-view.png) · [家庭未开通](screens/layout-preg-locked.png) · [个人关闭](screens/layout-preg-off.png) · [320px 夜间大字多档案](screens/layout-many-night-big320.png)
+
+- 用 WCC、WCSC 编译模板和样式，在无头 Chrome 检查 8 个页面的 53 种状态。宽度取 320、360、375、390、430px，各跑常规和大字两档，共 530 组。场景包括日夜模式、回看日期、长名字、多档案和授权差异。
+- 检查整页宽度、非空内容、图片加载、日期与档案行等关键容器内部溢出，并核对提问、编辑、创建、记录格子、底栏和输入区主要按钮的最小高度。再次手动查看代表性截图，尤其检查「返回」「回今天」和权限提示同屏的布局。
+- 将浏览器点击连接到编译模板的事件，点顶部名字，选同名孕期，打开芽芽，返回，再切回宝宝并打开芽芽。两次会话目标均与所选阶段一致。[交互测试](../../tests/yaya-entry.test.mjs)另查历史日期、草稿隔离、个人关闭、关爱权限和新增表单。
+- 浏览器使用模拟微信运行环境。真机发布前复查系统胶囊、安全区、软键盘和动态字号。
+
 ### 芽芽查产检复测
 
 [产检详情](screens/report-detail.png) · [选择与对比](screens/report-compare-visits.png) · [未匹配](screens/report-missing.png) · [320 像素夜间大字](screens/report-trial-night-big320.png) · [模拟回复](screens/report-answer.png) · [核对来源](screens/report-source.png)

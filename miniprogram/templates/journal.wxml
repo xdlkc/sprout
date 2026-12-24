@@ -8,7 +8,7 @@
       <image class="icon" src="{{ui.mic}}"/> 语音与文字
     </button>
   </view>
-  <view wx:if="{{pregnant && owner && !isViewer}}" class="well-actions quick-well">
+  <view wx:if="{{pregnant && owner && !isViewer}}" class="well-actions">
     <button class="well-photo" data-category="food" data-day="{{quickDay}}" bindtap="wellOpen"><image src="{{ui.bowl}}"/>记饮食</button>
     <button data-category="sport" data-day="{{quickDay}}" bindtap="wellOpen"><image src="{{running}}"/>记运动</button>
     <button data-kind="water" data-day="{{quickDay}}" bindtap="careForm"><image src="{{ui.water}}"/>记饮水</button>
@@ -19,7 +19,7 @@
         <image src="{{night && item.nightImage || item.image}}" style="background:{{item.tone}}"/>{{item.kind === 'visit' ? '产检' : item.label}}
       </button>
     </view>
-    <button wx:if="{{canAsk}}" class="secondary full" bindtap="quickAgent">问芽芽 · 一句话记多件事</button>
+    <button wx:if="{{canAsk}}" class="secondary full {{pregnant ? 'quick-ask' : ''}}" bindtap="quickAgent">问芽芽 · 一句话记多件事</button>
     <view wx:if="{{!pregnant}}" class="quick-others">
       <button class="tool" data-type="poop" bindtap="quickExtra">记大便</button>
       <button class="tool" data-type="pee" bindtap="quickExtra">记小便</button>
@@ -39,21 +39,14 @@
   bind:newformula="newFormula"
 />
 <block wx:elif="{{sheet === 'profiles'}}">
-  <button class="care-line" wx:for="{{pregnancyProfiles}}" wx:key="id" data-id="{{item.id}}" bindtap="switchProfile">{{item.name}} · {{item.status === 'archived' ? '孕期档案' : '孕期'}} · {{item.due}}</button>
-  <button class="tool" data-kind="due" bindtap="careForm">＋ 新增孕期档案</button>
-  <view wx:for="{{profiles}}" wx:key="id" class="between panel">
-    <button class="fill" style="text-align: left" data-id="{{item.id}}" bindtap="switchProfile">
-      <view class="row wrap">
-        <text class="h3 profile-name">{{item.name}}</text>
-        <text wx:if="{{item.active}}" class="badge ok">当前</text>
-        <text wx:if="{{item.demo}}" class="tag">示例</text>
-      </view>
-      <text class="muted">{{item.birth}} 出生</text>
-    </button>
-    <button class="tool" data-id="{{item.id}}" bindtap="editProfile">编辑</button>
-    <button wx:if="{{profiles.length > 1 || item.demo}}" class="tool" data-id="{{item.id}}" bindtap="confirmDeleteProfile">删除档案</button>
+  <view class="profile-options">
+    <block wx:for="{{pregnancyProfiles}}" wx:key="id"><include src="./profile-option.wxml"/></block>
+    <block wx:for="{{profiles}}" wx:key="id"><include src="./profile-option.wxml"/></block>
   </view>
-  <view class="footer"><button class="primary" bindtap="editProfile">＋ 添加宝宝</button></view>
+  <view wx:if="{{!isViewer}}" class="footer profile-create">
+    <button class="secondary" data-kind="due" bindtap="careForm">＋ 新增孕期</button>
+    <button class="primary" bindtap="editProfile">＋ 添加宝宝</button>
+  </view>
 </block>
 <block wx:elif="{{sheet === 'profile'}}">
   <label wx:if="{{profileDraft.demo}}" class="between demo-choice">

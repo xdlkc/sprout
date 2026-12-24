@@ -25,8 +25,12 @@ page, .screen, .tab-shell, .privacy-overlay {
   --plot-rose: #995f69;
   --plot-teal: #387e77;
   --display: "Songti SC", "STSong", Georgia, serif;
-  --gutter: 36rpx;
-  --radius: 30rpx;
+  --gap: 8px;
+  --inset: 12px;
+  --gutter: 16px;
+  --radius: 14px;
+  --control: 44px;
+  --compact: 36px;
 }
 .night {
   --paper: #19211f;

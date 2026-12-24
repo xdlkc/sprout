@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- Keep Ask Yaya available on pregnancy home when reviewing another date and in eligible Viewer sessions. Preserve the selected day and keep drafts and permissions separate by profile. Show distinct actions for family activation and personal preferences.
+
+### Changed
+
+- Group pregnancy and baby profiles in a shared switcher. Show dates on a separate line, mark the active profile and put both creation actions below the list. Baby deletion in the switcher goes through Edit and confirmation.
+- Align typography, spacing and action sizes across the home screens, quick entry, forms, settings and chat. Keep important controls at least 44 px high while reducing excess padding in the quick grid.
+
 ## [1.5.28] - 2026-12-24
 
 ### Added

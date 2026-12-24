@@ -13,13 +13,13 @@
   grid-template-columns: repeat(3,minmax(0,1fr));
   text-align: center;
 }
-.well-actions { gap: 14rpx; margin: 20rpx 0; }
+.well-actions { gap: var(--gap); margin: var(--inset) 0; }
 .well-actions button, .well-link {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 9rpx;
-  min-height: 84rpx;
+  min-height: var(--control);
   color: var(--green);
 }
 .well-actions button { background: var(--wash); border-radius: 24rpx; }
@@ -115,7 +115,6 @@
 .well-form .pill { min-height:64rpx; }
 .well-form .well-fractions button { min-height:76rpx; font-size: var(--text); }
 .elder .well-form .well-fractions button { font-size:var(--small); }
-.quick-well { margin:22rpx 0; }
 .well-when .time-chip { display:flex; align-items:center; gap:8rpx; min-height:84rpx; padding:0 14rpx; border-radius:18rpx; background:var(--wash); }
 .well-when .time-chip image { width:32rpx; height:32rpx; }
 .well-when picker { align-self:flex-end; }

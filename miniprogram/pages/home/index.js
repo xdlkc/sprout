@@ -93,7 +93,6 @@ Page(
       return {
         ...rec.momentCounts(rec.recentMoments(b.records)),
         askHint: askHint(b, { viewer: store.load().viewMode === 'viewer' }),
-        askReady: family.isAiEnabled(family.code()),
         dateFull: prettyDay(day, true),
         count: s.count,
         bottleMl: s.ml,

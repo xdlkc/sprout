@@ -8,9 +8,13 @@
   <button
     class="baby"
     bindtap="profiles"
-    aria-label="切换宝宝档案，当前{{name}}{{ageLabel ? '，' + ageLabel : ''}}"
+    aria-label="切换档案，当前{{name}}{{ageLabel ? '，' + ageLabel : ''}}"
   >
     <text class="baby-label">{{name}}{{ageLabel ? ' · ' + ageLabel : ''}}</text>
+    <view class="baby-mini" aria-hidden="true">
+      <view>{{name}}</view>
+      <view wx:if="{{ageLabel}}" class="baby-age">{{ageLabel}}</view>
+    </view>
     <text wx:if="{{demo}}" class="baby-demo">示例</text>
     <image class="chev" src="{{ui.down}}" mode="aspectFit" />
   </button>

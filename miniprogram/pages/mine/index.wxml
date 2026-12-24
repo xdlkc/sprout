@@ -130,7 +130,8 @@
                 <text wx:if="{{item.active}}" class="badge ok">当前</text>
                 <text wx:if="{{item.demo}}" class="tag">示例</text>
               </view>
-              <text class="muted baby-meta">{{item.birth}} 出生 · {{item.ageLabel}} · {{item.sexLabel}} · {{item.delivery}}</text>
+              <text class="muted baby-meta">{{item.birth}} 出生</text>
+              <text class="muted baby-meta">{{item.ageLabel}} · {{item.sexLabel}} · {{item.delivery}}</text>
             </button>
             <view wx:if="{{!isViewer}}" class="baby-ops">
               <button class="tool baby-edit" data-id="{{item.id}}" bindtap="editProfile">编辑</button>
@@ -141,8 +142,16 @@
       </view>
 
       <view wx:if="{{section === '档案' && !isViewer}}" class="card mine-card">
-        <view class="between"><text class="h2">孕期档案</text><button class="tool" data-kind="due" bindtap="careForm">＋ 新增孕期</button></view>
-        <button class="care-line" wx:for="{{pregnancyProfiles}}" wx:key="id" data-id="{{item.id}}" bindtap="switchProfile">{{item.name}} · {{item.due}} · {{item.status === 'archived' ? '已归档' : '孕期'}}</button>
+        <view class="between wrap">
+          <view class="card-title-group">
+            <view class="card-icon-badge"><image class="icon sm" src="{{ui.sprout}}" mode="aspectFit" /></view>
+            <text class="h2">孕期档案</text>
+          </view>
+          <button class="tool" data-kind="due" bindtap="careForm">＋ 新增孕期</button>
+        </view>
+        <view wx:if="{{pregnancyProfiles.length}}" class="profile-options mine-options">
+          <block wx:for="{{pregnancyProfiles}}" wx:key="id"><include src="../../templates/profile-option.wxml"/></block>
+        </view>
       </view>
       <button wx:if="{{section === '档案' && pregnant && owner}}" class="care-line" data-kind="due" data-edit="true" bindtap="careForm">校正预产期 · {{due}} ›</button>
       <button wx:if="{{section === '档案' && pregnant && owner && !archived}}" class="primary full" bindtap="beginBirth">宝宝出生啦</button>

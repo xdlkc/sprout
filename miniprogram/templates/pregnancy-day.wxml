@@ -1,11 +1,13 @@
 <view class="pregnancy-day">
   <view class="between day-nav">
-    <button wx:if="{{source}}" class="tool" bindtap="careBack">‹ 返回</button>
-    <button class="day-open" data-page="trends" data-section="日历" data-week="{{false}}" bindtap="careGo">
-      <image src="{{ui.cal}}"/>{{day === today ? '今天 · ' + dateLabel : selectedDate}}<image src="{{ui.down}}"/>
-    </button>
-    <button wx:if="{{day !== today}}" class="tool" bindtap="goToday">回今天</button>
-    <button wx:elif="{{canAsk}}" class="journey-ask" bindtap="openAgent"><image src="{{ui.sprout}}"/>问芽芽</button>
+    <view class="day-nav-main {{source ? 'with-return' : ''}}">
+      <button wx:if="{{source}}" class="day-action" bindtap="careBack">‹ 返回</button>
+      <button class="day-open" data-page="trends" data-section="日历" data-week="{{false}}" bindtap="careGo" aria-label="打开日历，{{selectedDate}}">
+        <image wx:if="{{!source || day === today}}" src="{{ui.cal}}"/>{{day === today ? '今天 · ' : ''}}{{dateLabel}}<image src="{{ui.down}}"/>
+      </button>
+      <button wx:if="{{day !== today}}" class="day-action" bindtap="goToday">回今天</button>
+    </view>
+    <include src="./home-ask.wxml"/>
   </view>
 
   <view class="preg-card">
@@ -19,7 +21,7 @@
     </button>
     <button wx:if="{{checkHint}}" class="check-hint between" data-page="trends" data-section="产检" data-today="true" bindtap="careGo">
       <view class="fill">
-        <view class="preg-caption">{{checkHint.visitId ? checkHint.action : checkHint.future ? '提前准备' : '产检提醒'}} · {{checkHint.weeks}}</view>
+        <view class="preg-caption">{{checkHint.visitId ? checkHint.action : checkHint.future ? '提前准备' : '产检提醒'}} <text>{{checkHint.weeks}}</text></view>
         <view>{{checkHint.name}}</view>
       </view>
       <text class="preg-caption">看计划 ›</text>
@@ -74,7 +76,7 @@
       <text class="log-detail">{{item.detail}}</text><image src="{{ui.right}}"/>
     </button>
     <button wx:if="{{!pregnancyDay.timeline.length}}" class="day-empty" data-kind="note" bindtap="careForm">
-      <image src="{{ui.diary}}"/><view class="fill">还没有记录，写一篇孕期手记吧</view><image src="{{ui.right}}"/>
+      <image src="{{ui.diary}}"/><view class="fill">还没有记录，写篇孕期手记</view><image src="{{ui.right}}"/>
     </button>
     <button wx:if="{{pregnancyDay.remaining}}" class="day-action full" data-page="trends" data-section="日历" data-week="{{true}}" bindtap="careGo">还有 {{pregnancyDay.remaining}} 条，查看全天 ›</button>
   </view>

@@ -109,6 +109,8 @@ function view(page, b, day, tab, isViewer) {
   const appointments = p ? visits.list() : []
   const today = dateKey()
   const dailyHome = tab === 0 && p && c.owner && section === '宝宝' && !isViewer
+  const askReady = family.isAiEnabled()
+  const askEnabled = c.prefs.ai !== false
   const guideVisible = p && p.status !== 'archived' && c.owner && !isViewer
   const schedule = tab === 1 ? calendar.view(b, c, page.data, entries, section) : {}
   const plan = guideVisible && ((dailyHome && day === today) || (tab === 1 && section === '产检'))
@@ -163,7 +165,8 @@ function view(page, b, day, tab, isViewer) {
     momTiles: tiles(
       p ? ['weight', 'pressure', 'glucose', 'mood', 'water', 'question'] : ['recovery', 'pump', 'water', 'task']
     ),
-    canAsk: family.isAiEnabled() && c.prefs.ai !== false,
+    askReady, askEnabled, canAsk: askReady && askEnabled,
+    ...(p && tab === 0 ? { askHint: '' } : {}),
     headerAsk: tab !== 0 || Boolean(p) || section !== '宝宝',
     carePrefs: c.prefs,
     careConflicts: c.conflicts,

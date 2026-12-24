@@ -1,0 +1,16 @@
+<view class="profile-option {{item.id === babyId ? 'selected' : ''}}">
+  <button class="profile-pick" data-id="{{item.id}}" bindtap="switchProfile" aria-pressed="{{item.id === babyId}}"
+    aria-label="{{item.name}}，{{item.due ? '孕期，预产期' + item.due : '宝宝，出生于' + item.birth}}{{item.id === babyId ? '，当前档案' : '，点按切换'}}">
+    <image class="profile-art" mode="aspectFit" src="/assets/{{item.due ? 'nest' : 'bud'}}.png" aria-hidden="true"/>
+    <view class="fill">
+      <view class="profile-label">
+        <text class="profile-name">{{item.name}}</text>
+        <text class="profile-stage">{{item.due ? (item.status === 'archived' ? '孕期归档' : '孕期') : (item.demo ? '示例' : '宝宝')}}</text>
+        <text wx:if="{{item.id === babyId}}" class="profile-current">当前</text>
+      </view>
+      <view class="profile-date">{{item.due ? '预产期 ' + item.due : item.birth + ' 出生'}}</view>
+    </view>
+    <image wx:if="{{item.due && item.id !== babyId}}" class="profile-next" src="{{ui.right}}" aria-hidden="true"/>
+  </button>
+  <button wx:if="{{!item.due && !isViewer}}" class="profile-edit" aria-label="编辑{{item.name}}的宝宝档案" data-id="{{item.id}}" bindtap="editProfile">编辑</button>
+</view>

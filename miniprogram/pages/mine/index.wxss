@@ -2,8 +2,8 @@
   padding-top: 8rpx;
 }
 .mine-card {
-  padding: 26rpx;
-  margin: 0 0 22rpx;
+  padding: var(--inset);
+  margin: 0 0 var(--inset);
 }
 .card-head {
   margin-bottom: 18rpx;
@@ -106,15 +106,15 @@
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 14rpx;
-  padding: 18rpx 20rpx;
+  gap: var(--gap);
+  padding:10px var(--inset);
   background: var(--card);
   border: 1px solid var(--line);
   border-radius: 22rpx;
 }
 .baby-row.active {
-  background: var(--wash);
-  border-color: var(--line);
+  background: var(--sage);
+  border-color: transparent;
 }
 .baby-select {
   flex: 1 1 260rpx;
@@ -123,9 +123,11 @@
 }
 .baby-meta {
   display: block;
-  margin-top: 6rpx;
+  margin-top: 4px;
   line-height: 1.4;
+  font-weight: 400;
 }
+.baby-ops .tool { min-height:var(--control); min-width:var(--control); }
 .baby-ops {
   display: flex;
   align-items: center;

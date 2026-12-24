@@ -39,15 +39,7 @@
         <view id="home-today-card" class="today-card">
           <view class="today-head">
             <include src="../../templates/date-stepper.wxml" />
-            <button
-              class="ask-yaya-pill {{askReady ? '' : 'locked'}}"
-              data-ask="{{askReady ? askHint : ''}}"
-              bindtap="openAgent"
-              aria-label="{{askReady ? '问芽芽：' + askHint : '芽芽 AI 待开通，查看开通方式'}}"
-            >
-              <image class="ask-yaya-pill-mark" src="{{ui.sprout}}" mode="aspectFit" />
-              {{askReady ? '问芽芽' : '芽芽待开通'}}
-            </button>
+            <include src="../../templates/home-ask.wxml" />
           </view>
           <button class="journal-lead" data-page="trends" data-section="趋势" data-metric="{{feed.metric || '瓶喂'}}" bindtap="careGo">
             <view class="fill">

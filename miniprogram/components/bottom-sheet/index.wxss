@@ -45,7 +45,8 @@
   margin: auto;
 }
 .heading {
-  margin: 4rpx 32rpx 14rpx;
+  margin: 2px var(--gutter) var(--inset);
+  gap: var(--gap);
   flex: none;
 }
 .close {
@@ -53,7 +54,8 @@
   background: var(--wash);
   width: 44px;
   height: 44px;
-  font-size: 42rpx;
+  flex: none;
+  font-size: 21px;
   line-height: 44px;
 }
 .sheet-body {
@@ -61,5 +63,5 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
-  padding: 0 32rpx;
+  padding: 0 var(--gutter);
 }
