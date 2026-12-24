@@ -8,10 +8,10 @@ const media = require('../../utils/media')
 const { getVersionInfo } = require('../../utils/version')
 
 const HIGHLIGHTS = [
-  '按末次月经推算时可调整月经周期，默认 28 天',
-  '每调一天，孕周、预产期和倒计时同步更新',
-  '校正时可对照原预产期，确认后才保存',
-  '末次月经日期和周期仅用于本次推算'
+  '首页按孕周提醒近期产检，无需先填预约',
+  '在记录里查看全孕期 11 项参考和对应日期',
+  '从提醒记录预约，复诊时可核对结果',
+  '校正预产期后自动重算提醒，已约日期保持不变'
 ]
 
 const VOLUME_OPTIONS = ws.volumes.map((ml) => ({ ml, label: ml + ' ml' }))

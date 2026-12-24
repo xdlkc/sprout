@@ -1,4 +1,4 @@
-const APP_VERSION = '1.5.26'
+const APP_VERSION = '1.5.27'
 
 const ENV_LABELS = {
   release: '正式版',
