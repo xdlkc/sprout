@@ -65,6 +65,7 @@
 ## 设计取舍与参照
 
 - **信息架构与交互效率**。保留今天、记录、家庭和我的原有分工。参考 Mobbin 上 [Flo 的日期与记录入口](https://mobbin.com/explore/screens/9f9b97e0-93b2-4e94-be83-23c759b9c8a7)、[Flo 的提交操作](https://mobbin.com/explore/screens/d43c1dc1-ac7a-4591-b97a-72e1255b94b5)和 [Waterllama 的补记时间](https://mobbin.com/explore/screens/1a6a1c2f-4c6a-4f84-b34f-cd5d3e5a306a)。在安芽记，只有今天需要一触记入。回看其他日期时，核对时间值得多点一次。
+- **孕期首页**。在 [Flo 的孕期流程](https://mobbin.com/explore/flows/f5d3a180-7a49-4e6d-9357-6b91bdb0bbdd)里，第 15 屏把周数选择放在胎儿图下方，方便逐周浏览。安芽记的[孕期首页](screens/care-27-preg.png)让家人一眼看见孕 24 周 6 天、预产期和产检提醒。保留小幅双兔插画和「孕周总览」，给提醒和随手记留出首屏空间。
 - **视觉品质与一致性**。参考 [Any Distance 的活动计时](https://mobbin.com/explore/screens/06130fe0-7b9a-4610-8a66-a8f3c803d4e8)，把相同操作合并。主按钮给结束保存，暂停状态同时改变文字和底色。参考 [Kitchen Stories 的撤销提示](https://mobbin.com/explore/screens/2c766245-5fbd-47db-aaf7-df4a8d37afed)，回执与撤销放在一起。前两款提供健康记录参照，后两款只比较具体交互。
 - **情感体验与品牌辨识度**。初次照护不需要面对一排零值。保留手记标题、暖白纸色、植物兔和家人的称呼。单兔与双兔可区分宝宝与孕期，阶段和日期仍用文字标明，避免只靠插画或颜色辨认。家庭交班对草稿可见性的提示有实际作用，保留。
 - **验证边界**。八个页面共 62 个状态，分别以 320、360、375、390、430 像素宽度及两档字号检查，620 组正文均非空，图片加载成功，未发现整页或受测容器横向溢出。另核对 [320 像素夜间快记](screens/care-06-instant-night-big320.png)、[暂停](screens/care-10-pause-night-big320.png)和[芽芽大字摘要](screens/care-agent-big320.png)。这不是用户研究或无障碍认证。仍需在微信真机检查系统胶囊、安全区、读屏顺序、键盘和后台唤回。
