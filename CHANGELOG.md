@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.5.25] - 2026-12-24
+
 ### Added
 
 - Estimate a due date from the first day of the last period during onboarding, when adding a pregnancy or when correcting a due date. Preview the date, pregnancy week and countdown before saving. The period date stays in the open form.

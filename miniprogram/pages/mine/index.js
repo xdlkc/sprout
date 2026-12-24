@@ -8,10 +8,10 @@ const media = require('../../utils/media')
 const { getVersionInfo } = require('../../utils/version')
 
 const HIGHLIGHTS = [
-  '食物小图随小程序一起加载，离线也能看',
-  '常用和搜索列表直接显示每张小图',
-  '单张图片加载失败时，只替换这张图',
-  '调整份量和添加家庭餐食时也能看图核对'
+  '勾选按末次月经推算，选第一天就能看到预产期',
+  '保存前可核对孕周和倒计时',
+  '校正时可对照原预产期，随时切回手动填写',
+  '末次月经日期仅用于本次推算，不单独保存'
 ]
 
 const VOLUME_OPTIONS = ws.volumes.map((ml) => ({ ml, label: ml + ' ml' }))
