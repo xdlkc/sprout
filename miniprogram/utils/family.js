@@ -860,16 +860,15 @@ function existingUserDataFile(cloudPath) {
     return ''
   }
 }
-function mediaSource(path) {
+function mediaSource(path, { failed } = {}) {
   if (!path || !path.startsWith('cloud://')) return path || ''
   const { code, space } = active()
   const signed = mediaUrls.get(code)?.[path]
-  return (
-    space.files?.[path] ||
-    (signed && signed.expiresAt > Date.now() ? signed.url : '') ||
-    existingUserDataFile(path) ||
-    path
-  )
+  const local = space.files?.[path]
+  if (local && !failed?.has(local)) return local
+  if (signed && signed.expiresAt > Date.now() && !failed?.has(signed.url)) return signed.url
+  const cached = existingUserDataFile(path)
+  return (cached && !failed?.has(cached)) ? cached : path
 }
 function rawMediaPath(value) {
   if (!value || typeof value !== 'string' || value.startsWith('cloud://')) return value || ''

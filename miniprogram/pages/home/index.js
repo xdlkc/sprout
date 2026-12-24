@@ -304,26 +304,15 @@ Page(
       if (!row) return
       const described = rec.describe(row)
       const index = Number(target.index)
-      if (described.unresolved?.[index]) {
-        if (this.data.isViewer) {
-          toast('该照片暂未同步完成')
-          return
-        }
-        const app = getApp()
-        app.globalData.momentsIntent = { edit: row.id }
-        app.globalData.momentsReturnTab = 'home'
-        wx.switchTab({ url: '/pages/moments/index' })
-        return
-      }
       if (String(target.album) === '1') {
         const urls = this.data.viewerSummary?.album?.allPhotoUrls || []
-        const src = described.photos?.[index] || target.src
+        const src = described.photos[index]
         if (src && urls.length) {
           wx.previewImage({ current: src, urls })
           return
         }
       }
-      previewPhotos([described], target)
+      return previewPhotos([described], target)
     },
     toggleViewerPanel(e) {
       const panel = e.currentTarget.dataset.panel

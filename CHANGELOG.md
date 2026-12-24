@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Changed
+
+- The album now labels its dated entries Timeline (时间线). Photo Wall groups the same photos by month.
+
+### Fixed
+
+- Keep unavailable photos in their original positions in both views. Retry loading instead of reporting a failed migration or opening the editor.
+- Preview the selected photo in order even when an earlier image is unavailable. Preserve captions, attachments and profile isolation during refresh.
+
 ## [1.5.31] - 2026-12-24
 
 ### Changed

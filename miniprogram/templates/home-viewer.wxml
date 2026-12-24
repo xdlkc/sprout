@@ -51,9 +51,9 @@
         data-album="1"
         catchtap="previewHomeMoment"
         aria-role="button"
-        aria-label="看大图，第 {{index + 1}} 张"
+        aria-label="{{item.unresolved ? '重试加载' : '看大图'}}，第 {{index + 1}} 张"
       >
-        <view wx:if="{{item.unresolved}}" class="photo-missing photo-missing-sm"><text>待同步</text></view>
+        <view wx:if="{{item.unresolved}}" class="photo-missing photo-missing-sm"><text>点按重试</text></view>
         <image wx:else class="moment-photo" src="{{item.src}}" mode="aspectFill" />
       </view>
     </view>

@@ -221,10 +221,9 @@ function buildAlbum(b, now) {
   for (const m of moments) {
     const d = rec.describe(m)
     const photos = d.photos || []
-    const unresolvedList = d.unresolved || []
     for (let index = 0; index < photos.length; index++) {
       const src = photos[index]
-      const unresolved = Boolean(unresolvedList[index])
+      const unresolved = !src
       let flatIndex = -1
       if (!unresolved) {
         allPhotoUrls.push(src)

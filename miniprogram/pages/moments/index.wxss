@@ -21,9 +21,8 @@
   align-items: center;
   justify-content: center;
   gap: 8rpx;
-  min-height: 60rpx;
+  min-height: var(--control);
 }
-.elder .album-view-switch button { min-height: 68rpx; }
 .switch-icon { width: 28rpx; height: 28rpx; flex: none; }
 .elder .switch-icon { width: 34rpx; height: 34rpx; }
 .tag-filters { margin-top: 18rpx; }
@@ -128,11 +127,6 @@
   font-size: var(--small);
   background: var(--wash);
 }
-.photo-missing-sub {
-  font-size: var(--tiny);
-  color: var(--muted);
-}
-.photo-missing-sm { font-size: var(--tiny); gap: 4rpx; }
 .moment-social {
   margin-top: 16rpx;
   padding: 12rpx 16rpx;

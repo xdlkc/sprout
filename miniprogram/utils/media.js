@@ -144,7 +144,11 @@ function photoError(e) {
 }
 function previewPhotos(rows, { id, index }) {
   const urls = rows.find((r) => r.id === id)?.photos
-  if (urls?.[index]) wx.previewImage({ current: urls[index], urls })
+  if (urls?.[index] === '') {
+    toast('正在重新加载照片')
+    return family.sync()
+  }
+  if (urls?.[index]) wx.previewImage({ current: urls[index], urls: urls.filter(Boolean) })
 }
 module.exports = {
   toast,

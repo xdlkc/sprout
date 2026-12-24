@@ -71,10 +71,10 @@
       </button>
       <view wx:if="{{item.momentText}}" class="moment-text">{{item.momentText}}</view>
       <view wx:if="{{item.photos && item.photos.length}}" class="moment-thumbs">
-        <view wx:for="{{item.photoIndexes}}" wx:for-item="i" wx:key="*this" class="moment-thumb"
-          data-id="{{item.id}}" data-index="{{i}}" catchtap="preview" aria-role="button" aria-label="预览第 {{i + 1}} 张照片">
-          <view wx:if="{{item.unresolved[i]}}" class="photo-missing photo-missing-sm"><text>{{readonly ? '照片同步中' : '点此补选照片'}}</text></view>
-          <image wx:else class="moment-photo" src="{{item.photos[i]}}" mode="aspectFill" />
+        <view wx:for="{{item.cells}}" wx:for-item="photo" wx:key="key" class="moment-thumb"
+          data-id="{{photo.id}}" data-index="{{photo.index}}" catchtap="preview" aria-role="button" aria-label="{{photo.src ? '预览' : '重试加载'}}第 {{photo.index + 1}} 张照片">
+          <image wx:if="{{photo.src}}" class="moment-photo" src="{{photo.src}}" mode="aspectFill" />
+          <view wx:else class="photo-missing photo-missing-sm">点按重试</view>
         </view>
       </view>
     </view>

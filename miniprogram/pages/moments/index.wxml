@@ -22,7 +22,7 @@
       <view class="segment album-view-switch">
         <button class="{{albumView === 'feed' ? 'on' : ''}}" data-view="feed" bindtap="switchAlbumView" aria-pressed="{{albumView === 'feed'}}">
           <image class="switch-icon" src="{{albumView === 'feed' ? feedActiveIcon : feedIcon}}" mode="aspectFit" />
-          <text>日记流</text>
+          <text>时间线</text>
         </button>
         <button class="{{albumView === 'grid' ? 'on' : ''}}" data-view="grid" bindtap="switchAlbumView" aria-pressed="{{albumView === 'grid'}}">
           <image class="switch-icon" src="{{albumView === 'grid' ? gridActiveIcon : gridIcon}}" mode="aspectFit" />
@@ -48,10 +48,9 @@
           </view>
           <text wx:if="{{item.text}}" class="moment-text">{{item.text}}</text>
           <view wx:if="{{item.photos.length}}" class="photo-grid cols-{{item.columns}}">
-            <view wx:for="{{item.photoIndexes}}" wx:for-item="i" wx:key="*this" class="photo-cell"
-              data-id="{{item.id}}" data-index="{{i}}" catchtap="preview" aria-role="button" aria-label="预览第 {{i + 1}} 张照片">
-              <view wx:if="{{item.unresolved[i]}}" class="photo-missing"><text>旧云端原图未迁入</text><text class="photo-missing-sub">{{item.canManage ? '点此编辑可从相册补选' : '同步后即可查看'}}</text></view>
-              <image wx:else class="moment-photo" mode="aspectFill" src="{{item.photos[i]}}" />
+            <view wx:for="{{item.cells}}" wx:for-item="photo" wx:key="key" class="photo-cell"
+              data-id="{{photo.id}}" data-index="{{photo.index}}" catchtap="preview" aria-role="button" aria-label="{{photo.src ? '预览' : '重试加载'}}第 {{photo.index + 1}} 张照片">
+              <include src="./thumbnail.wxml"/>
             </view>
           </view>
           <view wx:if="{{item.tags.length}}" class="tags">
@@ -87,7 +86,7 @@
       <view wx:else class="photo-wall">
         <view wx:if="{{!photoMonths.length}}" class="moment-empty">
           <text class="h3">还没有可展示的照片</text>
-          <text class="muted">切换回日记流查看文字记录，或发一张新照片。</text>
+          <text class="muted">切换回时间线查看文字记录，或发一张新照片。</text>
           <button class="primary" bindtap="compose">发照片</button>
         </view>
         <view wx:for="{{photoMonths}}" wx:key="monthKey" class="photo-wall-month">
@@ -97,9 +96,9 @@
           </view>
           <view class="photo-wall-grid">
             <view wx:for="{{item.photos}}" wx:for-item="photo" wx:key="key" class="photo-wall-cell"
-              data-src="{{photo.src}}" data-flat-index="{{photo.flatIndex}}" bindtap="previewGridPhoto"
-              aria-role="button" aria-label="预览 {{photo.day}} 照片">
-              <image class="moment-photo" mode="aspectFill" src="{{photo.src}}" />
+              data-mode="grid" data-src="{{photo.src}}" data-id="{{photo.id}}" data-index="{{photo.index}}" bindtap="preview"
+              aria-role="button" aria-label="{{photo.src ? '预览' : '重试加载'}} {{photo.day}} 照片">
+              <include src="./thumbnail.wxml"/>
             </view>
           </view>
         </view>
@@ -118,10 +117,9 @@
         </view>
         <text wx:if="{{detailMoment.text}}" class="moment-detail-text" user-select>{{detailMoment.text}}</text>
         <view wx:if="{{detailMoment.photos.length}}" class="photo-grid cols-{{detailMoment.columns}} detail-photo-grid">
-          <view wx:for="{{detailMoment.photoIndexes}}" wx:for-item="i" wx:key="*this" class="photo-cell"
-            data-id="{{detailMoment.id}}" data-index="{{i}}" bindtap="previewDetail" aria-role="button" aria-label="预览第 {{i + 1}} 张照片">
-            <view wx:if="{{detailMoment.unresolved[i]}}" class="photo-missing"><text>旧云端原图未迁入</text><text class="photo-missing-sub">{{detailMoment.canManage ? '点此从相册重新补选' : '同步后即可查看'}}</text></view>
-            <image wx:else class="moment-photo" mode="aspectFill" src="{{detailMoment.photos[i]}}" />
+          <view wx:for="{{detailMoment.cells}}" wx:for-item="photo" wx:key="key" class="photo-cell"
+            data-mode="detail" data-id="{{photo.id}}" data-index="{{photo.index}}" bindtap="preview" aria-role="button" aria-label="{{photo.src ? '预览' : '重试加载'}}第 {{photo.index + 1}} 张照片">
+            <include src="./thumbnail.wxml"/>
           </view>
         </view>
         <view wx:if="{{detailMoment.tags.length}}" class="tags detail-tags">
@@ -195,10 +193,10 @@
         adjust-position="{{false}}" data-field="text" bindinput="field" />
       <text class="field-label photo-label">照片</text>
       <view class="picker-grid">
-        <view wx:for="{{picked}}" wx:key="index" class="picked-cell" data-index="{{index}}" bindtap="previewPicked" aria-role="button" aria-label="预览第 {{index + 1}} 张已选照片">
-          <view wx:if="{{item.unresolved}}" class="photo-missing photo-missing-sm"><text>待补选</text><text class="photo-missing-sub">点右上×移除后重选</text></view>
-          <image wx:else class="moment-photo" src="{{item.src}}" mode="aspectFill" />
-          <button class="remove-photo" data-index="{{index}}" catchtap="removePhoto" aria-label="移除第 {{index + 1}} 张照片">×</button>
+        <view wx:for="{{picked}}" wx:for-item="photo" wx:key="key" class="picked-cell" data-mode="draft"
+          data-id="{{photo.id}}" data-index="{{photo.index}}" bindtap="preview" aria-role="button" aria-label="{{photo.src ? '预览' : '重试加载'}}第 {{photo.index + 1}} 张已选照片">
+          <include src="./thumbnail.wxml"/>
+          <button class="remove-photo" data-index="{{photo.index}}" catchtap="removePhoto" aria-label="移除第 {{photo.index + 1}} 张照片">×</button>
         </view>
         <button wx:if="{{picked.length < 9}}" class="add-photos" bindtap="addPhotos" disabled="{{picking}}">
           <view class="add-photos-label"><text>＋ 添加照片</text><text>({{picked.length}}/9)</text></view>

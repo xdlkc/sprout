@@ -1,0 +1,5 @@
+<image wx:if="{{photo.src}}" class="moment-photo" src="{{photo.src}}" mode="aspectFill"
+  data-src="{{photo.src}}" binderror="photoError"/>
+<view wx:else class="photo-missing">
+  <text>{{photoLoading ? '加载中…' : '点按重试'}}</text>
+</view>

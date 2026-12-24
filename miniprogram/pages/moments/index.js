@@ -23,10 +23,10 @@ function canManageMoment(r, me, isViewer) {
   return Boolean((r.byId && r.byId === me.id) || (!r.byId && r.by && (r.by === me.nickname || r.by === me.role)))
 }
 
-function card(r, birth, b, me, isViewer) {
-  const day = dateKey(r.at), { time, momentText, photos, photoIndexes } = records.describe(r)
-  const columns = photos.length === 1 ? 1 : [2, 4].includes(photos.length) ? 2 : 3
-  const unresolved = photos.map((src) => Boolean(src && src.startsWith('cloud://')))
+function card(r, birth, b, me, isViewer, failed) {
+  const day = dateKey(r.at)
+  const cells = records.photoCells(r.photos, r.id, failed)
+  const columns = cells.length === 1 ? 1 : [2, 4].includes(cells.length) ? 2 : 3
   const likes = Object.values(b?.reactions || {})
     .filter((v) => v && v.recordId === r.id)
     .sort((a, c) => (a.at || 0) - (c.at || 0))
@@ -53,14 +53,13 @@ function card(r, birth, b, me, isViewer) {
   return {
     id: r.id,
     day,
-    time,
+    time: timeKey(r.at),
     age: birth && day >= birth ? days(birth, day) + 1 : 0,
     by: r.by || '',
-    text: momentText,
+    text: r.text || '',
     tags: r.tags || [],
-    photos,
-    photoIndexes,
-    unresolved,
+    photos: cells.map(cell => cell.src),
+    cells,
     columns,
     canManage: canManageMoment(r, me, isViewer),
     likeCount: likes.length,
@@ -73,40 +72,22 @@ function card(r, birth, b, me, isViewer) {
 }
 
 function buildPhotoWall(cards) {
-  const monthMap = new Map()
-  const allAlbumPhotos = []
-  for (const item of cards) {
-    const photos = item.photos || []
-    for (let index = 0; index < photos.length; index++) {
-      const src = photos[index]
-      if (!src || item.unresolved?.[index]) continue
-      const flatIndex = allAlbumPhotos.length
-      allAlbumPhotos.push(src)
-      const monthKey = item.day.slice(0, 7)
-      let group = monthMap.get(monthKey)
-      if (!group) {
-        group = {
-          monthKey,
-          monthLabel: item.day.slice(0, 4) + '年' + item.day.slice(5, 7) + '月',
-          count: 0,
-          photos: []
-        }
-        monthMap.set(monthKey, group)
-      }
-      group.count++
-      group.photos.push({
-        key: item.id + '/' + index,
-        id: item.id,
-        index,
-        flatIndex,
-        src,
-        day: item.day,
-        text: item.text || ''
+  // Use the timeline's slots, including pending ones, in the same order.
+  const months = new Map()
+  for (const { day, cells } of cards) {
+    if (!cells.length) continue
+    const monthKey = day.slice(0, 7)
+    if (!months.has(monthKey)) {
+      months.set(monthKey, {
+        monthKey, monthLabel: day.slice(0, 4) + '年' + day.slice(5, 7) + '月',
+        count: 0, photos: []
       })
     }
+    const group = months.get(monthKey)
+    group.count += cells.length
+    for (const cell of cells) group.photos.push({ ...cell, day })
   }
-  const photoMonths = [...monthMap.values()].sort((a, b) => b.monthKey.localeCompare(a.monthKey))
-  return { photoMonths, allAlbumPhotos }
+  return Array.from(months.values())
 }
 
 const wellness = require('../../utils/wellness-page')
@@ -127,7 +108,7 @@ Page({
     gridActiveIcon: icon('photo', '#28634f'),
     albumView: 'feed',
     momentCount: 0, photoCount: 0, tags: [], filter: '', rows: [],
-    photoMonths: [], allAlbumPhotos: [], error: '',
+    photoMonths: [], photoLoading: false, error: '',
     sheet: '', editId: '', detailId: '', detailMoment: null,
     commentDraft: '', quickComments: ['真可爱', '长胖啦', '乖宝贝', '想宝宝了'],
     commentVoice: false, voiceRecording: false, voiceHold: false, voiceLabel: '0:00', playingComment: '',
@@ -143,10 +124,11 @@ Page({
     appearance.apply(this)
     this.syncCareClock()
     this.refresh()
-    if (family.needsMediaSync()) family.sync()
     if (!this._unsubscribe) this._unsubscribe = family.subscribe(() => this.refresh())
+    if (family.needsMediaSync()) this.retryPhotos()
   },
   onHide() {
+    this._photoState = null
     this.stopCareClock()
     wellness.hidden.call(this)
     this._unsubscribe?.()
@@ -182,27 +164,27 @@ Page({
         this.closeSheet()
         this.setData({ filter: '' })
       }
+      if (!this._photoState || this._scope !== scope) {
+        this._photoState = { failed: new Set(), attempted: false, loading: false }
+      }
+      const { failed, loading } = this._photoState
       this._scope = scope
       const all = records.recentMoments(b.records)
       const tags = [...new Set(all.flatMap((r) => r.tags || []))]
       const filter = tags.includes(this.data.filter) ? this.data.filter : ''
       const filteredRows = all.filter((r) => !filter || r.tags?.includes(filter))
-      const rows = filteredRows.map((r) => card(r, b.birth, b, me, isViewer))
-      const { photoMonths, allAlbumPhotos } = buildPhotoWall(rows)
+      const rows = filteredRows.map((r) => card(r, b.birth, b, me, isViewer, failed))
       const patch = {
         ...require('../../utils/journey').view(this,b,dateKey(),2), day:dateKey(), babyId:b.id,
         babyName: b.name, birth: b.birth, today: dateKey(), large: state.large, isViewer, error: '',
-        ...records.momentCounts(all), tags, filter, rows, photoMonths, allAlbumPhotos
+        ...records.momentCounts(all), tags, filter, rows, photoMonths: buildPhotoWall(rows), photoLoading: loading
       }
       if (this.data.sheet === 'compose' && this.data.draft?.photos) {
-        patch.picked = this.data.draft.photos.map((raw, index) => {
-          const src = family.mediaSource(raw)
-          return { raw, src, unresolved: Boolean(src && src.startsWith('cloud://')), index }
-        })
+        patch.picked = records.photoCells(this.data.draft.photos, 'draft', failed)
       }
       if (this.data.sheet === 'detail' && this.data.detailId) {
         const detailRow = all.find((r) => r.id === this.data.detailId)
-        if (detailRow) patch.detailMoment = card(detailRow, b.birth, b, me, isViewer)
+        if (detailRow) patch.detailMoment = rows.find(r => r.id === detailRow.id) || card(detailRow, b.birth, b, me, isViewer, failed)
         else this.closeSheet()
       }
       this.setData(patch)
@@ -218,12 +200,15 @@ Page({
       else if (intent?.compose === true || intent?.compose === '1') this.openForm()
     } catch (e) {
       this.closeSheet()
-      this.setData({ error: e.message, rows: [], photoMonths: [], allAlbumPhotos: [] })
+      this.setData({ error: e.message, rows: [], photoMonths: [] })
     }
   },
   switchAlbumView(e) {
     const view = e.currentTarget.dataset.view === 'grid' ? 'grid' : 'feed'
-    if (view !== this.data.albumView) this.setData({ albumView: view })
+    if (view === this.data.albumView) return
+    this.setData({ albumView: view })
+    this.refresh()
+    if (family.needsMediaSync()) return this.retryPhotos()
   },
   selectTag(e) {
     this.setData({ filter: e.currentTarget.dataset.tag || '' })
@@ -261,7 +246,7 @@ Page({
     this.setData({
       sheet: 'detail',
       detailId: id,
-      detailMoment: card(row, b.birth, b, me, isViewer),
+      detailMoment: card(row, b.birth, b, me, isViewer, this._photoState?.failed),
       commentDraft: '',
       editId: '',
       draft: null,
@@ -335,10 +320,7 @@ Page({
     const rawPhotos = (photos || []).map((p) => family.rawMediaPath(p))
     this.setData({
       'draft.photos': rawPhotos,
-      picked: rawPhotos.map((raw, index) => {
-        const src = family.mediaSource(raw)
-        return { raw, src, unresolved: Boolean(src && src.startsWith('cloud://')), index }
-      })
+      picked: records.photoCells(rawPhotos, 'draft', this._photoState?.failed)
     })
   },
   async addPhotos() {
@@ -358,34 +340,48 @@ Page({
     const index = Number(e.currentTarget.dataset.index)
     this.setPhotos(this.data.draft.photos.filter((_, i) => i !== index))
   },
+  async retryPhotos() {
+    const state = this._photoState
+    if (!state || state.loading) return
+    state.loading = true
+    this.refresh()
+    try {
+      await family.sync()
+    } finally {
+      if (this._photoState === state) {
+        state.loading = false
+        state.failed.clear()
+        this.refresh()
+      }
+    }
+  },
+  photoError(e) {
+    const { src } = e.currentTarget.dataset
+    const state = this._photoState
+    if (!state || !src || state.failed.has(src)) return
+    const { rows, picked, detailMoment } = this.data
+    if (!rows.some(r => r.photos.includes(src)) && !picked.some(p => p.src === src) &&
+      !detailMoment?.photos.includes(src)) return
+    state.failed.add(src)
+    // One automatic retry per visit, even if several thumbnails fail together.
+    if (!state.attempted && !state.loading) {
+      state.attempted = true
+      return this.retryPhotos()
+    }
+    this.refresh()
+  },
   preview(e) {
-    const ds = e.currentTarget.dataset
-    const row = (this.data.rows || []).find((r) => r.id === ds.id)
-    if (row?.unresolved?.[Number(ds.index)]) {
-      if (!row.canManage) return media.toast('该照片暂未同步完成')
-      return this.openForm(ds.id)
-    }
-    media.previewPhotos(this.data.rows, ds)
-  },
-  previewDetail(e) {
-    if (!this.data.detailMoment) return
-    const ds = e.currentTarget.dataset
-    if (this.data.detailMoment.unresolved?.[Number(ds.index)]) {
-      if (!this.data.detailMoment.canManage) return media.toast('该照片暂未同步完成')
-      return this.editDetail()
-    }
-    media.previewPhotos([this.data.detailMoment], ds)
-  },
-  previewGridPhoto(e) {
-    const ds = e.currentTarget.dataset
-    const urls = this.data.allAlbumPhotos || []
-    const current = ds.src || urls[Number(ds.flatIndex)]
-    if (current && urls.length) wx.previewImage({ current, urls })
-  },
-  previewPicked(e) {
-    const index = Number(e.currentTarget.dataset.index)
-    const urls = (this.data.picked || []).map((p) => p.src).filter(Boolean)
-    if (urls[index]) wx.previewImage({ current: urls[index], urls })
+    if (!this.checkTarget()) return
+    const { id, index, mode } = e.currentTarget.dataset
+    if (family.needsMediaSync()) this.refresh()
+    const { rows, detailMoment, picked } = this.data
+    const row = mode === 'detail' ? detailMoment : rows.find(r => r.id === id)
+    const cells = mode === 'draft' ? picked : row?.cells
+    const photo = cells?.[index]
+    if (!photo || photo.id !== id) return
+    if (!photo.src) return this.retryPhotos()
+    const urls = mode === 'grid' ? rows.flatMap(r => r.photos) : cells.map(cell => cell.src)
+    wx.previewImage({ current: photo.src, urls: urls.filter(Boolean) })
   },
   toggleLike(e) {
     const id = e.currentTarget.dataset.id

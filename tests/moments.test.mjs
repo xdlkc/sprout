@@ -354,3 +354,129 @@ test('moment detail and edit sheets render resolved thumbnails with view cells w
   assert.equal(saved.text, '修改文字但保留云端原路径')
   assert.deepEqual(saved.photos, [rawA, rawB])
 })
+
+test('a four-photo moment keeps the same slots across timeline, wall and detail during a partial renewal', async t => {
+  const h = runtime(t), s = personal(h), f = h.util('family'), view = renderer(h)
+  const client = service().client('mother')
+  connectPg(h, client)
+  assert.ok(await f.sync())
+  const paths = [1, 2, 3, 4].map(n => 'cloud://' + testCloudConfig.envId + '/anxinya/' + f.code() + '/anxinya-shot' + n + '.jpg')
+  const id = s.saveRecord({ type: 'moment', day: h.util('date').dateKey(), time: '13:45', photos: paths })
+  assert.ok(await f.sync())
+  const signed = paths.map(f.mediaSource)
+  const album = h.show('moments')
+  const cells = () => view.render(album).filter(n => n.props.class === 'moment-photo')
+  const wall = () => album.data.photoMonths[0].photos.map(cell => cell.src)
+  const switchTo = value => view.find(album, n => n.dataset.view === value).fire()
+  const tile = (kind, index) => view.find(album, n => n.props.class === kind && n.dataset.index === index)
+  assert.deepEqual(cells().map(n => n.props.src), signed)
+  assert.deepEqual(wall(), signed)
+  t.mock.timers.setTime(Date.now() + 3600001)
+  connectPg(h, client)
+  const request = wx.request
+  let partial = true
+  wx.request = opts => {
+    if (!partial || !opts.url.includes('/object/sign/')) return request(opts)
+    return request({ ...opts, success(reply) {
+      opts.success({ ...reply, data: reply.data.map(r => r.signedURL.endsWith('shot2.jpg') ? {} : r) })
+    } })
+  }
+  const loading = switchTo('grid')
+  assert.equal(album.data.photoLoading, true)
+  assert.equal(album.data.photoMonths[0].count, 4)
+  await loading
+  const mixed = [signed[0], '', signed[2], signed[3]]
+  assert.deepEqual(wall(), mixed)
+  assert.deepEqual(album.data.rows[0].photos, mixed)
+  assert.equal(cells().length, 3)
+  let preview
+  wx.previewImage = o => { preview = o }
+  tile('photo-wall-cell', 2).fire()
+  assert.deepEqual(preview, { current: signed[2], urls: mixed.filter(Boolean) })
+  await switchTo('feed')
+  assert.equal(cells().length, 3)
+  preview = null
+  tile('photo-cell', 2).fire()
+  assert.deepEqual(preview, { current: signed[2], urls: mixed.filter(Boolean) })
+  await tile('photo-cell', 1).fire()
+  assert.equal(album.data.sheet, '')
+  album.openDetail(id)
+  assert.deepEqual(album.data.detailMoment.photos, mixed)
+  partial = false
+  await view.find(album, n => n.dataset.mode === 'detail' && n.dataset.index === 1).fire()
+  assert.equal(album.data.sheet, 'detail')
+  assert.deepEqual(album.data.detailMoment.photos, signed)
+  album.closeSheet()
+  assert.deepEqual(cells().map(n => n.props.src), signed)
+  assert.deepEqual(wall(), signed)
+  assert.deepEqual(s.baby().records[0].photos, paths)
+})
+
+test('a failed local thumbnail can fall back to its signed copy without changing the original', async t => {
+  const h = runtime(t), s = personal(h), f = h.util('family')
+  connectPg(h, service().client('mother'))
+  const tmp = 'wxfile://tmp/photo.jpg'
+  h.files.set(tmp, 'image')
+  s.saveRecord({ type: 'moment', day: h.util('date').dateKey(), time: '13:45', photos: [tmp] })
+  const local = s.baby().records[0].photos[0]
+  assert.ok(await f.sync())
+  const { id, photos } = s.baby().records[0]
+  const rec = h.util('records')
+  const signed = rec.photoCells(photos, id, new Set([local]))[0].src
+  assert.ok(signed.startsWith(testCloudConfig.baseUrl + '/signed/'))
+  assert.equal(rec.photoCells(photos, id, new Set([local, signed]))[0].src, '')
+  assert.equal(f.mediaSource(photos[0]), local)
+})
+
+test('image errors share one bounded retry, never open the editor and preserve an unsaved caption', async t => {
+  const h = runtime(t), s = personal(h), f = h.util('family'), view = renderer(h)
+  const photos = assets.slice(0, 4)
+  const id = s.saveRecord({ type: 'moment', day: h.util('date').dateKey(), time: '13:45', photos })
+  const album = h.show('moments')
+  let calls = 0
+  f.sync = async () => { calls++; return false }
+  const images = () => view.render(album).filter(n => n.props.class === 'moment-photo')
+  await Promise.all(images().map(n => n.fire('error')))
+  assert.equal(calls, 1)
+  assert.equal(images().length, 4)
+  images()[1].fire('error')
+  assert.equal(images().length, 3)
+  assert.equal(calls, 1)
+  assert.equal(album.data.photoMonths[0].photos[1].src, '')
+  album.switchAlbumView(tap({ view: 'grid' }))
+  assert.equal(images().length, 3)
+  await view.find(album, n => n.props.class === 'photo-wall-cell' && n.dataset.index === 1).fire()
+  assert.equal(calls, 2)
+  assert.equal(images().length, 4)
+  assert.equal(album.data.sheet, '')
+  album.openForm(id)
+  album.field(change('只改了草稿', { field: 'text' }))
+  images().at(-1).fire('error')
+  await view.find(album, n => n.props.class === 'picked-cell' && n.dataset.index === 3).fire()
+  assert.equal(album.data.sheet, 'compose')
+  assert.equal(album.data.draft.text, '只改了草稿')
+  assert.deepEqual(album.data.draft.photos, photos)
+  assert.deepEqual(s.baby().records[0].photos, photos)
+  assert.equal(s.baby().records[0].text, '')
+})
+
+test('a late photo retry cannot carry the prior gallery or draft into a new profile', async t => {
+  const h = runtime(t), s = personal(h, '大宝'), f = h.util('family'), view = renderer(h)
+  const id = s.saveRecord({ type: 'moment', day: h.util('date').dateKey(), time: '13:45', photos: assets.slice(0, 4) })
+  const album = h.show('moments')
+  album.openForm(id)
+  let finish
+  f.sync = () => new Promise(resolve => { finish = resolve })
+  const retry = view.find(album, n => n.props.class === 'moment-photo').fire('error')
+  assert.equal(album.data.photoLoading, true)
+  personal(h, '二宝')
+  album.refresh()
+  finish(true)
+  await retry
+  assert.equal(album.data.babyName, '二宝')
+  assert.equal(album.data.sheet, '')
+  assert.equal(album.data.photoLoading, false)
+  assert.deepEqual(album.data.rows, [])
+  assert.deepEqual(album.data.picked, [])
+  assert.deepEqual(album.data.photoMonths, [])
+})

@@ -321,13 +321,20 @@ function growthReadings(r, { compactLength = false } = {}) {
   if (Number.isFinite(r.head)) readings.push('头围 ' + r.head + ' cm')
   return readings
 }
+// Keep every original slot. An unresolved reference is never an image or a preview URL.
+function photoCells(paths, id, failed) {
+  return (paths || []).map((path, index) => {
+    const source = mediaSource(path, { failed })
+    const src = source && !source.startsWith('cloud://') && !failed?.has(source) ? source : ''
+    return { id, index, key: id + '/' + index + (src ? '' : '/pending'), src }
+  })
+}
 function describe(r) {
   let value, tags, gallery
   switch (r.type) {
     case 'moment': {
-      const photos = (r.photos || []).map(mediaSource).filter(Boolean)
-      const unresolved = photos.map((src) => Boolean(src && src.startsWith('cloud://')))
-      gallery = { momentText: r.text || '', photos, photoIndexes: photos.map((_, i) => i), unresolved }
+      const cells = photoCells(r.photos, r.id)
+      gallery = { momentText: r.text || '', photos: cells.map(cell => cell.src), cells }
       value = r.photos?.length ? r.photos.length + ' 张照片' : ''
       tags = r.tags || []
       break
@@ -391,5 +398,5 @@ function filterDay(b, day, index) {
 }
 module.exports = {
   onDay, latest, latestMeasure, growthKeys, growthReadings, lastBreastSide, lastPumpedMl, nursingDuration,
-  draft, editable, alerts, sleepInterval, prepare, stats, dailyMetrics, describe, sleepSegments, slices, filterDay, momentCounts, recentMoments
+  draft, editable, alerts, sleepInterval, prepare, stats, dailyMetrics, describe, photoCells, sleepSegments, slices, filterDay, momentCounts, recentMoments
 }

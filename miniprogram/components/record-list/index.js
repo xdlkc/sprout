@@ -17,16 +17,7 @@ Component({
   },
   methods: {
     preview(e) {
-      const ds = e.currentTarget.dataset
-      const row = (this.data.rows || []).find((r) => r.id === ds.id)
-      if (row?.unresolved?.[Number(ds.index)]) {
-        if (this.data.readonly) {
-          wx.showToast({ title: '该照片暂未同步完成', icon: 'none' })
-          return
-        }
-        return this.triggerEvent('action', { id: ds.id, action: 'edit' })
-      }
-      previewPhotos(this.data.rows, ds)
+      return previewPhotos(this.data.rows, e.currentTarget.dataset)
     },
     action(e) {
       if (this.data.readonly) return
