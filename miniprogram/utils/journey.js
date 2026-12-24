@@ -223,8 +223,11 @@ function consume(page, c) {
   page.setData({ form: { ...page.data.form, ...fields, text: d.text }, changed: true })
 }
 // Only the active date can be confirmed. Keep the other input in this sheet's draft.
+function activeDue(form) {
+  return form.byLmp ? care.dueFromLmp(form.lmp, dateKey(), form.cycleDays) : form.manualDue
+}
 function dueDraft(form) {
-  const due = form.byLmp ? care.dueFromLmp(form.lmp) : form.manualDue
+  const due = activeDue(form)
   return { form: { ...form, due }, duePreview: due ? care.gestation(due) : null, formError: '' }
 }
 const methods = {
@@ -485,6 +488,14 @@ const methods = {
     const form = this.data.form
     this.setData(dueDraft({ ...form, byLmp: !form.byLmp }))
   },
+  stepCycle(e) {
+    const form = this.data.form
+    const step = Number(e.currentTarget.dataset.by)
+    if (form.kind !== 'due' || !form.byLmp || Math.abs(step) !== 1) return
+    const cycleDays = form.cycleDays + step
+    if (cycleDays < care.cycle.min || cycleDays > care.cycle.max) return
+    this.setData({ ...dueDraft({ ...form, cycleDays }), changed: true })
+  },
   careField(e) {
     const key = e.currentTarget.dataset.field || e.detail.field
     const value = e.currentTarget.dataset.value ?? e.detail.value
@@ -549,7 +560,7 @@ const methods = {
       time: timeKey(),
       kind,
       unit: care.units[kind] || '',
-      ...(kind === 'due' ? { byLmp: false, lmp: '', manualDue: edit ? c.pregnancy.due : '' } : {}),
+      ...(kind === 'due' ? { byLmp: false, lmp: '', cycleDays: care.cycle.standard, manualDue: edit ? c.pregnancy.due : '' } : {}),
       ...(edit ? { correct: true, nickname: c.pregnancy.name, stamp: c.pregnancy.stamp } : {}),
       ...row,
       ...(kind === 'visit' ? { archived: !!(result || row?.archived) } : {}),
@@ -566,7 +577,7 @@ const methods = {
       timing,
       careTimer: timer || null,
       changed: false,
-      ...(kind === 'due' ? dueDraft(form) : { form, formError: '', duePreview: null })
+      ...(kind === 'due' ? { ...dueDraft(form), cycleRange: care.cycle } : { form, formError: '', duePreview: null })
     })
     if (timer) {
       const seconds = Math.max(1, Math.round(((timer.end || Date.now()) - timer.start) / 1000))
@@ -613,7 +624,7 @@ const methods = {
         if (!d.plan) return this.openLog('health', { sub: '打针疫苗' }, '', d.day)
         collab.task({ ...d, categoryName: '接种预约' })
       } else if (d.kind === 'due') {
-        const due = d.byLmp ? care.dueFromLmp(d.lmp) : d.due
+        const due = activeDue(d)
         if (d.byLmp && !due) throw Error('请选择末次月经第一天')
         if (d.correct) care.correct(due, d.nickname, d.stamp)
         else care.create({ due, nickname: d.nickname })

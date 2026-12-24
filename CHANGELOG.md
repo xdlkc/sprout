@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Adjust the menstrual cycle from 20 to 44 days when estimating a due date. The default is 28 days. The due date, gestational age and countdown update together. Only the confirmed result is saved.
+
 ## [1.5.25] - 2026-12-24
 
 ### Added

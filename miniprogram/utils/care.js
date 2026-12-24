@@ -30,8 +30,12 @@ function select(id) {
   family.changeCare({ target: id })
 }
 const gestationDays = 280
-function dueFromLmp(firstDay, today = dateKey()) {
-  return validDay(firstDay) && firstDay <= today ? shift(firstDay, gestationDays) : ''
+const cycle = { min: 20, max: 44, standard: 28 }
+function dueFromLmp(firstDay, today = dateKey(), cycleDays = cycle.standard) {
+  if (!validDay(firstDay) || firstDay > today) return ''
+  if (!Number.isInteger(cycleDays) || cycleDays < cycle.min || cycleDays > cycle.max) return ''
+  // Correct the due date once. Every gestational age then uses the same 40-week anchor.
+  return shift(firstDay, gestationDays + cycleDays - cycle.standard)
 }
 function gestation(due, day = dateKey()) {
   const start = shift(due, -gestationDays)
@@ -217,6 +221,7 @@ module.exports = {
   current,
   pregnancies,
   select,
+  cycle,
   dueFromLmp,
   gestation,
   create,

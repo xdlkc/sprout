@@ -634,6 +634,9 @@ button[disabled] {
 }
 .due-box.checked { background:var(--action); border-color:var(--action); }
 .due-box image { width:17px; height:17px; filter:brightness(0) invert(1); }
+.due-cycle { margin-top:24rpx; }
+.due-cycle .square { flex:none; color:var(--green); }
+.cycle-days { min-width:3.4em; text-align:center; }
 .due-result {
   margin:20rpx 0; padding:20rpx 24rpx; border-radius:20rpx;
   color:var(--green); background:var(--sage); font-size:var(--small);

@@ -10,6 +10,15 @@
         <calendar-picker compact journal="{{false}}" end="{{today}}" data-field="lmp" bind:change="careField"/>
       </block>
       <date-field wx:else label="末次月经第一天" value="{{form.lmp}}" end="{{today}}" data-field="lmp" bind:change="careField"/>
+      <view class="between due-cycle">
+        <view class="fill">
+          <view>月经周期</view>
+          <text class="muted">两次月经首日的间隔</text>
+        </view>
+        <button class="square" aria-label="月经周期减少一天" data-by="-1" disabled="{{form.cycleDays <= cycleRange.min}}" bindtap="stepCycle">−</button>
+        <text class="digit cycle-days" aria-live="polite">{{form.cycleDays}} 天</text>
+        <button class="square" aria-label="月经周期增加一天" data-by="1" disabled="{{form.cycleDays >= cycleRange.max}}" bindtap="stepCycle">＋</button>
+      </view>
     </block>
     <date-field wx:else label="预产期" value="{{form.due}}" end="{{careEnd}}" data-field="due" bind:change="careField"/>
     <view wx:if="{{duePreview}}" class="due-result" aria-live="polite">
@@ -17,13 +26,15 @@
       <view>孕 {{duePreview.label}} · {{duePreview.countdown}}</view>
     </view>
     <view wx:if="{{form.byLmp}}" class="muted group">
-      <view wx:if="{{form.correct && due !== form.due}}">原预产期 {{due}}</view>
-      按 28 天周期估算，以医生核定日期为准。
+      <view wx:if="{{form.correct}}">原预产期 {{due}}</view>
+      仅供周期规律时参考，以医生核定日期为准。
     </view>
     <view wx:elif="{{!duePreview}}" class="muted group">选好日期就能看到当前孕周，之后可以修改。</view>
-    <text class="field-label">小名（选填）</text>
-    <input class="field" value="{{form.nickname}}" placeholder="可以先叫「宝宝」" maxlength="16" data-field="nickname" bindinput="careField" />
-    <view class="muted group">预产期与小名对家人可见。身体记录、问题和产检资料仅本人可见。</view>
+    <block wx:if="{{!form.byLmp || form.lmp}}">
+      <text class="field-label">小名（选填）</text>
+      <input class="field" value="{{form.nickname}}" placeholder="可以先叫「宝宝」" maxlength="16" data-field="nickname" bindinput="careField" />
+      <view class="muted group">预产期与小名对家人可见。身体记录、问题和产检资料仅本人可见。</view>
+    </block>
   </block>
   <block wx:elif="{{form.kind === 'birth'}}">
     <view class="panel">确认后保留成员、相册、待产包及孕期档案。宝宝从出生当天开始记录。已有宝宝请先核对档案，多胎可再添加宝宝。</view>

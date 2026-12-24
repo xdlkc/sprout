@@ -56,6 +56,28 @@ test('due estimates count calendar days through leap years and reject missing, i
   }
 })
 
+test('cycle correction moves the due date and gestational age in opposite directions exactly once', t => {
+  const today = '2023-05-10'
+  const { care } = setup(t, today)
+  const estimate = length => care.dueFromLmp('2023-04-15', today, length)
+  assert.equal(estimate(), estimate(28))
+  for (const [length, due, age, remaining] of [
+    [20, '2024-01-12', '4 周 5 天', 247],
+    [26, '2024-01-18', '3 周 6 天', 253],
+    [28, '2024-01-20', '3 周 4 天', 255],
+    [30, '2024-01-22', '3 周 2 天', 257],
+    [44, '2024-02-05', '1 周 2 天', 271]
+  ]) {
+    assert.equal(estimate(length), due)
+    const result = care.gestation(due, today)
+    assert.equal(result.label, age)
+    assert.equal(result.daysToDue, remaining)
+    assert.equal(care.gestation(due, due).label, '40 周 0 天')
+  }
+  for (const value of [19, 45, 28.5, NaN, '30', null]) assert.equal(estimate(value), '')
+  assert.equal(care.dueFromLmp('2024-02-29', '2024-04-01', 30), '2024-12-07')
+})
+
 test('editing a due date keeps manual and estimated drafts separate and protects existing records', t => {
   const { h, care } = setup(t, '2026-12-24')
   care.create({ due: '2027-08-19', nickname: '小满' })
@@ -71,9 +93,13 @@ test('editing a due date keeps manual and estimated drafts separate and protects
   assert.equal(p.data.formError, '请选择末次月经第一天')
   p.careField(change('2026-12-03', { field: 'lmp' }))
   assert.equal(p.data.form.due, '2027-09-09')
+  p.stepCycle(tap({ by: 1 }))
+  assert.equal(p.data.form.due, '2027-09-10')
   p.toggleLmp()
+  p.stepCycle(tap({ by: 1 }))
   assert.equal(p.data.form.due, '2027-08-20')
   p.toggleLmp()
+  assert.equal(p.data.form.due, '2027-09-10')
   p.careSave()
   assert.match(p.data.formError, /已有记录/)
   p.careField(change('2026-12-25', { field: 'lmp' }))
@@ -82,13 +108,16 @@ test('editing a due date keeps manual and estimated drafts separate and protects
   p.closeSheet()
   edit()
   assert.equal(p.data.form.lmp, '')
+  assert.equal(p.data.form.cycleDays, 28)
   assert.equal(p.data.form.due, '2027-08-19')
   p.toggleLmp()
   p.careField(change('2026-11-11', { field: 'lmp' }))
+  p.stepCycle(tap({ by: -1 }))
   p.careSave()
-  assert.equal(care.current().pregnancy.due, '2027-08-18')
+  assert.equal(care.current().pregnancy.due, '2027-08-17')
   assert.equal(care.rows('note')[0].day, '2026-11-18')
   p.careForm(tap({ kind: 'due' }))
+  assert.equal(p.data.form.cycleDays, 28)
   assert.equal(p.data.form.due, '')
   assert.equal(p.data.form.byLmp, false)
 })
