@@ -7,10 +7,8 @@
   </block>
   <block wx:elif="{{wellStep === 'portion'}}">
     <view class="book-cover-row">
-      <view class="food-picture {{portionArt.personal ? 'food-personal' : ''}}" aria-hidden="true">
-        <image wx:if="{{foodImageErrors[portionArt.src]}}" mode="aspectFit" src="{{foodImageErrors[portionArt.src][portionArt.slot] || ui.bowl}}"/>
-        <image wx:else data-src="{{portionArt.src}}" binderror="foodImageError" src="{{portionArt.src}}" mode="{{portionArt.style ? 'scaleToFill' : 'aspectFill'}}" style="{{portionArt.style}}"/>
-      </view>
+      <image class="food-picture {{portionArt.personal ? 'food-personal' : ''}}" mode="aspectFill"
+        src="{{foodImageErrors[portionArt.key] || portionArt.src || ui.bowl}}" data-key="{{portionArt.key}}" binderror="foodImageError"/>
       <view class="fill">
         <input class="book-title" value="{{portion.name}}" aria-label="食物名称" placeholder="输入食物名称" maxlength="32" data-field="name" bindinput="wellPortionField" adjust-position="{{false}}"/>
         <view class="book-kcal">{{portionEnergy === '—' ? '热量待补' : portionEnergy + ' 千卡'}}</view>
@@ -76,7 +74,8 @@
           <view class="between"><text class="h3">{{bookShortcuts[0].recent ? '最近和常用' : '常用食物'}}</text><button class="well-link" data-group="我的食物" bindtap="wellFind">我的食物 ›</button></view>
           <view class="book-grid">
             <button wx:for="{{bookShortcuts}}" wx:key="name" class="book-tile" data-name="{{item.name}}" bindtap="wellPickFood" disabled="{{!!wellBusy}}" aria-label="添加{{item.name}} {{item.quantity}}">
-              <include src="food-picture.wxml"/>
+              <image class="food-picture {{item.art.personal ? 'food-personal' : ''}}" mode="aspectFill"
+                src="{{foodImageErrors[item.art.key] || item.art.src || ui.bowl}}" data-key="{{item.art.key}}" binderror="foodImageError"/>
               <view class="book-mini-plus"><image src="{{ui.plus}}"/></view>
               <view class="book-tile-name">{{item.name}}</view>
               <view class="book-caption">{{item.quantity}}</view>
@@ -84,7 +83,8 @@
           </view>
         </view>
         <button wx:for="{{wellParts}}" wx:key="index" class="well-item book-part" data-index="{{index}}" bindtap="wellPortion">
-          <include src="food-picture.wxml"/>
+          <image class="food-picture {{item.art.personal ? 'food-personal' : ''}}" mode="aspectFill"
+            src="{{foodImageErrors[item.art.key] || item.art.src || ui.bowl}}" data-key="{{item.art.key}}" binderror="foodImageError"/>
           <view class="fill">{{item.name}}<view class="book-caption">{{item.quantity}} {{item.origin}}</view></view>
           <text>{{item.energy === '—' ? '待补' : item.energy+' 千卡'}} ›</text>
         </button>

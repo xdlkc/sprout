@@ -17,7 +17,8 @@
   <view class="well-caption book-hint" wx:if="{{wellSearch.count && !wellQuery && wellGroup === '我的食物'}}">仅保存在本机当前档案，点铅笔可编辑。</view>
   <view class="book-row" wx:for="{{wellSearch.results}}" wx:key="name">
     <button class="book-main" data-name="{{item.name}}" bindtap="wellPortion" aria-label="{{item.name}}，调整份量">
-      <include src="food-picture.wxml"/>
+      <image class="food-picture {{item.art.personal ? 'food-personal' : ''}}" mode="aspectFill"
+        src="{{foodImageErrors[item.art.key] || item.art.src || ui.bowl}}" data-key="{{item.art.key}}" binderror="foodImageError"/>
       <view class="fill">
         <view class="book-name">{{item.name}}<text class="book-source" wx:if="{{item.custom && wellGroup !== '我的食物'}}">自建</text><text class="book-source" wx:elif="{{item.recent && wellGroup === '常用'}}">最近</text></view>
         <view class="book-caption">{{item.selected ? item.selected.quantity : item.quantity}}</view>

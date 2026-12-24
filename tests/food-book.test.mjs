@@ -1,6 +1,5 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, readdirSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { runtime, personal, tap, change, mp } from './runtime.mjs'
 import { renderer } from './templates.mjs'
@@ -56,47 +55,32 @@ test('all built-in foods have local artwork and can be reached through one categ
   const index = lib.index([], [])
   execFileSync(process.execPath, [mp + '../scripts/build-food-images.mjs', '--check'])
   const seen = []
-  const sheets = new Set()
-  const slots = new Set()
+  const photos = new Set()
   for (const group of lib.groups.slice(2, -1)) {
     for (const row of lib.search(index, '', group, 3000).results) {
       seen.push(row.name)
-      const { src, style } = row.art
+      const { src, key } = row.art
       assert.equal(row.art, lib.artwork(row.name), row.name)
-      assert.match(src, /^\/assets\/food\/[a-z]+\.jpg$/)
-      const side = /\/(atlas|table)\.jpg$/.test(src) ? 6 : 8
-      const [, width, height, left, top] = style.match(/^width:(\d+)%;height:(\d+)%;left:-(\d+)%;top:-(\d+)%$/) || []
-      assert.equal(+width, side * 100, row.name)
-      assert.equal(+height, +width, row.name)
-      assert.ok([left, top].every(x => x % 100 === 0 && +x < +width), row.name)
-      if (!sheets.has(src)) {
-        const file = readFileSync(mp + src)
-        assert.equal(file.readUInt16BE(0), 0xffd8, src)
-        const frame = file.indexOf(Buffer.from([0xff, 0xc0, 0, 17, 8]))
-        assert.ok(frame > 0, 'Expected a baseline RGB JPEG for ' + src)
-        const pixels = file.readUInt16BE(frame + 5)
-        assert.equal(pixels, file.readUInt16BE(frame + 7), src)
-        assert.ok(pixels % side === 0 && pixels / side >= 52, src)
-        sheets.add(src)
-      }
-      slots.add(src + style)
+      assert.match(key, /^f\d+$/)
+      assert.match(src, /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/)
+      if (photos.has(src)) continue
+      const file = Buffer.from(src.split(',')[1], 'base64')
+      assert.equal(file.readUInt16BE(0), 0xffd8, row.name)
+      assert.equal(file.readUInt16BE(file.length - 2), 0xffd9, row.name)
+      const frame = file.indexOf(Buffer.from([0xff, 0xc0, 0, 17, 8]))
+      assert.ok(frame > 0, 'Expected a baseline JPEG for ' + row.name)
+      const pixels = file.readUInt16BE(frame + 5)
+      assert.equal(pixels, file.readUInt16BE(frame + 7), row.name)
+      assert.ok(pixels >= 48 && pixels <= 96, row.name)
+      photos.add(src)
     }
   }
   assert.deepEqual(seen.sort(), [...w.names].sort())
-  assert.ok(slots.size >= 933)
-  // Browser builds can load arbitrary files from disk. Uploads must retain the
-  // same complete set even when the compiler filters dynamically chosen assets.
-  const project = JSON.parse(readFileSync(mp + '../project.config.json', 'utf8'))
-  const folder = 'assets/food'
-  assert.ok(project.packOptions.include.some(rule => rule.type === 'folder' && rule.value === folder))
-  const files = readdirSync(mp + folder).map(name => '/' + folder + '/' + name)
-  assert.deepEqual([...sheets].sort(), files.sort())
-  const indexSource = readFileSync(mp + 'utils/food-images.js', 'utf8')
-  for (const file of files) assert.ok(indexSource.includes(JSON.stringify(file)), file)
+  assert.ok(photos.size >= 933)
   const custom = lib.picture('外婆炖菜')
-  assert.ok(!slots.has(custom.src + custom.style))
+  assert.ok(!photos.has(custom.src))
   assert.equal(lib.artwork('外婆炖菜'), undefined)
-  assert.deepEqual(lib.picture('苹果', 'wxfile://mine'), { src: 'wxfile://mine', style: '', personal: true })
+  assert.deepEqual(lib.picture('苹果', 'wxfile://mine'), { src: 'wxfile://mine', personal: true })
   for (const names of [
     ['北豆腐', '嫩豆腐', '豆腐皮'], ['白玉米', '玉米', '玉米笋', '玉米油'],
     ['猪肚', '猪腰', '猪心', '猪耳'], ['拿铁咖啡(无糖)', '美式咖啡(无糖)', '可乐'],
@@ -113,22 +97,28 @@ test('all built-in foods have local artwork and can be reached through one categ
   assert.equal(lib.search(index, '不存在的拿手菜', '全部').count, 0)
 })
 
-test('an unavailable local sheet falls back once without affecting other sheets, custom photos or meal actions', t => {
+test('the first seven foods render independent images and a single failure leaves sibling thumbnails intact', t => {
   const { h, p, lib } = setup(t)
   const ui = renderer(h)
   p.wellFind()
-  const rice = lib.artwork('米饭').src
-  const image = ui.find(p, n => n.tag === 'image' && n.props.src === rice)
-  assert.equal(image.props.webp, undefined)
-  image.fire('error')
+  const images = () => ui.render(p).filter(n => n.tag === 'image' && n.props.class?.includes('food-picture'))
+  const first = images().slice(0, 7)
+  const names = ['米饭', '水煮蛋', '纯牛奶', '全麦面包', '鸡胸肉', '苹果', '西兰花']
+  assert.equal(first.length, names.length)
+  for (const [i, image] of first.entries()) {
+    assert.equal(image.props.src, lib.artwork(names[i]).src)
+    assert.equal(image.props.mode, 'aspectFill')
+    assert.equal(image.props.style, undefined)
+  }
+  assert.equal(new Set(first.map(n => n.props.src)).size, 7)
+  first[0].fire('error')
   const failed = p.data.foodImageErrors
-  assert.deepEqual(Object.keys(failed), [rice])
-  assert.equal(failed[rice][lib.artwork('米饭').slot], h.util('food-catalog').iconFor('米饭'))
-  assert.ok(!ui.render(p).some(n => n.props.src === rice))
-  const fallback = ui.find(p, n => n.tag === 'image' && n.props.src === h.util('food-catalog').iconFor('米饭') && n.props.mode === 'aspectFit')
-  assert.equal(fallback.events.error, undefined)
-  image.fire('error')
-  p.foodImageError(tap({ src: 'wxfile://mine' }))
+  assert.deepEqual(Object.keys(failed), [lib.artwork('米饭').key])
+  const after = images()
+  assert.equal(after[0].props.src, h.util('food-catalog').iconFor('米饭'))
+  assert.deepEqual(after.slice(1, 7).map(n => n.props.src), first.slice(1).map(n => n.props.src))
+  after[0].fire('error')
+  p.foodImageError(tap({ key: 'wxfile://mine' }))
   assert.equal(p.data.foodImageErrors, failed)
   ui.find(p, n => n.props.class?.includes('book-pick') && n.dataset.name === '米饭').fire()
   assert.equal(p.data.wellPreview.energy, '195')

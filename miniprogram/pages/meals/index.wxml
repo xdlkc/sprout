@@ -104,10 +104,8 @@
                 bindtap="peek"
               >
                 <image wx:if="{{item.photo}}" src="{{item.photo}}" mode="aspectFill" />
-                <view wx:elif="{{item.chips.length}}" class="food-picture meal-thumb">
-                  <image wx:if="{{foodImageErrors[item.chips[0].picture.src]}}" mode="aspectFit" src="{{foodImageErrors[item.chips[0].picture.src][item.chips[0].picture.slot] || ui.bowl}}"/>
-                  <image wx:else data-src="{{item.chips[0].picture.src}}" binderror="foodImageError" src="{{item.chips[0].picture.src}}" style="{{item.chips[0].picture.style}}"/>
-                </view>
+                <image wx:elif="{{item.chips.length}}" class="food-picture meal-thumb" mode="aspectFill"
+                  src="{{foodImageErrors[item.chips[0].picture.key] || item.chips[0].picture.src || ui.bowl}}" data-key="{{item.chips[0].picture.key}}" binderror="foodImageError"/>
                 <image wx:else class="placeholder" src="{{ui.bowl}}" />
               </button>
               <view>
@@ -117,10 +115,8 @@
             </view>
             <view class="tags">
               <view wx:for="{{item.chips}}" wx:for-item="chip" wx:key="name" class="meal-chip">
-                <view class="food-picture chip-art">
-                  <image wx:if="{{foodImageErrors[chip.picture.src]}}" mode="aspectFit" src="{{foodImageErrors[chip.picture.src][chip.picture.slot] || ui.bowl}}"/>
-                  <image wx:else data-src="{{chip.picture.src}}" binderror="foodImageError" src="{{chip.picture.src}}" style="{{chip.picture.style}}"/>
-                </view>
+                <image class="food-picture chip-art" mode="aspectFill"
+                  src="{{foodImageErrors[chip.picture.key] || chip.picture.src || ui.bowl}}" data-key="{{chip.picture.key}}" binderror="foodImageError"/>
                 <text>{{chip.name}}</text>
               </view>
               <text wx:if="{{item.empty}}" class="muted">待记录</text>
@@ -182,10 +178,8 @@
             <text wx:if="{{!selectedChips.length}}" class="tray-empty">轻点食物可多选，也可一键套用月子搭配</text>
             <button wx:for="{{selectedChips}}" wx:key="name" class="tray-chip" data-name="{{item.name}}"
               aria-label="移除{{item.name}}" bindtap="toggleFood" hover-class="none">
-              <view class="food-picture chip-art">
-                <image wx:if="{{foodImageErrors[item.picture.src]}}" mode="aspectFit" src="{{foodImageErrors[item.picture.src][item.picture.slot] || ui.bowl}}"/>
-                <image wx:else data-src="{{item.picture.src}}" binderror="foodImageError" src="{{item.picture.src}}" style="{{item.picture.style}}"/>
-              </view>
+              <image class="food-picture chip-art" mode="aspectFill"
+                src="{{foodImageErrors[item.picture.key] || item.picture.src || ui.bowl}}" data-key="{{item.picture.key}}" binderror="foodImageError"/>
               <text>{{item.name}}</text><text class="chip-remove">×</text>
             </button>
           </view>
@@ -222,10 +216,8 @@
               data-category="{{item.id}}" bindtap="selectFoodTab" hover-class="none"
               aria-label="{{item.label}}，已选 {{foodCounts[item.id] || 0}} 项">
               <image wx:if="{{item.icon}}" src="{{item.icon}}"/>
-              <view wx:else class="food-picture tab-thumb">
-                <image wx:if="{{foodImageErrors[item.picture.src]}}" mode="aspectFit" src="{{foodImageErrors[item.picture.src][item.picture.slot] || ui.bowl}}"/>
-                <image wx:else data-src="{{item.picture.src}}" binderror="foodImageError" src="{{item.picture.src}}" style="{{item.picture.style}}"/>
-              </view>
+              <image wx:else class="food-picture tab-thumb" mode="aspectFill"
+                src="{{foodImageErrors[item.picture.key] || item.picture.src || ui.bowl}}" data-key="{{item.picture.key}}" binderror="foodImageError"/>
               <text>{{item.label}}</text>
               <text wx:if="{{foodCounts[item.id]}}" class="tab-count">{{foodCounts[item.id]}}</text>
             </button>
@@ -239,10 +231,8 @@
               class="food-tile {{selectedFoods[':' + item.name] ? 'selected' : ''}}"
               aria-role="checkbox" aria-checked="{{!!selectedFoods[':' + item.name]}}"
               aria-label="{{item.name}}{{item.caution ? '，' + item.caution : ''}}{{item.allergen ? '，敏源' : ''}}">
-              <view class="food-art food-picture">
-                <image wx:if="{{foodImageErrors[item.picture.src]}}" mode="aspectFit" src="{{foodImageErrors[item.picture.src][item.picture.slot] || ui.bowl}}"/>
-                <image wx:else data-src="{{item.picture.src}}" binderror="foodImageError" src="{{item.picture.src}}" style="{{item.picture.style}}"/>
-              </view>
+              <image class="food-art food-picture" mode="aspectFill"
+                src="{{foodImageErrors[item.picture.key] || item.picture.src || ui.bowl}}" data-key="{{item.picture.key}}" binderror="foodImageError"/>
               <text class="food-name">{{item.name}}</text>
               <view wx:if="{{item.caution || item.tag || item.allergen}}" class="food-badges">
                 <text wx:if="{{item.caution}}" class="food-badge caution">{{item.caution}}</text>

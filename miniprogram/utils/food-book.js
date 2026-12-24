@@ -26,39 +26,31 @@ function category(name) {
   if (name === '菠萝') return '水果'
   return categories[catalog.getFood(name)?.category] || '其他'
 }
-function crop({ src, side }, slot) {
-  const x = slot % side, y = Math.floor(slot / side)
-  const size = side * 100 + '%'
-  return {
-    src, slot,
-    style: 'width:' + size + ';height:' + size + ';left:-' + x * 100 + '%;top:-' + y * 100 + '%'
-  }
-}
 
-// A two-character base-36 address reserves 64 slots per sheet. Cache only visible
-// crops. Visually similar variants can share a crop without sharing nutrition.
-const { sheets, bowlSheet, codes: addresses } = require('./food-images')
+// Generate one normal image source per thumbnail. No image files, clipping,
+// negative offsets or viewport-specific layout are needed to see a food.
+const photos = require('../assets/food')
+const { sheets, bowl, codes: addresses } = require('./food-images')
 const positions = new Map(model.names.map((name, i) => [name, parseInt(addresses.slice(i * 2, i * 2 + 2), 36)]))
 const pictures = new Map()
-const emptyBowl = crop(sheets[bowlSheet], 63)
-function artwork(name) {
-  const position = positions.get(name)
-  if (position === undefined) return
-  if (!pictures.has(position)) pictures.set(position, crop(sheets[Math.floor(position / 64)], position % 64))
+function thumbnail(position) {
+  if (!pictures.has(position)) {
+    const { prefix, tiles } = photos[sheets[Math.floor(position / 64)]]
+    const src = 'data:image/jpeg;base64,' + prefix + tiles[position % 64]
+    pictures.set(position, { key: 'f' + position, src })
+  }
   return pictures.get(position)
 }
-// Only construct inline illustrations when WeChat reports an actual load failure.
-// A sheet may also contain foods outside the illustrated family catalog.
-function sheetFallback(src) {
-  const icons = {}
-  for (const food of catalog.foods) {
-    const art = artwork(food.name)
-    if (art?.src === src) icons[art.slot] = food.icon
-  }
-  return icons
+function artwork(name) {
+  const position = positions.get(name)
+  return position === undefined ? undefined : thumbnail(position)
 }
 function picture(name, photo) {
-  return photo ? { src: photo, style: '', personal: true } : artwork(name) || emptyBowl
+  return photo ? { src: photo, personal: true } : artwork(name) || thumbnail(bowl)
+}
+function fallback(key) {
+  const food = catalog.foods.find(f => 'f' + positions.get(f.name) === key)
+  return catalog.iconFor(food?.name || '')
 }
 
 function head(d) {
@@ -130,4 +122,4 @@ function search(book, query, group, limit = 24, start = 0) {
   })
   return { count: matches.length, start, results }
 }
-module.exports = { groups, artwork, picture, sheetFallback, read, change, index, entry, search }
+module.exports = { groups, artwork, picture, fallback, read, change, index, entry, search }

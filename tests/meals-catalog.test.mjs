@@ -284,14 +284,10 @@ test('quick-add and search keep custom food names, pictures and journal boundari
   ui.save()
   assert.deepEqual(store.baby().days[p.data.day].meals[3].foods, ['外婆炖菜', '西兰花'])
   const lib = h.util('food-book')
-  const thumb = (name) => {
-    const { src, style } = lib.picture(name)
-    return { src, style }
-  }
-  const images = (cls) => {
-    const nodes = renderer(h).render(p)
-    return nodes.flatMap((node, i) => node.props.class?.split(' ').includes(cls) ? [nodes[i + 1].props] : [])
-  }
+  const thumb = name => lib.picture(name).src
+  const images = cls => renderer(h).render(p)
+    .filter(node => node.tag === 'image' && node.props.class?.split(' ').includes(cls))
+    .map(node => node.props.src)
   assert.deepEqual(images('meal-thumb'), [thumb('外婆炖菜')])
   assert.deepEqual(images('chip-art'), [thumb('外婆炖菜'), thumb('西兰花')])
   ui.open(3)
@@ -300,9 +296,11 @@ test('quick-add and search keep custom food names, pictures and journal boundari
   assert.deepEqual(images('food-art'), ui.names().map(thumb))
   assert.deepEqual(p.data.selectedChips.map(chip => chip.picture), ['外婆炖菜', '西兰花'].map(name => lib.picture(name)))
   const catalog = h.util('food-catalog')
-  const crops = catalog.foods.map(f => lib.artwork(f.name))
-  assert.ok(crops.every(Boolean))
-  assert.equal(new Set(crops.map(c => c.src + c.style)).size, catalog.foods.length)
+  const all = p.foodResults('', 'all')
+  const photos = all.foodTiles.filter(tile => catalog.getFood(tile.name)).map(tile => tile.picture.src)
+  assert.equal(new Set(photos).size, catalog.foods.length)
+  // Leave room for the rest of the sheet state in the same setData call.
+  assert.ok(Buffer.byteLength(JSON.stringify(all)) < 512 * 1024)
   ui.one('clear-foods').fire()
   p.closeSheet()
   assert.deepEqual(p.data.meals[3].foods, ['外婆炖菜', '西兰花'])

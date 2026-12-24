@@ -577,9 +577,9 @@ async function mealPickerFlow(mini, page) {
     await visible(page, '#tab-all.active')
     const art = await page.$$('.food-tile .food-art')
     const icons = new Set(await Promise.all(art.map((image) => image.attribute('src'))))
-    assert.ok([...icons].every((src) => src.startsWith('data:image/svg+xml')), '餐食插画缺失')
-    // A family's custom foods can appear alongside the 100 illustrated presets.
-    assert.equal(foodCatalog.foods.filter((food) => icons.has(food.icon)).length, 100)
+    assert.ok([...icons].every(src => src.startsWith('data:image/jpeg;base64,') ||
+      src.startsWith('data:image/svg+xml')), '餐食图片缺失')
+    assert.ok(icons.size >= foodCatalog.foods.length, '家庭餐食应各有独立图片')
     await layout(mini, page)
 
     await (await visible(page, '#tab-grains')).trigger('tap')

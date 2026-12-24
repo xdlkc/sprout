@@ -100,7 +100,7 @@ Node 测试使用模拟网关。静态校验会在已安装独立 WCC/WCSC 编�
 
 **选择食物**　在「记饮食」点最近吃过的食物，或进入[带图食物库](./docs/design/screens/food-overview.jpg)。可以按分类浏览，也可以跨分类搜索。点右侧「＋」连续添加，点对勾移除，点名称调整份量。选完点「核对这餐」，确认后再保存记录。
 
-内置的 2,254 项食物都能[离线看图](./docs/design/screens/food-photos.jpg)。图库包含 933 张 AI 生成的写实示意图，外观相近的品种和规格会共用图片。微信加载图片失败时，会显示[内置插画](./docs/design/screens/food-fallback.jpg)或餐碗图标，仍可继续选餐和调整份量。记录时请核对食物名称和份量，配图不参与营养计算。
+内置的 2,254 项食物都能[离线看图](./docs/design/screens/food-photos.jpg)。图库包含 933 张 AI 生成的写实示意图，外观相近的品种和规格会共用图片。每张缩略图都直接内置在小程序里，无需联网下载或现场裁切。单张加载失败时，仅该图切换为[内置插画](./docs/design/screens/food-fallback.jpg)或餐碗图标，仍可继续选餐和调整份量。记录时请核对食物名称和份量，配图不参与营养计算。
 
 **我的食物**　点「＋ 自建」填写名称和一份的重量或容量，照片与每 100 克或毫升的热量选填。可以仅存入库，也可同时加入这餐的草稿。在「我的食物」点铅笔可编辑或移除。模板和照片只留在本机，按家庭、成员和档案隔离，修改不影响已保存的饮食。清除本机数据可能会丢失模板。
 
@@ -239,7 +239,7 @@ Node 测试使用模拟网关。静态校验会在已安装独立 WCC/WCSC 编�
 │   ├── app.json                   # WebView 渲染器、页面路由、全局组件与自定义 tabBar 配置
 │   ├── app.wxss                   # 全局样式、日夜配色引入与长辈大字模式样式
 │   ├── custom-tab-bar/            # 五槽对称底栏（今天 · 记录 ·「＋」· 家庭 · 我的）
-│   ├── assets/                    # 本地插画、食物图集与示例图片
+│   ├── assets/                    # 本地插画、内置食物缩略图与示例图片
 │   ├── components/                # calendar-picker、date-field、baby-header、bottom-sheet 及手记录入组件
 │   ├── pages/                     # home、trends、meals、inventory、mine 五个页签及 moments、nursing、agent 子页面
 │   ├── templates/                 # 共享 WXML 模板（手记、日历、产检、家庭与任务）

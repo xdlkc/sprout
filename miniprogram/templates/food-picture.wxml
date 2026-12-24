@@ -1,4 +1,0 @@
-<view class="food-picture {{item.art.personal ? 'food-personal' : ''}}" aria-hidden="true">
-  <image wx:if="{{foodImageErrors[item.art.src]}}" mode="aspectFit" src="{{foodImageErrors[item.art.src][item.art.slot] || ui.bowl}}"/>
-  <image wx:else data-src="{{item.art.src}}" binderror="foodImageError" mode="{{item.art.style ? 'scaleToFill' : 'aspectFill'}}" src="{{item.art.src}}" style="{{item.art.style}}"/>
-</view>

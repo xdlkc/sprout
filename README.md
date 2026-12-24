@@ -100,7 +100,7 @@ Open **Family → Meals** or **Today → Mom → 妈妈健康**. Log any number 
 
 **Pick foods.** In the meal editor, tap a recent food or open the [illustrated library](./docs/design/screens/food-overview.jpg). Browse by category or search the entire library. Tap **＋** to add several items in succession, the checkmark to remove one, or a name to change the portion. Review the meal, then save it.
 
-All 2,254 built-in foods have [offline, AI-generated illustrations](./docs/design/screens/food-photos.jpg). Similar varieties and serving formats share some of the 933 images. If WeChat cannot load an image, the picker shows a [built-in illustration](./docs/design/screens/food-fallback.jpg) or a bowl icon. You can still select foods and edit portions. Use the food name and portion fields to check what you are logging. The pictures do not determine quantities or nutrition.
+All 2,254 built-in foods have [offline, AI-generated illustrations](./docs/design/screens/food-photos.jpg). Similar varieties and serving formats share some of the 933 images. Each thumbnail is embedded in the app and displays without a download or cropping a larger image. If one fails, only that thumbnail switches to a [built-in illustration](./docs/design/screens/food-fallback.jpg) or a bowl icon. You can still select foods and edit portions. Use the food name and portion fields to check what you are logging. The pictures do not determine quantities or nutrition.
 
 **My foods.** Tap **＋ 自建** and enter a name and a serving in grams or milliliters. A photo and calories per 100 units are optional. Save the template alone or add a serving to the draft. Use the pencil in **我的食物** to edit or remove a template. Templates and their photos stay on this device, scoped to the family, member and profile. Changes leave saved meals intact. Clearing local data can remove templates.
 
@@ -239,7 +239,7 @@ Before the first successful WeChat sign-in, a device can sync under a provisiona
 │   ├── app.json                   # WebView renderer, routes, global components & custom tabBar
 │   ├── app.wxss                   # Shared styling, day and night palette import & large-text rules
 │   ├── custom-tab-bar/            # Symmetric 5-slot bar (Today · Records · "+" · Family · Mine)
-│   ├── assets/                    # Local illustrations, food atlases and sample media
+│   ├── assets/                    # Local illustrations, embedded food thumbnails and sample media
 │   ├── components/                # calendar-picker, date-field, baby-header, bottom-sheet and journal entry controls
 │   ├── pages/                     # home, trends, meals, inventory, mine (tabs), moments, nursing and agent (subpages)
 │   ├── templates/                 # Shared WXML templates (journal, calendar, visits, family & tasks)
