@@ -8,10 +8,10 @@ const media = require('../../utils/media')
 const { getVersionInfo } = require('../../utils/version')
 
 const HIGHLIGHTS = [
-  '食物库的 2,254 项食物都能离线看图',
-  '家庭餐单的 254 项食物各有一张图',
-  '从搜索、选餐到调整份量，同一种食物用同一张图',
-  '自建食物优先显示你选的照片，没加照片时显示小白碗'
+  '修复部分手机选择食物时图片空白的问题',
+  '常用食物和搜索结果都能离线看图',
+  '家庭餐单与个人饮食使用同一套食物图',
+  '图片加载失败时显示备用插画或餐碗，仍可继续选餐'
 ]
 
 const VOLUME_OPTIONS = ws.volumes.map((ml) => ({ ml, label: ml + ' ml' }))
