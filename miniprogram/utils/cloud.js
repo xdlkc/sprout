@@ -892,6 +892,7 @@ module.exports = {
   isPg: () => Boolean(pgConfig),
   defaultEnv: () => pgConfig?.envId || getConfig(configOverride).envId,
   activeEnv: () => pgConfig?.envId || '',
+  cleartext: () => /^http:\/\//i.test((pgConfig || getConfig(configOverride)).baseUrl),
   call,
   callHarness,
   streamHarness,

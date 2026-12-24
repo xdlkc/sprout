@@ -22,7 +22,8 @@ function localPhotos(paths = []) {
 function compact(message) {
   const { id, role, day, sentAt, photoCount, photos, state, actions, badges, followUps, error, needsPhotos } = message
   const text = (message.text || '').slice(0, role === 'user' ? 8000 : 24000)
-  if (role === 'user') return { id, role, text, day, sentAt, photos: localPhotos(photos), photoCount }
+  if (role === 'user') return { id, role, text, day, sentAt, photos: localPhotos(photos), photoCount,
+    ...(message.sources ? { sources: message.sources } : {}) }
   return { id, role, text, state: state === 'pending' ? 'stopped' : state,
     reasoning: (message.reasoning || '').slice(0, 24000), reasoningOpen: false,
     badges, actions: (actions || []).slice(), followUps, error, needsPhotos, notice: message.notice }

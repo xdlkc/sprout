@@ -6,7 +6,8 @@
       <text class="assistant-title">芽芽智能助手</text>
     </view>
     <view class="session-bar">
-      <text class="context-label">{{pregnant ? '孕期手记' : '今日手记'}}</text>
+      <button wx:if="{{canReview}}" class="visit-link" bindtap="openReports" disabled="{{sending || picking}}">查产检 ›</button>
+      <text wx:else class="context-label">{{pregnant ? '孕期手记' : '今日手记'}}</text>
       <view class="head-actions">
         <button wx:if="{{keepHistory && aiEnabled}}" class="history-button" bindtap="openHistory"><image src="{{tools.history}}" />历史</button>
         <button class="new-chat" bindtap="resetChat"><image src="{{tools.newChat}}" />新对话</button>
@@ -104,6 +105,17 @@
             </view>
           </view>
           <text wx:if="{{msg.notice}}" class="muted">{{msg.notice}}</text>
+          <view wx:if="{{canReview && msg.state === 'done' && messages[mi - 1].sources}}" class="visit-sources">
+            <view class="between">
+              <text class="muted">本次引用 · 点开核对</text>
+              <button class="visit-link" data-message="{{mi}}" catchtap="followVisit">继续问 ›</button>
+            </view>
+            <button wx:for="{{messages[mi - 1].sources}}" wx:key="id" class="visit-ref" data-message="{{mi}}" data-index="{{index}}" catchtap="showVisit">
+              <view class="fill">{{item.title}}<view class="muted">{{item.day}} {{item.time}}{{item.includePhoto ? ' · 含原图' : ''}}</view></view>
+              <text>›</text>
+            </button>
+            <view class="muted">请核对原文，检查结论以医生意见为准。</view>
+          </view>
           <view wx:if="{{msg.state === 'done'}}" class="reply-tools">
             <view class="context-badges"><text wx:for="{{msg.badges}}" wx:key="*this" class="badge">{{item}}</text></view>
             <view class="reply-actions">
@@ -200,6 +212,41 @@
       </block>
     </view>
   </view>
+  <bottom-sheet visible="{{sheet === 'reports'}}" title="查产检" large="{{large}}" bind:dismiss="closeSheet">
+    <view wx:if="{{review}}" class="visit-picker">
+      <textarea wx:if="{{review.options.length || review.fromDraft}}" class="field" value="{{review.question}}" bindinput="editQuestion" adjust-position="{{false}}" maxlength="8000"
+        aria-label="想问芽芽的问题" placeholder="{{review.count > 1 ? '对比这几次产检，整理下次要问医生的问题' : '帮我看这次产检结果，整理医嘱和复诊安排'}}"/>
+      <view wx:if="{{review.options.length}}" class="between">
+        <text class="h3">已归档的产检</text><text class="muted">已选 {{review.count}} / 3</text>
+      </view>
+      <view wx:if="{{review.hint}}" class="muted">{{review.hint}}</view>
+      <button wx:if="{{!review.options.length}}" class="secondary full" bindtap="toVisits">前往产检记录</button>
+      <scroll-view wx:if="{{review.options.length}}" scroll-y class="visit-options">
+        <button wx:for="{{review.options}}" wx:key="id" class="visit-ref {{item.selected ? 'chosen' : ''}}"
+          aria-pressed="{{item.selected}}" data-index="{{index}}" bindtap="chooseVisit">
+          <view class="fill">{{item.title}}<view class="muted">{{item.day}} {{item.time}}</view></view>
+          <text class="muted">{{item.hasPhoto ? item.hasText ? '图文' : '原图' : '文字'}}</text>
+          <text class="visit-mark">{{item.selected ? '✓' : ''}}</text>
+        </button>
+      </scroll-view>
+      <view wx:if="{{review.pictures}}" class="between">
+        <text>{{review.requiresPhoto ? '含仅有原图的记录' : '附上报告原图'}} · {{review.photos ? review.pictures : 0}} 张</text>
+        <switch checked="{{review.photos}}" disabled="{{review.requiresPhoto}}" color="#28634f" bindchange="attachOriginals"/>
+      </view>
+      <view wx:if="{{review.count}}" class="muted">本次向芽芽发送所选记录{{review.pictures && review.photos ? '和原图' : '的文字'}}。{{keepHistory ? '回复保留在本机。' : '不保留对话历史。'}}</view>
+      <view wx:if="{{review.cleartext}}" class="visit-warning">当前连接未加密，请仅用虚构资料测试。</view>
+      <button wx:if="{{review.options.length}}" class="primary full" disabled="{{!review.count}}" bindtap="confirmReview">{{review.count > 1 ? '发送并对比' : '发送给芽芽'}}</button>
+      <button wx:if="{{review.question}}" class="visit-link full" data-skip="{{true}}" bindtap="confirmReview">不引用产检，直接问</button>
+    </view>
+  </bottom-sheet>
+  <bottom-sheet visible="{{sheet === 'source'}}" title="核对产检记录" large="{{large}}" bind:dismiss="closeSheet">
+    <view wx:if="{{source}}" class="visit-picker">
+      <text class="h3">{{source.ref.title}}</text>
+      <text class="muted">{{source.ref.day}} {{source.ref.time}}</text>
+      <text wx:if="{{source.text}}" class="user-text" user-select>{{source.text}}</text>
+      <button wx:if="{{source.photo}}" class="primary full" bindtap="previewVisit">查看报告原图</button>
+    </view>
+  </bottom-sheet>
   <bottom-sheet visible="{{sheet === 'babies'}}" title="切换档案" large="{{large}}" bind:dismiss="closeSheet">
     <view class="model-list">
       <button wx:for="{{babies}}" wx:key="id" class="model-option {{index === babyIndex ? 'selected' : ''}}"

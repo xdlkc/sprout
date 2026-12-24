@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Ask Yaya about an archived prenatal result from the visit or chat, review date matches, compare up to three visits and reopen the sources. The owner confirms each read-only request, including whether to attach original photos. The picker warns when the configured gateway uses plain HTTP.
+
 ## [1.5.27] - 2026-12-24
 
 ### Added

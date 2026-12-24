@@ -4,6 +4,14 @@
 
 ## 已检查的页面
 
+### 芽芽查产检复测
+
+[产检详情](screens/report-detail.png) · [选择与对比](screens/report-compare-visits.png) · [未匹配](screens/report-missing.png) · [320 像素夜间大字](screens/report-trial-night-big320.png) · [模拟回复](screens/report-answer.png) · [核对来源](screens/report-source.png)
+
+在无头 Chrome 检查 13 个状态，每个状态覆盖 320、390 像素和两档字号，共 52 组。检查横向溢出、图片和交互区域。用虚构档案将浏览器点击连接到编译后的 WXML 事件，从详情选中一份再加选另一份。模拟模型接收两张图，点击回答来源和原图，预览触发一次，产检记录数保持两条。
+
+[自动化测试](../../tests/visit-review.test.mjs)覆盖日期重叠、缺失、改动与删除、图片顺序、缺图、复查原件、关闭附图、档案切换、陪诊人、撤销授权、关爱视角、历史开关和明文连接提示。使用模拟原图和模型回复，未经微信真机、线上图片识别准确性或医疗效果验证。明文网关只用虚构资料测试。
+
 ### 孕周产检提醒复测
 
 [首页](screens/prenatal-home.jpg) · [建册](screens/prenatal-register.jpg) · [计划](screens/prenatal-plan.jpg) · [NT](screens/prenatal-nt.jpg) · [孕中期](screens/prenatal-mid.jpg) · [孕晚期](screens/prenatal-term.jpg) · [预产期后](screens/prenatal-past.jpg) · [夜间](screens/prenatal-night.jpg) · [小屏大字](screens/prenatal-plan-big320.jpg)

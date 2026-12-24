@@ -154,3 +154,18 @@
   border-radius: 16rpx; padding: 14rpx 10rpx; line-height: 1.5; text-align: center;
 }
 .review-detail { display: block; padding: 16rpx; line-height: 1.65; white-space: pre-line; overflow-wrap: anywhere; }
+
+.visit-warning { color:var(--alert); font-size:var(--small); }
+.visit-picker .primary, .visit-picker .secondary { min-height:44px; }
+.visit-link { display:flex; justify-content:center; align-items:center; min-height:44px; min-width:44px; color:var(--green); font-size:var(--small); font-weight:650; }
+.visit-sources { margin-top:20rpx; background:var(--wash); padding:0 22rpx 20rpx; border-radius:20rpx; }
+.visit-picker { display:flex; flex-direction:column; gap:20rpx; }
+.visit-picker .field { box-sizing:border-box; width:100%; height:5em; line-height:1.5; }
+.visit-options { max-height:30vh; }
+.visit-ref { display:flex; width:100%; align-items:center; gap:16rpx; text-align:left; color:var(--ink); white-space:normal; min-height:54px; padding:16rpx 0; font-size:var(--text); font-weight:600; }
+.visit-sources .visit-ref { border-top:1px solid var(--line); }
+.visit-options .visit-ref { padding:16rpx 18rpx; border-radius:18rpx; margin-bottom:8rpx; }
+.visit-ref .muted { font-weight:400; }
+.visit-ref.chosen { color:var(--green); background:var(--sage); }
+.visit-mark { display:flex; align-items:center; justify-content:center; border-radius:50%; width:42rpx; height:42rpx; border:1px solid var(--muted); }
+.chosen .visit-mark { background:var(--action); border-color:var(--action); color:white; }

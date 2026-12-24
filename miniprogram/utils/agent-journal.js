@@ -30,12 +30,13 @@ const fields = {
 }
 const timestamps = ['day', 'time', 'at']
 function journalTarget() {
-  const b = store.target()
+  const state = store.load(), b = store.target(state)
   const c = care.current()
+  const viewer = c.stage === 'pregnancy' && state.viewMode === 'viewer'
   const day = getApp().globalData.day
   return {
     family:family.info().familyCode, actor:c.actor, stage:c.stage, babyId:b.id, name:b.name,
-    personal:c.owner && c.prefs.personal === true, scope:c.prefs.scope || 'base',
+    personal:!viewer && c.owner && c.prefs.personal === true, scope:(viewer ? 'view:' : '') + (c.prefs.scope || 'base'),
     history:c.prefs.history !== false, enabled:c.prefs.ai !== false && family.isAiEnabled(),
     day: validDay(day) && (!b.birth || day >= b.birth) && day <= dateKey() ? day : dateKey()
   }

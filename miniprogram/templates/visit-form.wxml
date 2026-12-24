@@ -8,6 +8,7 @@
     <button class="tool" wx:if="{{form.photo}}" bindtap="viewOriginal">查看原件</button>
     <button class="tool" wx:if="{{form.photo}}" data-field="photo" data-value="" bindtap="careField">移除</button>
   </view>
+  <button wx:if="{{reviewable && form.id && owner && !isViewer && canAsk}}" class="secondary full group" style="min-height:44px" bindtap="askAboutVisit">让芽芽帮我看 ›</button>
   <view wx:if="{{form.followDay}}" class="panel">待核对复诊日期 · {{form.followDay}}，归档后可修改或取消。</view>
   <view wx:else class="muted group">归档后可以安排复诊。</view>
 </block>

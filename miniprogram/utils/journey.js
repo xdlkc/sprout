@@ -323,6 +323,16 @@ const methods = {
       media.photoError(err)
     }
   },
+  askAboutVisit() {
+    const c = care.current(), { form, changed, isViewer } = this.data
+    if (changed) return media.toast('请先保存更改，再打开这次产检')
+    if (!this.data.reviewable || !c.owner || isViewer || !form.id || form.key !== c.key || !this.data.canAsk) return
+    const ref = { id: form.id, stamp: form.stamp, key: c.key, scope: c.prefs.scope || 'base' }
+    wx.navigateTo({
+      url: '/pages/agent/index?scene=pregnancy&review=1',
+      success: ({ eventChannel }) => eventChannel.emit('visit', ref)
+    })
+  },
   async viewOriginal() {
     const d = this.data.form
     try {
@@ -588,6 +598,7 @@ const methods = {
       careWhen: false,
       careElapsed: '',
       careMore: !!row?.text,
+      reviewable: Boolean(kind === 'visit' && row?.archived && (row.text?.trim() || row.photo)),
       visitDetails: Boolean(row?.questions || row?.remind || (!row?.archived && (row?.text || row?.photo))),
       timerManual: Boolean(timing && (id || logDay !== dateKey())),
       timing,

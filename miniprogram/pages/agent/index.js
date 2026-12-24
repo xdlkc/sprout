@@ -1,4 +1,5 @@
 const appearance = require('../../utils/appearance')
+const reports = require('../../utils/visit-review')
 const review = require('../../utils/care-review')
 const agent = require('../../utils/agent')
 const care = require('../../utils/care')
@@ -53,6 +54,7 @@ function render(message) {
   }
 }
 Page({
+  ...require('./visits'),
   data: {
     night: appearance.read(),
     top: 0, navHeight: 32, inset: 100, large: false, scene: 'home', babyName: '', ageLabel: '', summary: [],
@@ -68,6 +70,7 @@ Page({
   },
   onLoad(options = {}) {
     this._unloaded = false
+    if (options.review === '1') this.getOpenerEventChannel?.()?.on('visit', ref => this.receiveVisit(ref))
     this._speechSeq = 0
     this._ttsFiles = new Map()
     this._scene = Object.prototype.hasOwnProperty.call(workbench.scenes, options.scene) ? options.scene : ''
@@ -97,6 +100,11 @@ Page({
     }
     if (!this._unsubscribe) this._unsubscribe = family.subscribe(() => this.refreshTarget())
     this.applyEntry()
+    if (this._pendingVisit && target) {
+      const ref = this._pendingVisit
+      this._pendingVisit = null
+      this.receiveVisit(ref)
+    }
   },
   // The Home "问芽芽" bar opens straight into voice mode or with its suggested question as a draft.
   applyEntry() {
@@ -146,6 +154,7 @@ Page({
     this._scrollTop = 0
     const messages = thread.messages.map(render)
     this.setData({
+      source: null, review: null,
       activeId: thread.id, scene: thread.scene, messages,
       latestDone: messages.map((m) => m.state).lastIndexOf('done'),
       draft: thread.draft, photos: thread.photos,
@@ -161,6 +170,11 @@ Page({
       const familyCode = target.family || family.code()
       const aiEnabled = Boolean(familyCode) && target.enabled
       const c = care.current()
+      const canReview = Boolean(c.pregnancy && c.owner && aiEnabled && state.viewMode !== 'viewer')
+      if (!canReview && (this.data.source || this.data.review)) this.closeSheet()
+      if (this.data.source) {
+        try { reports.resolve(target, [this.data.source.ref]) } catch (_) { this.closeSheet() }
+      }
       const options = [...state.babies,...care.pregnancies()]
       if (this._target?.actor?.startsWith('local-') && family.info().wechatAuth && this._target.family === target.family &&
           this._target.babyId === target.babyId && this._target.scope === target.scope) {
@@ -188,7 +202,7 @@ Page({
       this._target = target
       this.setData({
         familyCode,
-        aiEnabled,
+        aiEnabled, canReview,
         babyName: target.name,
         babies: options.map((b) => ({ id: b.id, name: b.name })),
         babyIndex: options.findIndex((b) => b.id === target.babyId),
@@ -282,7 +296,7 @@ Page({
     this.persist()
     this.setData({ sheet: 'history', history: sessions.history(this._target) })
   },
-  closeSheet() { this.setData({ sheet: '' }) },
+  closeSheet() { this.setData({ sheet: '', review: null, source: null }) },
   openModelSheet() {
     this.dismissKeyboard()
     this.setData({ sheet: 'model' })
@@ -686,13 +700,16 @@ Page({
     if (!this.guardAiAccess()) return
     return this.submit(this.data.draft.trim(), this.data.photos, '', undefined, true)
   },
-  submit(text, photos, title, day, clearDraft = false) {
+  submit(text, photos, title, day, clearDraft = false, sources) {
     if (this.data.sending || this.data.picking || !this._target || (!text && !photos.length)) return
     if (!this.guardAiAccess()) return
     this.stopSpeech()
     const current = agent.journalTarget()
     if (!agent.sameBaby(this._target, current)) return this.refreshTarget()
+    if (sources === undefined && this.data.canReview && !photos.length && reports.requested(text))
+      return this.beginReview(text, null, clearDraft)
     const ask = {
+      ...(sources?.length ? { sources } : {}),
       id: 'ask-' + uid(), role: 'user', text, photos, photoCount: photos.length, sentAt: Date.now(),
       day: day || (/今天|今日/.test(text) ? dateKey() : current.day)
     }
@@ -727,7 +744,7 @@ Page({
       target, index, text: '', pendingText: '', reasoning: '', reasoningOpen: false,
       thinkingTick: 0, thinkingTimer: null,
       revealTimer: null, scrollTick: 0,
-      stage: ask.photoCount ? stages.photo : stages.journal, timer: null
+      stage: ask.photoCount || ask.sources?.some(r => r.includePhoto) ? stages.photo : stages.journal, timer: null
     }
     this._turn = turn
     const replyId = this.data.messages[index]?.id || 'reply-' + uid()
@@ -745,14 +762,18 @@ Page({
       // Let WeChat paint the optimistic pair before file reads, JSON encoding or journal projection.
       if (wx.nextTick) await new Promise((resolve) => wx.nextTick(resolve))
       if (!current()) return
-      const images = ask.photos.length ? await agent.imagePayload(ask.photos) : []
+      // Selected reports form an isolated, read-only turn. No other visits, tasks or chat history.
+      const { images, message } = ask.sources ? await reports.attachment(target, ask)
+        : { images: ask.photos.length ? await agent.imagePayload(ask.photos) : [], message: ask.text }
       if (!current()) return
-      const babyContext = agent.requestContext(target,ask.text)
+      if (ask.sources) reports.resolve(target, ask.sources)
+      const babyContext = agent.requestContext(target, ask.sources ? '' : ask.text)
+      if (ask.sources) babyContext.careScope.history = false
       const request = agent.startChat({
         sessionId: this._session.remoteId || this._session.id,
         activeBabyId: target.babyId,
         day: target.day,
-        message: ask.text,
+        message,
         images,
         babyContext,
         provider: currentModel.provider,
@@ -792,18 +813,19 @@ Page({
       this.stopThinkingPulse(turn)
       this.flushPendingText(turn)
       if (typeof reply?.message !== 'string') throw Error('芽芽暂时没能回复，请重试')
-      const { actions, notice } = (reply.triage && target.stage === 'pregnancy') || reply.status === 'max_steps' ? {actions:[], notice:''} :
+      const readOnly = ask.sources || (reply.triage && target.stage === 'pregnancy') || reply.status === 'max_steps'
+      const { actions, notice } = readOnly ? { actions: [], notice: '' } :
         agent.replyCards(reply.proposedActions, target, ask.sentAt || Date.now(), replyId, ask.text, ask.photos)
       this._session.remoteId = reply.sessionId || this._session.remoteId
       const answered = workbench.models.find((m) => m.provider === reply.provider && m.model === reply.model)
       const badges = [answered?.label || reply.model || currentModel.label, target.stage === 'pregnancy' ? '孕期档案' : '已结合宝宝手记']
-      if (images.length) badges.push('已识别附图')
+      if (images.length) badges.push(ask.sources ? '已附原图 ' + images.length + ' 张' : '已识别附图')
       const reasoning = thinking ? (turn.reasoning || (typeof reply.reasoning === 'string' ? reply.reasoning : '')) : ''
       this.setData({
         [prefix]: render({
           id: replyId, role: 'assistant', state: 'done', text: reply.message,
           reasoning, reasoningOpen: false, actions, badges, notice,
-          followUps: workbench.followUps(reply.followUps, ask.text, actions, this.data.scene)
+          followUps: ask.sources ? [] : workbench.followUps(reply.followUps, ask.text, actions, this.data.scene)
         }),
         latestDone: Math.max(index, this.data.latestDone),
         ...this.anchor()
