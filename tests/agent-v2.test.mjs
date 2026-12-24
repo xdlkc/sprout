@@ -623,7 +623,7 @@ test('photo scenarios preserve cancellation and retry expired media, and batch s
   all.fire(); all.fire()
   assert.equal(store.baby().records.length, 3)
   assert.equal(p.data.messages[1].remaining, 0)
-  assert.ok(p.data.summary.includes('奶量 120 ml'))
+  assert.deepEqual(p.data.summary, ['瓶喂 120 mL', '便 / 尿 1 / 1 次'])
   assert.equal(ui.render(p).filter((n) => n.text === '已记入 ✓').length, 3)
   assert.doesNotMatch(JSON.stringify(h.util('agent-sessions').read(h.util('agent').journalTarget())), /data:image|UklGRg/)
 })

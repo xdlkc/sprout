@@ -1,5 +1,5 @@
 const { days, addMonths, dateKey } = require('./date')
-const { stats } = require('./records')
+const { stats, dailyMetrics } = require('./records')
 const { art, icon } = require('./icons')
 
 const models = [
@@ -99,7 +99,7 @@ const agePrompts = [
 function context(baby, scene, today = dateKey()) {
   const a = age(baby.birth, today), s = stats(baby, today)
   return { ageLabel: a.label, prompts: [...(scenes[scene] || scenes.home), ...agePrompts[a.stage]],
-    summary: ['奶量 ' + s.ml + ' ml', '亲喂 ' + s.breast + ' 分', '睡眠 ' + s.sleep + ' h', '便/尿 ' + s.poop + '/' + s.pee] }
+    summary: dailyMetrics(s).filter(m => m.value !== null).map(m => m.label + ' ' + m.value + ' ' + m.unit) }
 }
 function followUps(supplied, question, actions, scene) {
   const topic = question + ' ' + actions.map((a) => a.type).join(' ')

@@ -4,6 +4,20 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Undo a quick bottle entry within six seconds on Today, including any formula deduction. The shortcut shows milk type and volume and ignores repeated taps during that interval.
+
+### Changed
+
+- Distinguish the timer shortcuts from the bottle plus. An empty home leads straight to care actions. Home and Yaya distinguish missing observations from measured values.
+- Choose a nursing side in one tap. Each live action appears once. Reset, discard and single-sided pump switches ask for confirmation before elapsed time is lost.
+
+### Fixed
+
+- Review past bottle times and amounts before saving. Opening a running sleep timer from a past date now returns to the live session. Short nursing sessions retain their seconds on Home.
+- Keep the age and forecast controls together on narrow screens and enlarge the timer and growth-note controls.
+
 ## [1.5.29] - 2026-12-24
 
 ### Fixed

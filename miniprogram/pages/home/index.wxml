@@ -41,25 +41,33 @@
             <include src="../../templates/date-stepper.wxml" />
             <include src="../../templates/home-ask.wxml" />
           </view>
-          <button class="journal-lead" data-page="trends" data-section="趋势" data-metric="{{feed.metric || '瓶喂'}}" bindtap="careGo">
+          <button wx:if="{{feed}}" class="journal-lead" data-page="trends" data-section="趋势" data-metric="{{feed.metric}}" bindtap="careGo">
             <view class="fill">
-              <view class="journal-caption">{{feed ? (feed.elapsed ? '距上次喂养' : '最近一次喂养') : age.label}}</view>
-              <view wx:if="{{feed}}" class="journal-number">{{feed.elapsed || feed.stamp}}</view>
-              <view wx:else class="journal-empty">{{day === today ? '还没记过喂养' : '这天还没记喂养'}}</view>
-              <view class="journal-detail">{{feed ? ((feed.elapsed ? feed.prefix + feed.stamp + ' · ' : day === today && feed.prefix ? feed.prefix + '· ' : '') + feed.detail) : '查看喂养趋势'}} ›</view>
+              <view class="journal-caption">{{feed.elapsed ? '距上次喂养' : '最近一次喂养'}}</view>
+              <view class="journal-number">{{feed.elapsed || feed.stamp}}</view>
+              <view class="journal-detail">{{(feed.elapsed ? feed.prefix + feed.stamp + ' · ' : day === today && feed.prefix ? feed.prefix + '· ' : '') + feed.detail}} ›</view>
             </view>
             <image class="journal-art" src="/assets/bud.png" mode="aspectFit" aria-hidden="true"/>
           </button>
-          <view class="stats">
+          <view wx:else class="journal-lead">
+            <view class="fill">
+              <view class="journal-caption">{{age.label}}</view>
+              <view class="journal-empty">{{day === today ? (activeTimers.breast ? '计时已开启' : '记下这一顿') : '这天还没记喂养'}}</view>
+              <view class="muted journal-hint">{{day === today ? '亲喂记时长，瓶喂记奶量' : '补记时可以修改时间'}}</view>
+            </view>
+            <image class="journal-art" src="/assets/bud.png" mode="aspectFit" aria-hidden="true"/>
+          </view>
+          <view wx:if="{{count || feed || stats[3].value}}" class="stats">
             <button wx:for="{{stats}}" wx:key="label" class="stat" data-index="{{index}}" bindtap="statTap">
               <view class="stat-label">
                 <image class="icon sm" src="{{item.image}}" />
                 {{item.label}}
               </view>
-              <view>
+              <view wx:if="{{item.value !== null}}">
                 <text class="num digit">{{item.value}}</text>
                 <text class="unit">{{item.unit}}</text>
               </view>
+              <view wx:else class="num muted" aria-label="未记录">—</view>
               <view wx:if="{{item.sub}}" class="stat-sub digit">{{item.sub}}</view>
             </button>
           </view>
@@ -78,7 +86,7 @@
             <text class="pump-summary-more">›</text>
           </button>
           <button
-            wx:if="{{forecast.isToday}}"
+            wx:if="{{forecast.isToday && forecast.sampleDays}}"
             id="home-forecast-row"
             class="forecast-line"
             bindtap="openForecast"
@@ -94,7 +102,7 @@
         <view wx:for="{{timers}}" wx:key="type" class="timer-banner">
           <button class="timer-name" data-type="{{item.type}}" bindtap="openTimer">
             <image class="icon sm" src="{{ui.clock}}" />
-            {{item.type === 'breast' ? (item.way === '吸奶器' ? item.side + '吸奶' : item.side + '亲喂') : '睡眠'}} {{item.total}}
+            {{day !== today ? '实时 · ' : ''}}{{item.type === 'breast' ? (item.way === '吸奶器' ? item.side + '吸奶' : item.side + '亲喂') : '睡眠'}} {{item.total}}
           </button>
           <view class="actions">
             <button class="tool" data-type="{{item.type}}" data-action="pause" bindtap="timerTap">
@@ -107,7 +115,7 @@
               data-action="switch"
               bindtap="timerTap"
             >
-              换侧
+              {{item.way === '吸奶器' ? '换侧重计' : '保存换侧'}}
             </button>
             <button class="tool" data-type="{{item.type}}" data-action="finish" bindtap="timerTap">
               结束保存
@@ -121,16 +129,24 @@
               <button class="tile-main" data-type="{{item.type}}" bindtap="primaryTap">
                 <image class="tile-art" src="{{night && item.type === 'diaper' ? nightDiaper : item.art}}" />
                 {{item.label}}
+                <view wx:if="{{day === today && item.type === 'bottle'}}" class="tile-note">{{bottleMilk}}</view>
               </button>
               <button
-                wx:if="{{item.micro}}"
+                wx:if="{{day === today && item.micro && !activeTimers[item.type]}}"
                 class="micro"
                 data-type="{{item.type}}"
                 catchtap="quickLog"
-                aria-label="快速记录 {{item.type === 'bottle' ? defaultBottleMl + ' ml 瓶喂' : item.label}}"
+                disabled="{{item.type === 'bottle' && !!bottleReceipt}}"
+                aria-label="{{item.type === 'bottle' ? (bottleReceipt ? '已记瓶喂' : '直接记入 ' + bottleMilk + ' ' + defaultBottleMl + ' ml 瓶喂') : '开始' + (item.type === 'breast' ? quickSide : '') + item.label + '计时'}}"
               >
-                <image src="{{night ? nightPlus : quickPlus}}" mode="aspectFit" />
-                <text wx:if="{{item.type === 'bottle'}}" class="fast-volume">{{defaultBottleMl}} mL</text>
+                <block wx:if="{{item.type === 'bottle'}}">
+                  <image wx:if="{{!bottleReceipt}}" src="{{night ? nightPlus : quickPlus}}" mode="aspectFit" />
+                  <text>{{bottleReceipt ? '已记' : defaultBottleMl + ' mL'}}</text>
+                </block>
+                <block wx:else>
+                  <image class="icon" src="{{ui.clock}}" mode="aspectFit" />
+                  <text>{{item.type === 'breast' ? quickSide : '计时'}}</text>
+                </block>
               </button>
             </view>
             <view class="tile-more">
@@ -139,6 +155,10 @@
               </button>
             </view>
           </view>
+        </view>
+        <view wx:if="{{bottleReceipt && !sheet && day === today}}" class="bottle-receipt">
+          <text>{{bottleReceipt.time}} 已记{{bottleReceipt.milk}} {{bottleReceipt.ml}} mL</text>
+          <button class="undo-bottle" bindtap="undoBottle" aria-label="撤销刚记的瓶喂">撤销</button>
         </view>
         <view class="moments-line">
           <button class="moments-main" aria-label="打开成长记录" bindtap="openMoments">
@@ -154,7 +174,7 @@
             <text class="h2">{{day === today ? '今日' : '当日'}}时间线</text>
             <text class="muted timeline-count">{{count}} 条</text>
           </view>
-          <view class="home-filters">
+          <view wx:if="{{count || filter}}" class="home-filters">
             <button
               wx:for="{{homeFilters}}"
               wx:key="*this"
@@ -176,14 +196,15 @@
             aria-expanded="{{timelineExpanded}}"
           >{{timelineExpanded ? '收起' : '展开全部 · 共 ' + rows.length + ' 条'}}</button>
           <view wx:if="{{!rows.length}}" class="empty">
-            暂无记录
-            <button class="tool" bindtap="openQuick">＋ 添加</button>
+            {{count ? '没有符合筛选的记录' : day === today ? '记下的每一笔都会按时间排在这里' : '这天还没有记录'}}
+            <button wx:if="{{count && filter}}" class="tool" data-index="0" bindtap="filterTap">看全部</button>
           </view>
         </view>
       </block>
     </view>
     </block>
     <bottom-sheet visible="{{!!sheet}}" title="{{sheetTitle}}" large="{{large}}" bind:dismiss="dismissWell">
+      <block wx:if="{{sheet === 'timerChange'}}"><include src="../../templates/timer-confirm.wxml" /></block>
       <include src="../../templates/journal.wxml" />
       <block wx:if="{{sheet === 'diaper'}}">
         <view class="diaper-choices">

@@ -31,7 +31,7 @@ test('Home puts a 问芽芽 pill on the top-right of the today card that opens t
   assert.ok(!nodes.some(cls('ask-yaya-mic')), 'Home has no microphone button')
   const order = nodes.map((n) => n.props.id || n.props.class || '')
   const card = order.indexOf('home-today-card'), pill = order.findIndex((c) => c.startsWith('ask-yaya-pill'))
-  assert.ok(card >= 0 && pill > card && pill < order.findIndex((c) => c.includes('stats')), 'the pill sits in the today card header')
+  assert.ok(card >= 0 && pill > card && pill < order.indexOf('journal-lead'), 'the pill sits in the today card header')
   assert.ok(pill < order.findIndex((c) => c.includes('tiles')))
   assert.equal(view.find(home, cls('ask-yaya-pill')).text, '问芽芽')
   assert.equal(view.find(home, cls('ask-yaya-pill')).dataset.ask, '这个月龄白天睡多久合适？')

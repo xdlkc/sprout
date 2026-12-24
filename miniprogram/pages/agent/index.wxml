@@ -19,7 +19,7 @@
       <view class="identity"><text class="baby-name">{{babyName}}</text><text class="age"> · {{ageLabel}}</text>
         <image wx:if="{{babies.length > 1}}" src="{{tools.switch}}" aria-label="切换宝宝" /></view>
     </button>
-    <view class="summary"><text wx:for="{{summary}}" wx:key="*this">{{item}}</text></view>
+    <view wx:if="{{summary.length}}" class="summary {{summary.length === 4 ? 'four' : ''}}"><text wx:for="{{summary}}" wx:key="*this">{{item}}</text></view>
   </view>
   <scroll-view class="conversation" scroll-y scroll-with-animation="{{keyboardHeight > 0}}" scroll-into-view="{{scrollTo}}" bindscroll="scroll" bindtap="dismissKeyboard">
     <view class="thread">

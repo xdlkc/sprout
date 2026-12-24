@@ -1,0 +1,5 @@
+<view class="muted">{{warning.detail}}</view>
+<view class="footer">
+  <button class="secondary" bindtap="closeSheet">保留计时</button>
+  <button class="danger" bindtap="confirmTimerChange">{{warning.confirm}}</button>
+</view>

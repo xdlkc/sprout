@@ -1,6 +1,7 @@
 const { create } = require('../../utils/page')
 const { feedSummary } = require('../../utils/journey')
 const store = require('../../utils/store')
+const care = require('../../utils/care')
 const family = require('../../utils/family')
 const rec = require('../../utils/records')
 const forecast = require('../../utils/forecast')
@@ -8,7 +9,7 @@ const viewer = require('../../utils/viewer')
 const agent = require('../../utils/agent')
 const { previewPhotos, toast } = require('../../utils/media')
 const timers = require('../../utils/timers')
-const { openNursing, runTimer } = require('../../utils/timer-page')
+const { openNursing, runTimer, timerConfirmation } = require('../../utils/timer-page')
 const { dateKey, prettyDay } = require('../../utils/date')
 const { headerTop } = require('../../utils/layout')
 const { tiles, icon, art } = require('../../utils/icons')
@@ -29,6 +30,7 @@ function resolveOnboardingInset() {
   }
 }
 const TIMELINE_PREVIEW_LIMIT = 5
+const BOTTLE_UNDO_MS = 6000
 const primaryTiles = [
   ['breast', '亲喂', true],
   ['bottle', '瓶喂', true],
@@ -44,11 +46,9 @@ const diaperChoices = [
   ['poop', '大便'],
   ['pee', '小便']
 ].map(([type, label]) => ({ type, label, art: art(type), tone: tones[type] }))
-const metrics = [
-  ['奶量', 'ml', 'bottle', '#b16543'],
-  ['亲喂', '分钟', 'heart', '#557e65'],
-  ['便 / 尿', '次', 'diaper', '#4a7b96'],
-  ['睡眠', '小时', 'moon', '#856394']
+const metricIcons = [
+  icon('bottle', '#b16543'), icon('heart', '#557e65'),
+  icon('diaper', '#4a7b96'), icon('moon', '#856394')
 ]
 Page(
   create(0, {
@@ -66,6 +66,7 @@ Page(
       filter: 0,
       statIndex: 0,
       timers: [],
+      bottleReceipt: null,
       rows: [],
       previewRows: [],
       timelineExpanded: false,
@@ -83,7 +84,9 @@ Page(
       if (this._briefScope && this._briefScope !== briefScope) this.stopBrief()
       this._briefScope = briefScope
       const s = rec.stats(b, day)
-      const values = [s.ml, s.breast, s.poop + ' / ' + s.pee, s.sleep]
+      const receipt = this._bottleUndo
+      if (receipt && (receipt.context !== this._context || receipt.day !== day || receipt.expires <= Date.now() ||
+        !b.records.some(r => r.id === receipt.id && JSON.stringify(r) === receipt.snapshot))) this.clearBottleUndo()
       const rows = rec.filterDay(b, day, this.data.filter)
       const timelineScope = b.id + ':' + day + ':' + this.data.filter
       const timelineHasMore = rows.length > TIMELINE_PREVIEW_LIMIT
@@ -102,11 +105,12 @@ Page(
         pumpedMinutes: s.pumpedMinutes,
         pumpedDuration: s.pumpedDuration,
         defaultBottleMl: family.info().member.prefs.defaultBottleMl,
-        stats: metrics.map(([label, unit, name, color], i) => ({
-          label,
-          unit,
-          image: icon(name, color),
-          value: values[i],
+        bottleMilk: rec.draft(b, 'bottle', day).milk,
+        quickSide: timers.oppositeSide(rec.lastBreastSide(b)),
+        activeTimers: { breast: !!b.timers.breast, sleep: !!b.timers.sleep },
+        stats: rec.dailyMetrics(s).map((metric, i) => ({
+          ...metric,
+          image: metricIcons[i],
           sub: i === 0 && s.pumpedMl > 0 ? '吸 ' + s.pumpedMl + ' ml' : ''
         })),
         timers: Object.values(b.timers).map((t) => timers.display(t)),
@@ -167,6 +171,7 @@ Page(
     },
     hidden() {
       clearInterval(this._interval)
+      this.clearBottleUndo()
       this.stopBrief()
     },
     stopBrief() {
@@ -332,7 +337,24 @@ Page(
       this.setData({ filter: Number(e.currentTarget.dataset.index) })
       this.refresh()
     },
+    clearBottleUndo() {
+      clearTimeout(this._undoTimeout)
+      this._bottleUndo = null
+      if (this.data.bottleReceipt) this.setData({ bottleReceipt: null })
+    },
+    undoBottle() {
+      const undo = this._bottleUndo
+      if (!undo) return
+      const row = store.baby()?.records.find(r => r.id === undo.id)
+      if (care.current().key !== undo.context || this.data.isViewer || this.data.day !== undo.day ||
+          dateKey() !== undo.day || Date.now() >= undo.expires || JSON.stringify(row) !== undo.snapshot) {
+        this.clearBottleUndo()
+        return toast('记录已变更，请在时间线核对')
+      }
+      if (this.run(() => store.deleteRecord(undo.id), '已撤销瓶喂')) this.clearBottleUndo()
+    },
     quickLog(e) {
+      if (this.data.isViewer || care.current().key !== this._context) return this.refresh()
       const type = e.currentTarget.dataset.type,
         b = store.baby(),
         day = this.data.day
@@ -342,13 +364,27 @@ Page(
         return
       }
       if (['growth', 'health'].includes(type)) { this.openLog(type); return }
+      if (type === 'bottle') {
+        if (day !== dateKey()) return this.openLog(type)
+        if (this._bottleUndo && Date.now() < this._bottleUndo.expires) return
+      }
       const d = rec.draft(b, type, day)
       if (type === 'bottle') d.ml = family.info().member.prefs.defaultBottleMl
       if (this.data.filter > 0 && !groups[this.data.filter].includes(type)) {
         this.setData({ filter: 0 })
       }
-      const label = type === 'bottle' ? (day !== dateKey() ? '已补记 ' + prettyDay(day) + ' · ' : '已记 ') + d.ml + ' ml 瓶喂' : (day !== dateKey() ? '已补记 ' + prettyDay(day) : '已记') + ' · ' + labels[type]
-      this.run(() => store.saveRecord(d), label)
+      if (type !== 'bottle') {
+        const label = (day !== dateKey() ? '已补记 ' + prettyDay(day) : '已记') + ' · ' + labels[type]
+        return this.run(() => store.saveRecord(d), label)
+      }
+      let id
+      if (!this.run(() => { id = store.saveRecord(d) })) return
+      const row = store.baby().records.find(r => r.id === id)
+      if (!row) return
+      this.clearBottleUndo()
+      this._bottleUndo = { id, day, context: this._context, snapshot: JSON.stringify(row), expires: Date.now() + BOTTLE_UNDO_MS }
+      this.setData({ bottleReceipt: { time: d.time, milk: d.milk, ml: d.ml } })
+      this._undoTimeout = setTimeout(() => this.clearBottleUndo(), BOTTLE_UNDO_MS)
     },
     primaryTap(e) {
       const type = e.currentTarget.dataset.type
@@ -363,10 +399,13 @@ Page(
     },
     openTimer(e) {
       if (e.currentTarget.dataset.type === 'breast') openNursing()
-      else this.logTap(e)
+      else this.openLog('sleep', {}, '', dateKey())
     },
+    ...timerConfirmation,
     timerTap(e) {
       const { type, action } = e.currentTarget.dataset
+      if (type === 'breast' && action === 'switch' && store.baby().timers.breast?.way === '吸奶器')
+        return this.requestTimerChange(action)
       runTimer(type, action)
       this.refresh()
     },

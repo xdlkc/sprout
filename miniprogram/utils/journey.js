@@ -7,6 +7,7 @@ const collab = require('./collaboration')
 const calendar = require('./care-calendar')
 const pregnancyDay = require('./pregnancy-day')
 const media = require('./media')
+const { nursingDuration } = require('./records')
 const { art, icon } = require('./icons')
 const { tones } = require('./catalog')
 
@@ -84,7 +85,7 @@ function feedSummary(records, day, now = Date.now()) {
   const stamp = timeKey(last.at)
   const date = dateKey(last.at)
   const prefix = date === today ? '' : date === shift(today, -1) ? '昨天 ' : prettyDay(date) + ' '
-  const detail = last.type === 'bottle' ? '瓶喂 ' + last.ml + ' mL' : '亲喂 ' + Math.round(last.duration / 60000) + ' 分钟'
+  const detail = last.type === 'bottle' ? '瓶喂 ' + last.ml + ' mL' : '亲喂 ' + nursingDuration(last.duration)
   return {
     stamp, detail, prefix, metric: last.type === 'breast' ? '亲喂' : '瓶喂',
     elapsed: !live || minutes >= 1440 ? '' : !minutes ? '刚刚' :

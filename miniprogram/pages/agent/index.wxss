@@ -17,6 +17,11 @@
 .age, .identity image { flex:none; }
 .summary, .starter-list, .context-badges, .photos { display:flex; align-items:center; flex-wrap:wrap; gap:8rpx; }
 .summary { margin-top:7rpx; }
+.elder .summary.four { display:grid; grid-template-columns:1fr 1fr; }
+@media (max-width:389px) {
+  .summary.four { display:grid; grid-template-columns:1fr 1fr; }
+}
+.summary.four text { padding: 2rpx 5rpx; text-align:center; }
 .baby-picker { display:block; text-align:left; width:100%; }
 .summary text { font-size:var(--tiny); color:var(--green); background:var(--card); border-radius:8rpx; padding:2rpx 9rpx; white-space:nowrap; font-variant-numeric:tabular-nums; }
 .conversation { flex:1; height:0; min-height:0; width:100%; }

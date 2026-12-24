@@ -8,7 +8,7 @@ const { dateKey, timeKey, prettyDay, validDay, clamp } = require('../../utils/da
 const { options } = require('../../utils/catalog')
 const { icon } = require('../../utils/icons')
 const { headerTop } = require('../../utils/layout')
-const { openNursing, runTimer } = require('../../utils/timer-page')
+const { openNursing, runTimer, timerConfirmation } = require('../../utils/timer-page')
 
 function daily(b, today, way) {
   const rows = records.onDay(b, today).filter((r) => r.type === 'breast')
@@ -63,6 +63,7 @@ function newDraft(b, day, now, way, query) {
 }
 
 Page({
+  ...timerConfirmation,
   toggleNight: appearance.toggle,
   data: {
     night: appearance.read(),
@@ -73,7 +74,7 @@ Page({
     nursingModes: [{ id: 'live', label: '实时计时' }, { id: 'manual', label: '手动补记' }],
     pumpModes: [{ id: 'manual', label: '手动记录' }, { id: 'live', label: '吸奶计时' }],
     presets: [5, 10, 15, 20], pumpMinutes: [0, 10, 15, 20], draft: {}, draftSide: '左侧', timer: null,
-    todayRows: [], todaySummary: {}, lastSummary: '', deleteId: '', deleteTitle: '删除这条亲喂记录？', error: ''
+    todayRows: [], todaySummary: {}, lastSummary: '', deleteId: '', deleteTitle: '删除这条亲喂记录？', error: '', sheet: ''
   },
   onLoad(query = {}) {
     const mode = queryChoice(options.modes, query.mode)
@@ -122,7 +123,7 @@ Page({
       const last = records.lastBreastSide(b), draftSide = timers.oppositeSide(last), active = b.timers.breast
       const view = {
         today, birth: b.birth, large: state.large, draftSide, error: '',
-        lastSummary: last ? '上次' + last + ' · 建议' + draftSide : '暂无历史记录'
+        lastSummary: last ? '上次' + last + '，这次可从' + draftSide + '开始' : '选择一侧开始计时'
       }
       let { draft, mode } = this.data
       if (!this._babyId) {
@@ -155,7 +156,7 @@ Page({
       })
       this.scheduleTick(active, now)
     } catch (e) {
-      this.setData({ error: e.message, deleteId: '' })
+      this.setData({ error: e.message, deleteId: '', sheet: '' })
     }
   },
   back() {
@@ -180,13 +181,22 @@ Page({
       controlMinutes: next.minutes, exactDuration: '' })
     this.refresh()
   },
+  showSheet(sheet, sheetTitle, data) {
+    this.setData({ sheet, sheetTitle, ...data })
+  },
+  closeSheet() {
+    this.setData({ sheet: '' })
+  },
   timerAction(e) {
     const { action, side } = e.currentTarget.dataset
     const { timer: t, day, draft, mode } = this.data
-    if (mode !== 'live' || this.data.error) return
-    if (store.baby().id !== this._babyId) return this.refresh()
+    if (mode !== 'live' || this.data.error || this.data.sheet) return
+    if (store.baby()?.id !== this._babyId) return this.refresh()
     let command = action
-    if (side) command = !t ? 'start' : side === t.side ? 'pause' : 'switch'
+    if (action === 'start' && t) return
+    if (!action && side) command = !t ? 'start' : side === t.side ? 'pause' : 'switch'
+    if (command === 'reset' || command === 'cancel' || (command === 'switch' && this.data.pumping))
+      return this.requestTimerChange(command)
     const fields = { way: draft.way, day, side }
     if (draft.way === '吸奶器') {
       fields.pumpedMl = draft.pumpedMl

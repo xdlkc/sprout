@@ -65,10 +65,16 @@
 .timer-name {
   font-variant-numeric: tabular-nums;
   font-size: var(--small);
+  min-height: var(--control);
+  color: var(--green);
 }
 .timer-banner .tool {
-  padding: 5rpx 10rpx;
+  min-height: var(--control);
+  min-width: var(--control);
+  padding: 4px 6px;
+  background: var(--card);
 }
+.timer-banner .actions { margin-left: auto; }
 .forecast-sheet-meta {
   flex-wrap: wrap;
   margin-bottom: 6rpx;
@@ -361,6 +367,7 @@
   margin: 8rpx 0; color: var(--ink); font-variant-numeric: tabular-nums;
 }
 .journal-empty { font-size: 44rpx; }
+.journal-hint { font-size: var(--small); }
 .journal-detail { color: var(--green); font-size: var(--small); font-weight: 500; }
 .journal-art { width: 41%; height: 196rpx; flex: none; }
 .elder .journal-art { width: 34%; }
@@ -377,7 +384,7 @@
   flex-wrap: nowrap;
 }
 .today-head .date-stepper .day-step {
-  min-width: 64rpx;
+  min-width: var(--control);
   padding: 0 4rpx;
   flex-shrink: 0;
 }
@@ -421,7 +428,7 @@
   padding: 22rpx 0; border-top: 1px solid var(--line);
 }
 .today-card .stat {
-  padding: 0 10rpx; overflow-wrap: anywhere;
+  padding: 0 10rpx; overflow-wrap: anywhere; min-height: var(--control);
 }
 .pump-summary-line {
   display: flex;
@@ -486,13 +493,14 @@
   overflow-wrap: anywhere;
 }
 .forecast-line {
+  position: relative;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 6rpx 8rpx;
   width: 100%;
-  min-height: 84rpx;
-  padding: 10rpx 16rpx;
+  min-height: var(--control);
+  padding: 10rpx 42rpx 10rpx 16rpx;
   border-radius: 20rpx;
   background: var(--wash);
   color: var(--ink);
@@ -504,7 +512,7 @@
 .forecast-line-label { color: var(--green); font-weight: 650; white-space: nowrap; }
 .forecast-line-time { color: var(--ink); font-size: var(--text); font-weight: 750; white-space: nowrap; }
 .forecast-line-window { color: var(--muted); font-size: var(--tiny); white-space: nowrap; }
-.forecast-line-more { margin-left: auto; color: var(--muted); font-size: var(--text); }
+.forecast-line-more { position: absolute; right: 16rpx; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: var(--text); }
 .quick-section { position:relative; margin-top:30rpx; }
 .primary-tiles { grid-template-columns:repeat(2,minmax(0,1fr)); gap:16rpx; margin-top:18rpx; }
 .care-tile {
@@ -512,7 +520,7 @@
   border:1px solid var(--line); box-shadow:none; border-radius:var(--radius);
 }
 .care-breast .tile-art { background:var(--peach); }
-.care-bottle .tile-art { background:var(--sage); }
+.care-bottle .tile-art { background:var(--sage); grid-row: 1 / span 2; }
 .care-diaper .tile-art { background:var(--wheat); }
 .care-sleep .tile-art { background:var(--lilac); }
 .care-tile .tile-main {
@@ -522,14 +530,41 @@
 }
 .care-tile .tile-art { width:76rpx; height:76rpx; padding:7rpx; border-radius:50%; }
 .care-diaper .tile-art { padding:12rpx; }
-.fast-volume { display:block; font-size:var(--tiny); font-weight:500; color:var(--muted); }
+.tile-note { font-size: var(--tiny); font-weight: 450; color: var(--muted); }
 .micro {
   display:flex; flex-direction:column; align-items:center; justify-content:center;
-  min-width:44px; padding:0 14rpx; min-height:44px; flex:none;
+  width: 56px; min-height: var(--control); flex:none; gap: 3px;
+  color: var(--green); font-size: var(--tiny);
+  background: var(--sage); border-radius: 0 var(--radius) var(--radius) 0;
 }
-.elder .micro { padding:0 6rpx; }
+.micro[disabled] { background: var(--wash); color: var(--muted); opacity: 1; }
 .night .care-diaper .tile-art { filter:none; }
-.micro image { background:var(--sage); border-radius:50%; width:56rpx; height:56rpx; padding:10rpx; }
+.micro image { width: 19px; height: 19px; margin: 0; }
+.bottle-receipt {
+  position: sticky;
+  bottom: calc(144rpx + env(safe-area-inset-bottom));
+  margin-top: var(--gap);
+  z-index: 9;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 4px 4px 14px;
+  border-radius: var(--radius);
+  background: var(--action);
+  color: #fffef5;
+  font-size: var(--small);
+}
+.undo-bottle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-width: 64px;
+  min-height: var(--control);
+  background: var(--card);
+  color: var(--green);
+  border-radius: 10px;
+}
 .care-tile:active { opacity:.8; }
 .tile-more { position:absolute; top:-12rpx; right:0; }
 .tile-more .tile-main { min-height:44px; font-size:var(--small); color:var(--green); padding:0 8rpx; }
@@ -537,6 +572,22 @@
 .elder .tile-more .tile-main { min-height:44px; }
 .elder .care-tile .tile-main { grid-template-columns:60rpx auto; }
 .elder .care-tile .tile-art { width:60rpx; height:60rpx; }
+@media (max-width: 379px) {
+  .today-head .date-stepper .day-step { min-width: 36px; }
+  .elder .forecast-line-window { flex-basis: 100%; padding-left: 12px; }
+}
+@media (max-width: 359px) {
+  .today-head .date-stepper .day-step { min-width: 30px; }
+  .care-tile .tile-main, .elder .care-tile .tile-main {
+    grid-template-columns: 26px auto;
+    padding-left: 4px;
+    column-gap: 4px;
+  }
+  .care-tile .tile-art, .elder .care-tile .tile-art { width: 26px; height: 26px; padding: 3px; }
+  .micro { width: 50px; }
+  .care-bottle .tile-note { font-size: 12px; }
+  .bottle-receipt { bottom: calc(72px + env(safe-area-inset-bottom)); }
+}
 .timeline-count {
   font-size: var(--small);
 }
@@ -593,8 +644,8 @@
   flex: none;
   display: grid;
   place-items: center;
-  width: 68rpx;
-  height: 68rpx;
+  width: var(--control);
+  height: var(--control);
   border: 1px solid var(--accent);
   border-radius: 50%;
   background: var(--card);
@@ -622,13 +673,15 @@
 }
 .elder .ask-yaya-pill { padding: 0 9px; }
 .elder .today-head .date-cal-icon { display: none; }
+@media (max-width:389px) {
+  .locked .ask-yaya-pill-mark { display:none; }
+}
 @media (max-width:359px) {
-  .today-head .date-cal-icon, .locked .ask-yaya-pill-mark { display:none; }
+  .today-head .date-cal-icon { display:none; }
   .today-head .date-center { gap:2px; }
   .today-head .date-stepper { gap:2px; }
 }
 
-.elder .moments-write { width: 76rpx; height: 76rpx; }
 .elder .timeline-expand-btn { min-height: 92rpx; }
 
 .viewer-story { display: flex; gap: 12rpx; align-items: center; }

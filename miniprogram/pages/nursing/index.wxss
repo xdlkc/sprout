@@ -15,7 +15,6 @@
 }
 .nursing-back,
 .nursing-modes button,
-.side-choice,
 .timer-utilities button {
   display: flex;
   align-items: center;
@@ -42,7 +41,13 @@
 .timer-status {
   color: var(--green);
   background: var(--sage);
+  padding: 5px 12px;
+  font-size: var(--small);
+  font-weight: 600;
+  border-radius: 20px;
 }
+.timer-status.paused { background: var(--peach); color: var(--clay); }
+.last-side { font-size: var(--small); }
 .nursing-clock {
   max-width: 100%;
   font-size: 112rpx;
@@ -50,9 +55,6 @@
   line-height: 1.15;
   letter-spacing: -2rpx;
   color: var(--ink);
-}
-.elder .nursing-clock {
-  font-size: 112rpx;
 }
 .nursing-sides,
 .timing-actions,
@@ -62,36 +64,18 @@
   gap: 12rpx;
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-.side-choice {
-  flex-direction: column;
-  gap: 8rpx;
-  min-height: 128rpx;
-  border-radius: 24rpx;
-  border: 2rpx solid var(--line);
-  background: var(--paper);
-  color: var(--green);
-  font-size: calc(var(--text) + 6rpx);
-}
-.side-hint { font-size:var(--small); font-weight:450; }
-.side-choice.selected {
-  background: var(--sage);
-  border-color: var(--green);
-}
-.timing-actions,
 .nursing-stats {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 .timing-actions {
-  margin-top: 20rpx;
+  grid-template-columns: 2fr 3fr;
 }
-.timing-actions.bilateral {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
+.nursing-sides button,
 .timing-actions button {
-  padding: 12rpx 4rpx;
-  min-height: 96rpx;
+  padding: 8px 2px;
+  min-height: 50px;
 }
-.start-feed {
+.timing-actions:not(.bilateral) .primary {
   grid-column: 1 / -1;
 }
 .timer-utilities {

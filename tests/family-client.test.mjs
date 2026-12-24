@@ -574,6 +574,10 @@ test('the member preference editor saves personal settings for quick feeds and t
   assert.equal(p.data.filter, 1)
   assert.equal(p.data.large, true)
   p.closeSheet()
+  p.quickLog(tap({ type: 'bottle' }))
+  assert.equal(s.baby().records.length, 0, 'viewer shortcuts cannot change the journal')
+  s.viewMode('caregiver')
+  p.refresh()
   const vibrations = h.calls.vibrate.length
   p.quickLog(tap({ type: 'bottle' }))
   assert.equal(h.calls.vibrate.length, vibrations)
@@ -788,6 +792,8 @@ test('two completely offline caregivers sharing a device can switch identities w
   assert.equal(f.info().members.length, 2)
   assert.equal(f.info().member.nickname, '阿婆')
   const guest = f.info().member.id
+  s.viewMode('caregiver')
+  p.refresh()
   p.quickLog(tap({ type: 'bottle' }))
   await p.localMemberTap(tap({ id: mother }))
   assert.equal(p.data.large, false)

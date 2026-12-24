@@ -272,6 +272,7 @@ function stats(b, day) {
   const count = (type) => rows.filter((r) => r.type === type).length
   const sum = (type, key) => rows.reduce((v, r) => v + (r.type === type ? r[key] : 0), 0)
   const nursing = rows.filter((r) => r.type === 'breast' && r.way !== '吸奶器')
+  const breastMs = nursing.reduce((v, r) => v + (r.duration || 0), 0)
   const pumps = rows.filter((r) => r.type === 'breast' && r.way === '吸奶器')
   const pumpedMs = pumps.reduce((v, r) => v + (r.duration || 0), 0)
   const sleep = b.records
@@ -280,18 +281,29 @@ function stats(b, day) {
   return {
     ml: sum('bottle', 'ml'),
     bottleCount: count('bottle'),
-    breast: round(nursing.reduce((v, r) => v + (r.duration || 0), 0) / 60000),
+    breastMs,
+    breast: round(breastMs / 60000),
     pumpedMl: pumps.reduce((v, r) => v + (r.pumpedMl || 0), 0),
     pumpedCount: pumps.length,
     pumpedMs,
     pumpedMinutes: round(pumpedMs / 60000),
     pumpedDuration: pumpedMs > 0 ? nursingDuration(pumpedMs) : '',
+    sleepMs: sleep,
     sleep: round(sleep / 3600000),
     poop: count('poop'),
     pee: count('pee') + rows.filter(r => r.type === 'poop' && r.both).length,
     count: rows.length,
     d3: rows.some((r) => r.sub === '喂补剂/药' && r.med === '维生素D3')
   }
+}
+// Keep absent observations distinct from short sessions rounded down to zero.
+function dailyMetrics(s) {
+  return [
+    { label: '瓶喂', unit: 'mL', value: s.bottleCount ? s.ml : null },
+    { label: '亲喂', unit: '分钟', value: s.breastMs ? s.breast || '<0.1' : null },
+    { label: '便 / 尿', unit: '次', value: s.poop + s.pee ? s.poop + ' / ' + s.pee : null },
+    { label: '睡眠', unit: '小时', value: s.sleepMs ? s.sleep || '<0.1' : null }
+  ]
 }
 function nursingDuration(ms) {
   const seconds = ms > 0 ? Math.max(1, Math.round(ms / 1000)) : 0
@@ -379,5 +391,5 @@ function filterDay(b, day, index) {
 }
 module.exports = {
   onDay, latest, latestMeasure, growthKeys, growthReadings, lastBreastSide, lastPumpedMl, nursingDuration,
-  draft, editable, alerts, sleepInterval, prepare, stats, describe, sleepSegments, slices, filterDay, momentCounts, recentMoments
+  draft, editable, alerts, sleepInterval, prepare, stats, dailyMetrics, describe, sleepSegments, slices, filterDay, momentCounts, recentMoments
 }

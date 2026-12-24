@@ -130,7 +130,7 @@ test('App, five native tab pages, baby profiles, global date, large text and the
   assert.equal(home.data.count, 1)
   assert.deepEqual(
     home.data.stats.map((st) => st.value),
-    [120, 0, '0 / 0', 0]
+    [120, null, null, null]
   )
   assert.equal(home.data.tiles.length, 8)
   home.setMode({ detail: { large: true } })
@@ -709,8 +709,9 @@ test('Home folds the smart forecast into one 下次喂奶 row that refreshes onc
   home.refresh()
   assert.equal(home.data.forecast.confidenceLabel, '样本积累中')
   const blankTexts = view.render(home).map((n) => n.text).filter(Boolean).join(' | ')
-  assert.match(blankTexts, /下次喂奶 \| 待推算/)
-  assert.doesNotMatch(blankTexts, /预计单次/)
+  assert.match(blankTexts, /亲喂记时长，瓶喂记奶量/)
+  assert.doesNotMatch(blankTexts, /预计单次|待推算|查看喂养趋势/)
+  assert.equal(view.render(home).some(n => n.props.class === 'stat'), false)
   home.openForecast()
   const blankSheetTexts = view.render(home).map((n) => n.text).filter(Boolean).join(' | ')
   assert.match(blankSheetTexts, /记录 1–2 次喂奶后将自动推算今日时刻表/)
@@ -727,7 +728,8 @@ test('quickLog avoids fabricated clinical defaults, removes milk targets, and fi
   const bottleMicro = view.find(home, (n) => n.props.class === 'micro' && n.dataset.type === 'bottle')
   assert.match(bottleMicro.props['aria-label'], /120 ml 瓶喂/)
   bottleMicro.fire()
-  assert.equal(h.calls.toast.at(-1), '已记 120 ml 瓶喂')
+  assert.equal(home.data.bottleReceipt.ml, 120)
+  assert.equal(view.find(home, n => n.props.class === 'undo-bottle').text, '撤销')
 
   home.quickLog(tap({ type: 'poop' }))
   const poop = s.baby().records.at(-1)
@@ -766,6 +768,8 @@ test('Home timeline keeps four wrap-safe filters and shows a clearable pill when
   personal(h)
   const home = h.show('home')
   const pills = () => view.render(home).filter((n) => n.owner === home && n.props.class?.split(' ').includes('pill') && n.events.tap && n.dataset.index !== undefined)
+  assert.equal(pills().length, 0)
+  home.quickLog(tap({ type: 'bottle' }))
   assert.deepEqual(pills().map((n) => n.text), ['全部', '喝奶', '便尿', '睡眠'])
   assert.deepEqual(home.data.homeFilters, h.util('workspace').filters, 'member default filters map onto the same indexes')
   assert.equal(view.render(home).some((n) => n.props.class === 'scroll-row'), false)
@@ -773,6 +777,7 @@ test('Home timeline keeps four wrap-safe filters and shows a clearable pill when
   const extra = pills().at(-1)
   assert.equal(extra.text, '成长记录 ×')
   assert.ok(extra.props.class.includes('on'))
+  assert.ok(view.render(home).some(n => n.text === '看全部'))
   extra.fire()
   assert.equal(home.data.filter, 0)
   assert.equal(pills().length, 4)
