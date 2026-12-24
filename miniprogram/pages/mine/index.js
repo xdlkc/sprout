@@ -8,10 +8,10 @@ const media = require('../../utils/media')
 const { getVersionInfo } = require('../../utils/version')
 
 const HIGHLIGHTS = [
-  '首页按孕周提醒近期产检，无需先填预约',
-  '在记录里查看全孕期 11 项参考和对应日期',
-  '从提醒记录预约，复诊时可核对结果',
-  '校正预产期后自动重算提醒，已约日期保持不变'
+  '在产检详情里直接让芽芽帮你看报告',
+  '按日期查找，最多对比三次产检结果',
+  '发送前核对所选记录，可选择是否附上原图',
+  '点开回答下方的日期，核对原件或继续问'
 ]
 
 const VOLUME_OPTIONS = ws.volumes.map((ml) => ({ ml, label: ml + ' ml' }))
