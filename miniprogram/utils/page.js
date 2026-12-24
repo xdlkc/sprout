@@ -227,7 +227,7 @@ function create(tab, page) {
     switchProfile(e) {
       if (!this.run(() => care.select(e.currentTarget.dataset.id), '', false)) return
       getApp().globalData.day = dateKey()
-      this.setData({ day: dateKey(), ...(tab === 0 ? { section: '宝宝', source: null } : {}) })
+      this.setData({ day: dateKey(), ...(tab === 0 ? { source: null } : {}) })
       this.closeSheet()
       this.refresh()
     },

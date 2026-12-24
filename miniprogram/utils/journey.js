@@ -39,7 +39,7 @@ const labels = {
   ...parenting,
   handoff: '家庭交班留言',
   due: '孕期档案',
-  water: '饮水',
+  water: '我的饮水',
   question: '就诊问题',
   recovery: '恢复感受'
 }
@@ -98,7 +98,7 @@ function view(page, b, day, tab, isViewer) {
     p = c.pregnancy
   const sections =
     [
-      ['宝宝', '妈妈', '爸爸'],
+      [],
       ['日历', p ? '产检' : '成长', '趋势', '手记'],
       ['任务', '物品', '饮食', '相册'],
       [],
@@ -109,7 +109,7 @@ function view(page, b, day, tab, isViewer) {
   const entries = care.rows()
   const appointments = p ? visits.list() : []
   const today = dateKey()
-  const dailyHome = tab === 0 && p && c.owner && section === '宝宝' && !isViewer
+  const dailyHome = tab === 0 && p && c.owner && !isViewer
   const askReady = family.isAiEnabled()
   const askEnabled = c.prefs.ai !== false
   const guideVisible = p && p.status !== 'archived' && c.owner && !isViewer
@@ -119,20 +119,11 @@ function view(page, b, day, tab, isViewer) {
   const feed = !p && tab === 0 ? feedSummary(b.records, day) : null
   const age = p
     ? care.gestation(p.due, day)
-    : {
-        label: '出生 ' + days(b.birth, day) + ' 天',
-        countdown: feed ? '上次喂养 ' + feed.prefix + feed.stamp : '记下宝宝的第一笔照护'
-      }
+    : { label: '出生 ' + days(b.birth, day) + ' 天' }
   return {
     ...schedule,
     checkReference: guideVisible && tab === 1 && section === '日历'
       ? prenatal.forDay(schedule.selectedDay, schedule.ageSelected) : '',
-    todayBottle:
-      !p && tab === 0
-        ? b.records
-            .filter((r) => r.type === 'bottle' && dateKey(r.at) === day)
-            .reduce((sum, r) => sum + r.ml, 0)
-        : 0,
     pregnancyLink: b.pregnancyId || '',
     birthGrams: b.birthGrams || '',
     birthTime: b.birthTime || '',
@@ -154,24 +145,18 @@ function view(page, b, day, tab, isViewer) {
     pregnant: Boolean(p),
     pageTitle: ['今天', '记录', '家庭', '物品', '我的'][tab],
     feed,
-    phase: p ? '孕期' : '育儿期',
     owner: c.owner,
     age,
     selectedDate: prettyDay(day, true),
     pregnancyProfiles: care.pregnancies(),
     due: p?.due || '',
+    dueLabel: p ? prettyDay(p.due) : '',
     archived: p?.status === 'archived',
     grid,
-    shortcuts: grid.filter((t) => ['movement', 'contraction', 'weight', 'visit'].includes(t.kind)),
-    momTiles: tiles(
-      p ? ['weight', 'pressure', 'glucose', 'mood', 'water', 'question'] : ['recovery', 'pump', 'water', 'task']
-    ),
     askReady, askEnabled, canAsk: askReady && askEnabled,
     ...(p && tab === 0 ? { askHint: '' } : {}),
-    headerAsk: tab !== 0 || Boolean(p) || section !== '宝宝',
     carePrefs: c.prefs,
     careConflicts: c.conflicts,
-    dayNotes: entries.filter((r) => r.day === day && r.mine && labels[r.kind]),
     careEnd: shift(dateKey(), 730)
   }
 }
@@ -187,7 +172,7 @@ function origin(page) {
 }
 function apply(page, dest) {
   const data = {
-    section: dest.section === '孕周' ? '日历' : dest.section,
+    section: dest.section === '孕周' ? '日历' : dest.section || '',
     showWeeks: dest.section === '孕周',
     fullPlan: false,
     source: dest.origin || null
@@ -285,7 +270,6 @@ const methods = {
     this.goSection({
       page: section === '相册' ? 'moments' : this.route.split('/')[1],
       section,
-      ...(this.data.pregnant && this.route === 'pages/home/index' ? { scroll: 0 } : {}),
       filter: this.data.careFilter
     })
   },
@@ -598,7 +582,7 @@ const methods = {
     }
     const title = kind === 'visit' ? checkTitle || '产检' : firstDue ? '宝宝的预产期' : labels[kind] || '记录'
     this.showSheet('care', title, {
-      dailyForm: Boolean(c.pregnancy && dailyTypes.has(kind)),
+      dailyForm: c.pregnancy ? dailyTypes.has(kind) : kind === 'recovery' || kind === 'water',
       careWhen: false,
       careElapsed: '',
       careMore: !!row?.text,
@@ -646,7 +630,7 @@ const methods = {
         this.closeSheet()
         this.refresh()
         getApp().globalData.day = d.day
-        return this.goSection({ page: 'home', section: '宝宝', day: d.day })
+        return this.goSection({ page: 'home', day: d.day })
       }
       let visitId
       if (d.kind === 'visit') visitId = visits.save(d)

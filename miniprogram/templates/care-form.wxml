@@ -131,7 +131,7 @@
         {{form.kind === 'glucose' ? '测量场景与备注' : '备注'}}<text class="fold-value">{{careMore ? '收起 ⌃' : '选填 ⌄'}}</text>
       </button>
       <text wx:elif="{{!dailyForm}}" class="field-label">内容与备注</text>
-      <textarea wx:if="{{!dailyForm || careMore || (!form.unit && form.kind !== 'pressure')}}" class="field" auto-height value="{{form.text}}" data-field="text" maxlength="2000" bindinput="careField" adjust-position="{{false}}" placeholder="{{form.kind === 'question' ? '下次产检想问医生什么？' : form.kind === 'mood' ? '今天感觉怎么样？' : '写点什么…'}}" />
+      <textarea wx:if="{{!dailyForm || careMore || (!form.unit && form.kind !== 'pressure')}}" class="field" auto-height value="{{form.text}}" data-field="text" maxlength="2000" bindinput="careField" adjust-position="{{false}}" placeholder="{{form.kind === 'question' ? '下次产检想问医生什么？' : form.kind === 'mood' || form.kind === 'recovery' ? '今天感觉怎么样？' : '写点什么…'}}" />
     </block>
     </block>
   </block>

@@ -21,7 +21,8 @@
       bind:home="goHome"
     />
     <view class="page-body">
-      <block wx:if="{{!pregnancyDay || isViewer}}"><include src="../../templates/sections.wxml" /></block>
+      <button wx:if="{{!pregnant && source && !isViewer}}" class="tool" bindtap="careBack">‹ 返回</button>
+      <button wx:if="{{careConflicts.length}}" class="care-line" bindtap="ackConflict">家人已更新同一项内容，点此核对 ›</button>
       <view wx:if="{{demo}}" class="between demo-banner">
         <text>当前为示例数据</text>
         <button class="primary demo-start" data-id="{{babyId}}" bindtap="editProfile">录入我的宝宝</button>
@@ -29,13 +30,10 @@
       <block wx:if="{{isViewer && !pregnant}}">
         <include src="../../templates/home-viewer.wxml" />
       </block>
-      <block wx:elif="{{pregnancyDay && !isViewer}}">
+      <block wx:elif="{{pregnant}}">
         <include src="../../templates/pregnancy-day.wxml" />
       </block>
       <block wx:else>
-        <include src="../../templates/today.wxml" />
-      </block>
-      <block wx:if="{{!isViewer && !pregnant && section === '宝宝'}}">
         <view id="home-today-card" class="today-card">
           <view class="today-head">
             <include src="../../templates/date-stepper.wxml" />

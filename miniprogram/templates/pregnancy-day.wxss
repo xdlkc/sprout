@@ -22,6 +22,7 @@
 }
 .preg-card { margin: 4px 0 var(--gap); }
 .preg-week { width:100%; padding: 8px 0 16px; color: var(--ink); }
+.preg-week[disabled], .pregnancy-day .care-line[disabled] { opacity:1; color:var(--ink); }
 .preg-caption { font-size: var(--small); font-weight: 500; color: var(--green); }
 .preg-age { font-size: var(--title); line-height: 1.35; font-weight: 650; margin: 8rpx 0; font-family:var(--display); }
 .preg-age text { font-size: calc(var(--title) + 15px); line-height: 1.17; font-weight: 700; }

@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Changed
+
+- Today opens directly on the active profile. The date and Yaya stay together. Use quick entry for personal recovery and water, Family for tasks and handoffs, and Calendar to revisit entries.
+- Pregnancy owners can open visit questions and family tasks directly. Family members see the shared pregnancy header with the actions available to them.
+
 ## [1.5.30] - 2026-12-24
 
 ### Added

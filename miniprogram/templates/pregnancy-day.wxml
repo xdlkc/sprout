@@ -1,8 +1,9 @@
 <view class="pregnancy-day">
   <view class="between day-nav">
     <view class="day-nav-main {{source ? 'with-return' : ''}}">
-      <button wx:if="{{source}}" class="day-action" bindtap="careBack">‹ 返回</button>
-      <button class="day-open" data-page="trends" data-section="日历" data-week="{{false}}" bindtap="careGo" aria-label="打开日历，{{selectedDate}}">
+      <button wx:if="{{source && !isViewer}}" class="day-action" bindtap="careBack">‹ 返回</button>
+      <text wx:if="{{isViewer}}" class="muted">{{day === today ? '今天 · ' : ''}}{{selectedDate}}</text>
+      <button wx:else class="day-open" data-page="trends" data-section="日历" data-week="{{false}}" bindtap="careGo" aria-label="打开日历，{{selectedDate}}">
         <image wx:if="{{!source || day === today}}" src="{{ui.cal}}"/>{{day === today ? '今天 · ' : ''}}{{dateLabel}}<image src="{{ui.down}}"/>
       </button>
       <button wx:if="{{day !== today}}" class="day-action" bindtap="goToday">回今天</button>
@@ -11,11 +12,11 @@
   </view>
 
   <view class="preg-card">
-    <button class="preg-week" data-page="trends" data-section="孕周" data-metric="体重" bindtap="careGo">
+    <button class="preg-week" disabled="{{isViewer}}" data-page="trends" data-section="孕周" data-metric="体重" bindtap="careGo">
       <view class="fill">
-        <view class="preg-caption">{{archived ? '孕期档案' : '孕周总览'}} ›</view>
+        <view class="preg-caption">{{archived ? '孕期档案' : '孕周总览'}}{{isViewer ? '' : ' ›'}}</view>
         <view class="preg-age"><text>{{age.weeks}}</text> 周 <text>{{age.days}}</text> 天</view>
-        <view class="preg-countdown">{{age.countdown}} · {{pregnancyDay.dueLabel}}</view>
+        <view class="preg-countdown">{{age.countdown}} · {{dueLabel}}</view>
       </view>
       <image class="preg-nest" src="/assets/nest.png" mode="aspectFit" aria-hidden="true"/>
     </button>
@@ -26,7 +27,7 @@
       </view>
       <text class="preg-caption">看计划 ›</text>
     </button>
-    <view class="preg-next {{checkHint ? 'with-hint' : ''}}">
+    <view wx:if="{{pregnancyDay}}" class="preg-next {{checkHint ? 'with-hint' : ''}}">
       <button class="fill" data-page="trends" data-section="产检" bindtap="careGo">
         <view>{{pregnancyDay.next ? '下次产检' : '产检安排'}}{{pregnancyDay.next.check ? ' · ' + pregnancyDay.next.check : ''}}</view>
         <view class="muted" wx:if="{{pregnancyDay.next}}">{{pregnancyDay.next.date}} {{pregnancyDay.next.time}} {{pregnancyDay.next.place}}</view>
@@ -37,57 +38,19 @@
     </view>
   </view>
 
-  <block wx:if="{{day === today}}">
-    <button class="resume-track" wx:for="{{pregnancyDay.timers}}" wx:key="kind" data-kind="{{item.kind}}" bindtap="careForm">
-      <image src="{{ui.clock}}"/><view class="fill">{{item.label}} · {{item.time}} 开始 {{item.kind === 'movement' ? '· ' + item.detail : ''}}</view>
-      {{item.ended ? '待保存' : '继续计时'}} ›
-    </button>
+  <block wx:if="{{pregnancyDay}}"><include src="./pregnancy-log.wxml"/></block>
+  <block wx:else>
+    <block wx:if="{{!isViewer}}">
+      <button class="care-line" wx:for="{{todayVisits}}" wx:key="id" data-kind="visit" data-id="{{item.id}}" bindtap="careForm">
+        <view class="fill">{{item.time}} · {{item.title}}<view class="muted">{{item.place}} · {{item.person}}</view></view>去准备 ›
+      </button>
+      <button class="care-line" data-page="meals" data-section="物品" bindtap="careGo">待产包 · {{packed}} / {{bag.length}} ›</button>
+    </block>
+    <view class="between group">
+      <text class="h2">一起完成</text>
+      <button wx:if="{{!isViewer}}" class="tool" data-page="meals" data-section="任务" bindtap="careGo">家庭分工 ›</button>
+    </view>
+    <button class="care-line" wx:for="{{related}}" wx:key="id" disabled="{{isViewer}}" data-id="{{item.id}}" bindtap="toggleTask">{{item.done ? '✓' : '○'}} {{item.title}} · {{item.day}}</button>
+    <view wx:if="{{!related.length}}" class="empty">暂时没有待办</view>
   </block>
-  <view class="between day-heading">
-    <text class="h2">{{day === today ? '随手记' : '补记'}}</text>
-    <button class="day-action" bindtap="openQuick">全部记录项 ›</button>
-  </view>
-  <view class="daily-meal">
-    <button id="day-meal" class="meal-start fill" data-category="food" bindtap="wellOpen">
-      <image src="/assets/well-bowl.svg" mode="aspectFit"/>
-      <view class="fill">
-        <view>记饮食</view>
-        <view class="meal-hint">{{pregnancyDay.count ? '已记 ' + pregnancyDay.count + ' 餐' + (pregnancyDay.energy ? ' · ' + pregnancyDay.energy : '') : '填热量或查食物'}}</view>
-      </view>
-    </button>
-    <button class="day-camera" id="day-camera" data-category="food" data-camera="1" bindtap="wellOpen">
-      <image src="{{ui.photo}}"/>拍照
-    </button>
-  </view>
-  <view class="day-tools">
-    <button data-kind="movement" bindtap="careForm"><image src="{{ui.baby}}"/>数胎动</button>
-    <button data-kind="weight" bindtap="careForm"><image src="{{ui.chart}}"/>体重</button>
-    <button data-kind="water" bindtap="careForm" aria-label="记录饮水"><image src="{{ui.water}}"/>{{pregnancyDay.water ? pregnancyDay.water + ' mL' : '饮水'}}</button>
-    <button data-category="sport" bindtap="wellOpen"><image src="{{running}}"/>运动</button>
-  </view>
-  <view class="between day-heading">
-    <text class="h2">{{day === today ? '今天' : dateLabel}}的记录</text>
-    <button class="day-action" data-page="trends" data-section="日历" data-week="{{true}}" bindtap="careGo">看日历 ›</button>
-  </view>
-  <view class="log-book">
-    <button wx:for="{{pregnancyDay.timeline}}" wx:key="id" class="log-entry" data-id="{{item.id}}" data-kind="{{item.kind}}" data-category="{{item.category}}" bindtap="openDailyEntry">
-      <text class="log-time digit">{{item.time}}</text>
-      <text class="log-title">{{item.title}}</text>
-      <text class="log-detail">{{item.detail}}</text><image src="{{ui.right}}"/>
-    </button>
-    <button wx:if="{{!pregnancyDay.timeline.length}}" class="day-empty" data-kind="note" bindtap="careForm">
-      <image src="{{ui.diary}}"/><view class="fill">还没有记录，写篇孕期手记</view><image src="{{ui.right}}"/>
-    </button>
-    <button wx:if="{{pregnancyDay.remaining}}" class="day-action full" data-page="trends" data-section="日历" data-week="{{true}}" bindtap="careGo">还有 {{pregnancyDay.remaining}} 条，查看全天 ›</button>
-  </view>
-  <button class="day-history" data-page="meals" data-section="饮食" bindtap="careGo">
-    <image src="{{ui.bowl}}"/><text class="fill">饮食与运动</text>
-    <text class="muted">{{pregnancyDay.minutes ? '运动 ' + pregnancyDay.minutes + ' 分钟' : '明细与趋势'}}</text>
-    <image src="{{ui.right}}"/>
-  </button>
-  <view class="day-links">
-    <button data-section="妈妈" bindtap="sectionTap">妈妈 · 身体记录 ›</button>
-    <button data-section="爸爸" bindtap="sectionTap">爸爸 · 一起准备 ›</button>
-  </view>
-  <button wx:if="{{careConflicts.length}}" class="care-line" bindtap="ackConflict">家人已更新同一项内容，点此核对 ›</button>
 </view>

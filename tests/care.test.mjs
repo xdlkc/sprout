@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { runtime, personal, tap, change } from './runtime.mjs'
+import { renderer } from './templates.mjs'
 
 const { pregnancy: p, care: c } = JSON.parse(
   readFileSync(new URL('../docs/pregnancy-care/fixtures.json', import.meta.url))
@@ -151,13 +152,13 @@ test('N01 N02 N03 onboarding, stage navigation, action drawer, same-tab intent a
   assert.equal(home.data.age.label, '36 周 4 天')
   assert.equal(home.data.age.daysToDue, 24)
   for (const [route, section] of [
-    ['home', '妈妈'],
+    ['home', ''],
     ['trends', '趋势'],
     ['meals', '物品'],
     ['mine', '偏好']
   ]) {
     const page = h.show(route)
-    page.sectionTap(tap({ section }))
+    if (section) page.sectionTap(tap({ section }))
     page.getTabBar().tap(tap({ page: 'quick' }))
     assert.equal(h.current(), page)
     page.closeSheet()
@@ -269,9 +270,13 @@ test('F01 C02 shared tasks toggle across pages, future schedules and packing rem
   const api = h.util('collaboration')
   const id = api.task({ day: '2026-12-27', time: '10:00', text: '确认去医院的路线' })
   const home = h.show('home')
-  home.sectionTap(tap({ section: '爸爸' }))
-  home.toggleTask(tap({ id }))
-  const family = h.show('meals')
+  const view = renderer(h)
+  view.find(home, n => n.dataset.section === '任务').fire()
+  const family = h.current()
+  assert.equal(family.data.section, '任务')
+  view.find(family, n => n.dataset.id === id && n.props.class?.includes('task-check')).fire()
+  assert.equal(h.show('home').data.taskDone, 1)
+  h.show('meals')
   assert.equal(family.data.taskDone, 1)
   family.toggleTask(tap({ id }))
   for (const row of api.pack().slice(0, 4)) api.toggle(row.id)
@@ -692,7 +697,7 @@ test('R02 local quota failure retains draft, offline changes survive restart and
   assert.deepEqual(result.care.pending, [])
   assert.deepEqual(result.care.rows, [extra])
 })
-test('N02 R03 the bottle detail reaches its own trend and restores the previous section', (t) => {
+test('N02 R03 the bottle detail reaches its own trend and returns to the daily summary', (t) => {
   const { h } = careSample(t)
   const page = h.show('home')
   page.statTap(tap({ index: 0 }))
@@ -700,7 +705,7 @@ test('N02 R03 the bottle detail reaches its own trend and restores the previous 
   assert.equal(h.current().data.trend.points.at(-1).value, 250)
   h.current().careBack()
   assert.equal(h.current(), page)
-  assert.equal(page.data.section, '宝宝')
+  assert.ok(renderer(h).render(page).some(n => n.props.id === 'home-today-card'))
   assert.equal(page.data.sheet, '')
 })
 

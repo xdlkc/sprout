@@ -1,11 +1,10 @@
 <button wx:if="{{careConflicts.length}}" class="care-line" bindtap="ackConflict">家人已更新同一项内容，已显示同步结果。点此核对 ›</button>
-<view wx:if="{{!isViewer && (source || pageTitle !== '今天' || headerAsk)}}" class="journey-top">
+<view wx:if="{{!isViewer}}" class="journey-top">
   <button wx:if="{{source}}" class="tool" bindtap="careBack">‹ 返回</button>
   <text wx:else class="page-name">{{pageTitle}}</text>
-  <button wx:if="{{pageTitle !== '记录' && pageTitle !== '我的' && section !== '饮食' && (pageTitle !== '今天' || headerAsk)}}" class="journey-date" data-page="trends" data-section="日历" data-today="true" bindtap="careGo">{{selectedDate}}</button>
-  <block wx:if="{{pageTitle === '今天' && pregnant}}"><include src="./home-ask.wxml"/></block>
-  <button wx:elif="{{canAsk && headerAsk}}" class="journey-ask" bindtap="openAgent"><image src="{{ui.sprout}}" />问芽芽</button>
+  <button wx:if="{{pageTitle === '家庭' && section !== '饮食'}}" class="journey-date" data-page="trends" data-section="日历" data-today="true" bindtap="careGo">{{selectedDate}}</button>
+  <button wx:if="{{canAsk}}" class="journey-ask" bindtap="openAgent"><image src="{{ui.sprout}}" />问芽芽</button>
 </view>
 <view wx:if="{{!isViewer}}" class="journey-sections">
-  <button wx:for="{{sections}}" wx:key="*this" data-tab="{{item === '物品' ? 'inventory' : item === '饮食' ? 'meals' : ''}}" data-section="{{item}}" aria-pressed="{{section === item}}" class="{{section === item ? 'chosen' : ''}}" bindtap="sectionTap">{{item === '宝宝' && pregnant && owner ? '孕期首页' : item}}</button>
+  <button wx:for="{{sections}}" wx:key="*this" data-tab="{{item === '物品' ? 'inventory' : item === '饮食' ? 'meals' : ''}}" data-section="{{item}}" aria-pressed="{{section === item}}" class="{{section === item ? 'chosen' : ''}}" bindtap="sectionTap">{{item}}</button>
 </view>

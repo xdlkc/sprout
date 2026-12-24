@@ -25,6 +25,11 @@
       <button class="tool" data-type="pee" bindtap="quickExtra">记小便</button>
       <button class="tool" data-type="care" bindtap="quickExtra">日常护理</button>
     </view>
+    <view wx:if="{{!pregnant && !isViewer}}" class="quick-self">
+      <text class="muted">给自己记</text>
+      <button class="tool" data-kind="recovery" data-day="{{quickDay}}" bindtap="careForm">恢复感受</button>
+      <button class="tool" data-kind="water" data-day="{{quickDay}}" bindtap="careForm">我的饮水</button>
+    </view>
   </block>
 </block>
 <view wx:if="{{sheet === 'quick' && !pregnant}}" hidden="{{!quickVoice}}">
