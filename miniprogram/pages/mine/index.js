@@ -8,10 +8,10 @@ const media = require('../../utils/media')
 const { getVersionInfo } = require('../../utils/version')
 
 const HIGHLIGHTS = [
-  '打开今天就能看照护记录，无需切换角色',
-  '日期和问芽芽并排放在档案下方',
-  '点＋给自己记恢复感受和饮水',
-  '孕期首页可直接记就诊问题、看家庭分工'
+  '成长手记按时间线看记录，按月份看照片墙',
+  '暂时打不开的照片在两边都保留原位',
+  '点按重试即可重新加载，无需补选照片',
+  '翻看大图时自动跳过未加载的照片'
 ]
 
 const VOLUME_OPTIONS = ws.volumes.map((ml) => ({ ml, label: ml + ' ml' }))

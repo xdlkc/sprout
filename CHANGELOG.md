@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.5.32] - 2026-12-25
+
 ### Changed
 
 - The album now labels its dated entries Timeline (时间线). Photo Wall groups the same photos by month.
