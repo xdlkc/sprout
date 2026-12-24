@@ -26,27 +26,36 @@ function category(name) {
   if (name === '菠萝') return '水果'
   return categories[catalog.getFood(name)?.category] || '其他'
 }
-function crop(sheet, slot) {
-  const side = sheet === 'atlas' || sheet === 'table' ? 6 : 8
+function crop({ src, side }, slot) {
   const x = slot % side, y = Math.floor(slot / side)
   const size = side * 100 + '%'
   return {
-    src: '/assets/food-' + sheet + '.webp',
+    src, slot,
     style: 'width:' + size + ';height:' + size + ';left:-' + x * 100 + '%;top:-' + y * 100 + '%'
   }
 }
 
 // A two-character base-36 address reserves 64 slots per sheet. Cache only visible
 // crops. Visually similar variants can share a crop without sharing nutrition.
-const { sheets, codes: addresses } = require('./food-images')
+const { sheets, bowlSheet, codes: addresses } = require('./food-images')
 const positions = new Map(model.names.map((name, i) => [name, parseInt(addresses.slice(i * 2, i * 2 + 2), 36)]))
 const pictures = new Map()
-const emptyBowl = crop('daily', 63)
+const emptyBowl = crop(sheets[bowlSheet], 63)
 function artwork(name) {
   const position = positions.get(name)
   if (position === undefined) return
   if (!pictures.has(position)) pictures.set(position, crop(sheets[Math.floor(position / 64)], position % 64))
   return pictures.get(position)
+}
+// Only construct inline illustrations when WeChat reports an actual load failure.
+// A sheet may also contain foods outside the illustrated family catalog.
+function sheetFallback(src) {
+  const icons = {}
+  for (const food of catalog.foods) {
+    const art = artwork(food.name)
+    if (art?.src === src) icons[art.slot] = food.icon
+  }
+  return icons
 }
 function picture(name, photo) {
   return photo ? { src: photo, style: '', personal: true } : artwork(name) || emptyBowl
@@ -121,4 +130,4 @@ function search(book, query, group, limit = 24, start = 0) {
   })
   return { count: matches.length, start, results }
 }
-module.exports = { groups, artwork, picture, read, change, index, entry, search }
+module.exports = { groups, artwork, picture, sheetFallback, read, change, index, entry, search }

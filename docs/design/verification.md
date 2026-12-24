@@ -11,14 +11,16 @@
 | 场景 | 浏览器截图 |
 | --- | --- |
 | 记饮食 | [常用入口](screens/meal-log.jpg) · [夜间最近食物](screens/food-recent-night.jpg) · [饮食记录](screens/food-history.jpg) · [共享餐单](screens/food-shared.jpg) |
-| 选择 | [列表](screens/food-library.jpg) · [连续加选](screens/food-selected.jpg) · [大字](screens/food-selected-big.jpg) · [夜间](screens/food-library-night.jpg) · [份量](screens/food-portion.jpg) · [核对](screens/food-review.jpg) |
+| 选择 | [列表](screens/food-library.jpg) · [模拟常用图集加载失败](screens/food-fallback.jpg) · [连续加选](screens/food-selected.jpg) · [大字](screens/food-selected-big.jpg) · [夜间](screens/food-library-night.jpg) · [份量](screens/food-portion.jpg) · [核对](screens/food-review.jpg) |
 | 分类和搜索 | [主食](screens/food-grain.jpg) · [水果](screens/food-fruit.jpg) · [同名与相关结果](screens/food-search.jpg) · [水饺](screens/food-long.jpg) · [没有结果](screens/food-notfound.jpg) |
 | 图集边界 | [饮品](screens/food-drinks.jpg) · [玉米](screens/food-corn.jpg) · [粥](screens/food-soup.jpg) · [肉禽](screens/food-meat.jpg) · [点心](screens/food-treats.jpg) · [家庭已选](screens/food-tray.jpg) |
 | 我的食物 | [空白](screens/food-empty.jpg) · [新建](screens/food-custom.jpg) · [已入库](screens/food-mine.jpg) · [编辑](screens/food-edit.jpg) · [320 像素长名称大字](screens/food-long-name-big320.jpg) |
 
-用独立 WCC/WCSC 和测试运行时生成 46 个场景，在无头 Chrome 的 320、390 像素视口中分别检查标准和大字模式。184 组页面均有正文，图片加载成功，页面、抽屉和列表内容无横向溢出。分类栏可横滑。
+用独立 WCC/WCSC 和测试运行时生成 47 个场景，在无头 Chrome 的 320、390 像素视口中分别检查标准和大字模式。188 组页面均有正文，图片加载成功，页面、抽屉和列表内容无横向溢出。分类栏可横滑。
 
-对 2,254 个名称逐项生成 52 像素缩略图，在浏览器核对图片尺寸、格子对齐和裁切范围。16 张本地 WebP 图集共使用 933 个不同位置。初版饮料和部分谷物露出上一排阴影，重新分格留边后复查可乐、玉米粒、乌鸡清汤和水果列表。检查覆盖率不能替代核对图中品种或做法。
+对 2,254 个名称逐项生成 52 像素缩略图，在浏览器核对图片尺寸、格子对齐和裁切范围。16 张本地 JPEG 图集共使用 933 个不同位置。初版饮料和部分谷物露出上一排阴影，重新分格留边后复查可乐、玉米粒、乌鸡清汤和水果列表。检查覆盖率不能替代核对图中品种或做法。
+
+真机反馈「常用」左侧整列空白。原先浏览器检查能读到源码文件，无法确定微信上传时是否保留文件，也无法验证手机端的解码行为。本次只从打包清单声明的图集目录取图，核对每项引用的路径、格式和分格。在虚构档案下触发常用图集的错误事件，检查同一图集切换到内置插画，其他图集仍显示原图，加选米饭仍生效。体验版需在 iOS 和 Android 上冷启动并复核常用、翻页、份量编辑及家庭餐单。
 
 将浏览器点击连接到实际页面处理函数。从家庭页打开记饮食，先后点米饭和水煮蛋的加号，合计 273 千卡。点米饭改半碗，返回列表后合计 176 千卡。点核对和保存，重新读取当天总计为 176 千卡。照片权限、真实键盘、微信存储配额和系统滚动手势仍需真机复测。
 

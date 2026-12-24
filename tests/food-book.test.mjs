@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { runtime, personal, tap, change, mp } from './runtime.mjs'
 import { renderer } from './templates.mjs'
@@ -63,17 +63,19 @@ test('all built-in foods have local artwork and can be reached through one categ
       seen.push(row.name)
       const { src, style } = row.art
       assert.equal(row.art, lib.artwork(row.name), row.name)
-      assert.match(src, /^\/assets\/food-[a-z]+\.webp$/)
-      const side = /-(atlas|table)\.webp$/.test(src) ? 6 : 8
+      assert.match(src, /^\/assets\/food\/[a-z]+\.jpg$/)
+      const side = /\/(atlas|table)\.jpg$/.test(src) ? 6 : 8
       const [, width, height, left, top] = style.match(/^width:(\d+)%;height:(\d+)%;left:-(\d+)%;top:-(\d+)%$/) || []
       assert.equal(+width, side * 100, row.name)
       assert.equal(+height, +width, row.name)
       assert.ok([left, top].every(x => x % 100 === 0 && +x < +width), row.name)
       if (!sheets.has(src)) {
         const file = readFileSync(mp + src)
-        assert.equal(file.toString('ascii', 8, 16), 'WEBPVP8 ', src)
-        const pixels = file.readUInt16LE(26) & 0x3fff
-        assert.equal(pixels, file.readUInt16LE(28) & 0x3fff, src)
+        assert.equal(file.readUInt16BE(0), 0xffd8, src)
+        const frame = file.indexOf(Buffer.from([0xff, 0xc0, 0, 17, 8]))
+        assert.ok(frame > 0, 'Expected a baseline RGB JPEG for ' + src)
+        const pixels = file.readUInt16BE(frame + 5)
+        assert.equal(pixels, file.readUInt16BE(frame + 7), src)
         assert.ok(pixels % side === 0 && pixels / side >= 52, src)
         sheets.add(src)
       }
@@ -82,6 +84,15 @@ test('all built-in foods have local artwork and can be reached through one categ
   }
   assert.deepEqual(seen.sort(), [...w.names].sort())
   assert.ok(slots.size >= 933)
+  // Browser builds can load arbitrary files from disk. Uploads must retain the
+  // same complete set even when the compiler filters dynamically chosen assets.
+  const project = JSON.parse(readFileSync(mp + '../project.config.json', 'utf8'))
+  const folder = 'assets/food'
+  assert.ok(project.packOptions.include.some(rule => rule.type === 'folder' && rule.value === folder))
+  const files = readdirSync(mp + folder).map(name => '/' + folder + '/' + name)
+  assert.deepEqual([...sheets].sort(), files.sort())
+  const indexSource = readFileSync(mp + 'utils/food-images.js', 'utf8')
+  for (const file of files) assert.ok(indexSource.includes(JSON.stringify(file)), file)
   const custom = lib.picture('外婆炖菜')
   assert.ok(!slots.has(custom.src + custom.style))
   assert.equal(lib.artwork('外婆炖菜'), undefined)
@@ -100,6 +111,29 @@ test('all built-in foods have local artwork and can be reached through one categ
   assert.notEqual(lib.artwork('鸡蛋面'), lib.artwork('鸡蛋'))
   assert.ok(lib.search(index, 'xlh', '常用').results.some(r => r.name === '西兰花'))
   assert.equal(lib.search(index, '不存在的拿手菜', '全部').count, 0)
+})
+
+test('an unavailable local sheet falls back once without affecting other sheets, custom photos or meal actions', t => {
+  const { h, p, lib } = setup(t)
+  const ui = renderer(h)
+  p.wellFind()
+  const rice = lib.artwork('米饭').src
+  const image = ui.find(p, n => n.tag === 'image' && n.props.src === rice)
+  assert.equal(image.props.webp, undefined)
+  image.fire('error')
+  const failed = p.data.foodImageErrors
+  assert.deepEqual(Object.keys(failed), [rice])
+  assert.equal(failed[rice][lib.artwork('米饭').slot], h.util('food-catalog').iconFor('米饭'))
+  assert.ok(!ui.render(p).some(n => n.props.src === rice))
+  const fallback = ui.find(p, n => n.tag === 'image' && n.props.src === h.util('food-catalog').iconFor('米饭') && n.props.mode === 'aspectFit')
+  assert.equal(fallback.events.error, undefined)
+  image.fire('error')
+  p.foodImageError(tap({ src: 'wxfile://mine' }))
+  assert.equal(p.data.foodImageErrors, failed)
+  ui.find(p, n => n.props.class?.includes('book-pick') && n.dataset.name === '米饭').fire()
+  assert.equal(p.data.wellPreview.energy, '195')
+  p.wellFind(tap({ group: '水果' }))
+  assert.ok(ui.render(p).some(n => n.props.src === lib.artwork('猕猴桃').src))
 })
 
 test('group, page and position survive the portion detour and searching is independent of group', t => {

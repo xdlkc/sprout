@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- Fix blank food thumbnails in WeChat builds by packaging the 16 JPEG sheets explicitly and generating complete local paths. If a sheet fails to load, show inline food illustrations or a bowl without interrupting meal entry.
+
 ## [1.5.22] - 2026-12-24
 
 ### Changed

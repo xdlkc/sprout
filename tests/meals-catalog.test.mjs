@@ -286,7 +286,7 @@ test('quick-add and search keep custom food names, pictures and journal boundari
   const lib = h.util('food-book')
   const thumb = (name) => {
     const { src, style } = lib.picture(name)
-    return { webp: true, src, style }
+    return { src, style }
   }
   const images = (cls) => {
     const nodes = renderer(h).render(p)

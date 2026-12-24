@@ -32,6 +32,7 @@ const emptyBook = {
   wellSearch: {}, wellQuery: '', portionBrowse: false
 }
 const editor = {
+  foodImageErrors: {},
   ...emptyBook,
   bookGroups: library.groups,
   activities: model.activities.map((a) => a[0]),
@@ -287,6 +288,13 @@ function applySuggestion(page, mode, fields) {
   update(page, patch, { wellReviewed: true, wellAssist: false, wellInfo: '芽芽已整理，请核对后保存。' })
 }
 const methods = {
+  foodImageError(e) {
+    // Cache only packaged paths, never a caregiver's photo. One error covers all
+    // visible crops of that sheet. The inline fallback has no error handler.
+    const { src } = input(e)
+    if (!src?.startsWith('/assets/food/') || this.data.foodImageErrors[src]) return
+    this.setData({ foodImageErrors: { ...this.data.foodImageErrors, [src]: library.sheetFallback(src) } })
+  },
   wellTab(e) {
     this.setData({ healthTab: input(e).tab })
     this.refresh()

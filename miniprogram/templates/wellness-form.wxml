@@ -8,7 +8,8 @@
   <block wx:elif="{{wellStep === 'portion'}}">
     <view class="book-cover-row">
       <view class="food-picture {{portionArt.personal ? 'food-personal' : ''}}" aria-hidden="true">
-        <image webp="{{!portionArt.personal}}" src="{{portionArt.src}}" mode="{{portionArt.style ? 'scaleToFill' : 'aspectFill'}}" style="{{portionArt.style}}"/>
+        <image wx:if="{{foodImageErrors[portionArt.src]}}" mode="aspectFit" src="{{foodImageErrors[portionArt.src][portionArt.slot] || ui.bowl}}"/>
+        <image wx:else data-src="{{portionArt.src}}" binderror="foodImageError" src="{{portionArt.src}}" mode="{{portionArt.style ? 'scaleToFill' : 'aspectFill'}}" style="{{portionArt.style}}"/>
       </view>
       <view class="fill">
         <input class="book-title" value="{{portion.name}}" aria-label="食物名称" placeholder="输入食物名称" maxlength="32" data-field="name" bindinput="wellPortionField" adjust-position="{{false}}"/>

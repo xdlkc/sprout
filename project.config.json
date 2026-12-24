@@ -30,7 +30,9 @@
   },
   "packOptions": {
     "ignore": [],
-    "include": []
+    "include": [
+      { "type": "folder", "value": "assets/food" }
+    ]
   },
   "simulatorPluginLibVersion": {},
   "editorSetting": {}
